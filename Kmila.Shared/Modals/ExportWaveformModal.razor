@@ -229,15 +229,7 @@
     private static long ToNs(int value, TimeScale scale)
     {
         if (value < 0) value = 0;
-        long mul = scale switch
-        {
-            TimeScale.NS => 1L,
-            TimeScale.US => 1_000L,
-            TimeScale.MS => 1_000_000L,
-            TimeScale.S  => 1_000_000_000L,
-            _            => 1L
-        };
-        try { return checked((long)value * mul); }
+        try { return checked((long)value * scale.NsPerUnit()); }
         catch (OverflowException) { return long.MaxValue; }
     }
 

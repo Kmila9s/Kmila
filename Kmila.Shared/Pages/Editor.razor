@@ -2276,7 +2276,7 @@
         }
 
         var ports = Sim.GetPortMomentsForRun();
-        var duration = Sim.GetDuration();
+        var durationNs = Sim.GetDurationNs();
 
         // Clear stale waveform data from the previous run. RunBuildAsync
         // already does this when a build is needed, but the no-rebuild
@@ -2344,13 +2344,13 @@
                     await Builder!.RunTestbenchAsync(
                         projectBasePath ?? string.Empty,
                         testbenchFile!,
-                        (long)Math.Round(duration.TotalSeconds * 1e9),
+                        durationNs,
                         systemClockMhz: effectiveClockMhz,
                         fastRun: Sim.FastMode);
                 }
                 else
                 {
-                    await Builder!.RunSimulationAsync(ports, duration,
+                    await Builder!.RunSimulationAsync(ports, durationNs,
                         systemClockMhz: effectiveClockMhz,
                         fastRun: Sim.FastMode,
                         initialValues: initialValues);
@@ -2396,15 +2396,15 @@
 
     private void OnContinueSimulation()
     {
-        Builder.ContinueTimer();
-        Sim.SetState(SimState.Running);
-        // Mirror on the engine layer. If the engine self-paused at a
-        // breakpoint, the user expects RunBar Resume to actually
-        // resume execution — not just unblock the (unpaused) tick loop.
+        // A breakpoint pause first goes through the replay state, so the run goes on
+        // with its breakpoints muted ("Resume = run to the end"); ContinueTimer then
+        // resumes the runner (and an engine still paused).
         if (Replay.IsLivePaused)
         {
             Replay.LiveResume();
         }
+        Builder.ContinueTimer();
+        Sim.SetState(SimState.Running);
         Log.Info(Traductor.T("SIM_LOG_RESUMED"));
         StateHasChanged();
     }

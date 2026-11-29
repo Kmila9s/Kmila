@@ -5,8 +5,8 @@ namespace Kmila.CLI.Simulation;
 
 /// <summary>
 /// Parses human time strings ("50ns", "1 us", "2000") into nanoseconds, the
-/// unit the engine's <c>StimulusBuilder.BuildConfigNs</c> and tick math work
-/// in. A bare number is interpreted as nanoseconds.
+/// unit <c>StimulusBuilder.BuildConfig</c> takes. A bare number is interpreted
+/// as nanoseconds.
 /// </summary>
 public static partial class DurationParser
 {

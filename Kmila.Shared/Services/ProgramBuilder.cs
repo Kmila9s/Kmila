@@ -335,7 +335,7 @@ public class ProgramBuilder : IDisposable
     /// Runs a full simulation using SimulationRunner.
     /// </summary>
     /// <param name="portMoments">Port moment configurations from the UI.</param>
-    /// <param name="duration">Total simulation duration.</param>
+    /// <param name="totalNs">Total simulated time in nanoseconds (exact: a <see cref="TimeSpan"/> only holds 100 ns steps).</param>
     /// <param name="systemClockMhz">
     /// Effective system clock frequency (MHz) for this run. Resolved by the
     /// caller from the selected FPGA's default and any per-project override.
@@ -346,7 +346,7 @@ public class ProgramBuilder : IDisposable
     /// <param name="initialValues">Initial values of objects declared without <c>:=</c> (the app setting).</param>
     public async Task RunSimulationAsync(
         List<PortMomentConfiguration>? portMoments,
-        TimeSpan duration,
+        long totalNs,
         int systemClockMhz = 50,
         bool fastRun = false,
         InitialValuePolicy initialValues = InitialValuePolicy.Lrm)
@@ -357,7 +357,7 @@ public class ProgramBuilder : IDisposable
 
         // Build simulation config from UI parameters
         // The clock is the clock-named port, proposed visibly (the «auto clock» badge).
-        var config = StimulusBuilder.BuildConfig(design, portMoments, duration,
+        var config = StimulusBuilder.BuildConfig(design, portMoments, totalNs,
             systemClockMhz: systemClockMhz,
             options: new StimulusOptions { InitialValues = initialValues });
 
@@ -623,7 +623,7 @@ public class ProgramBuilder : IDisposable
             ?? throw new InvalidOperationException("No testbench entity with architecture found.");
 
         // Testbench drives its own clock/reset in VHDL → no UI port moments.
-        var config = StimulusBuilder.BuildConfigNs(
+        var config = StimulusBuilder.BuildConfig(
             unit.IrOf(entity), portMoments: null,
             totalNs: totalNs,
             systemClockMhz: systemClockMhz);
@@ -640,11 +640,16 @@ public class ProgramBuilder : IDisposable
         if (_simulationRunner?.IsRunning == true)
             _simulationRunner.Pause();
     }
-    /// <summary>Resumes the paused simulation.</summary>
+    /// <summary>
+    /// Resumes the paused simulation: the runner, and its engine when a breakpoint paused
+    /// it (every resume control — run bar, sidebar — goes through here).
+    /// </summary>
     public void ContinueTimer()
     {
         if (_simulationRunner?.IsPaused == true)
             _simulationRunner.Resume();
+        if (_simulationRunner?.Engine is { IsPaused: true } engine)
+            engine.Resume();
     }
     /// <summary>Stops the running simulation.</summary>
     public void StopTimer()

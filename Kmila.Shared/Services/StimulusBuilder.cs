@@ -12,32 +12,16 @@ namespace Kmila.Shared.Services;
 public static class StimulusBuilder
 {
     /// <summary>
-    /// Builds a SimulationConfig from UI parameters.
+    /// Builds a SimulationConfig from UI or API parameters, for a run of <paramref name="totalNs"/>
+    /// nanoseconds (exact: a TimeSpan only holds 100 ns steps).
     /// </summary>
     /// <param name="design">The design to simulate (<see cref="Kmila.Frontend.DesignResult.Ir"/>).</param>
-    /// <param name="portMoments">Port moment configurations from the UI (may be null).</param>
-    /// <param name="duration">Total simulation duration.</param>
+    /// <param name="portMoments">Port moment configurations (may be null).</param>
+    /// <param name="totalNs">Total simulated time in nanoseconds.</param>
     /// <param name="systemClockMhz">Effective system clock frequency (MHz) for this run.</param>
     /// <param name="options">Clocks, port initial values and initial-value policy (null: propose the clock by name, LRM).</param>
     /// <returns>A fully configured <see cref="SimulationConfig"/> ready for execution by SimulationRunner.</returns>
     public static SimulationConfig BuildConfig(
-        IrDesign design,
-        List<PortMomentConfiguration>? portMoments,
-        TimeSpan duration,
-        int systemClockMhz = 50,
-        StimulusOptions? options = null)
-        => BuildConfigNs(design, portMoments,
-            totalNs: (long)Math.Round(duration.TotalSeconds * 1e9),
-            systemClockMhz: systemClockMhz,
-            options: options);
-
-    /// <summary>
-    /// Direct nanosecond-precision overload for callers that need sub-100ns
-    /// durations (the API/SimulatorBench). TimeSpan ticks are 100ns, so the
-    /// regular <see cref="BuildConfig"/> rounds anything under 100ns to 0
-    /// and silently truncates the run.
-    /// </summary>
-    public static SimulationConfig BuildConfigNs(
         IrDesign design,
         List<PortMomentConfiguration>? portMoments,
         long totalNs,

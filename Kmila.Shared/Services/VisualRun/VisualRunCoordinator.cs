@@ -302,7 +302,7 @@ public sealed class VisualRunCoordinator : IDisposable
                 if (tick > 0 && (long)tick % CLOCK_HALF_PERIOD_TICKS == 0)
                 {
                     foreach (var clk in _clockPorts)
-                        engine.Deposit(clk, engine.Read(clk)?.ToString() == "1" ? "0" : "1");
+                        engine.ToggleClock(clk);
                 }
                 DrainInputsToPorts(engine);
 

@@ -153,7 +153,7 @@ public sealed class HeadlessSimulator
             ?? throw new InvalidOperationException("No entity with architecture found.");
 
         Phase("stimulus-begin");
-        var config = StimulusBuilder.BuildConfigNs(
+        var config = StimulusBuilder.BuildConfig(
             top,
             options.PortMoments is { Count: > 0 } ? options.PortMoments : null,
             totalNs: options.TotalNs,
@@ -203,15 +203,8 @@ public sealed class HeadlessSimulator
     {
         // Integer nanoseconds — avoids TimeSpan's 100ns floor that silently
         // truncates sub-100ns sims (e.g. a 20ns bench case rounded to 0).
-        var unit = r.TimeScale?.ToUpperInvariant() ?? "NS";
-        return unit switch
-        {
-            "NS" => r.Duration,
-            "US" => (long)r.Duration * 1_000L,
-            "MS" => (long)r.Duration * 1_000_000L,
-            "S"  => (long)r.Duration * 1_000_000_000L,
-            _    => (long)r.Duration * 1_000L,
-        };
+        var unit = r.TimeScale ?? "NS";
+        return (long)r.Duration * (Enum.TryParse<TimeScale>(unit, ignoreCase: true, out var scale) ? scale.NsPerUnit() : 1_000L);
     }
 
     private static List<PortMomentConfiguration>? MaterializePortMoments(List<ApiPortMoment> raw)

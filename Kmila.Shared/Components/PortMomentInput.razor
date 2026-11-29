@@ -510,22 +510,10 @@
     {
         if (LimitTime <= 0) return 0;
 
-        // Rough conversion: every step down in scale enum is ×1000 (NS→US→MS→S)
-        // or ×60 (M→H / S→M). For the visual this rough mapping is fine.
-        double scaleFactor = ScaleToNsFactor(m.Scale) / Math.Max(ScaleToNsFactor(TimeScale), 1);
+        // The moment's time in the run's scale.
+        double scaleFactor = (double)m.Scale.NsPerUnit() / Math.Max(TimeScale.NsPerUnit(), 1);
         double mapped = m.Time * scaleFactor;
         var pct = mapped / LimitTime * 100.0;
         return Math.Clamp(pct, 0, 100);
     }
-
-    private static double ScaleToNsFactor(TimeScale s) => s switch
-    {
-        TimeScale.NS => 1,
-        TimeScale.US => 1_000,
-        TimeScale.MS => 1_000_000,
-        TimeScale.S  => 1_000_000_000,
-        TimeScale.M  => 60_000_000_000,
-        TimeScale.H  => 3_600_000_000_000,
-        _            => 1
-    };
 }

@@ -268,7 +268,7 @@ public class PracticeEvaluator
                 {
                     try
                     {
-                        await builder.RunSimulationAsync(test.Inputs, test.Duration, test.SystemClockMhz);
+                        await builder.RunSimulationAsync(test.Inputs, test.DurationNs, test.SystemClockMhz);
                     }
                     catch (Exception runEx)
                     {

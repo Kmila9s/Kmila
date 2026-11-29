@@ -575,7 +575,7 @@ public sealed class Program
         }
 
         // Redirect Console.Out into an ILogger so that Console.WriteLine calls
-        // from the referenced Parser / Interpreter / TimeMachine projects (e.g.
+        // from the referenced Parser / Interpreter projects (e.g.
         // "[VariableSyntetizer] …", "[Resources.IO] …") land in the in-app
         // /logs viewer at Debug level instead of spamming the terminal.
         // Keep Console.Error untouched — real errors should still surface loudly.

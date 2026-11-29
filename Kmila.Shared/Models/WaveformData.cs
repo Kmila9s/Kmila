@@ -292,10 +292,14 @@ public class WaveformData
         return true;
     }
 
+    /// <summary>
+    /// The row order of a port type (<see cref="PortTypeOf"/>): inputs first, then outputs
+    /// (and buffers), then bidirectional, and finally internal signals.
+    /// </summary>
     private static int SortOrderForPortString(string port) => port switch
     {
         "IN"    => 0,
-        "OUT"   => 1,
+        "OUT" or "BUFFER" => 1,
         "INOUT" => 2,
         _       => 3
     };
@@ -316,7 +320,7 @@ public class WaveformData
 
         // Process each signal sorted by port type (IN first, then OUT, INOUT, INTERNAL)
         // and alphabetically within each group
-        foreach (var signal in trackedSignals.OrderBy(s => GetSortOrder(s)).ThenBy(s => s.Name))
+        foreach (var signal in trackedSignals.OrderBy(s => SortOrderForPortString(PortTypeOf(s))).ThenBy(s => s.Name))
         {
             // Phase B+ Deep AST: pull the detailed history including per-
             // transition source lines. Falls back to a 0 source line when
@@ -424,19 +428,6 @@ public class WaveformData
         if (signal.Width > 0) return signal.Width;
         return signal.Type == IrTypeKind.Integer ? 32 : 1;
     }
-
-    /// <summary>
-    /// Determines the sort order for a signal based on its port direction: inputs first,
-    /// then outputs, then bidirectional, and finally internal signals.
-    /// </summary>
-    private static int GetSortOrder(IrSignal signal) => signal.PortMode switch
-    {
-        _ when signal.Kind != IrObjectKind.Port => 3,
-        IrPortMode.In => 0,
-        IrPortMode.Out or IrPortMode.Buffer => 1,
-        IrPortMode.InOut => 2,
-        _ => 3,
-    };
 
     /// <summary>Chart value for a raw history value (see <see cref="ConvertToChartValue"/>).</summary>
     internal static double? ChartValue(object? value, string dataType, int bitWidth)
