@@ -34,7 +34,7 @@ public sealed record HarnessSpec(
             throw new NotSupportedException("harness: stimulus on part of a port (v(3), p.f) is not reproduced");
         return new HarnessSpec(
             config.Design.Name,
-            config.Design.Ports.Select(p => new HarnessPort(p.Name, p.Width,
+            config.Design.Ports.Select(p => new HarnessPort(p.Name, Math.Max(1, p.Width),
                 p.Type == IrTypeKind.LogicVector || p.Width > 1)).ToList(),
             config.Clocks.Select(c => new HarnessClock(c.Signal.Name, c.HalfPeriodFs, c.InitialHigh)).ToList(),
             config.Stimuli.Select(s => new HarnessEvent(s.AtFs, s.Signal.Name, s.Value)).ToList(),

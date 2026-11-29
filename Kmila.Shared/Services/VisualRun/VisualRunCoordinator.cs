@@ -382,7 +382,7 @@ public sealed class VisualRunCoordinator : IDisposable
                 if (perSlice.Count == 0) continue;
                 if (!_portsByName.TryGetValue(portName, out var port)) continue;
                 // The port's declared range so to/downto + offset ranges compose correctly.
-                string composed = SliceHelper.Compose(port.Width, perSlice, port.Range);
+                string composed = SliceHelper.Compose(Math.Max(1, port.Width), perSlice, port.Range);
                 Inputs.Set(portName, composed);
             }
         }
@@ -444,7 +444,7 @@ public sealed class VisualRunCoordinator : IDisposable
             if (stripped.Length == 0) return "0";
             return stripped[^1].ToString();
         }
-        if (port.Type == IrTypeKind.LogicVector)
+        if (port.Type == IrTypeKind.LogicVector && port.Width > 0)
         {
             string stripped = raw.Replace("'", "", System.StringComparison.Ordinal).Replace("\"", "", System.StringComparison.Ordinal);
             if (stripped.Length == port.Width) return stripped;

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Threading.Channels;
+using Interpreter.Ir;
 using Interpreter.Models;
 using Interpreter.Services;
 using Kmila.Shared.Models;
@@ -58,9 +59,9 @@ public sealed class TraceSession : IDisposable
     private SignalHistory? _history;
 
     // Writer-thread state.
-    private readonly Dictionary<Variable, SignalState> _signals = new();
+    private readonly Dictionary<IrSignal, SignalState> _signals = new();
 
-    private readonly record struct Batch(Variable? Signal, (SimTime Time, object Value, int SourceLine)[]? Samples);
+    private readonly record struct Batch(IrSignal? Signal, (SimTime Time, object Value, int SourceLine)[]? Samples);
 
     private sealed class SignalState
     {
@@ -114,7 +115,7 @@ public sealed class TraceSession : IDisposable
     }
 
     // Called on the sim thread under the history lock: enqueue only.
-    private void OnEvicting(Variable signal, IReadOnlyList<(SimTime Time, object Value, int SourceLine)> samples)
+    private void OnEvicting(IrSignal signal, IReadOnlyList<(SimTime Time, object Value, int SourceLine)> samples)
     {
         if (_truncated || _disposed) return;
         if (!_spilled)
@@ -250,7 +251,7 @@ public sealed class TraceSession : IDisposable
         }
     }
 
-    private SignalState GetState(Variable signal)
+    private SignalState GetState(IrSignal signal)
     {
         if (_signals.TryGetValue(signal, out var st)) return st;
         var (dataType, bitWidth, portType) = WaveformData.DescribeSignal(signal);

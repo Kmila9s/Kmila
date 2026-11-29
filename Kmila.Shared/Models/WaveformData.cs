@@ -1,3 +1,4 @@
+using Interpreter.Ir;
 using Interpreter.Models;
 using Interpreter.Services;
 using Parser.Models;
@@ -37,13 +38,13 @@ public class WaveformData
     /// System.Text.Json's default public-only contract leaves it alone —
     /// snapshots round-trip through <see cref="SerializedForm"/> only.
     /// </summary>
-    private readonly Dictionary<Variable, int> _liveWatermarks = new();
+    private readonly Dictionary<IrSignal, int> _liveWatermarks = new();
 
     /// <summary>Rows of each live signal (one, or one per record field), computed once.</summary>
-    private readonly Dictionary<Variable, IReadOnlyList<WaveRow>> _liveRows = new();
+    private readonly Dictionary<IrSignal, IReadOnlyList<WaveRow>> _liveRows = new();
 
     /// <summary>The waveform rows each live signal feeds (aligned with <see cref="_liveRows"/>).</summary>
-    private readonly Dictionary<Variable, WaveformSignal[]> _liveSignals = new();
+    private readonly Dictionary<IrSignal, WaveformSignal[]> _liveSignals = new();
 
     /// <summary>
     /// Name → signal index for O(1) lookup during the live <see cref="MergeFrom"/>
@@ -197,9 +198,9 @@ public class WaveformData
                     sig = new WaveformSignal
                     {
                         Name = row.Name,
-                        DataType = GetSignalDataType(row.Meta),
-                        BitWidth = GetBitWidth(row.Meta),
-                        PortType = signal.IsPort ? signal.PortType.ToString() : "INTERNAL"
+                        DataType = row.DataType,
+                        BitWidth = row.BitWidth,
+                        PortType = PortTypeOf(signal)
                     };
                     Signals.Add(sig);
                     _byName[row.Name] = sig;
@@ -322,10 +323,10 @@ public class WaveformData
             // the underlying recording wasn't tagged (synthetic / legacy).
             var rawHistory = history.GetSignalHistoryDetailed(signal);
             if (rawHistory.Count == 0) continue;
-            string portType = signal.IsPort ? signal.PortType.ToString() : "INTERNAL";
+            string portType = PortTypeOf(signal);
 
             foreach (var row in RowsOf(signal))
-                waveformSignals.Add(BuildSignal(row.Name, row.Meta, portType, rawHistory, row.Project));
+                waveformSignals.Add(BuildSignal(row, portType, rawHistory));
         }
 
         return new WaveformData
@@ -336,45 +337,40 @@ public class WaveformData
     }
 
     /// <summary>A waveform row of a signal: its name, type/width source and how its value is taken from the signal's.</summary>
-    private sealed record WaveRow(string Name, Variable Meta, Func<object?, object?> Project);
+    private sealed record WaveRow(string Name, string DataType, int BitWidth, Func<object?, object?> Project);
 
     /// <summary>
     /// The rows a signal shows: itself, or — for a record — one row per field
     /// (<c>c.cnt</c>, <c>q.a.lo</c>) decoded with the field's type. Shared by the
     /// one-shot and the live builders.
     /// </summary>
-    private static IReadOnlyList<WaveRow> RowsOf(Variable signal)
+    private static IReadOnlyList<WaveRow> RowsOf(IrSignal signal)
     {
-        if (signal.Layout is not { } layout) return [new WaveRow(signal.Name, signal, v => v)];
+        if (signal.Layout is not { } layout) return [new WaveRow(signal.Name, DataTypeOf(signal), BitWidthOf(signal), v => v)];
         return layout.Leaves().Select(leaf =>
         {
             string name = $"{signal.Name}.{leaf.Path}";
             var field = leaf.Field;
             int at = leaf.Offset;
-            return new WaveRow(name, FieldCodec.Template(field, name),
+            var meta = FieldCodec.Template(field, name);
+            return new WaveRow(name, GetSignalDataType(meta), GetBitWidth(meta),
                 v => FieldCodec.Slice(v, at, field.Width) is { } bits ? FieldCodec.DecodeValue(field, bits) : null);
         }).ToList();
     }
 
     /// <summary>
-    /// One waveform row from a signal's history: <paramref name="project"/>
-    /// takes the row's value out of each recorded value (the whole value, or a
-    /// record field), <paramref name="meta"/> gives its type and width.
+    /// One waveform row from a signal's history: the row's projection takes its value out
+    /// of each recorded value (the whole value, or a record field).
     /// </summary>
-    private static WaveformSignal BuildSignal(string name, Variable meta, string portType,
-        List<(SimTime Time, object Value, int SourceLine)> rawHistory,
-        Func<object?, object?> project)
+    private static WaveformSignal BuildSignal(WaveRow row, string portType,
+        List<(SimTime Time, object Value, int SourceLine)> rawHistory)
     {
-        // Classify the signal for chart rendering
-        var dataType = GetSignalDataType(meta);
-        int bitWidth = GetBitWidth(meta);
-
         // One forward pass over the raw history with the live builder's rules
         // (same-tick deltas keep the last value and its source line; an
         // unchanged state is skipped).
-        var sig = new WaveformSignal { Name = name, DataType = dataType, BitWidth = bitWidth, PortType = portType };
+        var sig = new WaveformSignal { Name = row.Name, DataType = row.DataType, BitWidth = row.BitWidth, PortType = portType };
         foreach (var entry in rawHistory)
-            AppendLive(sig, NsAt(entry.Time.Fs), project(entry.Value), entry.SourceLine);
+            AppendLive(sig, NsAt(entry.Time.Fs), row.Project(entry.Value), entry.SourceLine);
         return sig;
     }
 
@@ -401,19 +397,46 @@ public class WaveformData
         => signal.TransitionAtOrBefore(NsAt(fs));
 
     /// <summary>
-    /// Determines the sort order for a signal based on its port type.
-    /// Inputs are displayed first, then outputs, then bidirectional, and finally internal signals.
-    /// </summary>
-    /// <param name="signal">The variable/signal to evaluate.</param>
-    /// <returns>An integer sort key: 0 for IN, 1 for OUT, 2 for INOUT, 3 for internal/unknown.</returns>
-    /// <summary>
     /// Waveform classification for a simulator signal — the exact metadata
     /// <see cref="FromSignalHistory"/> / <see cref="MergeFrom"/> assign. Shared with
     /// the on-disk trace store so archived transitions are converted identically.
     /// </summary>
-    public static (string DataType, int BitWidth, string PortType) DescribeSignal(Variable signal)
-        => (GetSignalDataType(signal), GetBitWidth(signal),
-            signal.IsPort ? signal.PortType.ToString() : "INTERNAL");
+    public static (string DataType, int BitWidth, string PortType) DescribeSignal(IrSignal signal)
+        => (DataTypeOf(signal), BitWidthOf(signal), PortTypeOf(signal));
+
+    /// <summary>The port direction shown for a signal (<c>IN</c>, <c>OUT</c>, <c>INOUT</c>, <c>BUFFER</c>), or <c>INTERNAL</c>.</summary>
+    public static string PortTypeOf(IrSignal signal) =>
+        signal is { Kind: IrObjectKind.Port, PortMode: { } mode } ? mode.ToString().ToUpperInvariant() : "INTERNAL";
+
+    /// <summary>The chart data type of a signal: the rules of <see cref="GetSignalDataType"/> over the IR's type.</summary>
+    private static string DataTypeOf(IrSignal signal) => signal.Type switch
+    {
+        IrTypeKind.Logic or IrTypeKind.Bit or IrTypeKind.Boolean => "std_logic",
+        IrTypeKind.LogicVector => "std_logic_vector",
+        IrTypeKind.Integer => "integer",
+        _ => signal.Width > 1 ? "std_logic_vector" : "std_logic",
+    };
+
+    /// <summary>The bit width of a signal: the rules of <see cref="GetBitWidth"/> over the IR.</summary>
+    private static int BitWidthOf(IrSignal signal)
+    {
+        if (signal.EnumLiterals is not null) return Math.Max(signal.Width, 2);
+        if (signal.Width > 0) return signal.Width;
+        return signal.Type == IrTypeKind.Integer ? 32 : 1;
+    }
+
+    /// <summary>
+    /// Determines the sort order for a signal based on its port direction: inputs first,
+    /// then outputs, then bidirectional, and finally internal signals.
+    /// </summary>
+    private static int GetSortOrder(IrSignal signal) => signal.PortMode switch
+    {
+        _ when signal.Kind != IrObjectKind.Port => 3,
+        IrPortMode.In => 0,
+        IrPortMode.Out or IrPortMode.Buffer => 1,
+        IrPortMode.InOut => 2,
+        _ => 3,
+    };
 
     /// <summary>Chart value for a raw history value (see <see cref="ConvertToChartValue"/>).</summary>
     internal static double? ChartValue(object? value, string dataType, int bitWidth)
@@ -423,20 +446,8 @@ public class WaveformData
     internal static string? DisplayLabel(object? value, string dataType, int bitWidth)
         => FormatDisplayLabel(value, dataType, bitWidth);
 
-    private static int GetSortOrder(Variable signal)
-    {
-        if (!signal.IsPort) return 3; // internal signals last
-        return signal.PortType switch
-        {
-            PortType.IN => 0,
-            PortType.OUT or PortType.BUFFER => 1,
-            PortType.INOUT => 2,
-            _ => 3
-        };
-    }
-
     /// <summary>
-    /// Maps a VHDL variable's type to a simplified chart data type string.
+    /// Maps a record field's type to a simplified chart data type string.
     /// </summary>
     /// <param name="signal">The variable/signal whose type to classify.</param>
     /// <returns>

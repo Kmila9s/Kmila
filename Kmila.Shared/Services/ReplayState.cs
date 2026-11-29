@@ -506,7 +506,7 @@ public class ReplayState
             // _liveValues is only consumed by the accumulation snapshot;
             // skip updating it when nobody will read it.
             if (accumulate)
-                _liveValues[name] = sig.Value?.ToString() ?? "U";
+                _liveValues[name] = args.Values.GetValueOrDefault(sig)?.ToString() ?? "U";
 
             if (lineSet != null)
             {
@@ -572,9 +572,7 @@ public class ReplayState
                         doc.SignalOrder.Add(name);
                     if (!doc.SignalMeta.ContainsKey(name))
                     {
-                        doc.SignalMeta[name] = sig.IsPort
-                            ? sig.PortType.ToString()
-                            : "INTERNAL";
+                        doc.SignalMeta[name] = WaveformData.PortTypeOf(sig);
                     }
                 }
 
