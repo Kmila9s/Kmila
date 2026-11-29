@@ -28,6 +28,30 @@ public sealed class HeadlessSimulator
     /// <returns>The simulation response including the VCD text, diagnostics, and run metadata.</returns>
     public async Task<SimulateResponse> RunAsync(SimulateRequest request)
     {
+        var run = await RunRequestAsync(request);
+        string vcd = run.History.ExportToVcd(run.Design.Name, run.TickFs);
+
+        return new SimulateResponse
+        {
+            RunId       = Guid.NewGuid().ToString("N").Substring(0, 12),
+            Entity      = run.Design.Name,
+            DurationMs  = run.DurationMs,
+            TotalTicks  = run.TotalTicks,
+            TickFs      = run.TickFs,
+            SignalCount = run.History.SignalCount,
+            Vcd         = vcd,
+            Log         = run.Log,
+            Error       = run.EngineError,
+        };
+    }
+
+    /// <summary>
+    /// Runs <paramref name="request"/> over its sandbox project and returns the live run
+    /// (history, design, timing) — what <see cref="RunAsync"/> turns into a response.
+    /// </summary>
+    /// <param name="request">The simulation request (project id, files, entry point, stimulus, and timing).</param>
+    public async Task<HeadlessRunResult> RunRequestAsync(SimulateRequest request)
+    {
         if (string.IsNullOrWhiteSpace(request.ProjectId))
             throw new ArgumentException("projectId required.");
 
@@ -49,7 +73,7 @@ public sealed class HeadlessSimulator
             language = HdlLanguages.FromId(request.Language)
                 ?? throw new NotSupportedException($"Unsupported HDL language '{request.Language}'.");
 
-        var run = await RunProjectAsync(project.Path, new HeadlessRunOptions
+        return await RunProjectAsync(project.Path, new HeadlessRunOptions
         {
             Language       = language,
             EntryPoint     = request.EntryPoint,
@@ -61,21 +85,6 @@ public sealed class HeadlessSimulator
             WallTimeoutMs  = wallMs,
             Stimulus       = StimulusOptionsOf(request),
         });
-
-        string vcd = run.History.ExportToVcd(run.Design.Name, run.TickFs);
-
-        return new SimulateResponse
-        {
-            RunId       = Guid.NewGuid().ToString("N").Substring(0, 12),
-            Entity      = run.Design.Name,
-            DurationMs  = run.DurationMs,
-            TotalTicks  = run.TotalTicks,
-            TickFs      = run.TickFs,
-            SignalCount = run.History.SignalCount,
-            Vcd         = vcd,
-            Log         = run.Log,
-            Error       = run.EngineError,
-        };
     }
 
     /// <summary>The request's clocks, port initial values and initial-value policy.</summary>

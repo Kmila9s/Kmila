@@ -21,6 +21,16 @@ public static class CaseSimulation
     public static List<SourceFile> Read(IEnumerable<string> paths) =>
         paths.Select(p => new SourceFile(Path.GetFileName(p), File.ReadAllText(p))).ToList();
 
+    /// <summary>Kmila's request for the variant: the author's testbench (<see cref="CaseVariant.Top"/>) as the entry point.</summary>
+    public static SimulateRequest Request(CaseSpec spec, CaseVariant v) => new()
+    {
+        EntryPoint = v.Top,
+        TimeScale = spec.TimeScale,
+        Duration = spec.DurationNs,
+        SystemClockMhz = spec.SystemClockMhz,
+        TickResNs = spec.TickResNs,
+    };
+
     /// <summary>
     /// Kmila simulates the author's testbench (<see cref="CaseVariant.Top"/>, its generic
     /// maps and stimulus as written) over <paramref name="sources"/>, and every signal of
@@ -29,14 +39,7 @@ public static class CaseSimulation
     public static async Task<(SimulateResponse Response, List<SignalDiff> Diff)> RunAsync(
         IKmilaRunner kmila, CaseSpec spec, CaseVariant v, IReadOnlyList<SourceFile> sources, VcdDocument golden)
     {
-        var response = await kmila.SimulateAsync(sources, new SimulateRequest
-        {
-            EntryPoint = v.Top,
-            TimeScale = spec.TimeScale,
-            Duration = spec.DurationNs,
-            SystemClockMhz = spec.SystemClockMhz,
-            TickResNs = spec.TickResNs,
-        });
+        var response = await kmila.SimulateAsync(sources, Request(spec, v));
         var diff = WaveformComparer.Compare(golden, VcdReader.Parse(response.Vcd), CompareOptions.Strict(golden.TopLevelNames, ignoreT0: false));
         return (response, diff);
     }
