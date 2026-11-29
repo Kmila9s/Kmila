@@ -47,7 +47,7 @@ public static class StimulusBuilder
         ArgumentNullException.ThrowIfNull(design);
 
         // Stimuli and clock edges, in femtoseconds (exact: the engine has no tick to round to).
-        var timedStimuli = new List<(long Fs, IrSignal Signal, string Value, string? Part)>();
+        var timedStimuli = new List<(long Fs, IrSignal Signal, string Value, IrPath? Part)>();
         var clockSpecs = new List<(IrSignal Port, long HalfFs, bool InitialHigh)>();
 
         if (portMoments != null)

@@ -12,11 +12,10 @@ namespace Kmila.Shared.Services.VisualRun;
 // engine — no parallel sim motor.
 //
 // Loop shape per tick:
-//   1) Drain InputStateMap → write to bound input ports. Variable.Value =
-//      newValue triggers OnValueChange → SignalAttributeHandler activates
-//      the event flag automatically; the engine reads those flags at the
-//      top of RunTimeStepAsync and propagates the change.
-//   2) engine.AdvanceTime(tick * FrameStepFs); await engine.RunTimeStepAsync();
+//   1) engine.AdvanceTime(tick * FrameStepFs); drain InputStateMap and the auto-clock
+//      into the bound input ports with engine.Deposit — a change is an event the
+//      engine propagates in the time step.
+//   2) await engine.RunTimeStepAsync();
 //   3) Snapshot output ports + push into FrameRing; raise OnFrame.
 //   4) Speed-throttle (delay or yield).
 //
@@ -31,14 +30,14 @@ public sealed class VisualRunCoordinator : IDisposable
 {
     private readonly IrDesign _design;
     // The objects that hold the ports' values during the run (in declaration order).
-    private readonly List<Variable> _ports;
-    private readonly Dictionary<string, Variable> _portsByName;
+    private readonly IReadOnlyList<IrSignal> _ports;
+    private readonly Dictionary<string, IrSignal> _portsByName;
     // Phase 1: ports the user is driving directly via Switch/Button widgets.
     // The auto-clock loop must NOT toggle these — otherwise it'd race with
     // the user's input. Empty for the Phase 0 trivial passthrough path.
     private readonly HashSet<string> _userDrivenPorts;
     private readonly Traductor? _traductor;
-    private List<Variable> _clockPorts = new();
+    private List<IrSignal> _clockPorts = new();
     private DeltaCycleEngine? _engine;
     private CancellationTokenSource? _cts;
     private Task? _loopTask;
@@ -120,7 +119,7 @@ public sealed class VisualRunCoordinator : IDisposable
     {
         _design = design ?? throw new ArgumentNullException(nameof(design));
         _traductor = traductor;
-        _ports = [.. design.Ports.Select(design.Binding.Cell)];
+        _ports = design.Ports;
         _portsByName = _ports.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
         _userDrivenPorts = new HashSet<string>(
             userDrivenPorts ?? Enumerable.Empty<string>(),
@@ -133,8 +132,8 @@ public sealed class VisualRunCoordinator : IDisposable
     /// <returns>The port's current value as a string, or empty if unknown.</returns>
     public string LatestPortValue(string portName)
     {
-        if (_portsByName.TryGetValue(portName, out var v))
-            return v.Value?.ToString() ?? "";
+        if (_engine is { } engine && _portsByName.TryGetValue(portName, out var port))
+            return engine.Read(port)?.ToString() ?? "";
         return "";
     }
 
@@ -152,7 +151,7 @@ public sealed class VisualRunCoordinator : IDisposable
         var full = LatestPortValue(name);
         // Pass the port so declared to/downto + offset ranges resolve correctly.
         _portsByName.TryGetValue(name, out var port);
-        return SliceHelper.Extract(full, slice, port);
+        return SliceHelper.Extract(full, slice, port?.Range);
     }
 
     /// <summary>
@@ -255,8 +254,9 @@ public sealed class VisualRunCoordinator : IDisposable
         try
         {
             InitializeSignals();
-            _engine = new DeltaCycleEngine();
-            _engine.Initialize(_design);
+            var engine = new DeltaCycleEngine();
+            engine.Initialize(_design);
+            _engine = engine;
 
             // Phase 1 auto-clock: any IN port whose name reads as a clock
             // (clk / clock / aclk / pclk / clk_*) gets a square wave at
@@ -266,7 +266,6 @@ public sealed class VisualRunCoordinator : IDisposable
                 .Where(p => p.PortMode is IrPortMode.In or IrPortMode.InOut
                     && ClockPortPolicy.IsClockPortName(p.Name)
                     && !_userDrivenPorts.Contains(p.Name))
-                .Select(_design.Binding.Cell)
                 .ToList();
 
             ulong tick = 0;
@@ -298,18 +297,16 @@ public sealed class VisualRunCoordinator : IDisposable
                 // anything that lands on a port the user is also driving
                 // (shouldn't happen given _userDrivenPorts filter, but
                 // ordering is deliberate: user input is the last word).
+                // Writes from outside the design happen at the frame's instant.
+                engine.AdvanceTime(tick * FrameStepFs);
                 if (tick > 0 && (long)tick % CLOCK_HALF_PERIOD_TICKS == 0)
                 {
                     foreach (var clk in _clockPorts)
-                    {
-                        var cur = clk.Value?.ToString();
-                        clk.Value = cur == "1" ? "0" : "1";
-                    }
+                        engine.Deposit(clk, engine.Read(clk)?.ToString() == "1" ? "0" : "1");
                 }
-                DrainInputsToPorts();
+                DrainInputsToPorts(engine);
 
-                _engine.AdvanceTime(tick * FrameStepFs);
-                await _engine.RunTimeStepAsync().ConfigureAwait(false);
+                await engine.RunTimeStepAsync().ConfigureAwait(false);
 
                 SnapshotFrame(tick);
                 CurrentTick = tick;
@@ -346,8 +343,8 @@ public sealed class VisualRunCoordinator : IDisposable
         }
         finally
         {
+            // The engine stays readable after the run: widgets keep showing the last values.
             _engine?.Dispose();
-            _engine = null;
             OnStopped?.Invoke();
         }
     }
@@ -359,18 +356,18 @@ public sealed class VisualRunCoordinator : IDisposable
     // other object starts under the initial-value policy, like a timed run.
     private void InitializeSignals()
     {
-        var widgetDriven = new HashSet<Variable>(_design.Ports.Where(p => p.PortMode is IrPortMode.In or IrPortMode.InOut).Select(_design.Binding.Cell));
-        InitialValueSeeder.Apply(InitialValues, InitialValueSeeder.ObjectsOf(_design), widgetDriven);
-        foreach (var port in widgetDriven) port.Value = port.Size > 1 ? new string('0', port.Size) : "0";
+        var widgetDriven = _design.Ports.Where(p => p.PortMode is IrPortMode.In or IrPortMode.InOut).ToList();
+        string Released(IrSignal port) => port.Width > 1 ? new string('0', port.Width) : "0";
+        InitialValueSeeder.Seed(_design, InitialValues, widgetDriven, widgetDriven.Select(p => (p, Released(p), (IrPath?)null)));
 
         // Seed InputStateMap with current values for every input/inout port
         // so widgets that never write get a deterministic baseline.
         foreach (var port in widgetDriven)
             if (string.IsNullOrEmpty(Inputs.Get(port.Name)))
-                Inputs.Set(port.Name, port.Value.ToString()!);
+                Inputs.Set(port.Name, Released(port));
     }
 
-    private void DrainInputsToPorts()
+    private void DrainInputsToPorts(DeltaCycleEngine engine)
     {
         // Ring 5: compose sliced contributions into a packed port value
         // BEFORE reading the InputStateMap snapshot, so the composed value
@@ -384,9 +381,8 @@ public sealed class VisualRunCoordinator : IDisposable
             {
                 if (perSlice.Count == 0) continue;
                 if (!_portsByName.TryGetValue(portName, out var port)) continue;
-                int width = port.Size > 0 ? port.Size : 1;
-                // Pass the port so declared to/downto + offset ranges compose correctly.
-                string composed = SliceHelper.Compose(width, perSlice, port);
+                // The port's declared range so to/downto + offset ranges compose correctly.
+                string composed = SliceHelper.Compose(port.Width, perSlice, port.Range);
                 Inputs.Set(portName, composed);
             }
         }
@@ -409,22 +405,16 @@ public sealed class VisualRunCoordinator : IDisposable
         foreach (var (portName, raw) in snap)
         {
             if (!_portsByName.TryGetValue(portName, out var port)) continue;
-            if (port.PortType != PortType.IN && port.PortType != PortType.INOUT) continue;
+            if (port.PortMode is not (IrPortMode.In or IrPortMode.InOut)) continue;
             string source = raw;
             if (bounceOverlay != null && bounceOverlay.TryGetValue(portName, out var bounced))
             {
                 source = bounced;
             }
-            string current = port.Value?.ToString() ?? "";
+            string current = engine.Read(port)?.ToString() ?? "";
             string normalized = NormalizeForPort(port, source);
-            if (current != normalized)
-            {
-                // Variable.Value setter strips quotes + fires OnValueChange,
-                // which flips SignalAttributeHandler._activeFlags[port.Name]
-                // = true. The engine picks that up at the top of the next
-                // RunTimeStepAsync and notifies sensitive processes.
-                port.Value = normalized;
-            }
+            // A change is an event: the engine wakes the processes sensitive to the port.
+            if (current != normalized) engine.Deposit(port, normalized);
         }
 
         // Bounce on ports the user hasn't otherwise driven (no entry in
@@ -437,29 +427,29 @@ public sealed class VisualRunCoordinator : IDisposable
                 if (snap.Any(kv => string.Equals(kv.Key, portName, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 if (!_portsByName.TryGetValue(portName, out var port)) continue;
-                if (port.PortType != PortType.IN && port.PortType != PortType.INOUT) continue;
-                string current = port.Value?.ToString() ?? "";
+                if (port.PortMode is not (IrPortMode.In or IrPortMode.InOut)) continue;
+                string current = engine.Read(port)?.ToString() ?? "";
                 string normalized = NormalizeForPort(port, bounced);
-                if (current != normalized) port.Value = normalized;
+                if (current != normalized) engine.Deposit(port, normalized);
             }
         }
     }
 
-    private static string NormalizeForPort(Variable port, string raw)
+    private static string NormalizeForPort(IrSignal port, string raw)
     {
-        if (port.Type == DATATYPES.STD_LOGIC)
+        if (port.Type == IrTypeKind.Logic)
         {
             // Tolerate '1', "1", 1 — collapse to single char.
             string stripped = raw.Replace("'", "", System.StringComparison.Ordinal).Replace("\"", "", System.StringComparison.Ordinal);
             if (stripped.Length == 0) return "0";
             return stripped[^1].ToString();
         }
-        if (port.Type == DATATYPES.STD_LOGIC_VECTOR && port.Size > 0)
+        if (port.Type == IrTypeKind.LogicVector)
         {
             string stripped = raw.Replace("'", "", System.StringComparison.Ordinal).Replace("\"", "", System.StringComparison.Ordinal);
-            if (stripped.Length == port.Size) return stripped;
-            if (stripped.Length > port.Size) return stripped[^port.Size..];
-            return stripped.PadLeft(port.Size, '0');
+            if (stripped.Length == port.Width) return stripped;
+            if (stripped.Length > port.Width) return stripped[^port.Width..];
+            return stripped.PadLeft(port.Width, '0');
         }
         return raw;
     }
@@ -468,7 +458,7 @@ public sealed class VisualRunCoordinator : IDisposable
     {
         var dict = new Dictionary<string, string>(_ports.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var p in _ports)
-            dict[p.Name] = p.Value?.ToString() ?? "";
+            dict[p.Name] = _engine?.Read(p)?.ToString() ?? "";
         Frames.Push(new VisualFrame(tick, dict));
     }
 
