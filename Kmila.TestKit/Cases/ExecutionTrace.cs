@@ -17,10 +17,10 @@ public static class ExecutionTrace
     {
         var text = new StringBuilder();
         foreach (var (signal, samples) in run.History.RawHistory.OrderBy(kv => kv.Key.Name, StringComparer.OrdinalIgnoreCase))
-            foreach (var (moment, value) in samples)
+            foreach (var (time, value) in samples)
                 text.Append(signal.Name).Append(' ')
-                    .Append((moment / 1000 * run.TickFs).ToString(CultureInfo.InvariantCulture)).Append(' ')
-                    .Append((moment % 1000).ToString(CultureInfo.InvariantCulture)).Append(' ')
+                    .Append(time.Fs.ToString(CultureInfo.InvariantCulture)).Append(' ')
+                    .Append(time.Delta.ToString(CultureInfo.InvariantCulture)).Append(' ')
                     .Append(Convert.ToString(value, CultureInfo.InvariantCulture)).Append('\n');
         return text.ToString();
     }

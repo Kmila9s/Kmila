@@ -20,11 +20,10 @@ public static class TestbenchRunner
     /// <param name="extraFiles">Additional design sources.</param>
     /// <param name="testbenchFile">The <c>*_tb.vhd(l)</c> testbench (absolute path).</param>
     /// <param name="totalNs">Simulated duration in ns.</param>
-    /// <param name="tickResNs">Requested tick in ns (narrowed to the design's static delays).</param>
     /// <param name="systemClockMhz">System clock in MHz (for the engine's clock math).</param>
     public static async Task<SimRunResult> RunAsync(
         string topFile, IReadOnlyList<string> extraFiles, string testbenchFile,
-        long totalNs, int tickResNs, int systemClockMhz)
+        long totalNs, int systemClockMhz)
     {
         if (!File.Exists(testbenchFile))
             throw new FileNotFoundException($"testbench not found: {testbenchFile}");
@@ -60,7 +59,7 @@ public static class TestbenchRunner
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             await builder.RunTestbenchAsync(dir, tbName, totalNs,
-                systemClockMhz > 0 ? systemClockMhz : 50, tickResNs);
+                systemClockMhz > 0 ? systemClockMhz : 50);
             sw.Stop();
 
             history ??= builder.SimulationHistory;
@@ -72,8 +71,7 @@ public static class TestbenchRunner
             {
                 Entity = Path.GetFileNameWithoutExtension(tbName),
                 History = history,
-                TickFs = builder.LastTickFs, // the effective tick (narrowed to the design's static delays)
-                TotalTicks = 0,
+                DurationFs = (ulong)totalNs * (ulong)Interpreter.Models.PhysicalTime.FsPerNs,
                 DurationMs = sw.ElapsedMilliseconds,
                 SignalCount = history.SignalCount,
                 Log = log,

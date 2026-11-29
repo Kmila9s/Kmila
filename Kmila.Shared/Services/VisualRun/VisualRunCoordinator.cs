@@ -16,7 +16,7 @@ namespace Kmila.Shared.Services.VisualRun;
 //      newValue triggers OnValueChange → SignalAttributeHandler activates
 //      the event flag automatically; the engine reads those flags at the
 //      top of RunTimeStepAsync and propagates the change.
-//   2) engine.AdvanceTime(tick); await engine.RunTimeStepAsync();
+//   2) engine.AdvanceTime(tick * FrameStepFs); await engine.RunTimeStepAsync();
 //   3) Snapshot output ports + push into FrameRing; raise OnFrame.
 //   4) Speed-throttle (delay or yield).
 //
@@ -48,6 +48,12 @@ public sealed class VisualRunCoordinator : IDisposable
     // enough to watch a 4-bit counter visibly tick through 16 states in
     // ~4 s. Tunable in Phase 2 (per-design clock rate UI).
     private const int CLOCK_HALF_PERIOD_TICKS = 8;
+
+    /// <summary>
+    /// Simulated time per coordinator tick (a canvas frame): 10 ns. The engine's time is
+    /// exact in femtoseconds (v3.2.3); this is only the step Visual Run walks it by.
+    /// </summary>
+    public const ulong FrameStepFs = 10 * (ulong)Interpreter.Models.PhysicalTime.FsPerNs;
 
     /// <summary>Port-name → driven-value map written by input widgets (Button/Switch/Stepper) and drained into the design at the top of each tick.</summary>
     public InputStateMap Inputs { get; } = new();
@@ -302,7 +308,7 @@ public sealed class VisualRunCoordinator : IDisposable
                 }
                 DrainInputsToPorts();
 
-                _engine.AdvanceTime(tick);
+                _engine.AdvanceTime(tick * FrameStepFs);
                 await _engine.RunTimeStepAsync().ConfigureAwait(false);
 
                 SnapshotFrame(tick);

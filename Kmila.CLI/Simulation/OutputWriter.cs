@@ -56,7 +56,7 @@ public static class OutputWriter
         switch (fmt)
         {
             case OutputFormat.Vcd:
-                return result.History.ExportToVcd(result.Entity, result.TickFs);
+                return result.History.ExportToVcd(result.Entity);
 
             case OutputFormat.Txt:
                 return result.History.ExportToText();
@@ -69,17 +69,16 @@ public static class OutputWriter
                 {
                     entity      = result.Entity,
                     durationMs  = result.DurationMs,
-                    totalTicks  = result.TotalTicks,
-                    tickFs      = result.TickFs,
+                    durationFs  = result.DurationFs,
                     signalCount = result.SignalCount,
                     log         = result.Log,
-                    vcd         = result.History.ExportToVcd(result.Entity, result.TickFs),
+                    vcd         = result.History.ExportToVcd(result.Entity),
                 }, new JsonSerializerOptions { WriteIndented = true });
 
             case OutputFormat.Svg:
             {
-                var data = WaveformData.FromSignalHistory(result.History, result.TickFs);
-                long endNs = WaveformData.NsAt(result.TotalTicks, result.TickFs);
+                var data = WaveformData.FromSignalHistory(result.History);
+                long endNs = WaveformData.NsAt(result.DurationFs);
                 if (endNs <= 0) endNs = 1;
                 var title = $"{result.Entity} — 0..{endNs}ns";
                 return WaveformExporter.BuildSvg(

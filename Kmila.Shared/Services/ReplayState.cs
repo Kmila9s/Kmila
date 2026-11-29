@@ -196,7 +196,7 @@ public class ReplayState
     public HashSet<long> TimeBreakpoints { get; } = new();
 
     /// <summary>Per-run last tick observed by the time-breakpoint check; lets us detect crossings.</summary>
-    private ulong _prevTimeBpTick;
+    private ulong _prevTimeBpFs;
 
     /// <summary>Fired whenever a breakpoint (line or time) is toggled — UI redraws.</summary>
     public event Action? OnBreakpointsChanged;
@@ -394,7 +394,7 @@ public class ReplayState
         LiveEngine = engine;
         _liveSource = sourceCode ?? string.Empty;
         _liveValues = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        _prevTimeBpTick = 0; // reset crossing tracker so the first frame after Run can hit a time breakpoint
+        _prevTimeBpFs = 0; // reset crossing tracker so the first frame after Run can hit a time breakpoint
         _breakpointsMutedUntilPause = false; // every new run starts with bps live
         _liveLineMap = BuildLiveLineMap(_liveSource);
         _trackedLines = _liveLineMap.Values.SelectMany(v => v).ToHashSet();
@@ -523,7 +523,7 @@ public class ReplayState
 
         if (accumulate)
         {
-            long t = (long)(args.Tick * 1000UL) + args.Delta; // 64-bit: (int) overflowed after ~2.1 ms
+            long t = WaveformData.NsAt(args.Fs);
 
             // Delta frame: only this frame's changed signals; a full keyframe every
             // LiveKeyframeInterval steps bounds reconstruction cost
@@ -644,15 +644,14 @@ public class ReplayState
         }
 
         // UX-N-014: waveform-side time breakpoints. Fire when the engine's
-        // tick crosses any breakpoint time. Timescale is 10 ns per tick
-        // (canonical Kmila scale); convert tick → ns and pause on the first
-        // frame that reaches or passes a breakpoint. The previous-tick check
-        // avoids re-firing on the same boundary across multiple deltas.
+        // time crosses any breakpoint time (ns): pause on the first frame that
+        // reaches or passes a breakpoint. The previous-instant check avoids
+        // re-firing on the same boundary across multiple deltas.
         // Honor the same `_breakpointsMutedUntilPause` flag as line bps.
-        if (TimeBreakpoints.Count > 0 && args.Tick != _prevTimeBpTick && !_breakpointsMutedUntilPause)
+        if (TimeBreakpoints.Count > 0 && args.Fs != _prevTimeBpFs && !_breakpointsMutedUntilPause)
         {
-            long nowNs = (long)args.Tick * 10L;
-            long prevNs = (long)_prevTimeBpTick * 10L;
+            long nowNs = WaveformData.NsAt(args.Fs);
+            long prevNs = WaveformData.NsAt(_prevTimeBpFs);
             foreach (var bpNs in TimeBreakpoints)
             {
                 if (bpNs > prevNs && bpNs <= nowNs)
@@ -662,7 +661,7 @@ public class ReplayState
                     break;
                 }
             }
-            _prevTimeBpTick = args.Tick;
+            _prevTimeBpFs = args.Fs;
         }
 
         // OnLiveStepChanged nudge only fires when the engine is actually
@@ -675,13 +674,13 @@ public class ReplayState
         // boundary through that path.
         if (TrackActiveLines && LiveEngine?.IsPaused == true)
         {
-            // Move the shared cursor to the engine's current tick so the
+            // Move the shared cursor to the engine's current instant so the
             // schematic's Debug value chips + wire colouring (and the waveform
             // viewer's cursor) track the stepped engine. Without this they stay
             // frozen at wherever the user last scrubbed, so a live step looked
             // like it changed nothing. Only on the paused/step boundary — never
             // per-delta during a free run (would churn the waveform).
-            _cursor.SetCursorTick(args.Tick);
+            _cursor.SetCursorFs(args.Fs);
             _lastStepNudge = DateTime.UtcNow;
             OnLiveStepChanged?.Invoke();
         }
@@ -705,7 +704,7 @@ public class ReplayState
             if ((now - _lastLiveCursorNudge).TotalMilliseconds >= 180)
             {
                 _lastLiveCursorNudge = now;
-                _cursor.SetCursorTick(args.Tick);
+                _cursor.SetCursorFs(args.Fs);
             }
         }
 
@@ -1068,9 +1067,8 @@ public class ReplayState
         }
 
         // step.T is a time in ns (ReplayBuilder emits distinct transition
-        // times); the shared cursor is in ticks. Convert via the captured
-        // waveform's timescale so wire-value colouring + the waveform cursor
-        // land on the right column.
-        _cursor.SetCursorTick(WaveformData.TickAt(step.T, _cachedWaveform?.TickFs ?? Interpreter.Models.PhysicalTime.DefaultTickFs));
+        // times); the shared cursor is in fs, so wire-value colouring + the
+        // waveform cursor land on the right column.
+        _cursor.SetCursorFs(WaveformData.FsAt(step.T));
     }
 }

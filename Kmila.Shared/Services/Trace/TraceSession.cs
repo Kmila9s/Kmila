@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Threading.Channels;
+using Interpreter.Models;
 using Interpreter.Services;
 using Kmila.Shared.Models;
 using Microsoft.Extensions.Logging;
@@ -41,7 +42,6 @@ public sealed class TraceSession : IDisposable
     internal const long MaxPendingSamples = 1_000_000;
 
     private readonly string _path;
-    private readonly long _tickFs;
     private readonly TraceStorage _storage;
     private readonly ILogger _log;
     private readonly Channel<Batch> _queue =
@@ -60,7 +60,7 @@ public sealed class TraceSession : IDisposable
     // Writer-thread state.
     private readonly Dictionary<Variable, SignalState> _signals = new();
 
-    private readonly record struct Batch(Variable? Signal, (long TimeMoment, object Value, int SourceLine)[]? Samples);
+    private readonly record struct Batch(Variable? Signal, (SimTime Time, object Value, int SourceLine)[]? Samples);
 
     private sealed class SignalState
     {
@@ -74,10 +74,9 @@ public sealed class TraceSession : IDisposable
         public long Count;
     }
 
-    internal TraceSession(string path, long tickFs, TraceStorage storage, ILogger log)
+    internal TraceSession(string path, TraceStorage storage, ILogger log)
     {
         _path = path;
-        _tickFs = tickFs;
         _storage = storage;
         _log = log;
     }
@@ -115,7 +114,7 @@ public sealed class TraceSession : IDisposable
     }
 
     // Called on the sim thread under the history lock: enqueue only.
-    private void OnEvicting(Variable signal, IReadOnlyList<(long TimeMoment, object Value, int SourceLine)> samples)
+    private void OnEvicting(Variable signal, IReadOnlyList<(SimTime Time, object Value, int SourceLine)> samples)
     {
         if (_truncated || _disposed) return;
         if (!_spilled)
@@ -123,7 +122,7 @@ public sealed class TraceSession : IDisposable
             _spilled = true;
             _writer = Task.Run(WriterLoopAsync);
         }
-        var copy = samples as (long, object, int)[] ?? samples.ToArray();
+        var copy = samples as (SimTime, object, int)[] ?? samples.ToArray();
         long pending = Interlocked.Add(ref _pendingSamples, copy.Length);
         _queue.Writer.TryWrite(new Batch(signal, copy));
 
@@ -155,9 +154,9 @@ public sealed class TraceSession : IDisposable
             {
                 var tail = history.GetSignalHistoryDetailed(sig);
                 if (tail.Count == 0) continue;
-                var arr = new (long, object, int)[tail.Count];
+                var arr = new (SimTime, object, int)[tail.Count];
                 for (int i = 0; i < tail.Count; i++)
-                    arr[i] = (tail[i].TimeMoment, tail[i].Value, tail[i].SourceLine);
+                    arr[i] = (tail[i].Time, tail[i].Value, tail[i].SourceLine);
                 Interlocked.Add(ref _pendingSamples, arr.Length);
                 _queue.Writer.TryWrite(new Batch(sig, arr));
             }
@@ -261,7 +260,7 @@ public sealed class TraceSession : IDisposable
             DataType = dataType,
             BitWidth = bitWidth,
             PortType = portType,
-            Collapser = new WaveformTransitionCollapser(dataType, bitWidth, _tickFs),
+            Collapser = new WaveformTransitionCollapser(dataType, bitWidth),
         };
         _db!.Execute("INSERT INTO Signal (Name, DataType, BitWidth, PortType, Count) VALUES (?, ?, ?, ?, 0)",
             st.Name, st.DataType, st.BitWidth, st.PortType);

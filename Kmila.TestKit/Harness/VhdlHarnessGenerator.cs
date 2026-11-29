@@ -44,17 +44,17 @@ public sealed class VhdlHarnessGenerator : IHarnessGenerator
             sb.AppendLine("  begin");
             sb.AppendLine($"    {c.Port} <= '{(c.InitialHigh ? '1' : '0')}';");
             sb.AppendLine("    loop");
-            sb.AppendLine($"      wait for {Ns(c.HalfPeriodNs)};");
+            sb.AppendLine($"      wait for {Time(c.HalfPeriodFs)};");
             sb.AppendLine($"      {c.Port} <= not {c.Port};");
             sb.AppendLine("    end loop;");
             sb.AppendLine("  end process;");
         }
         sb.AppendLine("  process");
         sb.AppendLine("  begin");
-        long now = 0;
-        foreach (var group in spec.Events.GroupBy(e => e.TimeNs).OrderBy(g => g.Key))
+        ulong now = 0;
+        foreach (var group in spec.Events.GroupBy(e => e.TimeFs).OrderBy(g => g.Key))
         {
-            if (group.Key > now) sb.AppendLine($"    wait for {Ns(group.Key - now)};");
+            if (group.Key > now) sb.AppendLine($"    wait for {Time(group.Key - now)};");
             now = group.Key;
             foreach (var e in group)
                 sb.AppendLine($"    {e.Port} <= {Literal(ports[e.Port], e.Value)};");
@@ -67,7 +67,10 @@ public sealed class VhdlHarnessGenerator : IHarnessGenerator
 
     private static string Type(HarnessPort p) => p.IsVector ? $"std_logic_vector({p.Width - 1} downto 0)" : "std_logic";
 
-    private static string Ns(long ns) => ns.ToString(CultureInfo.InvariantCulture) + " ns";
+    /// <summary>A time literal: in ns when <paramref name="fs"/> is a whole number of them, else in fs.</summary>
+    private static string Time(ulong fs) => fs % (ulong)Interpreter.Models.PhysicalTime.FsPerNs == 0
+        ? (fs / (ulong)Interpreter.Models.PhysicalTime.FsPerNs).ToString(CultureInfo.InvariantCulture) + " ns"
+        : fs.ToString(CultureInfo.InvariantCulture) + " fs";
 
     /// <summary>A stimulus value as a VHDL literal of the port's type (bits only: the harness never reinterprets a value).</summary>
     private static string Literal(HarnessPort p, string value)

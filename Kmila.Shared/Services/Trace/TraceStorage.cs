@@ -55,11 +55,10 @@ public sealed class TraceStorage
     }
 
     /// <summary>Starts a trace session for one run.</summary>
-    /// <param name="tickFs">Femtoseconds per simulator tick (the run's effective tick).</param>
-    public TraceSession StartSession(long tickFs)
+    public TraceSession StartSession()
     {
         var path = Path.Combine(Directory, $"run-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}{Extension}");
-        return new TraceSession(path, tickFs, this, _log);
+        return new TraceSession(path, this, _log);
     }
 
     /// <summary>

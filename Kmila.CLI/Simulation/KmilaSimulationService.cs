@@ -17,10 +17,8 @@ public sealed class SimRunResult
     public required string Entity { get; init; }
     /// <summary>The engine's recorded signal history — the source for every output format.</summary>
     public required SignalHistory History { get; init; }
-    /// <summary>The run's effective tick, in femtoseconds (what <see cref="TotalTicks"/> counts).</summary>
-    public long TickFs { get; init; }
-    /// <summary>Total number of simulated ticks.</summary>
-    public ulong TotalTicks { get; init; }
+    /// <summary>The run's stop time, in femtoseconds (time is exact in fs).</summary>
+    public ulong DurationFs { get; init; }
     /// <summary>Wall-clock time the run took, in milliseconds.</summary>
     public long DurationMs { get; init; }
     /// <summary>Number of distinct signals captured.</summary>
@@ -45,8 +43,6 @@ public sealed class SimRunRequest
     public string? EntryPoint { get; init; }
     /// <summary>Total simulated duration in nanoseconds.</summary>
     public long TotalNs { get; init; } = 1000;
-    /// <summary>Requested tick in ns (narrowed to the design's static delays).</summary>
-    public int TickResNs { get; init; } = 10;
     /// <summary>System clock in MHz.</summary>
     public int SystemClockMhz { get; init; } = 50;
     /// <summary>Optional FPGA model name (informational / for logging).</summary>
@@ -121,7 +117,6 @@ public sealed class KmilaSimulationService
             EntryIsExplicit = staged.EntryIsExplicit,
             Files          = staged.Files,
             TotalNs        = request.TotalNs,
-            TickResNs      = request.TickResNs,
             SystemClockMhz = request.SystemClockMhz,
             PortMoments    = request.PortMoments,
             WallTimeoutMs  = request.WallTimeoutMs,
@@ -135,8 +130,7 @@ public sealed class KmilaSimulationService
         {
             Entity = run.Design.Name,
             History = run.History,
-            TickFs = run.TickFs,
-            TotalTicks = run.TotalTicks,
+            DurationFs = run.Config.DurationFs,
             DurationMs = run.DurationMs,
             SignalCount = run.History.SignalCount,
             Log = run.Log,

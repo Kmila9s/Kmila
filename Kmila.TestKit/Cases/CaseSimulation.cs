@@ -28,7 +28,6 @@ public static class CaseSimulation
         TimeScale = spec.TimeScale,
         Duration = spec.DurationNs,
         SystemClockMhz = spec.SystemClockMhz,
-        TickResNs = spec.TickResNs,
     };
 
     /// <summary>

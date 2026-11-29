@@ -2,7 +2,6 @@ using Interpreter.Ir;
 using Interpreter.Models;
 using Interpreter.Services;
 using Kmila.Shared.Models;
-using TimeMachine.Models;
 
 namespace Kmila.Shared.Services;
 
@@ -18,7 +17,6 @@ public static class StimulusBuilder
     /// <param name="design">The design to simulate (<see cref="Kmila.Frontend.DesignResult.Ir"/>).</param>
     /// <param name="portMoments">Port moment configurations from the UI (may be null).</param>
     /// <param name="duration">Total simulation duration.</param>
-    /// <param name="tickResNs">Requested tick in nanoseconds (default 10); the run narrows it to the design's static delays, in fs.</param>
     /// <param name="systemClockMhz">Effective system clock frequency (MHz) for this run.</param>
     /// <param name="options">Clocks, port initial values and initial-value policy (null: propose the clock by name, LRM).</param>
     /// <returns>A fully configured <see cref="SimulationConfig"/> ready for execution by SimulationRunner.</returns>
@@ -26,12 +24,10 @@ public static class StimulusBuilder
         IrDesign design,
         List<PortMomentConfiguration>? portMoments,
         TimeSpan duration,
-        int tickResNs = TimeClock.NS_PER_TICK,
         int systemClockMhz = 50,
         StimulusOptions? options = null)
         => BuildConfigNs(design, portMoments,
             totalNs: (long)Math.Round(duration.TotalSeconds * 1e9),
-            tickResNs: tickResNs,
             systemClockMhz: systemClockMhz,
             options: options);
 
@@ -45,13 +41,12 @@ public static class StimulusBuilder
         IrDesign design,
         List<PortMomentConfiguration>? portMoments,
         long totalNs,
-        int tickResNs = TimeClock.NS_PER_TICK,
         int systemClockMhz = 50,
         StimulusOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(design);
 
-        // Stimuli and clock edges, first in femtoseconds: the tick is chosen to land on them.
+        // Stimuli and clock edges, in femtoseconds (exact: the engine has no tick to round to).
         var timedStimuli = new List<(long Fs, IrSignal Signal, string Value, string? Part)>();
         var clockSpecs = new List<(IrSignal Port, long HalfFs, bool InitialHigh)>();
 
@@ -105,25 +100,17 @@ public static class StimulusBuilder
             clockSpecs.Add((port, Math.Max(1, (long)Math.Round(halfPeriodNs * PhysicalTime.FsPerNs)), spec.InitialHigh));
         }
 
-        // The tick lands exactly on every static delay of the design, every stimulus and
-        // every clock edge, down to 1 fs (`wait for 500 ps` or an input at 5 ns under a
-        // 10 ns request, G103).
-        long tickFs = StaticDelays.TickFs(design, tickResNs > 0 ? tickResNs * PhysicalTime.FsPerNs : PhysicalTime.DefaultTickFs);
-        foreach (long fs in timedStimuli.Select(st => st.Fs).Concat(clockSpecs.Select(c => c.HalfFs)))
-            if (fs > 0) tickFs = StaticDelays.Gcd(tickFs, fs);
-
-        ulong totalTicks = (ulong)Math.Max(1, totalNs * PhysicalTime.FsPerNs / tickFs);
-        // History instants are tick*1000+delta in a long: refuse a run that would overflow them.
-        if (totalTicks > long.MaxValue / 1000)
-            throw new InvalidOperationException(
-                $"a run of {totalNs} ns at a tick of {tickFs} fs exceeds the engine's time range; shorten the run or use rounder delays");
+        // Femtoseconds in an unsigned 64-bit count: about 5.1 hours of simulated time.
+        if (totalNs > (long)(ulong.MaxValue / (ulong)PhysicalTime.FsPerNs) || totalNs < 0)
+            throw new InvalidOperationException($"a run of {totalNs} ns exceeds the engine's time range (about 5 hours)");
+        ulong durationFs = Math.Max(1UL, (ulong)totalNs * (ulong)PhysicalTime.FsPerNs);
 
         var stimuli = timedStimuli
-            .Select(st => new StimulusEvent { Tick = (ulong)(st.Fs / tickFs), Signal = st.Signal, Value = st.Value, Part = st.Part })
-            .OrderBy(st => st.Tick)
+            .Select(st => new StimulusEvent { AtFs = (ulong)Math.Max(0, st.Fs), Signal = st.Signal, Value = st.Value, Part = st.Part })
+            .OrderBy(st => st.AtFs)
             .ToList();
         var clocks = clockSpecs
-            .Select(c => new ClockConfig { Signal = c.Port, HalfPeriodTicks = (ulong)(c.HalfFs / tickFs), InitialHigh = c.InitialHigh })
+            .Select(c => new ClockConfig { Signal = c.Port, HalfPeriodFs = (ulong)c.HalfFs, InitialHigh = c.InitialHigh })
             .ToList();
 
         // Initial values of input ports (the actual's initial value in a testbench).
@@ -138,8 +125,7 @@ public static class StimulusBuilder
         return new SimulationConfig
         {
             Design = design,
-            TotalTicks = totalTicks,
-            TickFs = tickFs,
+            DurationFs = durationFs,
             Clocks = clocks,
             Stimuli = stimuli,
             PortInitials = portInitials,

@@ -90,13 +90,14 @@ public static class SimCommand
         else
             clock = 50;
 
-        // Duration + tick resolution.
+        // Duration.
         long totalNs;
         try { totalNs = DurationParser.ParseToNs(p.Get("duration") ?? cfg.Duration ?? "1000ns"); }
         catch (FormatException ex) { Console.Error.WriteLine($"kmila sim: {ex.Message}"); return 64; }
 
-        int tickRes = p.Has("tick-res-ns") ? p.GetInt(10, "tick-res-ns") : (cfg.TickResNs ?? 10);
-        if (tickRes <= 0) tickRes = 10;
+        // v3.2.3: time is exact in femtoseconds; a tick is still accepted, and ignored.
+        if (p.Has("tick-res-ns") || cfg.TickResNs is not null)
+            Console.Error.WriteLine("kmila sim: --tick-res-ns / tickResNs is obsolete and ignored (time is exact in femtoseconds)");
 
         // Stimuli.
         List<PortMomentConfiguration> portMoments;
@@ -131,7 +132,6 @@ public static class SimCommand
             ExtraFiles = extras,
             EntryPoint = p.Get("entity", "top"),
             TotalNs = totalNs,
-            TickResNs = tickRes,
             SystemClockMhz = clock,
             Fpga = fpga,
             PortMoments = portMoments,
@@ -158,7 +158,7 @@ public static class SimCommand
             if (!string.IsNullOrWhiteSpace(testbench))
             {
                 result = await TestbenchRunner.RunAsync(
-                    topFile, extras, testbench, totalNs, tickRes, clock);
+                    topFile, extras, testbench, totalNs, clock);
             }
             else
             {
@@ -215,7 +215,7 @@ public static class SimCommand
         int assertExit = 0;
         if (assertTokens.Count > 0)
         {
-            var model = Tui.WaveModel.FromVcd(result.History.ExportToVcd(result.Entity, result.TickFs));
+            var model = Tui.WaveModel.FromVcd(result.History.ExportToVcd(result.Entity));
             List<AssertionChecker.Result> checks;
             try { checks = AssertionChecker.Evaluate(model, assertTokens); }
             catch (FormatException ex) { Console.Error.WriteLine($"kmila sim: {ex.Message}"); return 64; }
@@ -249,7 +249,7 @@ public static class SimCommand
             if (!quiet)
                 Console.Error.WriteLine(
                     $"[sim] entity={result.Entity} signals={result.SignalCount} " +
-                    $"ticks={result.TotalTicks} {result.DurationMs}ms → {outFile}");
+                    $"durationFs={result.DurationFs} {result.DurationMs}ms → {outFile}");
         }
 
         return aborted ? 1 : assertExit;
