@@ -675,7 +675,7 @@
                 }
 
                 string? condRaw = null;
-                try { condRaw = TryGetString(((dynamic)br).Condition, "RawData"); } catch { }
+                try { object? c = ((dynamic)br).Condition; condRaw = c is Interpreter.Ir.IrExpr expr ? expr.Text : TryGetString(c, "RawData"); } catch { }
                 string keyword = first ? IF : ELSIF;
                 string diaLabel = string.IsNullOrWhiteSpace(condRaw)
                     ? keyword

@@ -188,7 +188,8 @@ public static class PlantUmlFlowEmitter
             if (isElse) hasElse = true;
 
             var cond = TryGetProp(br, "Condition");
-            var rawCond = cond != null ? TryGetString(cond, "RawData") : null;
+            var rawCond = cond is Interpreter.Ir.IrExpr expr ? expr.Text
+                : cond != null ? TryGetString(cond, "RawData") : null;
             var condLabel = string.IsNullOrWhiteSpace(rawCond) ? "?" : Truncate(rawCond!.Trim(), 48);
 
             if (first)
