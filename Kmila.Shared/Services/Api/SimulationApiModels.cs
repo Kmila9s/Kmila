@@ -61,8 +61,8 @@ public sealed class SimulateRequest
     [JsonPropertyName("duration")] public int Duration { get; set; } = 1000;
     /// <summary>System clock frequency in megahertz.</summary>
     [JsonPropertyName("systemClockMhz")] public int SystemClockMhz { get; set; } = 50;
-    /// <summary>Requested tick in nanoseconds; the run narrows it to the design's static delays (the response's <c>tickFs</c>).</summary>
-    [JsonPropertyName("tickResNs")] public int TickResNs { get; set; } = 10;
+    /// <summary>Obsolete since v3.2.3 and ignored (time is exact in femtoseconds); accepted so older clients keep working.</summary>
+    [JsonPropertyName("tickResNs")] public int? TickResNs { get; set; }
     /// <summary>Scheduled input stimuli applied to ports over time.</summary>
     [JsonPropertyName("portMoments")] public List<ApiPortMoment> PortMoments { get; set; } = new();
     /// <summary>Optional inline files to write into the project before simulating.</summary>
@@ -123,10 +123,8 @@ public sealed class SimulateResponse
     [JsonPropertyName("entity")] public string Entity { get; set; } = string.Empty;
     /// <summary>Wall-clock duration of the run in milliseconds.</summary>
     [JsonPropertyName("durationMs")] public long DurationMs { get; set; }
-    /// <summary>Total number of simulated ticks.</summary>
-    [JsonPropertyName("totalTicks")] public ulong TotalTicks { get; set; }
-    /// <summary>Effective tick in femtoseconds (the requested one narrowed to the design's static delays); <c>totalTicks</c> counts these.</summary>
-    [JsonPropertyName("tickFs")] public long TickFs { get; set; }
+    /// <summary>The run's stop time, in femtoseconds (every time in a run is exact in fs).</summary>
+    [JsonPropertyName("durationFs")] public ulong DurationFs { get; set; }
     /// <summary>Number of signals captured.</summary>
     [JsonPropertyName("signalCount")] public int SignalCount { get; set; }
     /// <summary>VCD (Value Change Dump) waveform output.</summary>

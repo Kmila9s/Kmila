@@ -12,8 +12,7 @@ public class TimelineStep
 {
     /// <summary>
     /// Step time / ordinal — informational, the player iterates by index. 64-bit:
-    /// simulator-built docs store simulated time here (ns, or tick*1000+delta for the
-    /// live tape), which overflows <c>int</c> after ~2.1 s (ns) / ~2.1 ms (live).
+    /// simulator-built docs (post-run and the live tape) store the simulated time in ns.
     /// </summary>
     [JsonPropertyName("t")]
     public long T { get; set; }

@@ -17,14 +17,25 @@ public sealed class InProcessKmilaRunner : IKmilaRunner
     public InProcessKmilaRunner(bool keep = false) { _keep = keep; }
 
     /// <inheritdoc />
-    public async Task<SimulateResponse> SimulateAsync(IReadOnlyList<SourceFile> sources, SimulateRequest request, CancellationToken ct = default)
+    public Task<SimulateResponse> SimulateAsync(IReadOnlyList<SourceFile> sources, SimulateRequest request, CancellationToken ct = default) =>
+        InSandboxAsync(sources, request, (sim, r) => sim.RunAsync(r));
+
+    /// <summary>
+    /// Runs <paramref name="request"/> over <paramref name="sources"/> and returns the live run
+    /// (its full <see cref="Interpreter.Services.SignalHistory"/>, not only the VCD).
+    /// </summary>
+    public Task<HeadlessRunResult> RunAsync(IReadOnlyList<SourceFile> sources, SimulateRequest request) =>
+        InSandboxAsync(sources, request, (sim, r) => sim.RunRequestAsync(r));
+
+    private async Task<T> InSandboxAsync<T>(IReadOnlyList<SourceFile> sources, SimulateRequest request,
+        Func<HeadlessSimulator, SimulateRequest, Task<T>> run)
     {
         var project = _store.Create(null, _keep);
         try
         {
             foreach (var f in sources) project.WriteFile(f.Name, f.Content);
             request.ProjectId = project.Id;
-            return await new HeadlessSimulator(_store).RunAsync(request);
+            return await run(new HeadlessSimulator(_store), request);
         }
         finally
         {

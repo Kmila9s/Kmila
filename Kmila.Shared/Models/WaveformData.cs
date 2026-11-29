@@ -1,3 +1,4 @@
+using Interpreter.Ir;
 using Interpreter.Models;
 using Interpreter.Services;
 using Parser.Models;
@@ -18,18 +19,17 @@ public class WaveformData
 
     /// <summary>
     /// (Deprecated.) Time labels for the legacy Chart.js categorical X-axis.
-    /// The SVG viewer derives its own ruler from <see cref="TotalTicks"/> +
-    /// <see cref="TickFs"/>; kept as an empty list for JSON-shape
-    /// compatibility with older snapshot payloads.
+    /// The SVG viewer derives its own ruler from <see cref="TotalFs"/>; kept as an
+    /// empty list for JSON-shape compatibility with older snapshot payloads.
     /// </summary>
     public List<string> TimeLabels { get; init; } = new();
 
     /// <summary>
-    /// Total number of ticks in the simulation. Mutable because the live
+    /// The last instant of the run shown, in femtoseconds. Mutable because the live
     /// merge path grows the X-axis as new transitions arrive — see
     /// <see cref="MergeFrom"/>.
     /// </summary>
-    public ulong TotalTicks { get; set; }
+    public ulong TotalFs { get; set; }
 
     /// <summary>
     /// Per-signal append watermark used by the live merge path. Indexed by
@@ -38,13 +38,13 @@ public class WaveformData
     /// System.Text.Json's default public-only contract leaves it alone —
     /// snapshots round-trip through <see cref="SerializedForm"/> only.
     /// </summary>
-    private readonly Dictionary<Variable, int> _liveWatermarks = new();
+    private readonly Dictionary<IrSignal, int> _liveWatermarks = new();
 
     /// <summary>Rows of each live signal (one, or one per record field), computed once.</summary>
-    private readonly Dictionary<Variable, IReadOnlyList<WaveRow>> _liveRows = new();
+    private readonly Dictionary<IrSignal, IReadOnlyList<WaveRow>> _liveRows = new();
 
     /// <summary>The waveform rows each live signal feeds (aligned with <see cref="_liveRows"/>).</summary>
-    private readonly Dictionary<Variable, WaveformSignal[]> _liveSignals = new();
+    private readonly Dictionary<IrSignal, WaveformSignal[]> _liveSignals = new();
 
     /// <summary>
     /// Name → signal index for O(1) lookup during the live <see cref="MergeFrom"/>
@@ -57,26 +57,14 @@ public class WaveformData
     /// </summary>
     private Dictionary<string, WaveformSignal>? _byName;
 
-    /// <summary>
-    /// Femtoseconds per tick (the run's effective tick, <c>SimulationConfig.TickFs</c>).
-    /// The waveform itself is drawn in whole nanoseconds (<see cref="NsAt(ulong)"/>).
-    /// </summary>
-    public long TickFs { get; init; } = PhysicalTime.DefaultTickFs;
+    /// <summary>The instant <paramref name="fs"/> in whole nanoseconds (rounded down): the waveform is drawn in ns.</summary>
+    public static long NsAt(ulong fs) => (long)(fs / (ulong)PhysicalTime.FsPerNs);
 
-    /// <summary>The time in whole nanoseconds (rounded down) of tick <paramref name="tick"/> under a tick of <paramref name="tickFs"/> fs.</summary>
-    public static long NsAt(ulong tick, long tickFs) => (long)(tick * (ulong)Math.Max(1, tickFs) / PhysicalTime.FsPerNs);
+    /// <summary>The instant, in femtoseconds, of time <paramref name="ns"/>.</summary>
+    public static ulong FsAt(double ns) => ns <= 0 ? 0 : (ulong)(ns * PhysicalTime.FsPerNs);
 
-    /// <summary>The time in whole nanoseconds of tick <paramref name="tick"/>.</summary>
-    public long NsAt(ulong tick) => NsAt(tick, TickFs);
-
-    /// <summary>The tick at time <paramref name="ns"/> (the last tick at or before it) under a tick of <paramref name="tickFs"/> fs.</summary>
-    public static ulong TickAt(double ns, long tickFs) => ns <= 0 ? 0 : (ulong)(ns * PhysicalTime.FsPerNs / Math.Max(1, tickFs));
-
-    /// <summary>The tick at time <paramref name="ns"/> (the last tick at or before it).</summary>
-    public ulong TickAt(double ns) => TickAt(ns, TickFs);
-
-    /// <summary>The length of the run in whole nanoseconds.</summary>
-    public long TotalNs => NsAt(TotalTicks);
+    /// <summary>The length of the run in whole nanoseconds, its last instant included.</summary>
+    public long TotalNs => NsAt(TotalFs) + 1;
 
     /// <summary>
     /// Maximum transitions retained per signal in the LIVE incremental merge
@@ -106,8 +94,7 @@ public class WaveformData
     {
         var payload = new SerializedForm
         {
-            TotalTicks  = TotalTicks,
-            TickFs      = TickFs,
+            TotalFs     = TotalFs,
             Signals     = Signals
         };
         return System.Text.Json.JsonSerializer.Serialize(payload,
@@ -128,9 +115,9 @@ public class WaveformData
             {
                 Signals     = payload.Signals ?? new(),
                 TimeLabels  = new(),
-                TotalTicks  = payload.TotalTicks,
-                // Snapshots stored before v3.2.0 carry the tick in ns.
-                TickFs      = payload.TickFs > 0 ? payload.TickFs : Math.Max(1, payload.TimescaleNs) * PhysicalTime.FsPerNs,
+                // Snapshots stored before v3.2.3 count ticks: of TickFs fs, or (before v3.2.0) of TimescaleNs ns.
+                TotalFs     = payload.TotalFs > 0 ? payload.TotalFs
+                    : payload.TotalTicks * (ulong)(payload.TickFs > 0 ? payload.TickFs : Math.Max(1, payload.TimescaleNs) * PhysicalTime.FsPerNs),
             };
         }
         catch
@@ -145,11 +132,16 @@ public class WaveformData
     /// </summary>
     private sealed class SerializedForm
     {
-        /// <summary>Total simulated ticks captured by the waveform.</summary>
+        /// <summary>The last instant captured by the waveform, in femtoseconds.</summary>
+        public ulong TotalFs { get; set; }
+        /// <summary>Ticks captured, as snapshots stored before v3.2.3 wrote it (read only).</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         public ulong TotalTicks { get; set; }
-        /// <summary>Femtoseconds per tick.</summary>
+        /// <summary>Femtoseconds per tick, as snapshots stored before v3.2.3 wrote it (read only).</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         public long TickFs { get; set; }
         /// <summary>Nanoseconds per tick, as snapshots stored before v3.2.0 wrote it (read only).</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         public int TimescaleNs { get; set; }
         /// <summary>Per-signal sampled transitions.</summary>
         public List<WaveformSignal>? Signals { get; set; }
@@ -159,11 +151,10 @@ public class WaveformData
     /// Creates an empty live waveform that callers grow incrementally by
     /// calling <see cref="MergeFrom"/> on each progress tick. The Editor
     /// uses this for real-time display — the SVG viewer reads
-    /// <see cref="Signals"/> and <see cref="TotalTicks"/> on every render
+    /// <see cref="Signals"/> and <see cref="TotalFs"/> on every render
     /// and so picks up appended transitions automatically.
     /// </summary>
-    public static WaveformData CreateEmpty(long tickFs)
-        => new WaveformData { TickFs = tickFs };
+    public static WaveformData CreateEmpty() => new();
 
     /// <summary>
     /// Appends transitions that have arrived in <paramref name="history"/>
@@ -182,7 +173,7 @@ public class WaveformData
         var trackedSignals = history.GetTrackedSignals();
         bool addedSignal = false;
         bool appendedAny = false;
-        long maxTimeMoment = 0;
+        ulong maxFs = 0;
 
         // Lazily build the name→signal index from whatever is already in
         // Signals (e.g. after a snapshot reload), then keep it in sync below.
@@ -207,9 +198,9 @@ public class WaveformData
                     sig = new WaveformSignal
                     {
                         Name = row.Name,
-                        DataType = GetSignalDataType(row.Meta),
-                        BitWidth = GetBitWidth(row.Meta),
-                        PortType = signal.IsPort ? signal.PortType.ToString() : "INTERNAL"
+                        DataType = row.DataType,
+                        BitWidth = row.BitWidth,
+                        PortType = PortTypeOf(signal)
                     };
                     Signals.Add(sig);
                     _byName[row.Name] = sig;
@@ -221,11 +212,10 @@ public class WaveformData
             int from = _liveWatermarks.GetValueOrDefault(signal, 0);
             // Capture so the inner closure can flip the outer-scope flag.
             bool localAppended = false;
-            int newCount = history.ReadSince(signal, from, (timeMoment, raw) =>
+            int newCount = history.ReadSince(signal, from, (time, raw) =>
             {
-                if (timeMoment > maxTimeMoment) maxTimeMoment = timeMoment;
-                ulong tick = (ulong)(timeMoment / 1000);
-                long ns = NsAt(tick);
+                if (time.Fs > maxFs) maxFs = time.Fs;
+                long ns = NsAt(time.Fs);
                 for (int r = 0; r < rows.Count; r++)
                     localAppended |= AppendLive(sigs[r], ns, rows[r].Project(raw));
             });
@@ -252,9 +242,7 @@ public class WaveformData
         }
 
         // Grow the X-axis to whatever we've now seen.
-        ulong maxTick = maxTimeMoment > 0 ? (ulong)(maxTimeMoment / 1000) : 0;
-        ulong observed = maxTick + 1;
-        if (observed > TotalTicks) TotalTicks = observed;
+        if (maxFs > TotalFs) TotalFs = maxFs;
 
         // Re-sort the signal list when new entries appeared so the Y-order
         // (IN → OUT → INOUT → INTERNAL, alphabetical inside each group)
@@ -275,7 +263,7 @@ public class WaveformData
 
     /// <summary>
     /// Appends one live sample to <paramref name="sig"/> with the step-function
-    /// rules: same-tick deltas keep the last value, an unchanged state is skipped.
+    /// rules: samples in the same nanosecond keep the last value, an unchanged state is skipped.
     /// True when the transition list changed.
     /// </summary>
     private static bool AppendLive(WaveformSignal sig, long ns, object? value, int sourceLine = 0)
@@ -290,7 +278,7 @@ public class WaveformData
         // A std_logic keeps its character too, so a metavalue shows as itself (Z, U, W…), not X.
         string? bits = sig.DataType is "std_logic_vector" or "std_logic" ? value?.ToString() : null;
 
-        // Same-tick collapse: deltas inside one tick → keep last.
+        // Same-ns collapse: deltas (and sub-ns instants) inside one drawn ns → keep last.
         if (transitions.Count > 0 && transitions[^1].TimeNs == ns)
         {
             transitions[^1] = new WaveformTransition(ns, val, lbl, sourceLine, bits);
@@ -304,137 +292,142 @@ public class WaveformData
         return true;
     }
 
+    /// <summary>
+    /// The row order of a port type (<see cref="PortTypeOf"/>): inputs first, then outputs
+    /// (and buffers), then bidirectional, and finally internal signals.
+    /// </summary>
     private static int SortOrderForPortString(string port) => port switch
     {
         "IN"    => 0,
-        "OUT"   => 1,
+        "OUT" or "BUFFER" => 1,
         "INOUT" => 2,
         _       => 3
     };
 
     /// <summary>
-    /// Creates WaveformData from a SignalHistory produced by the simulation engine.
-    /// Collapses the tick*1000+delta encoding to tick-level transitions.
+    /// Creates WaveformData from a SignalHistory produced by the simulation engine,
+    /// collapsing the deltas of each drawn nanosecond to its last value.
     /// </summary>
     /// <param name="history">The signal history produced by the VHDL simulation engine.</param>
-    /// <param name="tickFs">Femtoseconds per tick (the run's effective tick).</param>
     /// <returns>A new <see cref="WaveformData"/> instance with chart-ready signal data and time labels.</returns>
-    public static WaveformData FromSignalHistory(SignalHistory history, long tickFs)
+    public static WaveformData FromSignalHistory(SignalHistory history)
     {
         // Retrieve all signals being tracked and determine the simulation time boundaries
         var trackedSignals = history.GetTrackedSignals();
-        var (minTime, maxTime) = history.GetTimeRange();
-
-        // Determine tick range from the time encoding (timeMoment = tick * 1000 + delta).
-        // The engine encodes each time moment as tick*1000+delta to support multiple
-        // signal changes within the same tick (delta events).
-        ulong maxTick = maxTime > 0 ? (ulong)(maxTime / 1000) : 0;
-        ulong totalTicks = maxTick + 1;
+        var (_, maxTime) = history.GetTimeRange();
 
         var waveformSignals = new List<WaveformSignal>();
 
         // Process each signal sorted by port type (IN first, then OUT, INOUT, INTERNAL)
         // and alphabetically within each group
-        foreach (var signal in trackedSignals.OrderBy(s => GetSortOrder(s)).ThenBy(s => s.Name))
+        foreach (var signal in trackedSignals.OrderBy(s => SortOrderForPortString(PortTypeOf(s))).ThenBy(s => s.Name))
         {
             // Phase B+ Deep AST: pull the detailed history including per-
             // transition source lines. Falls back to a 0 source line when
             // the underlying recording wasn't tagged (synthetic / legacy).
             var rawHistory = history.GetSignalHistoryDetailed(signal);
             if (rawHistory.Count == 0) continue;
-            string portType = signal.IsPort ? signal.PortType.ToString() : "INTERNAL";
+            string portType = PortTypeOf(signal);
 
             foreach (var row in RowsOf(signal))
-                waveformSignals.Add(BuildSignal(row.Name, row.Meta, portType, rawHistory, tickFs, row.Project));
+                waveformSignals.Add(BuildSignal(row, portType, rawHistory));
         }
 
         return new WaveformData
         {
             Signals = waveformSignals,
-            TotalTicks = totalTicks,
-            TickFs = tickFs
+            TotalFs = maxTime.Fs,
         };
     }
 
     /// <summary>A waveform row of a signal: its name, type/width source and how its value is taken from the signal's.</summary>
-    private sealed record WaveRow(string Name, Variable Meta, Func<object?, object?> Project);
+    private sealed record WaveRow(string Name, string DataType, int BitWidth, Func<object?, object?> Project);
 
     /// <summary>
     /// The rows a signal shows: itself, or — for a record — one row per field
     /// (<c>c.cnt</c>, <c>q.a.lo</c>) decoded with the field's type. Shared by the
     /// one-shot and the live builders.
     /// </summary>
-    private static IReadOnlyList<WaveRow> RowsOf(Variable signal)
+    private static IReadOnlyList<WaveRow> RowsOf(IrSignal signal)
     {
-        if (signal.Layout is not { } layout) return [new WaveRow(signal.Name, signal, v => v)];
+        if (signal.Layout is not { } layout) return [new WaveRow(signal.Name, DataTypeOf(signal), BitWidthOf(signal), v => v)];
         return layout.Leaves().Select(leaf =>
         {
             string name = $"{signal.Name}.{leaf.Path}";
             var field = leaf.Field;
             int at = leaf.Offset;
-            return new WaveRow(name, FieldCodec.Template(field, name),
+            var meta = FieldCodec.Template(field, name);
+            return new WaveRow(name, GetSignalDataType(meta), GetBitWidth(meta),
                 v => FieldCodec.Slice(v, at, field.Width) is { } bits ? FieldCodec.DecodeValue(field, bits) : null);
         }).ToList();
     }
 
     /// <summary>
-    /// One waveform row from a signal's history: <paramref name="project"/>
-    /// takes the row's value out of each recorded value (the whole value, or a
-    /// record field), <paramref name="meta"/> gives its type and width.
+    /// One waveform row from a signal's history: the row's projection takes its value out
+    /// of each recorded value (the whole value, or a record field).
     /// </summary>
-    private static WaveformSignal BuildSignal(string name, Variable meta, string portType,
-        List<(long TimeMoment, object Value, int SourceLine)> rawHistory, long tickFs,
-        Func<object?, object?> project)
+    private static WaveformSignal BuildSignal(WaveRow row, string portType,
+        List<(SimTime Time, object Value, int SourceLine)> rawHistory)
     {
-        // Classify the signal for chart rendering
-        var dataType = GetSignalDataType(meta);
-        int bitWidth = GetBitWidth(meta);
-
         // One forward pass over the raw history with the live builder's rules
         // (same-tick deltas keep the last value and its source line; an
         // unchanged state is skipped).
-        var sig = new WaveformSignal { Name = name, DataType = dataType, BitWidth = bitWidth, PortType = portType };
+        var sig = new WaveformSignal { Name = row.Name, DataType = row.DataType, BitWidth = row.BitWidth, PortType = portType };
         foreach (var entry in rawHistory)
-            AppendLive(sig, NsAt((ulong)(entry.TimeMoment / 1000), tickFs), project(entry.Value), entry.SourceLine);
+            AppendLive(sig, NsAt(entry.Time.Fs), row.Project(entry.Value), entry.SourceLine);
         return sig;
     }
 
     /// <summary>
-    /// Resolves a signal's value at an absolute simulation <paramref name="tick"/>
+    /// Resolves a signal's value at the instant <paramref name="fs"/>
     /// using last-write-wins step semantics (the nearest transition at or before
     /// the cursor). Shared by the schematic's Debug-mode wire colouring and the
     /// waveform viewer's value column so both read values identically. Returns
     /// the numeric value and the pre-formatted label (hex/decimal for buses),
     /// both <c>null</c> when the signal has no sample yet at that time.
     /// </summary>
-    public (double? Value, string? Label) ValueAt(WaveformSignal signal, ulong tick)
-        => signal.ValueAtNs(NsAt(tick));
+    public static (double? Value, string? Label) ValueAt(WaveformSignal signal, ulong fs)
+        => signal.ValueAtNs(NsAt(fs));
 
     /// <summary>
-    /// The full transition in effect at <paramref name="tick"/> (last-write-wins,
+    /// The full transition in effect at the instant <paramref name="fs"/> (last-write-wins,
     /// nearest at or before), or <c>null</c> when the signal has no sample yet.
     /// Unlike <see cref="ValueAt"/> this exposes the raw per-bit string
     /// (<see cref="WaveformTransition.Bits"/>) so callers can re-format the value
     /// in any radix (dec / hex / bin / oct) rather than being limited to the
     /// pre-formatted hex label.
     /// </summary>
-    public WaveformTransition? TransitionAt(WaveformSignal signal, ulong tick)
-        => signal.TransitionAtOrBefore(NsAt(tick));
+    public static WaveformTransition? TransitionAt(WaveformSignal signal, ulong fs)
+        => signal.TransitionAtOrBefore(NsAt(fs));
 
-    /// <summary>
-    /// Determines the sort order for a signal based on its port type.
-    /// Inputs are displayed first, then outputs, then bidirectional, and finally internal signals.
-    /// </summary>
-    /// <param name="signal">The variable/signal to evaluate.</param>
-    /// <returns>An integer sort key: 0 for IN, 1 for OUT, 2 for INOUT, 3 for internal/unknown.</returns>
     /// <summary>
     /// Waveform classification for a simulator signal — the exact metadata
     /// <see cref="FromSignalHistory"/> / <see cref="MergeFrom"/> assign. Shared with
     /// the on-disk trace store so archived transitions are converted identically.
     /// </summary>
-    public static (string DataType, int BitWidth, string PortType) DescribeSignal(Variable signal)
-        => (GetSignalDataType(signal), GetBitWidth(signal),
-            signal.IsPort ? signal.PortType.ToString() : "INTERNAL");
+    public static (string DataType, int BitWidth, string PortType) DescribeSignal(IrSignal signal)
+        => (DataTypeOf(signal), BitWidthOf(signal), PortTypeOf(signal));
+
+    /// <summary>The port direction shown for a signal (<c>IN</c>, <c>OUT</c>, <c>INOUT</c>, <c>BUFFER</c>), or <c>INTERNAL</c>.</summary>
+    public static string PortTypeOf(IrSignal signal) =>
+        signal is { Kind: IrObjectKind.Port, PortMode: { } mode } ? mode.ToString().ToUpperInvariant() : "INTERNAL";
+
+    /// <summary>The chart data type of a signal: the rules of <see cref="GetSignalDataType"/> over the IR's type.</summary>
+    private static string DataTypeOf(IrSignal signal) => signal.Type switch
+    {
+        IrTypeKind.Logic or IrTypeKind.Bit or IrTypeKind.Boolean => "std_logic",
+        IrTypeKind.LogicVector => "std_logic_vector",
+        IrTypeKind.Integer => "integer",
+        _ => signal.Width > 1 ? "std_logic_vector" : "std_logic",
+    };
+
+    /// <summary>The bit width of a signal: the rules of <see cref="GetBitWidth"/> over the IR.</summary>
+    private static int BitWidthOf(IrSignal signal)
+    {
+        if (signal.EnumLiterals is not null) return Math.Max(signal.Width, 2);
+        if (signal.Width > 0) return signal.Width;
+        return signal.Type == IrTypeKind.Integer ? 32 : 1;
+    }
 
     /// <summary>Chart value for a raw history value (see <see cref="ConvertToChartValue"/>).</summary>
     internal static double? ChartValue(object? value, string dataType, int bitWidth)
@@ -444,20 +437,8 @@ public class WaveformData
     internal static string? DisplayLabel(object? value, string dataType, int bitWidth)
         => FormatDisplayLabel(value, dataType, bitWidth);
 
-    private static int GetSortOrder(Variable signal)
-    {
-        if (!signal.IsPort) return 3; // internal signals last
-        return signal.PortType switch
-        {
-            PortType.IN => 0,
-            PortType.OUT or PortType.BUFFER => 1,
-            PortType.INOUT => 2,
-            _ => 3
-        };
-    }
-
     /// <summary>
-    /// Maps a VHDL variable's type to a simplified chart data type string.
+    /// Maps a record field's type to a simplified chart data type string.
     /// </summary>
     /// <param name="signal">The variable/signal whose type to classify.</param>
     /// <returns>
@@ -917,10 +898,10 @@ public sealed class BitSliceArchive : ITransitionArchive
 
 /// <summary>
 /// Incremental form of <see cref="WaveformData.FromSignalHistory"/>'s per-signal
-/// collapse: feed raw (timeMoment = tick*1000+delta, value, line) samples in time
-/// order; same-tick deltas replace the pending transition (last write wins), a
+/// collapse: feed raw (moment, value, line) samples in time order; samples in the
+/// same drawn nanosecond replace the pending transition (last write wins), a
 /// value equal to the previous one is skipped. A transition becomes FINAL — and is
-/// returned — only once a later tick produces a new one; <see cref="Flush"/>
+/// returned — only once a later nanosecond produces a new one; <see cref="Flush"/>
 /// releases the last pending one. Used by the trace store so archived history is
 /// exactly what the in-memory builder would have produced.
 /// </summary>
@@ -928,37 +909,33 @@ public sealed class WaveformTransitionCollapser
 {
     private readonly string _dataType;
     private readonly int _bitWidth;
-    private readonly long _tickFs;
     private bool _hasPending;
     private WaveformTransition _pending;
-    private ulong _lastTick;
     private double? _prevVal;
     private string? _prevLbl;
 
     /// <summary>Creates a collapser for one signal.</summary>
-    public WaveformTransitionCollapser(string dataType, int bitWidth, long tickFs)
+    public WaveformTransitionCollapser(string dataType, int bitWidth)
     {
         _dataType = dataType;
         _bitWidth = bitWidth;
-        _tickFs = tickFs;
     }
 
     /// <summary>
     /// Feeds one raw sample. Returns true (with <paramref name="finalized"/>) when
     /// the previously pending transition became final.
     /// </summary>
-    public bool Add(long timeMoment, object? value, int sourceLine, out WaveformTransition finalized)
+    public bool Add(SimTime time, object? value, int sourceLine, out WaveformTransition finalized)
     {
         finalized = default;
-        ulong tick = (ulong)(timeMoment / 1000);
-        long ns = WaveformData.NsAt(tick, _tickFs);
+        long ns = WaveformData.NsAt(time.Fs);
         double? val = WaveformData.ChartValue(value, _dataType, _bitWidth);
         string? lbl = (_dataType != "std_logic" && value != null)
             ? WaveformData.DisplayLabel(value, _dataType, _bitWidth)
             : null;
         string? bits = _dataType is "std_logic_vector" or "std_logic" ? value?.ToString() : null;
 
-        if (_hasPending && _lastTick == tick)
+        if (_hasPending && _pending.TimeNs == ns)
         {
             _pending = new WaveformTransition(ns, val, lbl, sourceLine, bits);
             _prevVal = val; _prevLbl = lbl;
@@ -971,7 +948,7 @@ public sealed class WaveformTransitionCollapser
         if (released) finalized = _pending;
         _pending = new WaveformTransition(ns, val, lbl, sourceLine, bits);
         _hasPending = true;
-        _lastTick = tick; _prevVal = val; _prevLbl = lbl;
+        _prevVal = val; _prevLbl = lbl;
         return released;
     }
 

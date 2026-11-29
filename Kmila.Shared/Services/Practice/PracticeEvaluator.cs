@@ -268,7 +268,7 @@ public class PracticeEvaluator
                 {
                     try
                     {
-                        await builder.RunSimulationAsync(test.Inputs, test.Duration, test.SystemClockMhz);
+                        await builder.RunSimulationAsync(test.Inputs, test.DurationNs, test.SystemClockMhz);
                     }
                     catch (Exception runEx)
                     {
@@ -308,7 +308,7 @@ public class PracticeEvaluator
 
                 var history = await tcs.Task;
                 if (history == null) return null;
-                return WaveformData.FromSignalHistory(history, builder.LastTickFs);
+                return WaveformData.FromSignalHistory(history);
             }
             finally
             {

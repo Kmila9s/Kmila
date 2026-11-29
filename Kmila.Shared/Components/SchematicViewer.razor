@@ -2445,7 +2445,7 @@ else
             if (sig != null)
             {
                 // Shared value-at-cursor lookup (binary search, last-write-wins).
-                var (v, _) = Waveform.ValueAt(sig, Cursor.CursorTick);
+                var (v, _) = WaveformData.ValueAt(sig, Cursor.CursorFs);
                 if (v.HasValue) return v.Value >= 0.5 ? "#10b981" : "#64748b";
                 return "#f59e0b";
             }
@@ -2728,7 +2728,7 @@ else
         if (_layout == null || Waveform == null) return "";
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         var sb = new System.Text.StringBuilder();
-        long cursorNs = Waveform.NsAt(Cursor.CursorTick);
+        long cursorNs = WaveformData.NsAt(Cursor.CursorFs);
         foreach (var wire in _layout.Wires)
         {
             if (!_netById.TryGetValue(wire.NetId, out var net) || wire.Points.Count == 0) continue;

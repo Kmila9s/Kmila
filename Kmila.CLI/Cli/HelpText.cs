@@ -51,7 +51,7 @@ public static class HelpText
           --duration <N[unit]>     Simulated duration. Unit: fs|ps|ns|us|ms|s
                                    (default ns). E.g. 50ns, 1us, 2000.  Default: 1000ns.
           --clockMHZ <int>         System clock in MHz. Default: from --fpga, else 50.
-          --tick-res-ns <int>      Tick resolution in ns. Default: 10.
+          --tick-res-ns <int>      Obsolete and ignored: time is exact in femtoseconds.
 
         TARGET
           --fpga <model>           FPGA device (e.g. EP4CE6, iCE40HX8K). Sets the

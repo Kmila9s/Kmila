@@ -199,27 +199,6 @@
 
                 <div class="settings-row">
                     <div class="settings-row__label">
-                        <strong>@Traductor.T("SETTINGS_TICK_RES_TITLE")</strong>
-                        <small>@Traductor.T("SETTINGS_TICK_RES_HINT")</small>
-                    </div>
-                    <div class="settings-row__control">
-                        <select class="form-select form-select-sm"
-                                value="@_tickMode.ToToken()"
-                                @onchange="OnTickModeChanged">
-                            <option value="default">@Traductor.T("SETTINGS_TICK_RES_DEFAULT")</option>
-                            <option value="high">@Traductor.T("SETTINGS_TICK_RES_HIGH")</option>
-                            <option value="adaptive">@Traductor.T("SETTINGS_TICK_RES_ADAPTIVE")</option>
-                        </select>
-                    </div>
-                </div>
-                <p class="settings-card__hint">@Traductor.T(_tickMode switch {
-                    TickResolutionMode.HighPrecision => "SETTINGS_TICK_RES_HIGH_DESC",
-                    TickResolutionMode.Adaptive      => "SETTINGS_TICK_RES_ADAPTIVE_DESC",
-                    _                                 => "SETTINGS_TICK_RES_DEFAULT_DESC"
-                })</p>
-
-                <div class="settings-row">
-                    <div class="settings-row__label">
                         <strong>@Traductor.T("SETTINGS_LIVE_REPLAY_TITLE")</strong>
                         <small>@Traductor.T("SETTINGS_LIVE_REPLAY_HINT")</small>
                     </div>
@@ -1071,13 +1050,6 @@
     private string _pendingImportName = string.Empty;
 
     /// <summary>
-    /// Current simulation tick-resolution mode. Loaded from AppSettings on
-    /// init, written back on change. Default mode is assumed when the
-    /// setting is missing or unreadable so Run never blocks on this.
-    /// </summary>
-    private TickResolutionMode _tickMode = TickResolutionMode.Default;
-
-    /// <summary>
     /// Current LibraryCompiler build-policy mode. Loaded from AppSettings,
     /// written back on change, and applied directly to the singleton
     /// LibraryCompiler so the next Build picks it up without restart.
@@ -1169,12 +1141,6 @@
         _learnCompleted = await LearnProgress.TotalCompletedAsync();
         _projects = (await ProjectsRepo.GetListAsync()) ?? new();
 
-        // Hydrate the tick-mode dropdown from the persisted setting. Unknown
-        // or missing values resolve to Default — safer than surfacing the
-        // load failure on the Settings page.
-        var raw = await DbContext.GetSettingAsync(AppSettings.KEY_TICK_RESOLUTION_MODE);
-        _tickMode = TickResolutionModeExtensions.ParseToken(raw);
-
         // Same for the library-build mode. The startup hook in Program.cs
         // already applied this to the singleton LibraryCompiler — we just
         // mirror it here so the dropdown shows the right value.
@@ -1224,18 +1190,6 @@
         if (!string.IsNullOrWhiteSpace(apiPortRaw)) _localApiPort = apiPortRaw;
         _localApiBindLan = (await DbContext.GetSettingAsync(AppSettings.KEY_LOCAL_API_BIND_LAN)) == "true";
         _localApiToken   = await DbContext.GetSettingAsync(AppSettings.KEY_LOCAL_API_TOKEN) ?? string.Empty;
-    }
-
-    /// <summary>
-    /// Persist the new mode immediately so the next Run picks it up — no
-    /// Save/Apply button. Writes the token form (not the int) to keep the
-    /// AppSettings value human-readable and version-stable.
-    /// </summary>
-    private async Task OnTickModeChanged(ChangeEventArgs e)
-    {
-        _tickMode = TickResolutionModeExtensions.ParseToken(e.Value?.ToString());
-        await DbContext.SetSettingAsync(AppSettings.KEY_TICK_RESOLUTION_MODE, _tickMode.ToToken());
-        StateHasChanged();
     }
 
     /// <summary>

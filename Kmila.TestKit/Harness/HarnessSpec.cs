@@ -6,11 +6,11 @@ namespace Kmila.TestKit.Harness;
 /// <summary>A DUT port as the harness drives or observes it: name, width and whether it is a vector.</summary>
 public sealed record HarnessPort(string Name, int Width, bool IsVector);
 
-/// <summary>A clock the harness toggles: initial level at t=0, then every half period.</summary>
-public sealed record HarnessClock(string Port, long HalfPeriodNs, bool InitialHigh);
+/// <summary>A clock the harness toggles: initial level at t=0, then every half period (fs).</summary>
+public sealed record HarnessClock(string Port, ulong HalfPeriodFs, bool InitialHigh);
 
-/// <summary>An input value applied at an absolute time (events need not be ordered).</summary>
-public sealed record HarnessEvent(long TimeNs, string Port, string Value);
+/// <summary>An input value applied at an absolute time in fs (events need not be ordered).</summary>
+public sealed record HarnessEvent(ulong TimeFs, string Port, string Value);
 
 /// <summary>
 /// Language-neutral description of a testbench that reproduces one Kmila run on
@@ -25,24 +25,20 @@ public sealed record HarnessSpec(
     IReadOnlyList<HarnessClock> Clocks,
     IReadOnlyList<HarnessEvent> Events,
     IReadOnlyDictionary<string, string> Initials,
-    long DurationNs)
+    ulong DurationFs)
 {
     /// <summary>The harness for <paramref name="config"/>: its design's ports, clocks, inputs and length.</summary>
     public static HarnessSpec From(SimulationConfig config)
     {
-        long tickFs = config.TickFs;
-        if (tickFs % PhysicalTime.FsPerNs != 0)
-            throw new NotSupportedException($"harness: a tick of {tickFs} fs is not a whole number of ns");
-        long Ns(ulong ticks) => (long)ticks * (tickFs / PhysicalTime.FsPerNs);
         if (config.Stimuli.Any(s => s.Part is not null))
             throw new NotSupportedException("harness: stimulus on part of a port (v(3), p.f) is not reproduced");
         return new HarnessSpec(
             config.Design.Name,
-            config.Design.Ports.Select(p => new HarnessPort(p.Name, p.Width,
+            config.Design.Ports.Select(p => new HarnessPort(p.Name, Math.Max(1, p.Width),
                 p.Type == IrTypeKind.LogicVector || p.Width > 1)).ToList(),
-            config.Clocks.Select(c => new HarnessClock(c.Signal.Name, Ns(c.HalfPeriodTicks), c.InitialHigh)).ToList(),
-            config.Stimuli.Select(s => new HarnessEvent(Ns(s.Tick), s.Signal.Name, s.Value)).ToList(),
+            config.Clocks.Select(c => new HarnessClock(c.Signal.Name, c.HalfPeriodFs, c.InitialHigh)).ToList(),
+            config.Stimuli.Select(s => new HarnessEvent(s.AtFs, s.Signal.Name, s.Value)).ToList(),
             config.PortInitials.ToDictionary(s => s.Signal.Name, s => s.Value, StringComparer.OrdinalIgnoreCase),
-            Ns(config.TotalTicks));
+            config.DurationFs);
     }
 }

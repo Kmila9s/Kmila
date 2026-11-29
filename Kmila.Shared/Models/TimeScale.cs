@@ -29,3 +29,19 @@ public enum TimeScale : int
     /// </summary>
     H
 }
+
+/// <summary>Conversions of <see cref="TimeScale"/>.</summary>
+public static class TimeScaleExtensions
+{
+    /// <summary>Nanoseconds in one unit of <paramref name="scale"/>.</summary>
+    public static long NsPerUnit(this TimeScale scale) => scale switch
+    {
+        TimeScale.NS => 1L,
+        TimeScale.US => 1_000L,
+        TimeScale.MS => 1_000_000L,
+        TimeScale.S  => 1_000_000_000L,
+        TimeScale.M  => 60_000_000_000L,
+        TimeScale.H  => 3_600_000_000_000L,
+        _            => 1L,
+    };
+}

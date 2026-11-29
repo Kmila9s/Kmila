@@ -93,20 +93,21 @@ public static class SliceHelper
     }
 
     /// <summary>
-    /// Range-aware <see cref="Extract"/>. When <paramref name="port"/> carries a
-    /// declared range (e.g. <c>(0 to 3)</c> or <c>(7 downto 4)</c>), the slice
-    /// indices are mapped through the engine's own <see cref="Variable.SliceToSpan"/>
-    /// so the extracted bits honour to/downto and non-zero low bounds. Without a
-    /// declared range it delegates to the legacy downto-0 <see cref="Extract"/>,
-    /// so existing (bare-string) behaviour is unchanged.
+    /// Range-aware <see cref="Extract"/>. When the port has a declared <paramref name="range"/>
+    /// (e.g. <c>(0 to 3)</c> or <c>(7 downto 4)</c>), the slice indices are mapped through the
+    /// engine's index rule (<see cref="Variable.OffsetInRange"/>) so the extracted bits honour
+    /// to/downto and non-zero low bounds. Without one it delegates to the legacy downto-0
+    /// <see cref="Extract"/>, so existing (bare-string) behaviour is unchanged.
     /// </summary>
-    public static string Extract(string fullValue, BitSlice? slice, Variable? port)
+    public static string Extract(string fullValue, BitSlice? slice, Interpreter.Ir.IrRange? range)
     {
-        if (slice is null || port is null || !port.HasDeclaredRange)
+        if (slice is null || range is null)
             return Extract(fullValue, slice);
         if (string.IsNullOrEmpty(fullValue)) return string.Empty;
         int width = fullValue.Length;
-        var (startPos, w) = port.SliceToSpan(slice.Value.High, slice.Value.Low, width);
+        int offHigh = Variable.OffsetInRange(range.Left, range.Downto, slice.Value.High);
+        int offLow = Variable.OffsetInRange(range.Left, range.Downto, slice.Value.Low);
+        int startPos = Math.Min(offHigh, offLow), w = Math.Abs(slice.Value.High - slice.Value.Low) + 1;
         if (startPos < 0 || w <= 0 || startPos + w > width) return string.Empty;
         return fullValue.Substring(startPos, w);
     }
@@ -157,15 +158,14 @@ public static class SliceHelper
     }
 
     /// <summary>
-    /// Range-aware <see cref="Compose"/>. When <paramref name="port"/> carries a
-    /// declared range, each slice bit is placed through the engine's
-    /// <see cref="Variable.IndexToOffset"/> so composition honours to/downto and
-    /// non-zero low bounds. Without a declared range it delegates to the legacy
-    /// downto-0 <see cref="Compose"/>.
+    /// Range-aware <see cref="Compose"/>. When the port has a declared <paramref name="range"/>,
+    /// each slice bit is placed through the engine's index rule (<see cref="Variable.OffsetInRange"/>)
+    /// so composition honours to/downto and non-zero low bounds. Without one it delegates to the
+    /// legacy downto-0 <see cref="Compose"/>.
     /// </summary>
-    public static string Compose(int portWidth, IEnumerable<KeyValuePair<BitSlice, string>> contributions, Variable? port)
+    public static string Compose(int portWidth, IEnumerable<KeyValuePair<BitSlice, string>> contributions, Interpreter.Ir.IrRange? range)
     {
-        if (port is null || !port.HasDeclaredRange)
+        if (range is null)
             return Compose(portWidth, contributions);
         if (portWidth <= 0) return string.Empty;
         var buf = new char[portWidth];
@@ -183,7 +183,7 @@ public static class SliceHelper
             for (int b = 0; b < sw; b++)
             {
                 int bit = slice.High - b;
-                int pos = port.IndexToOffset(bit, portWidth);
+                int pos = Variable.OffsetInRange(range.Left, range.Downto, bit);
                 if (pos < 0 || pos >= portWidth) continue;
                 buf[pos] = norm[b];
             }

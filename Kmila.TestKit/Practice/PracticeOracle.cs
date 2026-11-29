@@ -44,7 +44,6 @@ public static class PracticeOracle
     private static async Task<OracleResult> CheckTestAsync(PracticeExercise exercise, HdlLanguage language, string solution,
         PracticeTestCase test, IReferenceSimulator reference, IHarnessGenerator harness, CancellationToken ct)
     {
-        const int TickResNs = TimeMachine.Models.TimeClock.NS_PER_TICK;
         string dir = Path.Combine(Path.GetTempPath(), "kmila-oracle", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
@@ -58,7 +57,6 @@ public static class PracticeOracle
             {
                 Language = language,
                 TotalNs = totalNs,
-                TickResNs = TickResNs,
                 SystemClockMhz = test.SystemClockMhz,
                 PortMoments = test.Inputs,
             });
@@ -72,7 +70,7 @@ public static class PracticeOracle
 
             var diff = WaveformComparer.Compare(
                 VcdReader.Parse(golden.Vcd!),
-                VcdReader.Parse(run.History.ExportToVcd(run.Design.Name, run.TickFs)),
+                VcdReader.Parse(run.History.ExportToVcd(run.Design.Name)),
                 CompareOptions.Strict(exercise.OutputPortsToCompare, ignoreT0: false) with
                 {
                     SampleTimesFs = exercise.GradedInstantsNs(test).Select(ns => ns * Interpreter.Models.PhysicalTime.FsPerNs).ToList(),

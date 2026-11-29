@@ -24,7 +24,6 @@ public sealed class CaseSpec
 
     [JsonPropertyName("timeScale")] public string TimeScale { get; set; } = "NS";
     [JsonPropertyName("durationNs")] public int DurationNs { get; set; } = 1000;
-    [JsonPropertyName("tickResNs")] public int TickResNs { get; set; } = 10;
     [JsonPropertyName("systemClockMhz")] public int SystemClockMhz { get; set; } = 50;
 
     /// <summary>Why the case is not run (reported as SKIP), or null.</summary>

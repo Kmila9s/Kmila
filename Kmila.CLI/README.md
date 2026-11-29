@@ -96,7 +96,7 @@ clean VCD with no diagnostics mixed in.
 |---|---|---|
 | `--duration <N[unit]>` | Simulated time. Unit ∈ `fs ps ns us ms s m h` (a bare number = ns). E.g. `50ns`, `1us`, `2000`. | `1000ns` |
 | `--clockMHZ <int>` | System clock in MHz. | from `--fpga`, else `50` |
-| `--tick-res-ns <int>` | Tick resolution in ns. | `10` |
+| `--tick-res-ns <int>` | Obsolete since v3.2.3 and ignored (time is exact in femtoseconds); accepted with a warning. | — |
 
 **Target**
 
@@ -151,7 +151,7 @@ clean VCD with no diagnostics mixed in.
 | `vcd`  | `SignalHistory.ExportToVcd` | Value-Change Dump — open in **Surfer** / GTKWave / any VCD viewer. |
 | `txt`  | `SignalHistory.ExportToText` | Human-readable signal dump. |
 | `csv`  | `SignalHistory.ExportToCsv` | One column per signal, one row per time step. |
-| `json` | wrapper | `{ entity, durationMs, totalTicks, tickResNs, signalCount, log, vcd }` — shape-compatible with the shared `SimulateResponse`, with the VCD embedded. |
+| `json` | wrapper | `{ entity, durationMs, durationFs, signalCount, log, vcd }` (v3.2.3: `durationFs` replaces `totalTicks`/`tickResNs`) — shape-compatible with the shared `SimulateResponse`, with the VCD embedded. |
 | `svg`  | `WaveformExporter.BuildSvg` | Static waveform image (the app's own exporter). PNG is host-rasterized elsewhere; the CLI emits SVG only. |
 
 ### <a id="exit-codes"></a>Exit codes
@@ -365,8 +365,8 @@ every route except `/health`.
 ### Config file (`kmila.json`)
 
 `kmila sim` reads defaults from `./kmila.json` (or `--config <path>`); explicit
-flags always win. Keys: `duration`, `clockMHZ`, `fpga`, `tickResNs`, `format`,
-`lang`.
+flags always win. Keys: `duration`, `clockMHZ`, `fpga`, `format`, `lang`
+(`tickResNs` is still read, obsolete and ignored, with a warning).
 
 ```json
 { "duration": "200ns", "clockMHZ": 50, "fpga": "EP4CE6", "format": "vcd" }
@@ -394,7 +394,7 @@ Prints a shell completion script for the command set, e.g.
   makes the non-VCD formats and the live TUI viewer possible. `DesignLoader`
   (synth/flow/fit) and `check` load designs through `Kmila.Frontend` too.
 - **Simulation building blocks** reused directly: `SandboxProjectStore`,
-  `SimulationRunner`, `SignalHistory`, `StimulusBuilder.BuildConfigNs`,
+  `SimulationRunner`, `SignalHistory`, `StimulusBuilder.BuildConfig`,
   `SourceElaborator`, `EntityRegistry` / `PackageSubtypeScanner`,
   `Debugger.Repositories.Parser`.
 - **Waveforms**: `WaveformData.FromSignalHistory` + `WaveformExporter.BuildSvg`

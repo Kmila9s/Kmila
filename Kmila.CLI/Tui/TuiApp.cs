@@ -53,7 +53,6 @@ public sealed class TuiApp
     // Simulation parameters (editable via 'p').
     private long _durationNs = 200;
     private int _clockMhz = 50;
-    private int _tickResNs = 10;
     private string? _fpga;
 
     private int _lastW, _lastH;
@@ -201,19 +200,18 @@ public sealed class TuiApp
             {
                 TopFilePath = runFile,
                 TotalNs = _durationNs,
-                TickResNs = _tickResNs,
                 SystemClockMhz = _clockMhz,
                 Fpga = _fpga,
             };
             var result = svc.RunAsync(req).GetAwaiter().GetResult();
-            var vcd = result.History.ExportToVcd(result.Entity, result.TickFs);
+            var vcd = result.History.ExportToVcd(result.Entity);
             _wave = WaveModel.FromVcd(vcd);
             _lastResult = result; _lastVcd = vcd;
             _log.Clear();
             _log.AddRange(result.Log);
             _autoFit = true; _cursorNs = 0; _markNs = null; _waveSel = 0; _waveScroll = 0; _viewStartNs = 0;
             _focus = Focus.Wave;
-            _status = $"OK: {result.Entity}  {result.SignalCount} signals  {result.TotalTicks} ticks  {result.DurationMs}ms";
+            _status = $"OK: {result.Entity}  {result.SignalCount} signals  {Kmila.Shared.Models.WaveformData.NsAt(result.DurationFs)} ns  {result.DurationMs}ms";
         }
         catch (Exception ex)
         {

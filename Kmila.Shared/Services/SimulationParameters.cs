@@ -526,17 +526,8 @@ public class SimulationParameters
     }
 
     /// <summary>
-    /// Converts <see cref="Time"/> and <see cref="Scale"/> to an absolute TimeSpan
-    /// the ProgramBuilder understands.
+    /// The run's duration (<see cref="Time"/> in <see cref="Scale"/>) in nanoseconds, exact:
+    /// a TimeSpan only holds 100 ns steps (20 NS used to become 20 ticks = 2 µs).
     /// </summary>
-    public TimeSpan GetDuration() => Scale switch
-    {
-        TimeScale.NS => TimeSpan.FromTicks(Time),
-        TimeScale.US => TimeSpan.FromMicroseconds(Time),
-        TimeScale.MS => TimeSpan.FromMilliseconds(Time),
-        TimeScale.S  => TimeSpan.FromSeconds(Time),
-        TimeScale.M  => TimeSpan.FromMinutes(Time),
-        TimeScale.H  => TimeSpan.FromHours(Time),
-        _            => TimeSpan.FromMilliseconds(Time)
-    };
+    public long GetDurationNs() => (long)Time * Scale.NsPerUnit();
 }

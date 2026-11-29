@@ -773,7 +773,7 @@ classDiagram
 *   **IFileExportService.cs** — Host-agnostic file-save abstraction (browser download vs native save dialog) used by the schematic / waveform / practice-session exporters.
 
 **Visual Runtime services (`Services/VisualRun/`):**
-*   **VisualRunCoordinator.cs** — Drives `DeltaCycleEngine` one tick at a time on its own loop task; no engine fork. Between ticks drains `InputStateMap` into bound design input ports via `Variable.Value =`, which triggers `SignalAttributeHandler._activeFlags` and natural external-stimulus propagation. **Owns**: auto-clock (8-tick half-period default, skips ports listed in the `userDrivenPorts` ctor arg) · `CustomTickDelayMs` override · `TickBreakpoints` HashSet + `OnBreakpointHit` event + `_lastBreakTick` sentinel · `LatestSlicedValue(binding)` slice-aware port read · `EnqueueBounce(port, values)` chatter FIFO (drained one entry per tick) · async `WaitForStopAsync` for clean Stop-render. Read the seam paragraph in `Documentacion/VISUAL_MODE.md` before changing anything here — `DeltaCycleEngine` is intentionally untouched.
+*   **VisualRunCoordinator.cs** — Drives `DeltaCycleEngine` one frame (10 ns, `FrameStepFs`) at a time on its own loop task; no engine fork. Each frame advances the engine's time and drains `InputStateMap` into the bound design input ports through `engine.Deposit` (an event the attributes and sensitive processes see); widgets read with `engine.Read` (v3.2.3, by `IrSignal`). **Owns**: auto-clock (8-tick half-period default, skips ports listed in the `userDrivenPorts` ctor arg) · `CustomTickDelayMs` override · `TickBreakpoints` HashSet + `OnBreakpointHit` event + `_lastBreakTick` sentinel · `LatestSlicedValue(binding)` slice-aware port read · `EnqueueBounce(port, values)` chatter FIFO (drained one entry per tick) · async `WaitForStopAsync` for clean Stop-render. Read the seam paragraph in `Documentacion/VISUAL_MODE.md` before changing anything here — `DeltaCycleEngine` is intentionally untouched.
 *   **InputStateMap.cs** — Thread-safe `port-name → value` dictionary. Buttons / switches / steppers write through it; coordinator reads from it once per tick.
 *   **FrameRing.cs** — Bounded ring buffer of past tick snapshots (`KMILA_VISUAL_RING_BUFFER` setting, default 2000). Powers the scrub slider via `Nearest(tick)` / `TryGetByTick(tick)`. While paused, the page writes the scrub-frame's `PortValues` directly into `port.Value` so widgets re-read (Resume's first tick overwrites).
 *   **KvizDoc.cs / KvizSerializer.cs** — Schema v1 JSON sidecar (`*.kviz`) sitting next to the matching `.vhd`. Holds the widget list (id · type · position · port bindings · config). The Projects gallery seeds these for the 4 catalog examples.
@@ -1025,41 +1025,30 @@ public interface IFileSystem
 *   **Mobile**: Memory-efficient single-threaded execution with UI yielding
 *   **Web**: Web Workers via JavaScript interop for background processing
 
-### 11.3 Simulation Tick Resolution (important note)
+### 11.3 Simulation Time (important note)
 
-> **Since v3.2.0 (G103) the requested tick is only a starting point.** The
-> engine counts in ticks of a whole number of **femtoseconds**
-> (`SimulationConfig.TickFs`). `StimulusBuilder` narrows the requested tick
-> to the greatest common divisor of it, the design's static delays
-> (`StaticDelays.TickFs`: `wait for`, `after` over literals and constants),
-> every stimulus instant and every clock half period. So a 100 MHz clock,
-> a `wait for 500 ps` or an input at 5 ns land exactly whatever the setting.
-> The runner is event-driven (it jumps to the next event), so a finer tick
-> does not make a run slower. Delays that read signals at run time are still
-> rounded up to whole ticks. The waveform viewer draws in whole ns
-> (`WaveformData.NsAt`); the VCD/API/CLI output is exact (`1ps`, or `1fs`
-> when an instant is not a whole ps).
+> **Since v3.2.3 there is no simulation tick.** Time is exact in
+> **femtoseconds**: the engine's time key is `SimTime` (instant in fs, delta),
+> a run lasts `SimulationConfig.DurationFs`, clocks toggle every
+> `ClockConfig.HalfPeriodFs` and stimuli land at `StimulusEvent.AtFs`. Every
+> delay — static or read at run time — lands on its exact instant; a
+> `wait for` of 0 resumes on the next delta. The runner is event-driven (it
+> jumps to the next event), so a run costs its events, not its length. The
+> waveform viewer draws in whole ns (`WaveformData.NsAt`); the VCD/API/CLI
+> output is exact (`1ps`, or `1fs` when an instant is not a whole ps).
 
-The requested tick is a user preference in **Settings → Simulation → Tick resolution**:
+The old **Settings → Simulation → Tick resolution** preference (v3.2.0–v3.2.2:
+a tick narrowed to the design's delays) is gone. For compatibility the API's
+`tickResNs`, the CLI's `--tick-res-ns` and `kmila.json`'s `tickResNs` are still
+accepted, ignored, and answered with an obsolete warning; the API and the CLI's
+JSON report `durationFs`.
 
-| Mode | Tick | Max faithful clock | Cost per run | When to use |
-|------|------|-------------------|--------------|-------------|
-| **Default** (baseline) | 10 ns | 50 MHz | Fastest, lowest memory | Learning-oriented / 50 MHz-class designs — matches every lesson and snapshot captured before v1.14.x |
-| **High precision** | 1 ns | 500 MHz | Same events, so about the same cost (event-driven runner) | Accurately visualising 100 MHz+ clocks, fine-grained propagation delays |
-| **Adaptive** (auto) | computed per-run from the effective clock frequency | matches the clock | Only pays the precision cost for runs that actually need it | Recommended for most users once validated — fast for slow designs, accurate for fast ones |
+Saved runs from before keep loading: `WaveformData` JSON with `TotalTicks` +
+`TickFs` (v3.2.0–v3.2.2) or `TotalTicks` + `TimescaleNs` (before v3.2.0) is
+converted to `TotalFs` when read.
 
-Saved runs carry their own tick (`WaveformData` JSON `TickFs`; snapshots
-from before v3.2.0 carry `TimescaleNs` and are read as that many ns), so a
-saved run replays on its own time axis. The preference is persisted globally
-through `AppSettings` (key `KMILA_TICK_RESOLUTION_MODE`) and read at
-`ProgramBuilder.RunSimulationAsync` time, so changing the mode takes
-effect on the next Run — no app restart required.
-
-**Implementation:** `StimulusBuilder.BuildConfig` takes the requested
-`tickResNs`; the mode only changes how it is computed upstream. The
-effective tick comes back as `SimulationConfig.TickFs` (and
-`ProgramBuilder.LastTickFs`, the API's `tickFs`), and
-`WaveformData.FromSignalHistory` is called with it so time labels stay truthful.
+Visual Run keeps its own frame step: each frame advances the engine 10 ns
+(`VisualRunCoordinator.FrameStepFs`); the auto clock toggles every 8 frames.
 
 ## 12. Testing Strategy
 

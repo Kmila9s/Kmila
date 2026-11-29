@@ -764,7 +764,7 @@ else if (Data != null && Data.Signals.Count > 0)
     private string FormatBitCursorValue(WaveformSignal bitSig)
     {
         if (Data == null) return "—";
-        var (val, _) = Data.ValueAt(bitSig, Cursor.CursorTick);
+        var (val, _) = WaveformData.ValueAt(bitSig, Cursor.CursorFs);
         if (val.HasValue) return val.Value >= 0.5 ? "1" : "0";
         return "X";
     }
@@ -795,7 +795,7 @@ else if (Data != null && Data.Signals.Count > 0)
     private string FormatCursorValue(WaveformSignal signal)
     {
         if (Data == null) return "—";
-        var t = Data.TransitionAt(signal, Cursor.CursorTick);
+        var t = WaveformData.TransitionAt(signal, Cursor.CursorFs);
         if (t == null) return "X";
         return FormatRadix(t.Value, signal, EffectiveRadix(signal));
     }
@@ -990,15 +990,14 @@ else if (Data != null && Data.Signals.Count > 0)
 
     /// <summary>
     /// JS hover callback: the pointer is over the chart at <paramref name="ns"/>
-    /// nanoseconds. Convert to an absolute tick and publish it on the shared
-    /// cursor bus so the value column (and the schematic) read every signal's
-    /// value at that instant. Throttled on the JS side; a no-op when the tick
-    /// is unchanged (SignalCursorBus.SetCursorTick dedups).
+    /// nanoseconds. Publish that instant on the shared cursor bus so the value
+    /// column (and the schematic) read every signal's value at it. Throttled on
+    /// the JS side; a no-op when the instant is unchanged (SignalCursorBus.SetCursorFs dedups).
     /// </summary>
     [JSInvokable]
     public Task OnCursorHover(double ns)
     {
-        Cursor.SetCursorTick(Data?.TickAt(ns) ?? 0);
+        Cursor.SetCursorFs(WaveformData.FsAt(ns));
         // Re-render this viewer directly rather than relying only on the shared
         // Cursor.OnChange event: the hover originates here, so the value column
         // must refresh even if the bus's subscriber chain is disrupted. (Fixes
@@ -1798,9 +1797,6 @@ else if (Data != null && Data.Signals.Count > 0)
             if (spanNs <= 0 || widthPx <= 0) return;
             double frac = Math.Clamp(e.OffsetX / widthPx, 0.0, 1.0);
             long ns = viewStartNs + (long)(frac * spanNs);
-            // Snap to nearest 10 ns (canonical timescale) so the breakpoint
-            // sits exactly on an engine tick boundary — no fuzzy crossings.
-            ns = (ns + 5) / 10 * 10;
             Replay.ToggleTimeBreakpoint(ns);
             var added = Replay.TimeBreakpoints.Contains(ns);
             var msg = string.Format(
@@ -1961,8 +1957,7 @@ else if (Data != null && Data.Signals.Count > 0)
             ? Data
             : new WaveformData
             {
-                TotalTicks  = Data.TotalTicks,
-                TickFs = Data.TickFs,
+                TotalFs     = Data.TotalFs,
                 Signals     = Data.Signals.Where(s => !_hiddenSignals.Contains(s.Name)).ToList()
             };
 

@@ -102,15 +102,6 @@ public class ProgramBuilder : IDisposable
     public SignalHistory? SimulationHistory => _simulationRunner?.Engine?.History;
     /// <summary>Error that aborted the last simulation run, or null when it completed or was stopped.</summary>
     public string? LastRunError => _simulationRunner?.Error;
-    /// <summary>
-    /// Effective tick (femtoseconds) of the most recent run, narrowed to the
-    /// design's static delays. Persisted on the builder (not the config) so the
-    /// waveform factory — called from an event handler on a later frame — labels
-    /// time axes with the scale the simulation actually ran at.
-    /// </summary>
-    public long LastTickFs { get; private set; } = Interpreter.Models.PhysicalTime.DefaultTickFs;
-    // Legacy timer for step-by-step simulation (TimeMachine path)
-    private TimeMachine.Repositories.Timer _timeMachine = new();
     // Active run driver (event-driven in both run modes; Fast mode only drops the live visuals).
     private SimulationRunner? _simulationRunner;
     // Cancellation token source for cooperative cancellation of async operations
@@ -178,9 +169,6 @@ public class ProgramBuilder : IDisposable
         _libraryCompiler = libraryCompiler;
         _traceStorage = traceStorage;
         _watchdog = watchdog;
-
-        _timeMachine.OnSimulationEnded += OnSimulationEnd;
-        _timeMachine.OnProgressAdvance += OnProgressAdvance;
 
         // Subscribe to ProgressReporter events from Interpreter module
         ProgressReporter.Instance.ProgressChanged += OnInterpreterProgressChanged;
@@ -344,24 +332,22 @@ public class ProgramBuilder : IDisposable
     }
 
     /// <summary>
-    /// Runs a full simulation using SimulationRunner (bypasses TimeMachine for speed).
+    /// Runs a full simulation using SimulationRunner.
     /// </summary>
     /// <param name="portMoments">Port moment configurations from the UI.</param>
-    /// <param name="duration">Total simulation duration.</param>
+    /// <param name="totalNs">Total simulated time in nanoseconds (exact: a <see cref="TimeSpan"/> only holds 100 ns steps).</param>
     /// <param name="systemClockMhz">
     /// Effective system clock frequency (MHz) for this run. Resolved by the
     /// caller from the selected FPGA's default and any per-project override.
     /// Defaults to 50 MHz when the caller didn't compute one (kept for
     /// call sites that predate the FPGA-sourced clock).
     /// </param>
-    /// <param name="tickResNs">Requested tick in nanoseconds (narrowed to the design's static delays, in fs).</param>
     /// <param name="fastRun">When true, runs without per-tick throttling for maximum speed.</param>
     /// <param name="initialValues">Initial values of objects declared without <c>:=</c> (the app setting).</param>
     public async Task RunSimulationAsync(
         List<PortMomentConfiguration>? portMoments,
-        TimeSpan duration,
+        long totalNs,
         int systemClockMhz = 50,
-        int tickResNs = TimeMachine.Models.TimeClock.NS_PER_TICK,
         bool fastRun = false,
         InitialValuePolicy initialValues = InitialValuePolicy.Lrm)
     {
@@ -371,12 +357,9 @@ public class ProgramBuilder : IDisposable
 
         // Build simulation config from UI parameters
         // The clock is the clock-named port, proposed visibly (the «auto clock» badge).
-        var config = StimulusBuilder.BuildConfig(design, portMoments, duration,
-            tickResNs: tickResNs,
+        var config = StimulusBuilder.BuildConfig(design, portMoments, totalNs,
             systemClockMhz: systemClockMhz,
             options: new StimulusOptions { InitialValues = initialValues });
-        // The effective tick (narrowed to the design's static delays) labels the waveform.
-        LastTickFs = config.TickFs;
 
         // Surface the config to stdout (and therefore /logs via the Console
         // redirector wired up in Program.cs) so the user can see exactly what
@@ -386,14 +369,14 @@ public class ProgramBuilder : IDisposable
         try
         {
             Console.WriteLine($"[Sim] Entity={design.Name} ports={design.Ports.Count} " +
-                $"totalTicks={config?.TotalTicks} clocks={config?.Clocks?.Count ?? 0} stimuli={config?.Stimuli?.Count ?? 0}");
+                $"durationFs={config?.DurationFs} clocks={config?.Clocks?.Count ?? 0} stimuli={config?.Stimuli?.Count ?? 0}");
             if (config?.Clocks != null)
             {
                 foreach (var clk in config.Clocks)
                 {
                     if (clk == null) continue;
                     Console.WriteLine($"[Sim.Clock] name={clk.Signal?.Name ?? "?"} " +
-                        $"halfPeriodTicks={clk.HalfPeriodTicks} initialHigh={clk.InitialHigh}");
+                        $"halfPeriodFs={clk.HalfPeriodFs} initialHigh={clk.InitialHigh}");
                 }
             }
             foreach (var p in design.Ports)
@@ -431,7 +414,7 @@ public class ProgramBuilder : IDisposable
         // history cap actually evicts.
         LastTrace?.Dispose();
         LastTrace = null;
-        var trace = _traceStorage?.StartSession(LastTickFs);
+        var trace = _traceStorage?.StartSession();
         LastTrace = trace;
 
         // Live-update timer: periodically pushes the running SignalHistory
@@ -547,13 +530,10 @@ public class ProgramBuilder : IDisposable
         }
         finally
         {
-            // Perf diagnostic (surfaces in /logs): visitedTicks vs totalTicks shows how
-            // much idle time the event-driven runner skipped.
+            // Perf diagnostic (surfaces in /logs): the instants the event-driven runner visited.
             perfSw.Stop();
-            int? visited = _simulationRunner?.VisitedTicks;
-            var pct = visited.HasValue && config != null && config.TotalTicks > 0
-                ? $" visitedTicks={visited} ({100.0 * visited.Value / config.TotalTicks:F1}% of ticks ran)"
-                : string.Empty;
+            int? visited = _simulationRunner?.VisitedInstants;
+            var pct = visited.HasValue ? $" visitedInstants={visited}" : string.Empty;
             // Memory signal: a long run that balloons the (uncapped) SignalHistory
             // triggers gen2 GCs — and, under memory pressure, a MacCatalyst WebView
             // reload — which reads as the UI "fully refreshing / crashing" every few
@@ -562,7 +542,7 @@ public class ProgramBuilder : IDisposable
             var heapMb = GC.GetTotalMemory(false) / (1024 * 1024);
             var gen2 = GC.CollectionCount(2) - gen2Start;
             Console.WriteLine($"[Sim.Perf] mode={(fastRun ? "FAST" : "VISUAL")} " +
-                $"elapsed={perfSw.ElapsedMilliseconds}ms totalTicks={config?.TotalTicks}{pct} " +
+                $"elapsed={perfSw.ElapsedMilliseconds}ms durationFs={config?.DurationFs}{pct} " +
                 $"samples={samples} heapMB={heapMb} gen2GCs={gen2}");
 
             // Belt-and-braces: if RunAsync threw before OnSimulationEnded
@@ -586,14 +566,12 @@ public class ProgramBuilder : IDisposable
     /// <param name="testbenchRelativePath">Project-relative path of the chosen testbench file.</param>
     /// <param name="totalNs">Total simulated time in nanoseconds (exact: a <see cref="TimeSpan"/> only holds 100 ns steps).</param>
     /// <param name="systemClockMhz">Effective system clock frequency (MHz) for this run.</param>
-    /// <param name="tickResNs">Requested tick in nanoseconds (narrowed to the design's static delays, in fs).</param>
     /// <param name="fastRun">When true, runs without per-tick throttling for maximum speed.</param>
     public async Task RunTestbenchAsync(
         string projectBasePath,
         string testbenchRelativePath,
         long totalNs,
         int systemClockMhz = 50,
-        int tickResNs = TimeMachine.Models.TimeClock.NS_PER_TICK,
         bool fastRun = false)
     {
         if (string.IsNullOrWhiteSpace(projectBasePath) || !Directory.Exists(projectBasePath))
@@ -645,64 +623,39 @@ public class ProgramBuilder : IDisposable
             ?? throw new InvalidOperationException("No testbench entity with architecture found.");
 
         // Testbench drives its own clock/reset in VHDL → no UI port moments.
-        var config = StimulusBuilder.BuildConfigNs(
+        var config = StimulusBuilder.BuildConfig(
             unit.IrOf(entity), portMoments: null,
             totalNs: totalNs,
-            tickResNs: tickResNs,
             systemClockMhz: systemClockMhz);
-        LastTickFs = config.TickFs; // narrowed to the design's static delays
 
-        Console.WriteLine($"[Sim.TB] entity={entity.Name} totalTicks={config.TotalTicks} " +
+        Console.WriteLine($"[Sim.TB] entity={entity.Name} durationFs={config.DurationFs} " +
             $"clocks={config.Clocks.Count} stimuli={config.Stimuli.Count}");
 
         await RunConfigAsync(config, fastRun);
     }
 
-    /// <summary>
-    /// Pauses the simulation (SimulationRunner or TimeMachine).
-    /// </summary>
+    /// <summary>Pauses the running simulation.</summary>
     public void PauseTimer()
     {
         if (_simulationRunner?.IsRunning == true)
             _simulationRunner.Pause();
-        else
-            _timeMachine.Pause();
     }
     /// <summary>
-    /// Resumes the simulation (SimulationRunner or TimeMachine).
+    /// Resumes the paused simulation: the runner, and its engine when a breakpoint paused
+    /// it (every resume control — run bar, sidebar — goes through here).
     /// </summary>
     public void ContinueTimer()
     {
         if (_simulationRunner?.IsPaused == true)
             _simulationRunner.Resume();
-        else
-            _timeMachine.Continue();
+        if (_simulationRunner?.Engine is { IsPaused: true } engine)
+            engine.Resume();
     }
-    /// <summary>
-    /// Stops the simulation (SimulationRunner or TimeMachine).
-    /// </summary>
+    /// <summary>Stops the running simulation.</summary>
     public void StopTimer()
     {
         if (_simulationRunner?.IsRunning == true)
             _simulationRunner.Stop();
-        else
-            _timeMachine.Stop();
-    }
-    /// <summary>
-    /// Forwards simulation progress from the TimeMachine to subscribers.
-    /// </summary>
-    /// <param name="progress">The simulation progress value (0.0 to 1.0).</param>
-    private void OnProgressAdvance(double progress)
-    {
-        OnProgressAdvanced?.Invoke(progress);
-    }
-    /// <summary>
-    /// Forwards simulation end event from the TimeMachine to subscribers.
-    /// </summary>
-    /// <param name="ended">True if the simulation completed, false if it was interrupted.</param>
-    private void OnSimulationEnd(bool ended)
-    {
-        OnSimulationEnded?.Invoke(ended);
     }
     /// <summary>
     /// Releases the resources used by the <see cref="ProgramBuilder"/> class.
@@ -710,10 +663,6 @@ public class ProgramBuilder : IDisposable
     /// </summary>
     public void Dispose()
     {
-        // Unsubscribe from TimeMachine events to prevent memory leaks
-        _timeMachine.OnSimulationEnded -= OnSimulationEnd;
-        _timeMachine.OnProgressAdvance -= OnProgressAdvance;
-
         // Unsubscribe from ProgressReporter events to prevent memory leaks
         ProgressReporter.Instance.ProgressChanged -= OnInterpreterProgressChanged;
         ProgressReporter.Instance.ErrorOccurred -= OnInterpreterError;
@@ -725,7 +674,6 @@ public class ProgramBuilder : IDisposable
         LastTrace = null;
         _cts.Cancel();
         _cts?.Dispose();
-        _timeMachine.Dispose();
         GC.SuppressFinalize(this);
     }
 }

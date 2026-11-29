@@ -959,7 +959,7 @@
     {
         var engine = Replay.LiveEngine;
         if (engine == null) return false;
-        var live = WaveformData.CreateEmpty(Builder.LastTickFs);
+        var live = WaveformData.CreateEmpty();
         live.MergeFrom(engine.History);
         if (live.Signals.Count == 0) return false;
         _waveformData   = live;
@@ -989,7 +989,7 @@
                 bool firstFrame = _waveformData == null;
                 if (firstFrame)
                 {
-                    _waveformData = WaveformData.CreateEmpty(Builder.LastTickFs);
+                    _waveformData = WaveformData.CreateEmpty();
                     _lastBuiltTime  = Sim.Time;
                     _lastBuiltScale = Sim.Scale;
                 }
@@ -1136,7 +1136,7 @@
         _liveMergeSuspended = false;
         _compareSnapshots = null;
         if (!HydrateWaveformFromLiveEngine())
-            _waveformData = WaveformData.CreateEmpty(Builder.LastTickFs);
+            _waveformData = WaveformData.CreateEmpty();
         DockState.SetActive(EditorTab.Waveforms);
         StateHasChanged();
     }
@@ -2276,7 +2276,7 @@
         }
 
         var ports = Sim.GetPortMomentsForRun();
-        var duration = Sim.GetDuration();
+        var durationNs = Sim.GetDurationNs();
 
         // Clear stale waveform data from the previous run. RunBuildAsync
         // already does this when a build is needed, but the no-rebuild
@@ -2306,13 +2306,6 @@
         var fpgaDefault = SelectedFPGA?.FPGA?.Clocking?.GetDefaultSimClockMhz() ?? 50;
         var effectiveClockMhz = Sim.GetEffectiveClockMhz(fpgaDefault);
 
-        // Resolve tick resolution from the global user preference. Adaptive
-        // mode needs the effective clock to compute a sane tick; Default
-        // and HighPrecision ignore it. Reading fails soft to Default so a
-        // corrupt/missing setting never blocks Run.
-        var tickModeRaw = await DbContext.GetSettingAsync(AppSettings.KEY_TICK_RESOLUTION_MODE);
-        var tickMode    = TickResolutionModeExtensions.ParseToken(tickModeRaw);
-        var tickResNs   = tickMode.ResolveTickResNs(effectiveClockMhz);
         var initialValues = StimulusOptions.ParsePolicyOrLrm(await DbContext.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES));
         if (initialValues == Interpreter.Models.InitialValuePolicy.Didactic)
             Log.Info(Traductor.T("SIM_LOG_DIDACTIC_INITIAL_VALUES"));
@@ -2351,16 +2344,14 @@
                     await Builder!.RunTestbenchAsync(
                         projectBasePath ?? string.Empty,
                         testbenchFile!,
-                        (long)Math.Round(duration.TotalSeconds * 1e9),
+                        durationNs,
                         systemClockMhz: effectiveClockMhz,
-                        tickResNs: tickResNs,
                         fastRun: Sim.FastMode);
                 }
                 else
                 {
-                    await Builder!.RunSimulationAsync(ports, duration,
+                    await Builder!.RunSimulationAsync(ports, durationNs,
                         systemClockMhz: effectiveClockMhz,
-                        tickResNs: tickResNs,
                         fastRun: Sim.FastMode,
                         initialValues: initialValues);
                 }
@@ -2405,15 +2396,15 @@
 
     private void OnContinueSimulation()
     {
-        Builder.ContinueTimer();
-        Sim.SetState(SimState.Running);
-        // Mirror on the engine layer. If the engine self-paused at a
-        // breakpoint, the user expects RunBar Resume to actually
-        // resume execution — not just unblock the (unpaused) tick loop.
+        // A breakpoint pause first goes through the replay state, so the run goes on
+        // with its breakpoints muted ("Resume = run to the end"); ContinueTimer then
+        // resumes the runner (and an engine still paused).
         if (Replay.IsLivePaused)
         {
             Replay.LiveResume();
         }
+        Builder.ContinueTimer();
+        Sim.SetState(SimState.Running);
         Log.Info(Traductor.T("SIM_LOG_RESUMED"));
         StateHasChanged();
     }
@@ -3209,7 +3200,7 @@ end architecture behavioral;",
                 {
                     if (_waveformData == null)
                     {
-                        _waveformData = WaveformData.CreateEmpty(Builder.LastTickFs);
+                        _waveformData = WaveformData.CreateEmpty();
                         _lastBuiltTime  = Sim.Time;
                         _lastBuiltScale = Sim.Scale;
                     }
@@ -3480,7 +3471,7 @@ end architecture behavioral;",
                 // _waveformData pointing at the saved run. The finished run is
                 // captured as a snapshot (SimulationCoordinator) and cached
                 // (Sim.LastWaveform), so it's one click away in the Runs tab.
-                wd = WaveformData.FromSignalHistory(history, Builder.LastTickFs);
+                wd = WaveformData.FromSignalHistory(history);
                 _liveMergeSuspended = false;
             }
             else
@@ -3492,7 +3483,7 @@ end architecture behavioral;",
                 }
                 else
                 {
-                    wd = WaveformData.FromSignalHistory(history, Builder.LastTickFs);
+                    wd = WaveformData.FromSignalHistory(history);
                     _waveformData = wd;
                 }
                 _lastBuiltTime  = Sim.Time;
