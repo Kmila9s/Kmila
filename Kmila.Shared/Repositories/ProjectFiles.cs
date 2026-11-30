@@ -29,6 +29,13 @@ public class ProjectFiles : IRepository<ProjectFile>
     /// <summary>
     /// Initializes a new instance of the <see cref="ProjectFiles"/> class.
     /// </summary>
+    /// <summary>
+    /// What the user reads when an operation fails (v3.2.4 J7): which operation, on what, and why —
+    /// the exception's own message is the why; the stack goes to the log with the exception.
+    /// </summary>
+    private static string Failure(Exception ex, string operation, string? target) =>
+        $"Could not {operation} \"{target}\": {ex.Message}";
+
     public ProjectFiles(ILogger<ProjectFiles> logger, ApplicationDbContext applicationDbContext)
     {
         _applicationDbContext = applicationDbContext;
@@ -131,8 +138,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(LastError);
+            LastError = Failure(ex, "create the file", file.FileName);
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return false;
     }
@@ -250,8 +257,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(ex.Message);
+            LastError = Failure(ex, "save the file", item.FileName);
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return false;
     }
@@ -292,8 +299,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(LastError);
+            LastError = Failure(ex, "delete the file", item.FileName);
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return false;
     }
@@ -363,8 +370,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(LastError);
+            LastError = Failure(ex, "rename the file", $"{item.FileName} → {newFileName}");
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return false;
     }
@@ -428,8 +435,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(LastError);
+            LastError = Failure(ex, "move the file", $"{item.FileName} → {newDirectoryPath}");
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return false;
     }
@@ -467,8 +474,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(LastError);
+            LastError = Failure(ex, "create the folder", directoryPath);
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return false;
     }
@@ -517,8 +524,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(LastError);
+            LastError = Failure(ex, "delete the folder", directoryPath);
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return false;
     }
@@ -581,8 +588,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(LastError);
+            LastError = Failure(ex, "rename the folder", $"{oldPath} → {newPath}");
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return false;
     }
@@ -679,8 +686,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(LastError);
+            LastError = Failure(ex, "list the files of the project", project.Name);
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return new();
     }
@@ -698,8 +705,8 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            _logger.LogError(LastError);
+            LastError = Failure(ex, "list the project files", "(all projects)");
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
         return new();
     }

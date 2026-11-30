@@ -70,7 +70,8 @@ public class Projects : IRepository<Project>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = $"Could not register the project \"{project.Name}\": {ex.Message}";
+            _logger.LogError(ex, "[Projects] {Error}", LastError);
         }
         return false;
     }
@@ -118,7 +119,8 @@ public class Projects : IRepository<Project>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = $"Could not save the project \"{project.Name}\": {ex.Message}";
+            _logger.LogError(ex, "[Projects] {Error}", LastError);
         }
         return false;
     }
@@ -163,7 +165,8 @@ public class Projects : IRepository<Project>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = $"Could not remove the project \"{project.Name}\": {ex.Message}";
+            _logger.LogError(ex, "[Projects] {Error}", LastError);
         }
         return false;
     }
@@ -183,7 +186,8 @@ public class Projects : IRepository<Project>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = $"Could not list the projects \"{"(all)"}\": {ex.Message}";
+            _logger.LogError(ex, "[Projects] {Error}", LastError);
         }
         return new();
     }
@@ -217,7 +221,8 @@ public class Projects : IRepository<Project>
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = $"Could not load the project \"{id}\": {ex.Message}";
+            _logger.LogError(ex, "[Projects] {Error}", LastError);
         }
         return null!;
     }
