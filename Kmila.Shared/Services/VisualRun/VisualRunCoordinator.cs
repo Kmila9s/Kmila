@@ -107,6 +107,12 @@ public sealed class VisualRunCoordinator : IDisposable
     public event Action<ulong>? OnFrame;
     /// <summary>Raised when the loop catches an exception. The coordinator stops itself after raising this.</summary>
     public event Action<string>? OnError;
+
+    /// <summary>
+    /// The design ended the simulation normally (<c>std.env.stop</c>/<c>finish</c>): the loop
+    /// stops and this says when and why (a <c>severity failure</c> goes to <see cref="OnError"/>).
+    /// </summary>
+    public event Action<string>? OnEnded;
     /// <summary>Raised after the loop task has fully completed (canceled or errored). Safe place to flip UI back to idle.</summary>
     public event Action? OnStopped;
 
@@ -312,6 +318,15 @@ public sealed class VisualRunCoordinator : IDisposable
                 CurrentTick = tick;
                 OnFrame?.Invoke(tick);
 
+                // The design ended the simulation: stop here and say when and why.
+                if (engine.EndRequest is { } end)
+                {
+                    if (end.Error is { } error) OnError?.Invoke(Localize("VISUAL_ERR_RUNTIME", "Runtime error: {0}", error));
+                    else OnEnded?.Invoke(Localize("VISUAL_RUN_ENDED", "The simulation ended at {0}: {1}",
+                        Interpreter.Models.PhysicalTime.Readable(end.AtFs), end.Message));
+                    break;
+                }
+
                 tick++;
 
                 var speed = Speed;
@@ -339,7 +354,7 @@ public sealed class VisualRunCoordinator : IDisposable
         catch (OperationCanceledException) { /* expected on Stop */ }
         catch (Exception ex)
         {
-            OnError?.Invoke(LocalizeErr("VISUAL_ERR_RUNTIME", "Runtime error: {0}", (_design.LineMap?.Locate(ex) ?? ex).Message));
+            OnError?.Invoke(Localize("VISUAL_ERR_RUNTIME", "Runtime error: {0}", (_design.LineMap?.Locate(ex) ?? ex).Message));
         }
         finally
         {
@@ -471,11 +486,11 @@ public sealed class VisualRunCoordinator : IDisposable
         _engine?.Dispose();
     }
 
-    // Localizes an error message when a Traductor instance was injected by
+    // Localizes a message (an error, the end of the run) when a Traductor instance was injected by
     // the caller (VisualPanel). Falls back to the English template so tests
     // and non-UI callers that instantiate the coordinator without DI still
     // get a sensible message.
-    private string LocalizeErr(string key, string fallbackFormat, params object[] args)
+    private string Localize(string key, string fallbackFormat, params object[] args)
     {
         var template = _traductor?.T(key);
         if (string.IsNullOrEmpty(template)) template = fallbackFormat;

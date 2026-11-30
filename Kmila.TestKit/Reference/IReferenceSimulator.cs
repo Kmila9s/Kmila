@@ -9,12 +9,19 @@ namespace Kmila.TestKit.Reference;
 /// <param name="Standard">Language standard (GHDL <c>--std</c>), or null for the simulator's default.</param>
 public sealed record ReferenceRequest(IReadOnlyList<string> Sources, string Top, long DurationNs, string? Standard = null);
 
-/// <summary>Outcome of a reference run: the dump on success, and the tool log either way.</summary>
+/// <summary>Outcome of a reference run: the dump when one was written, and the tool log either way.</summary>
 /// <param name="Ok">True when every step succeeded and a dump was written.</param>
-/// <param name="Vcd">The VCD text, or null on failure.</param>
+/// <param name="Vcd">
+/// The VCD text when the run wrote one — also when the run failed after writing it (a design
+/// that ends with <c>severity failure</c>) — or null.
+/// </param>
 /// <param name="Log">Commands and their output.</param>
 /// <param name="ExitCode">Exit code of the last step run.</param>
-public sealed record ReferenceRun(bool Ok, string? Vcd, string Log, int ExitCode);
+public sealed record ReferenceRun(bool Ok, string? Vcd, string Log, int ExitCode)
+{
+    /// <summary>The end of <see cref="Log"/> (its last 300 characters), where the tool says why it failed.</summary>
+    public string LogTail => Log.Length <= 300 ? Log.Trim() : "…" + Log[^300..].Trim();
+}
 
 /// <summary>
 /// An external simulator that produces the golden waveform for one HDL
