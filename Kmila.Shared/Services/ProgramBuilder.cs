@@ -478,10 +478,11 @@ public class ProgramBuilder : IDisposable
                 if (h != null && h.TotalSamples > 0)
                     OnSimulationProgressUpdate?.Invoke(h);
             }
-            catch
+            catch (Exception ex)
             {
-                // A throwing subscriber must not kill the timer thread —
-                // swallow and keep ticking. The next interval will retry.
+                // A throwing subscriber must not kill the timer thread: it is logged
+                // and the timer keeps ticking (the next interval retries).
+                System.Diagnostics.Trace.TraceWarning($"[ProgramBuilder] a progress update failed: {ex.GetType().Name}: {ex.Message}");
             }
             finally
             {

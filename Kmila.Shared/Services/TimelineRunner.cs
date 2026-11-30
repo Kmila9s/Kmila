@@ -130,7 +130,12 @@ public class TimelineRunner
         var cts = _playCts;
         _playCts = null;
         if (cts is null) return;
-        try { cts.Cancel(); } catch { }
+        try { cts.Cancel(); }
+        catch (Exception ex)
+        {
+            // A callback registered on the token threw while pausing: the timeline is paused anyway; logged.
+            System.Diagnostics.Trace.TraceWarning($"[TimelineRunner] pausing ran a callback that failed: {ex.GetType().Name}: {ex.Message}");
+        }
         cts.Dispose();
         OnTick?.Invoke();
     }

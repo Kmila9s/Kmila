@@ -69,8 +69,10 @@ public sealed class RunWatchdog
             long total = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
             return total > 0 ? (long)(total * 0.6) : 0;
         }
-        catch
+        catch (Exception ex)
         {
+            // No heap budget (0 = no memory watchdog) on a platform without GC memory info; logged.
+            System.Diagnostics.Trace.TraceWarning($"[RunWatchdog] the available memory is unknown ({ex.GetType().Name}: {ex.Message}): the run has no heap budget");
             return 0;
         }
     }
@@ -133,9 +135,10 @@ public sealed class RunWatchdog
                     stop(reason);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // A failing check must never take the run (or the timer thread) down.
+                // A failing check must never take the run (or the timer thread) down; it is logged.
+                System.Diagnostics.Trace.TraceWarning($"[RunWatchdog] a resource check failed: {ex.GetType().Name}: {ex.Message}");
             }
             finally
             {

@@ -268,8 +268,10 @@ public class Traductor : IDisposable
         {
             return string.Format(System.Globalization.CultureInfo.InvariantCulture, translation, args);
         }
-        catch
+        catch (FormatException ex)
         {
+            // A translation whose placeholders do not match its arguments is shown unformatted; logged with the key.
+            System.Diagnostics.Trace.TraceWarning($"[Traductor] the translation of {key} has placeholders that do not match its {args.Length} argument(s): {ex.Message}");
             return translation;
         }
     }

@@ -316,7 +316,12 @@ public class GitHubAuth
             var raw = await _db.GetSettingAsync(PrivateScopeSettingKey);
             return string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase);
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            // The wider scope stays off when the setting cannot be read (the safer default); logged.
+            _logger.LogWarning(ex, "[GitHubAuth] the private-scope setting could not be read: {Reason}", ex.Message);
+            return false;
+        }
     }
 
     /// <summary>Sets whether the next sign-in requests the <c>repo</c> scope
