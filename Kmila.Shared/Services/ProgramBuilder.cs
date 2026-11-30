@@ -85,6 +85,9 @@ public class ProgramBuilder : IDisposable
     /// Null until the first build.
     /// </summary>
     public DesignResult? Design { get; private set; }
+
+    /// <summary>The project's units and their instances, from the last build (null before one).</summary>
+    public DesignHierarchy? Hierarchy { get; private set; }
     /// <summary>
     /// The libraries compiled for the most recent build/run (packages and the
     /// functions/types they publish). Surfaced so the Editor's entity-scope
@@ -262,6 +265,7 @@ public class ProgramBuilder : IDisposable
             // Clean engine state, scan every project source (cross-file
             // entities, package subtypes, declared names), then parse the file
             // being built.
+            Hierarchy = null;
             Design = frontend.LoadDesign(new DesignRequest
             {
                 Files = sources.Contains(filePath) ? sources : sources.Append(filePath).ToList(),
@@ -275,17 +279,11 @@ public class ProgramBuilder : IDisposable
             if (Design.Entities.Count == 0)
                 throw new InvalidOperationException("File not valid");
 
-            // Aggregate hierarchical resource usage so a structural top (logic
-            // delegated to port-mapped children) reports the whole subtree's
-            // FF/LUT/DSP/BRAM, not just its own I/O. Best-effort — never fail a
-            // build over a resource estimate.
-            try { ApplyHierarchicalResources(sources); } catch { /* estimate is non-fatal */ }
-
-            // ApplyHierarchicalResources resets the entity registry to rebuild
-            // port-map edges; re-register every project entity declaration so
-            // the schematic synthesizer can resolve components defined in other
-            // files (ScanFile is additive and keeps the edges intact).
-            try { frontend.ScanSources(sources); } catch { /* resolution is best-effort */ }
+            // The units of the whole project and how its instances resolve (generic maps applied):
+            // the schematic, the entity cards and the utilization gauge share its netlists. What
+            // it cannot read is a warning of the build, with the reason.
+            Hierarchy = DesignHierarchy.Load(sources, ct);
+            Design.Diagnostics.AddRange(Hierarchy.Diagnostics);
 
             return true;
         }
@@ -300,37 +298,6 @@ public class ProgramBuilder : IDisposable
             throw;
         }
     }
-    /// <summary>
-    /// Populates <see cref="Entity.HierarchicalResourceUsage"/> on each just-parsed
-    /// top-file entity that instantiates sub-components, so the Entities view and
-    /// the utilization gauge show whole-subtree usage instead of I/O only.
-    /// </summary>
-    /// <remarks>
-    /// The build parses only the one built file, so children defined in sibling
-    /// files carry no self estimate yet. <see cref="HierarchyLoader"/> re-parses
-    /// every project source (resetting the registry so port-map edges are fresh,
-    /// not doubled) to build the name→entity map that
-    /// <see cref="Resources.ComputeHierarchical"/> walks. Flat / single-entity
-    /// designs get no edges and keep self-usage.
-    /// </remarks>
-    private void ApplyHierarchicalResources(IReadOnlyList<string> sources)
-    {
-        if (sources.Count == 0 || Design == null) return;
-
-        var byName = HierarchyLoader.ParseDesign(sources, entryName: null, out _, out var specialize);
-
-        // Set the aggregate only on entities that actually instantiate something;
-        // leaf entities keep HierarchicalResourceUsage == null so consumers fall
-        // back to their independent self-usage.
-        foreach (var e in Design.Entities)
-        {
-            if (e?.Name == null) continue;
-            if (EntityRegistry.Instance.GetComponentInstances(e.Name).Count == 0)
-                continue;
-            e.HierarchicalResourceUsage = Resources.ComputeHierarchical(e, byName, specialize);
-        }
-    }
-
     /// <summary>
     /// Runs a full simulation using SimulationRunner.
     /// </summary>
@@ -359,7 +326,8 @@ public class ProgramBuilder : IDisposable
         // The clock is the clock-named port, proposed visibly (the «auto clock» badge).
         var config = StimulusBuilder.BuildConfig(design, portMoments, totalNs,
             systemClockMhz: systemClockMhz,
-            options: new StimulusOptions { InitialValues = initialValues });
+            options: new StimulusOptions { InitialValues = initialValues },
+            sourceName: Design.SourcePath);
 
         // Surface the config to stdout (and therefore /logs via the Console
         // redirector wired up in Program.cs) so the user can see exactly what
@@ -608,13 +576,17 @@ public class ProgramBuilder : IDisposable
             var flat = frontend.ElaborateSource(sources, tbName);
             if (!string.IsNullOrEmpty(flat)) unit = frontend.ParseSource(flat);
         }
+        catch (Exception elabEx) when (sources.Count > 1)
+        {
+            // Elaboration THREW on a multi-file design: simulating the testbench alone would show a
+            // DUT that never moves (all zeros). The run stops and says why (v3.2.4 J).
+            throw new InvalidOperationException(
+                $"the testbench \"{tbName}\" could not be elaborated with the project's {sources.Count} files: {elabEx.Message}", elabEx);
+        }
         catch (Exception elabEx)
         {
-            // Elaboration THREW — don't let it masquerade as a zero waveform.
-            // Fall back to the raw source so a single-file design runs, but
-            // surface the failure so a multi-file design that can't resolve its
-            // DUT is diagnosable instead of silently producing all zeros.
-            Console.Error.WriteLine($"[Sim.TB] elaboration failed for '{tbName}': {elabEx.GetType().Name}: {elabEx.Message}");
+            // A single file: nothing to inline, so its own text runs; the console says what failed.
+            Console.Error.WriteLine($"[Sim.TB] elaboration of '{tbName}' failed ({elabEx.GetType().Name}: {elabEx.Message}); its own text is simulated");
         }
         unit.ThrowIfFailed();
         if (unit.Entities.Count == 0)
@@ -626,7 +598,8 @@ public class ProgramBuilder : IDisposable
         var config = StimulusBuilder.BuildConfig(
             unit.IrOf(entity), portMoments: null,
             totalNs: totalNs,
-            systemClockMhz: systemClockMhz);
+            systemClockMhz: systemClockMhz,
+            sourceName: tbPath);
 
         Console.WriteLine($"[Sim.TB] entity={entity.Name} durationFs={config.DurationFs} " +
             $"clocks={config.Clocks.Count} stimuli={config.Stimuli.Count}");

@@ -88,17 +88,7 @@ public static class CheckCommand
                     case Sev.Warning: warnings++; break;
                     default: infos++; break;
                 }
-                if (!quiet)
-                {
-                    var sev = d.Severity switch
-                    {
-                        Sev.Error => "error",
-                        Sev.Warning => "warning",
-                        _ => "info",
-                    };
-                    var code = string.IsNullOrEmpty(d.Code) ? "" : $" [{d.Code}]";
-                    Console.Error.WriteLine($"{name}:{d.Line}:{d.StartColumn}: {sev}{code}: {d.Message}");
-                }
+                if (!quiet) Console.Error.WriteLine(d.Format(name));
             }
         }
 

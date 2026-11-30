@@ -213,12 +213,13 @@ public class PracticeEvaluator
             try
             {
                 if (!await builder.BuildAsync(pf, ct))
-                    throw new BuildPhaseException("Build returned false", null);
+                    throw new BuildPhaseException(buildError ?? $"\"{fileName}\" did not build (no error was reported)", buildDetail);
             }
             catch (BuildPhaseException) { throw; }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                throw new BuildPhaseException(ex.Message, buildDetail ?? buildError);
+                // Where and why, as `kmila check` says it; the original stays as the inner exception.
+                throw new BuildPhaseException(Parser.Models.Diagnostic.Describe(ex, fileName), buildDetail ?? buildError, ex);
             }
             finally
             {
@@ -427,7 +428,7 @@ public class PracticeEvaluator
         /// <summary>Optional detailed error trace (parser output, stack snippet, …).</summary>
         public string? Detail { get; }
         /// <summary>Creates a build-phase exception with a summary message and optional detailed trace.</summary>
-        public BuildPhaseException(string message, string? detail) : base(message) { Detail = detail; }
+        public BuildPhaseException(string message, string? detail, Exception? inner = null) : base(message, inner) { Detail = detail; }
     }
 
     /// <summary>

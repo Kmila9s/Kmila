@@ -49,7 +49,7 @@ public static class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"kmila: {ex.Message}");
+            Cli.CliError.Write("", ex);
             return 1;
         }
     }

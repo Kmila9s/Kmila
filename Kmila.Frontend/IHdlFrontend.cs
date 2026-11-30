@@ -60,6 +60,15 @@ public interface IHdlFrontend
     Interpreter.Services.Entity? PickTop(IEnumerable<Interpreter.Services.Entity> entities, string? entry);
 
     /// <summary>
+    /// Unit <paramref name="unit"/> of <paramref name="source"/> analysed again with its generics
+    /// fixed to <paramref name="generics"/> (name → value as written): what an instance with a
+    /// generic map elaborates. Null when the unit declares no generics or this language cannot
+    /// specialize a unit; a specialized text that does not analyse is the unit's error.
+    /// </summary>
+    ParsedUnit? SpecializeUnit(string source, string unit, IReadOnlyDictionary<string, string> generics,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Flattens the hierarchy rooted at unit <paramref name="entry"/> of the design
     /// in <paramref name="files"/> (analysis order) into one source text, or null
     /// when the top's own file can be parsed as is (or the language has no elaborator).

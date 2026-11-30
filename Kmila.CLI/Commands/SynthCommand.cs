@@ -37,7 +37,7 @@ public static class SynthCommand
         // elaboration by default (matches the GUI); --elaborate would flatten.
         bool elaborate = !(p.Has("no-elaborate") || p.Has("structural"));
         try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top"), elaborate); }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila synth: {ex.Message}"); return Task.FromResult(1); }
+        catch (Exception ex) { CliError.Write("synth", ex, top); return Task.FromResult(1); }
 
         SchematicRenderMode mode = (p.Get("mode") ?? "grouped").Trim().ToLowerInvariant() switch
         {
@@ -60,7 +60,7 @@ public static class SynthCommand
         int cells, nets;
         try
         {
-            var netlist = Synthesizer.Synthesize(loaded.Top);
+            var netlist = Synthesizer.Synthesize(loaded.TopDesign);
             cells = netlist.Cells.Count; nets = netlist.Nets.Count;
             // Lay out exactly like the GUI (SchematicViewer) does per style so the
             // terminal figure matches the app: Raw keeps the literal gate netlist +
@@ -90,7 +90,7 @@ public static class SynthCommand
             };
             svg = SchematicExporter.BuildSvg(filtered, req, title: loaded.Top.Name);
         }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila synth: {ex.Message}"); return Task.FromResult(1); }
+        catch (Exception ex) { CliError.Write("synth", ex, top); return Task.FromResult(1); }
 
         var outFile = p.Get("output-file", "o");
         if (string.IsNullOrWhiteSpace(outFile))

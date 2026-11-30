@@ -50,7 +50,7 @@ public static class BlocksCommand
                         Console.Error.WriteLine($"[blocks] {d}");
             }
         }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila blocks: {ex.Message}"); return Task.FromResult(1); }
+        catch (Exception ex) { CliError.Write("blocks", ex); return Task.FromResult(1); }
 
         if (string.IsNullOrWhiteSpace(result))
         {

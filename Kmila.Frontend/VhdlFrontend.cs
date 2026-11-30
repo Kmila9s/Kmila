@@ -24,7 +24,11 @@ public sealed class VhdlFrontend : HdlFrontendBase
                 PackageRegistry.Instance.RegisterDeclaredNamesFromSource(text);
                 PackageRegistry.Instance.RegisterContextClauses(text);
             }
-            catch { /* best-effort: names feed the undeclared-identifier check, use clauses the vector arithmetic */ }
+            catch (Exception ex)
+            {
+                // Best effort: names feed the undeclared-identifier check, use clauses the vector arithmetic.
+                log?.Invoke($"[names] {name}: {ex.Message}");
+            }
         }
     }
 
@@ -81,6 +85,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
 
     public override string? ElaborateSource(IReadOnlyList<string> files, string entry) =>
         SourceElaborator.ElaborateOrNull(files, entry);
+
+    public override ParsedUnit? SpecializeUnit(string source, string unit, IReadOnlyDictionary<string, string> generics,
+        CancellationToken cancellationToken = default) =>
+        SourceElaborator.SpecializeEntitySource(source, unit, generics) is { } text ? ParseSource(text, cancellationToken) : null;
 
     public override string? ResolveEntityName(IReadOnlyList<string> files, string entry) =>
         SourceElaborator.ResolveEntityName(files, entry);

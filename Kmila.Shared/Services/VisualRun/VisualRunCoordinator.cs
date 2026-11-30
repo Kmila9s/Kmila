@@ -29,6 +29,11 @@ namespace Kmila.Shared.Services.VisualRun;
 public sealed class VisualRunCoordinator : IDisposable
 {
     private readonly IrDesign _design;
+
+    /// <summary>The file the design was read from, as run errors name it (<c>&lt;design&gt;.vhdl</c> when null).</summary>
+    public string? SourceName { get; set; }
+
+    private string MessageFile => string.IsNullOrEmpty(SourceName) ? $"{_design.Name}.vhdl" : Path.GetFileName(SourceName);
     // The objects that hold the ports' values during the run (in declaration order).
     private readonly IReadOnlyList<IrSignal> _ports;
     private readonly Dictionary<string, IrSignal> _portsByName;
@@ -321,7 +326,7 @@ public sealed class VisualRunCoordinator : IDisposable
                 // The design ended the simulation: stop here and say when and why.
                 if (engine.EndRequest is { } end)
                 {
-                    if (end.Error is { } error) OnError?.Invoke(Localize("VISUAL_ERR_RUNTIME", "Runtime error: {0}", error));
+                    if (end.FailureMessage is { } failure) OnError?.Invoke(Localize("VISUAL_ERR_RUNTIME", "Runtime error: {0}", failure.Format(MessageFile)));
                     else OnEnded?.Invoke(Localize("VISUAL_RUN_ENDED", "The simulation ended at {0}: {1}",
                         Interpreter.Models.PhysicalTime.Readable(end.AtFs), end.Message));
                     break;
@@ -354,7 +359,8 @@ public sealed class VisualRunCoordinator : IDisposable
         catch (OperationCanceledException) { /* expected on Stop */ }
         catch (Exception ex)
         {
-            OnError?.Invoke(Localize("VISUAL_ERR_RUNTIME", "Runtime error: {0}", (_design.LineMap?.Locate(ex) ?? ex).Message));
+            OnError?.Invoke(Localize("VISUAL_ERR_RUNTIME", "Runtime error: {0}",
+                Interpreter.Models.RunMessage.Describe(ex, MessageFile, (ulong)Math.Max(0, Interpreter.Services.SignalAttributeHandler.Instance.NowFs), _design.LineMap)));
         }
         finally
         {

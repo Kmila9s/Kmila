@@ -20,6 +20,10 @@ public static class DesignLoader
         public required Entity Top { get; init; }
         /// <summary>Every entity parsed from the (elaborated) source.</summary>
         public required IReadOnlyList<Entity> All { get; init; }
+        /// <summary>Every parsed unit described in the IR, in the order of <see cref="All"/> (v3.2.4 F).</summary>
+        public required IReadOnlyList<Interpreter.Ir.IrDesign> Designs { get; init; }
+        /// <summary>The IR of <see cref="Top"/>.</summary>
+        public required Interpreter.Ir.IrDesign TopDesign { get; init; }
         /// <summary>Captured engine Console output during parse/elaborate.</summary>
         public string Console { get; init; } = string.Empty;
     }
@@ -64,7 +68,14 @@ public static class DesignLoader
             var top = design.Top
                 ?? throw new InvalidOperationException("no entity with an architecture found.");
 
-            return new Loaded { Top = top, All = design.Entities, Console = captured.ToString() };
+            return new Loaded
+            {
+                Top = top,
+                All = design.Entities,
+                Designs = [.. design.Entities.Select(design.Unit!.IrOf)],
+                TopDesign = design.Unit!.IrOf(top),
+                Console = captured.ToString(),
+            };
         }
         finally
         {

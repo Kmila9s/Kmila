@@ -145,4 +145,13 @@ public sealed class ApiError
     [JsonPropertyName("error")] public string Error { get; set; } = string.Empty;
     /// <summary>Optional detailed error description.</summary>
     [JsonPropertyName("detail")] public string? Detail { get; set; }
+
+    /// <summary>The design file of an analysis error, when it names one (v3.2.4 J6).</summary>
+    [JsonPropertyName("file")] public string? File { get; set; }
+
+    /// <summary>1-based line of an analysis error (null when unknown).</summary>
+    [JsonPropertyName("line")] public int? Line { get; set; }
+
+    /// <summary>1-based column of an analysis error (null when unknown).</summary>
+    [JsonPropertyName("column")] public int? Column { get; set; }
 }

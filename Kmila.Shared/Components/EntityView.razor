@@ -71,13 +71,16 @@
         </ul>
     }
 
-    <EntityResourceUsage ResourceUsage="Entity.HierarchicalResourceUsage ?? Entity.ResourceUsage"
-                         Aggregated="Entity.HierarchicalResourceUsage != null" />
+    <EntityResourceUsage Design="Design" />
 </article>
 
 @code {
     [Parameter, EditorRequired]
     public Entity Entity { get; set; } = default!;
+
+    /// <summary>The entity's IR (its resources are estimated from its synthesis); null when it has none.</summary>
+    [Parameter]
+    public Interpreter.Ir.IrDesign? Design { get; set; }
 
     private int _inCount  => Entity.Ports.Count(p => p.PortType == PortType.IN);
     private int _outCount => Entity.Ports.Count(p => p.PortType is PortType.OUT or PortType.INOUT or PortType.BUFFER);

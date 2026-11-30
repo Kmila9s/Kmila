@@ -42,7 +42,8 @@ public sealed class ApiHost
         listener.Start();
         onReady($"http://{(bindLan ? "0.0.0.0" : "localhost")}:{port}{SimulationApiHandlers.BasePath}");
 
-        using var reg = ct.Register(() => { try { listener.Stop(); } catch { } });
+        // Stopping on Ctrl+C: a listener already closed has nothing left to stop.
+        using var reg = ct.Register(() => { try { listener.Stop(); } catch (ObjectDisposedException) { } });
         try
         {
             while (!ct.IsCancellationRequested && listener.IsListening)
@@ -57,16 +58,23 @@ public sealed class ApiHost
                     try { await HandleAsync(ctx).ConfigureAwait(false); }
                     catch (Exception ex)
                     {
-                        try { WriteResponse(ctx, ApiResponse.Json(500, new ApiError { Error = "internal_error", Detail = ex.Message })); }
-                        catch { }
+                        // The caller gets the reason; the server's console the request and the stack.
+                        Console.Error.WriteLine($"[serve] {ctx.Request.HttpMethod} {ctx.Request.Url?.AbsolutePath}: internal error: {ex}");
+                        try { WriteResponse(ctx, ApiResponse.Json(500, new ApiError { Error = "internal_error", Detail = $"{ex.GetType().Name}: {ex.Message}" })); }
+                        catch (Exception write) when (write is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+                        {
+                            Console.Error.WriteLine($"[serve] the error response could not be sent (the client left?): {write.Message}");
+                        }
                     }
-                    finally { try { ctx.Response.Close(); } catch { } }
+                    // The client may have gone already: closing its response has nothing left to report.
+                    finally { try { ctx.Response.Close(); } catch (Exception close) when (close is HttpListenerException or ObjectDisposedException) { } }
                 }, ct);
             }
         }
         finally
         {
-            try { listener.Close(); } catch { }
+            // Shutting down: a listener already disposed is closed.
+            try { listener.Close(); } catch (ObjectDisposedException) { }
         }
     }
 

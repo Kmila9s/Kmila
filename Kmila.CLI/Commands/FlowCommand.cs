@@ -1,13 +1,13 @@
 using Kmila.CLI.Cli;
 using Kmila.CLI.Simulation;
-using Kmila.Shared.Services;
+using Kmila.Shared.Services.Flow;
 
 namespace Kmila.CLI.Commands;
 
 /// <summary>
 /// Implements <c>kmila flow</c> — emit a PlantUML control-flow diagram for a
-/// design. Reuses <see cref="PlantUmlFlowEmitter"/> (which introspects the
-/// parsed entities). Output is PlantUML <b>text</b>; if a <c>plantuml</c> binary
+/// design: the flow of every unit described in the IR (<see cref="FlowModelBuilder"/>),
+/// drawn by <see cref="PlantUmlFlowRenderer"/>. Output is PlantUML <b>text</b>; if a <c>plantuml</c> binary
 /// is on PATH and the output name ends in <c>.svg/.png</c>, it is rendered.
 /// </summary>
 public static class FlowCommand
@@ -30,11 +30,11 @@ public static class FlowCommand
 
         DesignLoader.Loaded loaded;
         try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top")); }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila flow: {ex.Message}"); return Task.FromResult(1); }
+        catch (Exception ex) { CliError.Write("flow", ex, top); return Task.FromResult(1); }
 
         string puml;
-        try { puml = PlantUmlFlowEmitter.Emit(loaded.All); }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila flow: {ex.Message}"); return Task.FromResult(1); }
+        try { puml = PlantUmlFlowRenderer.Render(FlowModelBuilder.Build(loaded.Designs)); }
+        catch (Exception ex) { CliError.Write("flow", ex, top); return Task.FromResult(1); }
 
         if (string.IsNullOrWhiteSpace(puml))
         {

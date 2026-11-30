@@ -30,6 +30,7 @@ public sealed class KmilaApiClient : IDisposable
     /// <summary>True when <c>/health</c> answers with success.</summary>
     public async Task<bool> HealthAsync(CancellationToken ct = default)
     {
+        // A probe: «not reachable» is its answer (the caller names the URL it tried).
         try { return (await _http.GetAsync(_base + "/health", ct)).IsSuccessStatusCode; }
         catch (HttpRequestException) { return false; }
         catch (TaskCanceledException) { return false; }
@@ -38,12 +39,9 @@ public sealed class KmilaApiClient : IDisposable
     /// <summary>The host's live OpenAPI document (<c>/openapi/v1.json</c>), or null when it does not serve one.</summary>
     public async Task<string?> GetOpenApiJsonAsync(CancellationToken ct = default)
     {
-        try
-        {
-            var r = await _http.GetAsync(_host + "/openapi/v1.json", ct);
-            return r.IsSuccessStatusCode ? await r.Content.ReadAsStringAsync(ct) : null;
-        }
-        catch (HttpRequestException) { return null; }
+        // A host that cannot be reached is an error (with its reason), not a host without the document.
+        var r = await _http.GetAsync(_host + "/openapi/v1.json", ct);
+        return r.IsSuccessStatusCode ? await r.Content.ReadAsStringAsync(ct) : null;
     }
 
     /// <summary>Creates a sandbox project and returns its id.</summary>
@@ -75,7 +73,11 @@ public sealed class KmilaApiClient : IDisposable
     public async Task DeleteProjectAsync(string projectId, CancellationToken ct = default)
     {
         try { await _http.DeleteAsync(_base + $"/projects/{projectId}", ct); }
-        catch (HttpRequestException) { /* best effort: the host sweeps orphans */ }
+        catch (HttpRequestException ex)
+        {
+            // Best effort: the host sweeps orphan projects; the trace says which one was left.
+            System.Diagnostics.Trace.TraceWarning($"[api] sandbox project {projectId} was not deleted ({ex.Message}); the host sweeps it later");
+        }
     }
 
     /// <inheritdoc />

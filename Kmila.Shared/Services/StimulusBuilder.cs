@@ -26,7 +26,8 @@ public static class StimulusBuilder
         List<PortMomentConfiguration>? portMoments,
         long totalNs,
         int systemClockMhz = 50,
-        StimulusOptions? options = null)
+        StimulusOptions? options = null,
+        string? sourceName = null)
     {
         ArgumentNullException.ThrowIfNull(design);
 
@@ -114,6 +115,7 @@ public static class StimulusBuilder
             Stimuli = stimuli,
             PortInitials = portInitials,
             InitialValues = options?.InitialValues ?? InitialValuePolicy.Lrm,
+            SourceName = string.IsNullOrEmpty(sourceName) ? null : Path.GetFileName(sourceName),
         };
     }
 

@@ -23,6 +23,7 @@
 @implements IDisposable
 @inject ProgramBuilder Builder
 @inject IJSRuntime JS
+@inject Microsoft.Extensions.Logging.ILogger<FlowDiagramViewer> Log
 
 <div class="flow-diagram @(_isFullscreen ? "is-fullscreen" : "")">
     @if (string.IsNullOrEmpty(_mermaidSource))
@@ -367,7 +368,7 @@
     }
 
     /// <summary>
-    /// Re-walks the parsed AST through <see cref="PlantUmlFlowEmitter"/> and
+    /// Draws the design's flow (the IR's, as on screen) with <see cref="Kmila.Shared.Services.Flow.PlantUmlFlowRenderer"/> and
     /// writes the resulting <c>.puml</c> payload. Unlike SVG/PNG this path
     /// doesn't depend on Mermaid having rendered — the emitter reads the
     /// Builder directly, so it works even if the on-screen diagram isn't
@@ -379,7 +380,8 @@
         var fileName = $"kmila-flow-{stamp}.puml";
         try
         {
-            var uml = PlantUmlFlowEmitter.Emit(Builder?.Design?.Entities);
+            var flow = CurrentFlow();
+            var uml = flow is null ? string.Empty : Kmila.Shared.Services.Flow.PlantUmlFlowRenderer.Render(flow);
             if (string.IsNullOrEmpty(uml))
             {
                 ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
@@ -429,556 +431,40 @@
     }
 
     /// <summary>
-    /// Walks <c>Builder.Design.Entities</c> and emits a Mermaid flowchart.
-    /// Each entity gets its own subgraph; inside an arch we render a node for
-    /// every concurrent task, drilling into Process tasks to show their
-    /// if/case/loop structure. Falls back to the task type name when we don't
-    /// recognize a shape — that keeps the view alive even when the AST grows.
+    /// The flow of every parsed unit, described in the IR (v3.2.4 F): the same model the CLI and
+    /// the UML export draw. Null when nothing is built yet.
+    /// </summary>
+    private Kmila.Shared.Services.Flow.FlowDiagram? CurrentFlow()
+    {
+        var design = Builder?.Design;
+        if (design?.Unit is not { } unit || design.Entities.Count == 0) return null;
+        return Kmila.Shared.Services.Flow.FlowModelBuilder.Build(design.Entities.Select(unit.IrOf));
+    }
+
+    /// <summary>
+    /// The Mermaid flowchart of the built design (one subgraph per unit). A design the IR cannot
+    /// describe shows the reason in the diagram and in the log, instead of an empty panel.
     /// </summary>
     private string BuildMermaidSource()
     {
-        var parser = Builder?.Design;
-        var entities = parser?.Entities;
-        if (entities == null || entities.Count == 0)
-        {
-            _entityCount = 0;
-            return string.Empty;
-        }
-        _entityCount = entities.Count;
-
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine("flowchart TB");
-        // Soft styling — the page theme observer in App.razor switches mermaid
-        // theme on dark mode, but a couple of explicit class colors give the
-        // categories of node a stable visual identity within either theme.
-        sb.AppendLine("  classDef arch fill:#dbeafe,stroke:#3b82f6,color:#1e3a8a;");
-        sb.AppendLine("  classDef proc fill:#fef3c7,stroke:#d97706,color:#78350f;");
-        sb.AppendLine("  classDef cond fill:#fae8ff,stroke:#a855f7,color:#581c87;");
-        sb.AppendLine("  classDef loop fill:#dcfce7,stroke:#16a34a,color:#14532d;");
-        sb.AppendLine("  classDef stmt fill:#f1f5f9,stroke:#64748b,color:#0f172a;");
-
-        var ctr = new IdCounter();
-        foreach (var entity in entities)
-        {
-            try { EmitEntity(sb, entity, ctr); }
-            catch (Exception ex)
-            {
-                // Defensive: don't let one malformed AST node poison the whole
-                // diagram. Drop a marker node and keep going.
-                var id = ctr.Next("err");
-                sb.AppendLine($"  {id}[\"{Esc($"⚠ {Traductor.T("FLOW_RENDER_ERROR")}: {ex.Message}")}\"]:::cond");
-            }
-        }
-        return sb.ToString();
-    }
-
-    private void EmitEntity(System.Text.StringBuilder sb, dynamic entity, IdCounter ctr)
-    {
-        string entityName = entity.Name as string ?? "(entity)";
-        var arch = entity.Architecture;
-        string archName = arch?.Name as string ?? "(arch)";
-
-        var entityId = ctr.Next("e");
-        // VHDL keywords (entity / architecture) stay verbatim — they're
-        // language tokens that show up identically in any locale's textbook.
-        sb.AppendLine($"  subgraph {entityId}[\"{Esc($"entity {entityName}")}\"]");
-        sb.AppendLine($"    direction TB");
-
-        var archId = ctr.Next("a");
-        sb.AppendLine($"    {archId}[\"{Esc($"architecture {archName}")}\"]:::arch");
-
-        if (arch?.Tasks is System.Collections.IEnumerable archTasks)
-        {
-            int idx = 0;
-            foreach (var task in archTasks)
-            {
-                idx++;
-                EmitArchTask(sb, archId, task, idx, ctr);
-            }
-        }
-        sb.AppendLine("  end");
-    }
-
-    /// <summary>Emit a single concurrent task under the architecture.</summary>
-    private void EmitArchTask(System.Text.StringBuilder sb, string parentId, object task, int idx, IdCounter ctr)
-    {
-        if (task == null) return;
-        var typeName = task.GetType().Name;
-
-        // Process — branch into its sequential body.
-        if (typeName == "Process")
-        {
-            var procId = ctr.Next("p");
-            string label = $"{Traductor.T("FLOW_PROCESS")} #{idx}";
-            try
-            {
-                var sens = (task as dynamic).SensitiveList as System.Collections.IEnumerable;
-                if (sens != null)
-                {
-                    var names = new List<string>();
-                    foreach (var v in sens)
-                    {
-                        var n = (v as dynamic)?.Name as string;
-                        if (!string.IsNullOrEmpty(n)) names.Add(n);
-                    }
-                    if (names.Count > 0)
-                        label += $"\\n{Traductor.T("FLOW_SENSITIVE_TO")}: {string.Join(", ", names)}";
-                }
-            }
-            catch { }
-            sb.AppendLine($"    {procId}[\"{Esc(label)}\"]:::proc");
-            sb.AppendLine($"    {parentId} --> {procId}");
-
-            try
-            {
-                var tasks = (task as dynamic).Tasks as System.Collections.IEnumerable;
-                if (tasks != null)
-                {
-                    string prevId = procId;
-                    int subIdx = 0;
-                    foreach (var sub in tasks)
-                    {
-                        subIdx++;
-                        prevId = EmitSequential(sb, prevId, sub, subIdx, ctr);
-                    }
-                }
-            }
-            catch { }
-            return;
-        }
-
-        // Concurrent operation — surface the actual VHDL line so the box
-        // reads as the assignment instead of the generic class name.
-        // Prefer Operation.RawData when present, then fall back to
-        // assignment-target + assignment-source for ConditionalAssignment /
-        // SelectedAssignment shapes.
-        var stmtId = ctr.Next("c");
-        sb.AppendLine($"    {stmtId}[\"{Esc(DescribeConcurrent(task, typeName))}\"]:::stmt");
-        sb.AppendLine($"    {parentId} --> {stmtId}");
-    }
-
-    /// <summary>
-    /// Best-effort label for a concurrent task: returns the VHDL-flavoured
-    /// expression where we know the shape, or <paramref name="typeName"/>
-    /// otherwise. Reflection-only so we don't have to take typed
-    /// dependencies on the Interpreter's repository classes.
-    /// </summary>
-    private string DescribeConcurrent(object task, string typeName)
-    {
-        // Plain assignment: Operation has RawData like "y <= a and b".
-        var raw = TryGetString(task, "RawData");
-        if (!string.IsNullOrWhiteSpace(raw)) return Truncate(raw!.Trim());
-
-        // ConditionalAssignment: TargetName <= v1 when c1 else v2 ...
-        if (typeName == "ConditionalAssignment")
-        {
-            var target = TryGetString(task, "TargetName") ?? "?";
-            var parts = new List<string>();
-            try
-            {
-                var brs = task.GetType().GetProperty("Branches")?.GetValue(task) as System.Collections.IEnumerable;
-                if (brs != null)
-                {
-                    foreach (var br in brs)
-                    {
-                        var v = TryGetString(br, "ValueExpression") ?? "?";
-                        var c = TryGetString(br, "ConditionExpression");
-                        parts.Add(string.IsNullOrEmpty(c) ? v : $"{v} when {c}");
-                    }
-                }
-            }
-            catch { }
-            return Truncate($"{target} <= " + (parts.Count > 0 ? string.Join(" else ", parts) : "(?)"));
-        }
-
-        // SelectedAssignment: with selector <selector> select target <= ...
-        if (typeName == "SelectedAssignment")
-        {
-            var target   = TryGetString(task, "TargetName") ?? "?";
-            var selector = TryGetString(task, "SelectorExpression") ?? "?";
-            var n        = 0;
-            try
-            {
-                var brs = task.GetType().GetProperty("Branches")?.GetValue(task) as System.Collections.IEnumerable;
-                if (brs != null) foreach (var _ in brs) n++;
-            }
-            catch { }
-            return Truncate($"with {selector} select {target} <= … ({n} branches)");
-        }
-
-        return typeName;
-    }
-
-    /// <summary>
-    /// Emits a sequential statement under <paramref name="prevId"/> and returns
-    /// the id of the LAST node emitted so the caller can chain the next one.
-    /// Knows the common control-flow shapes (if/case/loops); unknown task
-    /// types render as a generic statement box.
-    /// </summary>
-    private string EmitSequential(System.Text.StringBuilder sb, string prevId, object task, int idx, IdCounter ctr,
-        string? inLabel = null, bool inDotted = false)
-    {
-        if (task == null) return prevId;
-        var typeName = task.GetType().Name;
-
-        if (typeName == "IfStructure")
-        {
-            // Decision-tree layout: one diamond per condition, chained through
-            // the "no" edge so the diagram mirrors VHDL if/elsif priority
-            // (conditions are tried top-to-bottom). No redundant "then/elsif/
-            // else" label boxes — the branch outcome lives on the edge, and the
-            // body statements follow directly. The VHDL keywords (if/elsif) we
-            // keep verbatim in the diamond; sí/no label the outgoing edges.
-            string IF = Traductor.T("FLOW_IF"), ELSIF = Traductor.T("FLOW_ELSIF"),
-                   ENDIF = Traductor.T("FLOW_END_IF"),
-                   YES = Traductor.T("FLOW_YES"), NO = Traductor.T("FLOW_NO");
-
-            string endId = ctr.Next("ifend");
-            sb.AppendLine($"    {endId}([\"{Esc(ENDIF)}\"]):::stmt");
-
-            var branches = new List<object>();
-            try
-            {
-                var brs = (task as dynamic).Branches as System.Collections.IEnumerable;
-                if (brs != null) foreach (var br in brs) if (br != null) branches.Add(br);
-            }
-            catch { }
-
-            // Degenerate: no parseable branches — pass straight through so the
-            // chain doesn't dead-end.
-            if (branches.Count == 0)
-            {
-                sb.AppendLine(Edge(prevId, endId, inLabel, inDotted));
-                return endId;
-            }
-
-            string? currentFrom = prevId;   // source for the next condition / branch
-            bool fromIsDiamond = false;     // true once we've emitted a diamond
-            bool sawElse = false;
-            bool first = true;
-
-            foreach (var br in branches)
-            {
-                bool isElse = false;
-                try { isElse = (bool)((dynamic)br).IsElse; } catch { }
-                var body = ((dynamic)br).Tasks as System.Collections.IEnumerable;
-
-                if (isElse)
-                {
-                    // else body hangs off the previous diamond's "no" edge.
-                    sawElse = true;
-                    EmitBranchBody(sb, currentFrom!, body, endId,
-                        fromIsDiamond ? NO : (first ? inLabel : null),
-                        dotted: first && inDotted, ctr);
-                    currentFrom = null;
-                    break; // else is terminal
-                }
-
-                string? condRaw = null;
-                try { object? c = ((dynamic)br).Condition; condRaw = c is Interpreter.Ir.IrExpr expr ? expr.Text : TryGetString(c, "RawData"); } catch { }
-                string keyword = first ? IF : ELSIF;
-                string diaLabel = string.IsNullOrWhiteSpace(condRaw)
-                    ? keyword
-                    : $"{keyword} {Truncate(condRaw!.Trim(), 48)}";
-                string diaId = ctr.Next("if");
-                sb.AppendLine($"    {diaId}{{{{\"{Esc(diaLabel)}\"}}}}:::cond");
-
-                // Incoming edge: the caller's label for the very first diamond,
-                // otherwise the previous diamond's "no" path.
-                if (first)
-                    sb.AppendLine(Edge(prevId, diaId, inLabel, inDotted));
-                else
-                    sb.AppendLine(Edge(currentFrom!, diaId, NO, false));
-
-                // "yes" edge → this branch's body → merge node.
-                EmitBranchBody(sb, diaId, body, endId, YES, dotted: false, ctr);
-
-                currentFrom = diaId;
-                fromIsDiamond = true;
-                first = false;
-            }
-
-            // No else? The last diamond's "no" outcome is the implicit skip —
-            // draw it (dotted) so the diamond shows both outcomes.
-            if (!sawElse && currentFrom != null && fromIsDiamond)
-                sb.AppendLine(Edge(currentFrom, endId, NO, dotted: true));
-
-            return endId;
-        }
-
-        if (typeName == "CaseStructure")
-        {
-            string CASE = Traductor.T("FLOW_CASE"),
-                   ENDCASE = Traductor.T("FLOW_END_CASE"),
-                   OTHERS_PATH = Traductor.T("FLOW_OTHERS_PATH");
-
-            var diamondId = ctr.Next("case");
-            var sel = CaseSelectorLabel(task);
-            string caseLabel = string.IsNullOrWhiteSpace(sel) || sel == "?"
-                ? CASE
-                : $"{CASE} {Truncate(sel, 48)}";
-            sb.AppendLine($"    {diamondId}{{{{\"{Esc(caseLabel)}\"}}}}:::cond");
-            sb.AppendLine(Edge(prevId, diamondId, inLabel, inDotted));
-            string endId = ctr.Next("caseend");
-            sb.AppendLine($"    {endId}([\"{Esc(ENDCASE)}\"]):::stmt");
-
-            var branches = new List<object>();
-            try
-            {
-                var brs = (task as dynamic).Branches as System.Collections.IEnumerable;
-                if (brs == null) try { brs = (task as dynamic).Cases as System.Collections.IEnumerable; } catch { }
-                if (brs != null) foreach (var ce in brs) if (ce != null) branches.Add(ce);
-            }
-            catch { }
-
-            bool hasOthers = false;
-            int c = 0;
-            foreach (var ce in branches)
-            {
-                c++;
-                bool isOthers = false;
-                try { isOthers = (bool)((dynamic)ce).IsOthers; } catch { }
-                if (isOthers) hasOthers = true;
-                // Edge carries the real choice values ("01" | "10", others, …);
-                // the body statements follow directly — no redundant when box.
-                string whenLabel = CaseWhenLabel(ce, c);
-                var body = ((dynamic)ce).Tasks as System.Collections.IEnumerable;
-                EmitBranchBody(sb, diamondId, body, endId, whenLabel, dotted: false, ctr);
-            }
-
-            // No explicit `when others`? Expose the implicit fall-through so the
-            // diamond doesn't read as exhaustive.
-            if (!hasOthers)
-                sb.AppendLine(Edge(diamondId, endId, OTHERS_PATH, dotted: true));
-
-            return endId;
-        }
-
-        if (typeName.EndsWith("LoopStructure") || typeName == "GenerateBlock")
-        {
-            var loopId = ctr.Next("lp");
-            var label = typeName switch
-            {
-                "ForLoopStructure"    => Traductor.T("FLOW_FOR_LOOP"),
-                "WhileLoopStructure"  => Traductor.T("FLOW_WHILE_LOOP"),
-                "SimpleLoopStructure" => Traductor.T("FLOW_LOOP"),
-                "GenerateBlock"       => Traductor.T("FLOW_GENERATE"),
-                _                     => typeName
-            };
-            sb.AppendLine($"    {loopId}[/\"{Esc(label)}\"/]:::loop");
-            sb.AppendLine(Edge(prevId, loopId, inLabel, inDotted));
-            try
-            {
-                var tasks = (task as dynamic).Tasks as System.Collections.IEnumerable;
-                if (tasks != null)
-                {
-                    string innerLast = loopId;
-                    int j = 0;
-                    foreach (var t in tasks)
-                    {
-                        j++;
-                        innerLast = EmitSequential(sb, innerLast, t, j, ctr);
-                    }
-                    // Loop arrow back to header for the iteration vibe.
-                    sb.AppendLine($"    {innerLast} -.-> {loopId}");
-                }
-            }
-            catch { }
-            return loopId;
-        }
-
-        // Catch-all — prefer the actual VHDL line (Operation.RawData). For
-        // anything else we fall back to type name plus any obvious label
-        // property so the reader at least knows what step it is.
-        var stmtId = ctr.Next("s");
-        var stmtLabel = DescribeConcurrent(task, typeName);
-        sb.AppendLine($"    {stmtId}[\"{Esc(stmtLabel)}\"]:::stmt");
-        sb.AppendLine(Edge(prevId, stmtId, inLabel, inDotted));
-        return stmtId;
-    }
-
-    /// <summary>
-    /// Reflection-only string-property reader. Returns null on missing /
-    /// non-string / exception. Lets the rendering walk shapes from the
-    /// Interpreter module without taking a typed dependency.
-    /// </summary>
-    private static string? TryGetString(object obj, string name)
-    {
-        if (obj == null) return null;
         try
         {
-            var p = obj.GetType().GetProperty(name,
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-            return p?.GetValue(obj) as string;
+            var flow = CurrentFlow();
+            _entityCount = flow?.Units.Count ?? 0;
+            return flow is null ? string.Empty : Kmila.Shared.Services.Flow.MermaidFlowRenderer.Render(flow, Labels());
         }
-        catch { return null; }
-    }
-
-    /// <summary>Reflection-only property reader (any type). Null on miss.</summary>
-    private static object? TryGetProp(object? obj, string name)
-    {
-        if (obj == null) return null;
-        try
+        catch (Exception ex)
         {
-            return obj.GetType().GetProperty(name,
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)?.GetValue(obj);
+            Log.LogError(ex, "[Flow] the flow diagram could not be built");
+            _entityCount = 1;
+            return "flowchart TB\n  err1[\"" + $"⚠ {Traductor.T("FLOW_RENDER_ERROR")}: {ex.Message}".Replace("\"", "'") + "\"]";
         }
-        catch { return null; }
     }
 
-    /// <summary>
-    /// Emits one Mermaid edge <c>from --> to</c>, optionally labeled and/or
-    /// dotted. The label is wrapped in double-quotes so spaces / underscores /
-    /// escaped glyphs parse as one token instead of breaking the <c>|…|</c>
-    /// delimiter. Keeps all edge construction (plain, labeled, implicit-skip)
-    /// in one place.
-    /// </summary>
-    private static string Edge(string from, string to, string? label, bool dotted)
-    {
-        var arrow = dotted ? "-.->" : "-->";
-        return string.IsNullOrEmpty(label)
-            ? $"    {from} {arrow} {to}"
-            : $"    {from} {arrow}|\"{Esc(label)}\"| {to}";
-    }
-
-    /// <summary>
-    /// Chains a branch body (if/elsif/else arm, or case when arm) off
-    /// <paramref name="from"/> into the shared merge node <paramref name="endId"/>.
-    /// The FIRST incoming edge carries <paramref name="firstLabel"/> (sí/no/the
-    /// when-choice) so there's no redundant label box. An empty body collapses
-    /// to a single labeled edge straight to the merge node.
-    /// </summary>
-    private void EmitBranchBody(System.Text.StringBuilder sb, string from,
-        System.Collections.IEnumerable? body, string endId, string? firstLabel, bool dotted, IdCounter ctr)
-    {
-        var items = new List<object>();
-        if (body != null) foreach (var t in body) if (t != null) items.Add(t);
-
-        if (items.Count == 0)
-        {
-            sb.AppendLine(Edge(from, endId, firstLabel, dotted));
-            return;
-        }
-
-        string last = from;
-        for (int j = 0; j < items.Count; j++)
-        {
-            last = j == 0
-                ? EmitSequential(sb, from, items[j], j + 1, ctr, firstLabel, dotted)
-                : EmitSequential(sb, last, items[j], j + 1, ctr);
-        }
-        sb.AppendLine(Edge(last, endId, null, false));
-    }
-
-    /// <summary>
-    /// Builds the case selector label from the real AST shape:
-    /// <c>CaseStructure.SelectorName</c> (falling back to the resolved
-    /// <c>Selector.Name</c>), with the slice appended for a sliced selector
-    /// like <c>case op(3 downto 0) is</c>. Returns "?" when nothing readable.
-    /// </summary>
-    private static string CaseSelectorLabel(object task)
-    {
-        var sel = TryGetString(task, "SelectorName");
-        if (string.IsNullOrWhiteSpace(sel))
-        {
-            var selVar = TryGetProp(task, "Selector");
-            sel = selVar != null ? TryGetString(selVar, "Name") : null;
-        }
-        if (string.IsNullOrWhiteSpace(sel)) return "?";
-        sel = sel!.Trim();
-        try
-        {
-            if (TryGetProp(task, "HasSelectorSlice") is bool has && has
-                && TryGetProp(task, "SelectorSliceHigh") is int h && h >= 0
-                && TryGetProp(task, "SelectorSliceLow") is int l && l >= 0)
-            {
-                sel = $"{sel}({h} downto {l})";
-            }
-        }
-        catch { }
-        return sel;
-    }
-
-    /// <summary>
-    /// Builds a <c>when</c> arm label from the real AST shape: "others" for the
-    /// catch-all (<c>IsOthers</c>), otherwise the branch's <c>Choices</c> joined
-    /// with " | " (e.g. <c>"01" | "10"</c>). Falls back to <c>when #n</c> only
-    /// when no choices are readable.
-    /// </summary>
-    private string CaseWhenLabel(object branch, int index)
-    {
-        try
-        {
-            if (TryGetProp(branch, "IsOthers") is bool b && b)
-                return Traductor.T("FLOW_OTHERS_PATH");
-            if (TryGetProp(branch, "Choices") is System.Collections.IEnumerable ch)
-            {
-                var parts = new List<string>();
-                foreach (var c in ch)
-                {
-                    var s = c?.ToString();
-                    if (!string.IsNullOrWhiteSpace(s)) parts.Add(s!.Trim());
-                }
-                if (parts.Count > 0) return string.Join(" | ", parts);
-            }
-        }
-        catch { }
-        return $"{Traductor.T("FLOW_WHEN")} #{index}";
-    }
-
-    /// <summary>
-    /// Mermaid handles long node labels poorly (auto-layout breaks at extreme
-    /// widths). Trim raw VHDL lines past <paramref name="max"/> chars and
-    /// append an ellipsis so the diagram stays readable.
-    /// </summary>
-    private static string Truncate(string s, int max = 64)
-    {
-        if (string.IsNullOrEmpty(s)) return s;
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
-        return s.Length <= max ? s : s.Substring(0, max - 1) + "…";
-    }
-
-    /// <summary>
-    /// Escapes a label for safe interpolation into Mermaid source while
-    /// preserving the original VHDL glyphs in the rendered SVG. Every call site
-    /// wraps the result in a double-quoted Mermaid label ("..."), which protects
-    /// the shape delimiters ([], {}, (), {{}}) and most special characters.
-    ///
-    /// Mermaid renders with htmlLabels:FALSE (so labels are native SVG &lt;text&gt;
-    /// and survive the PNG/SVG export sanitiser, which strips &lt;foreignObject&gt;).
-    /// In that mode two earlier approaches fail:
-    ///   • Unicode lookalikes (`‹`, `❨`, …) mangle VHDL (<c>q0 ‹= '0'</c>).
-    ///   • The HTML-entity sentinel form (<c>#lt;</c>, <c>#40;</c>, <c>#quot;</c>)
-    ///     is NOT HTML-decoded for SVG text; worse, the <c>#\w+;</c> pattern
-    ///     triggers Mermaid's encodeEntities roundtrip, which double-escapes the
-    ///     '&amp;' in a neighbouring <c>&amp;quot;</c> — so quotes export as the
-    ///     literal text <c>&amp;quot;</c>.
-    /// So emit the characters RAW: inside a quoted label Mermaid renders (), [],
-    /// {}, |, &lt; and &gt; faithfully as native SVG text. Only two need escaping,
-    /// and only via '&amp;' entities (never '#' sentinels, which would re-trigger
-    /// the roundtrip): '&amp;' → &amp;amp; (a raw '&amp;' can swallow following
-    /// text as a stray entity) and '"' → &amp;quot; (a raw '"' would close the
-    /// quoted label). Both then render as real glyphs. Verified in-browser against
-    /// the bundled Mermaid build across VHDL assignments, concatenation and
-    /// std_logic_vector literals.
-    /// </summary>
-    private static string Esc(string s)
-    {
-        if (string.IsNullOrEmpty(s)) return "";
-        // Trim the original trailing ';' first (before the entities below add
-        // their own), so a VHDL statement terminator doesn't clutter the label.
-        s = s.Replace("\r", "").Replace("\n", " ").TrimEnd(';');
-        // Order matters: escape '&' before introducing '&quot;' so the latter's
-        // ampersand is not re-escaped into '&amp;quot;'.
-        return s
-            .Replace("&", "&amp;")
-            .Replace("\"", "&quot;");
-    }
-
-    /// <summary>Mutable counter used to generate unique node ids per render pass.</summary>
-    private class IdCounter
-    {
-        private int _i;
-        public string Next(string prefix) => $"{prefix}{++_i}";
-    }
+    /// <summary>The diagram's words in the reader's language.</summary>
+    private Kmila.Shared.Services.Flow.FlowLabels Labels() => new(
+        Traductor.T("FLOW_PROCESS"), Traductor.T("FLOW_SENSITIVE_TO"), Traductor.T("FLOW_IF"), Traductor.T("FLOW_ELSIF"),
+        Traductor.T("FLOW_END_IF"), Traductor.T("FLOW_YES"), Traductor.T("FLOW_NO"), Traductor.T("FLOW_CASE"),
+        Traductor.T("FLOW_END_CASE"), Traductor.T("FLOW_OTHERS_PATH"), Traductor.T("FLOW_WHEN"),
+        Traductor.T("FLOW_FOR_LOOP"), Traductor.T("FLOW_WHILE_LOOP"), Traductor.T("FLOW_LOOP"));
 }

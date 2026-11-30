@@ -6,9 +6,19 @@
     are localized; variants are passed via the legacy BadgeColor so the metric
     card picks up the right token color.
 *@
-@using Interpreter.Services
+@using Interpreter.Synthesis
+@inject Microsoft.Extensions.Logging.ILogger<EntityResourceUsage> Log
 
-@if (ResourceUsage != null)
+@if (_problem != null)
+{
+    <section class="resource-usage">
+        <div class="resource-usage__note" role="alert">
+            <Icon Name="IconName.InfoCircleFill" />
+            <p><strong>@Traductor.T("RESOURCE_NOT_ESTIMATED"):</strong> @_problem</p>
+        </div>
+    </section>
+}
+else if (ResourceUsage != null)
 {
     <section class="resource-usage">
         <header class="resource-usage__header">
@@ -93,14 +103,36 @@
 }
 
 @code {
+    /// <summary>The design whose resources are shown (estimated from its synthesis, with its instances when the build resolved them).</summary>
     [Parameter]
-    public Resources? ResourceUsage { get; set; }
+    public Interpreter.Ir.IrDesign? Design { get; set; }
 
-    /// <summary>
-    /// When true, these figures include port-mapped sub-components (the
-    /// whole-subtree total), so a badge distinguishes them from a leaf
-    /// entity's independent self-usage.
-    /// </summary>
-    [Parameter]
-    public bool Aggregated { get; set; }
+    private ResourceUsage? ResourceUsage;
+    private string? _problem;
+
+    /// <summary>True when the figures include the port-mapped sub-components (the whole subtree).</summary>
+    private bool Aggregated;
+
+    protected override void OnParametersSet()
+    {
+        ResourceUsage = null;
+        _problem = null;
+        Aggregated = false;
+        if (Design is not { HasBody: true } design) return;
+        try
+        {
+            if (Builder.Hierarchy is { } hierarchy)
+            {
+                ResourceUsage = hierarchy.HierarchicalOf(design);
+                Aggregated = hierarchy.Aggregates(design);
+            }
+            else ResourceUsage = ResourceEstimator.Estimate(Synthesizer.Synthesize(design), design);
+        }
+        catch (Exception ex)
+        {
+            // Shown on the card with the reason; the trace goes to the log.
+            Log.LogError(ex, "[Resources] could not estimate the resources of {Design}", design.Name);
+            _problem = $"{design.Name}: {ex.Message}";
+        }
+    }
 }

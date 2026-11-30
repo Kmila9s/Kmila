@@ -102,7 +102,8 @@ public class ConfigurationService
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = $"Could not save the configuration \"{config.Name}\": {ex.Message}";
+            System.Diagnostics.Trace.TraceError($"[ConfigurationService] {LastError}{Environment.NewLine}{ex}");
             return false;
         }
     }
@@ -127,7 +128,8 @@ public class ConfigurationService
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = $"Could not load the configuration \"{name}\": {ex.Message}";
+            System.Diagnostics.Trace.TraceError($"[ConfigurationService] {LastError}{Environment.NewLine}{ex}");
             return null;
         }
     }
@@ -149,7 +151,8 @@ public class ConfigurationService
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = $"Could not list the configurations \"{"(all)"}\": {ex.Message}";
+            System.Diagnostics.Trace.TraceError($"[ConfigurationService] {LastError}{Environment.NewLine}{ex}");
             return new List<string>();
         }
     }
@@ -176,7 +179,8 @@ public class ConfigurationService
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = $"Could not delete the configuration \"{name}\": {ex.Message}";
+            System.Diagnostics.Trace.TraceError($"[ConfigurationService] {LastError}{Environment.NewLine}{ex}");
             return false;
         }
     }
