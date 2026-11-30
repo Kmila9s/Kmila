@@ -162,6 +162,8 @@ clean VCD with no diagnostics mixed in.
 | `1` | Run / parse / IO failure (bad VHDL, missing source, engine error). |
 | `64` | Usage error (missing `--top-file`, bad `--duration`, unknown `--output-format`, …). |
 
+Errors are printed on stderr by one printer for every command (`CliError`, v3.2.4): analysis errors as `file:line:col: error [code]: reason`, run-time errors and `report`/`assert` messages as `file:line:@time:(severity): text` (GHDL's format). The stack trace of an unexpected exception is shown only with `--verbose`.
+
 ### <a id="sim-examples"></a>Examples
 
 ```bash
@@ -325,6 +327,7 @@ Estimate **resource usage** (LUTs / FFs / BRAM / DSP / IO / clocks) via the
 engine's estimator. With `--fpga` it compares against the device's capacity and
 prints a utilization table with `ok`/`WARN`/`OVER` status, exiting non-zero if the
 design exceeds the budget. `--fpga list` lists devices.
+Since v3.2.4 the estimate is counted from the synthesized netlist (`ResourceEstimator`); for a design with instances, `DesignHierarchy` adds one copy of each child specialized by its `generic map`.
 
 ```
 Resource estimate for 'divider_buggy' on EP4CE6:
