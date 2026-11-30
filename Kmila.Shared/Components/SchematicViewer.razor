@@ -1339,7 +1339,9 @@ else
             // straight to render without paying the synthesis cost.
             try
             {
-                _rawNetlist = Synthesizer.Synthesize(Design);
+                // The build's hierarchy synthesizes each design once (instances specialized by
+                // their generic maps) and the resource figures read the same netlist.
+                _rawNetlist = Builder.Hierarchy is { } hierarchy ? hierarchy.NetlistOf(Design) : Synthesizer.Synthesize(Design);
                 RebuildDisplayLayout();
                 RegenerateColours(reseed: true);
                 ClearSelection();

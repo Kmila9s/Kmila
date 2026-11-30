@@ -32,19 +32,21 @@ public static class DesignShape
         sections[$"{item}/flow"] = flow;
         int flowLines = flow.Count(ch => ch == '\n');
 
-        var byName = new Dictionary<string, Entity>(StringComparer.OrdinalIgnoreCase);
-        foreach (var e in design.Entities) byName.TryAdd(e.Name, e);
+        var hierarchy = DesignHierarchy.Of(Frontends.For(design.Language), design.Unit!);
         foreach (var entity in design.Entities)
         {
             string key = $"{item}/{entity.Name}";
             Netlist? netlist = null;
-            sections[$"{key}/netlist"] = Guard(() => NetlistCanon.Of(netlist = Synthesizer.Synthesize(design.Unit!.IrOf(entity))));
+            var ir = design.Unit!.IrOf(entity);
+            sections[$"{key}/netlist"] = Guard(() => NetlistCanon.Of(netlist = hierarchy.NetlistOf(ir)));
             sections[$"{key}/diag"] = netlist is null ? "" : NetlistCanon.Diagnostics(netlist);
-            var self = entity.ResourceUsage;
-            Resources? whole = null;
-            string res = self is null ? "none\n" : $"self {Format(self)}\n";
-            if (entity.Architecture is not null)
-                res += Guard(() => $"hier {Format(whole = Resources.ComputeHierarchical(entity, byName))}\n");
+            ResourceUsage? self = null, whole = null;
+            string res = "none\n";
+            if (ir.HasBody)
+            {
+                res = Guard(() => $"self {Format(self = hierarchy.SelfOf(ir))}\n");
+                res += Guard(() => $"hier {Format(whole = hierarchy.HierarchicalOf(ir))}\n");
+            }
             sections[$"{key}/res"] = res;
 
             var (cells, dffBits, blackBoxes) = netlist is null ? ("error", 0, 0) : NetlistCanon.Summary(netlist);
@@ -63,12 +65,11 @@ public static class DesignShape
     /// </summary>
     public static int FlipFlops(Entity entity, DesignResult design)
     {
-        var byName = new Dictionary<string, Entity>(StringComparer.OrdinalIgnoreCase);
-        foreach (var e in design.Entities) byName.TryAdd(e.Name, e);
-        return Resources.ComputeHierarchical(entity, byName).FlipFlops;
+        var ir = design.Unit!.IrOf(entity);
+        return DesignHierarchy.Of(Frontends.For(design.Language), design.Unit).HierarchicalOf(ir).FlipFlops;
     }
 
-    private static string Format(Resources r) =>
+    private static string Format(ResourceUsage r) =>
         string.Create(CultureInfo.InvariantCulture,
             $"FF={r.FlipFlops} LUT={r.LUTs} DSP={r.DSPSlices} BRAM={r.BRAMBlocks:0.##} IO={r.IOPins} CLK={r.ClockDomains} clocks=[{string.Join(",", r.ClockSignals.OrderBy(c => c, StringComparer.OrdinalIgnoreCase))}]");
 

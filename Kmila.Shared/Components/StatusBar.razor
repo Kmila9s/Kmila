@@ -16,6 +16,7 @@
 @inject SimulationParameters Sim
 @inject EditorDockState DockState
 @inject SelectedFPGA SelectedFPGA
+@inject Microsoft.Extensions.Logging.ILogger<StatusBar> Log
 
 <footer class="kmila-status-bar" role="status" aria-live="polite">
 
@@ -149,26 +150,19 @@
             if (pct > max) max = pct;
         }
 
-        // Sum only design *roots* (entities nothing else instantiates), using
-        // each root's effective usage — the hierarchical whole-subtree total when
-        // it's a structural parent, else its self estimate. Summing every parsed
-        // entity would double-count, because a structural top's hierarchical total
-        // already includes the children that also appear in the list.
-        var instantiated = new HashSet<string>(
-            Interpreter.Services.EntityRegistry.Instance.ComponentInstances
-                .SelectMany(kv => kv.Value)
-                .Select(ci => ci.EntityName),
-            StringComparer.OrdinalIgnoreCase);
-
-        var roots = Builder.Design.Entities
-            .Where(e => e.ResourceUsage != null && !instantiated.Contains(e.Name))
-            .Select(e => e.HierarchicalResourceUsage ?? e.ResourceUsage)
-            .ToList();
-        // Fallback: if the hierarchy data left nothing (e.g. every entity is
-        // instantiated by another in a cyclic/odd parse), keep the old behavior.
-        if (roots.Count == 0)
-            roots = Builder.Design.Entities.Where(e => e.ResourceUsage != null)
-                .Select(e => e.ResourceUsage).ToList();
+        // Sum only design *roots* (units nothing else instantiates), each with its whole
+        // subtree: summing every unit would count a structural top's children twice.
+        if (Builder.Hierarchy is not { } hierarchy || Builder.Design.Unit is not { } unit) return null;
+        var designs = Builder.Design.Entities.Select(unit.IrOf).Where(d => d.HasBody).ToList();
+        var top = designs.Where(d => !hierarchy.IsInstantiated(d.Name)).ToList();
+        List<Interpreter.Synthesis.ResourceUsage> roots;
+        try { roots = (top.Count > 0 ? top : designs).Select(hierarchy.HierarchicalOf).ToList(); }
+        catch (Exception ex)
+        {
+            // The gauge is hidden; the entity cards show the reason, the log the trace.
+            Log.LogError(ex, "[StatusBar] could not estimate the design's resources");
+            return null;
+        }
 
         Check(roots.Sum(r => r.FlipFlops),       fpga.Resources?.RegistersFlipFlops);
         Check(roots.Sum(r => r.LUTs),            fpga.Resources?.LogicUnits);

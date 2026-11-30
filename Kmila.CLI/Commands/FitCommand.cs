@@ -1,4 +1,3 @@
-using Interpreter.Services;
 using Kmila.CLI.Cli;
 using Kmila.CLI.Simulation;
 
@@ -6,8 +5,8 @@ namespace Kmila.CLI.Commands;
 
 /// <summary>
 /// Implements <c>kmila fit</c> — estimate a design's resource usage and (with
-/// <c>--fpga</c>) compare it to the device's capacity. Reuses the engine's
-/// <see cref="Resources"/> estimator + the device specs via
+/// <c>--fpga</c>) compare it to the device's capacity. Reuses the synthesis-based
+/// <see cref="Interpreter.Synthesis.ResourceEstimator"/> + the device specs via
 /// <see cref="FpgaResolver"/>; the used-vs-available math lives in
 /// <see cref="ResourceReport"/>.
 /// </summary>
@@ -53,30 +52,20 @@ public static class FitCommand
         try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top")); }
         catch (Exception ex) { Console.Error.WriteLine($"kmila fit: {ex.Message}"); return Task.FromResult(1); }
 
-        // Resources.Calculate writes diagnostics to Console; capture them.
-        Resources res;
-        var originalOut = Console.Out;
-        var sink = new StringWriter();
-        Console.SetOut(sink);
-        try
+        // The whole design: a structural top (its logic in port-mapped children) counts its
+        // subtree, each child specialized by its generic map.
+        var files = new List<string> { top };
+        files.AddRange(extras);
+        var hierarchy = Kmila.Frontend.DesignHierarchy.Load(files);
+        foreach (var d in hierarchy.Diagnostics)
+            Console.Error.WriteLine($"kmila fit: warning: {d.File ?? top}:{d.Line}: {d.Message}");
+        Interpreter.Synthesis.ResourceUsage res;
+        try { res = hierarchy.HierarchicalOf(loaded.TopDesign); }
+        catch (Exception ex)
         {
-            // Aggregate the whole design: a structural top (all logic delegated to
-            // port-mapped children) would otherwise report only its own I/O. Parse
-            // every design file fresh so each child carries a self estimate, and
-            // let ComputeHierarchical sum the port-mapped subtree. Flat / single-
-            // entity designs fall through to the same self-only numbers.
-            var entryName = p.Get("entity", "top");
-            if (string.IsNullOrWhiteSpace(entryName))
-                entryName = Path.GetFileNameWithoutExtension(top);
-            var files = new List<string> { top };
-            files.AddRange(extras);
-            var byName = Kmila.Shared.Services.HierarchyLoader.ParseDesign(
-                files, entryName, out var topEntity, out var specialize);
-            var rootEntity = topEntity ?? loaded.Top;
-            res = Resources.ComputeHierarchical(rootEntity, byName, specialize);
+            Console.Error.WriteLine($"kmila fit: the resources of '{loaded.Top.Name}' could not be estimated: {ex.Message}");
+            return Task.FromResult(1);
         }
-        catch (Exception ex) { Console.SetOut(originalOut); Console.Error.WriteLine($"kmila fit: {ex.Message}"); return Task.FromResult(1); }
-        finally { Console.SetOut(originalOut); }
 
         var rows = ResourceReport.Build(res, device);
         Console.Out.WriteLine(ResourceReport.Format(rows, loaded.Top.Name, deviceName));

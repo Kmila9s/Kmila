@@ -39,6 +39,10 @@ public abstract class HdlFrontendBase : IHdlFrontend
     public virtual string? ElaborateSource(IReadOnlyList<string> files, string entry) => null;
 
     /// <inheritdoc/>
+    public virtual ParsedUnit? SpecializeUnit(string source, string unit, IReadOnlyDictionary<string, string> generics,
+        CancellationToken cancellationToken = default) => null;
+
+    /// <inheritdoc />
     public virtual string? ResolveEntityName(IReadOnlyList<string> files, string entry) => entry;
 
     /// <summary>The diagnostic for a top unit the design does not have (language wording).</summary>

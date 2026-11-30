@@ -1,10 +1,10 @@
-using Interpreter.Services;
+using Interpreter.Synthesis;
 using Kmila.Shared.Models;
 
 namespace Kmila.CLI.Simulation;
 
 /// <summary>
-/// Compares an estimated resource usage (<see cref="Resources"/>) against an
+/// Compares an estimated resource usage (<see cref="ResourceUsage"/>) against an
 /// optional FPGA device budget (<see cref="FPGAResources"/>) and formats a
 /// utilization table. The shared library has an estimator and the device specs
 /// but no "used vs available %" service, so the CLI computes it here.
@@ -21,7 +21,7 @@ public static class ResourceReport
     }
 
     /// <summary>Builds the comparison rows. <paramref name="device"/> may be null (estimate-only).</summary>
-    public static List<Row> Build(Resources used, FPGAResources? device)
+    public static List<Row> Build(ResourceUsage used, FPGAResources? device)
     {
         return new List<Row>
         {

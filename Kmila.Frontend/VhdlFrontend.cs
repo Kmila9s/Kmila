@@ -82,6 +82,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
     public override string? ElaborateSource(IReadOnlyList<string> files, string entry) =>
         SourceElaborator.ElaborateOrNull(files, entry);
 
+    public override ParsedUnit? SpecializeUnit(string source, string unit, IReadOnlyDictionary<string, string> generics,
+        CancellationToken cancellationToken = default) =>
+        SourceElaborator.SpecializeEntitySource(source, unit, generics) is { } text ? ParseSource(text, cancellationToken) : null;
+
     public override string? ResolveEntityName(IReadOnlyList<string> files, string entry) =>
         SourceElaborator.ResolveEntityName(files, entry);
 

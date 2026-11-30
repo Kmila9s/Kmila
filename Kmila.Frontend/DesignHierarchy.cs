@@ -1,0 +1,153 @@
+using Interpreter.Ir;
+using Interpreter.Ir.Expressions;
+using Interpreter.Services;
+using Interpreter.Synthesis;
+using Diagnostic = Parser.Models.Diagnostic;
+using DiagnosticSeverity = Parser.Models.DiagnosticSeverity;
+
+namespace Kmila.Frontend;
+
+/// <summary>
+/// The units of a design and how its instances resolve (v3.2.4 H): each instance names a unit,
+/// specialized by its generic map (non-leaf units too), so synthesis, the schematic and the
+/// resource estimate walk the same hierarchy. One netlist per design, shared by all of them.
+/// </summary>
+/// <remarks>
+/// Parsing never resets the engine registries (the build that loaded the design keeps them);
+/// a file that does not parse, a generic map that does not bind and a specialization that does
+/// not analyse are <see cref="Diagnostics"/> with the reason, never skipped in silence.
+/// </remarks>
+public sealed class DesignHierarchy
+{
+    private readonly record struct UnitOf(IHdlFrontend Frontend, ParsedUnit Unit, Entity Entity);
+
+    private readonly Dictionary<string, UnitOf> _units = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IrDesign> _specialized = new(StringComparer.Ordinal);
+    private readonly Dictionary<IrDesign, Netlist> _netlists = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrDesign, ResourceUsage> _self = new(ReferenceEqualityComparer.Instance);
+    private readonly List<Diagnostic> _diagnostics = [];
+
+    private DesignHierarchy() { }
+
+    /// <summary>Parses every HDL source of <paramref name="files"/> (each once) into one hierarchy.</summary>
+    public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default)
+    {
+        var hierarchy = new DesignHierarchy();
+        foreach (var file in files.Where(f => !string.IsNullOrWhiteSpace(f) && HdlLanguages.IsHdlSource(f)).Distinct())
+        {
+            var frontend = Frontends.ForPath(file);
+            var unit = frontend.ParseFile(file, cancellationToken);
+            if (unit.Error is { } error)
+            {
+                hierarchy._diagnostics.Add(Warning(file, error is Parser.Models.ParserException p ? p.Line : 0,
+                    $"\"{Path.GetFileName(file)}\" does not analyse ({error.Message}): an instance of its units counts as an interface only (no resources)"));
+                continue;
+            }
+            hierarchy.Add(frontend, unit);
+        }
+        return hierarchy;
+    }
+
+    /// <summary>The hierarchy of the units of one parsed text (<paramref name="frontend"/> produced it).</summary>
+    public static DesignHierarchy Of(IHdlFrontend frontend, ParsedUnit unit)
+    {
+        var hierarchy = new DesignHierarchy();
+        hierarchy.Add(frontend, unit);
+        return hierarchy;
+    }
+
+    private void Add(IHdlFrontend frontend, ParsedUnit unit)
+    {
+        // The first unit of a name wins, unless it has no body and a later one has.
+        foreach (var entity in unit.Entities.Where(e => e?.Name is not null))
+            if (!_units.TryGetValue(entity.Name, out var known) || (known.Entity.Architecture is null && entity.Architecture is not null))
+                _units[entity.Name] = new UnitOf(frontend, unit, entity);
+    }
+
+    /// <summary>What could not be read or specialized, with the reason (warnings: the rest of the hierarchy still counts).</summary>
+    public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
+
+    /// <summary>The unit named <paramref name="name"/> with its default generics, or null.</summary>
+    public IrDesign? Find(string name) => _units.TryGetValue(name, out var u) ? u.Unit.IrOf(u.Entity) : null;
+
+    /// <summary>True when some unit of the hierarchy instantiates <paramref name="unit"/>.</summary>
+    public bool IsInstantiated(string unit) =>
+        _units.Values.Any(u => u.Unit.IrOf(u.Entity).Instances.Any(i => i.Unit.Equals(unit, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// The unit <paramref name="instance"/> elaborates: the named unit with the instance's generic
+    /// map applied (re-analysed once per unit and generic values), or null when no unit of the
+    /// hierarchy has that name.
+    /// </summary>
+    public IrDesign? Resolve(IrInstance instance)
+    {
+        if (!_units.TryGetValue(instance.Unit, out var u)) return null;
+        var child = u.Unit.IrOf(u.Entity);
+        var generics = GenericValues(instance, child);
+        if (generics.Count == 0) return child;
+
+        string key = u.Entity.Name.ToLowerInvariant() + "|" + string.Join(";", generics.OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => $"{g.Key.ToLowerInvariant()}={g.Value}"));
+        if (_specialized.TryGetValue(key, out var known)) return known;
+
+        var specialized = child;
+        var unit = u.Frontend.SpecializeUnit(u.Unit.Source, u.Entity.Name, generics);
+        string where = $"instance \"{instance.Label}\" (line {instance.SourceLine}) of \"{u.Entity.Name}\" with {string.Join(", ", generics.Select(g => $"{g.Key} => {g.Value}"))}";
+        if (unit is { Error: { } error })
+            _diagnostics.Add(Warning(null, instance.SourceLine, $"{where}: the specialized unit does not analyse ({error.Message}); it counts with its default generics"));
+        else if (unit is not null && u.Frontend.PickTop(unit.Entities, u.Entity.Name) is { } entity)
+            specialized = unit.IrOf(entity);
+        _specialized[key] = specialized;
+        return specialized;
+    }
+
+    /// <summary>The generic map's values (formal → value as written), or none when it does not bind (a diagnostic says why).</summary>
+    private Dictionary<string, string> GenericValues(IrInstance instance, IrDesign child)
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (instance.Generics.Count == 0) return values;
+        try
+        {
+            foreach (var (formal, actual) in instance.BindGenerics(child))
+                if (actual.Kind != IrActualKind.Open)
+                    values[formal.Name] = actual.Signal?.StaticValue ?? (actual.Value as IrConst)?.Text ?? actual.Text;
+        }
+        catch (InvalidOperationException e)
+        {
+            _diagnostics.Add(Warning(null, instance.SourceLine, $"{e.Message}; the instance counts with the default generics of \"{child.Name}\""));
+            values.Clear();
+        }
+        return values;
+    }
+
+    /// <summary>The netlist of <paramref name="design"/> (synthesized once; its instances resolve in this hierarchy).</summary>
+    public Netlist NetlistOf(IrDesign design)
+    {
+        if (!_netlists.TryGetValue(design, out var netlist))
+            _netlists[design] = netlist = Synthesizer.Synthesize(design, Resolve);
+        return netlist;
+    }
+
+    /// <summary>The resources of <paramref name="design"/> alone (its instances not counted).</summary>
+    public ResourceUsage SelfOf(IrDesign design)
+    {
+        if (!_self.TryGetValue(design, out var usage))
+            _self[design] = usage = ResourceEstimator.Estimate(NetlistOf(design), design);
+        return usage;
+    }
+
+    /// <summary>The resources of <paramref name="design"/> with one copy of each instance's subtree.</summary>
+    public ResourceUsage HierarchicalOf(IrDesign design) => ResourceEstimator.Hierarchical(design, SelfOf, Resolve);
+
+    /// <summary>True when some instance of <paramref name="design"/> resolves in this hierarchy (its figures aggregate a subtree).</summary>
+    public bool Aggregates(IrDesign design) => design.Instances.Any(i => _units.ContainsKey(i.Unit));
+
+    private static Diagnostic Warning(string? file, int line, string message) => new()
+    {
+        Severity = DiagnosticSeverity.Warning,
+        Code = "HIERARCHY",
+        File = file,
+        Line = Math.Max(1, line),
+        Message = message,
+    };
+}
