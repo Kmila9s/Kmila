@@ -2065,13 +2065,15 @@ else
     /// around an internal net so the named entity port appears as a
     /// distinct wire in the diagram. They carry no logical work, so
     /// outside the Naive view (which is the educational/literal one)
-    /// we hide them and stitch the bypass wires below.
+    /// we hide them and stitch the bypass wires below. Only a one-input
+    /// BUF is a rename: a two-input one (a write into part of a value,
+    /// <c>Op=insert</c>) stays drawn, or its second input would be lost.
     /// </summary>
     private bool IsCellHidden(string cellId)
     {
         if (_mode == ViewMode.Naive) return false;
         if (!_cellById.TryGetValue(cellId, out var cell)) return false;
-        return cell.Kind == CellKind.BUF;
+        return cell.Kind == CellKind.BUF && cell.Inputs.Count == 1;
     }
 
     /// <summary>
@@ -2102,10 +2104,8 @@ else
         {
             if (cell.Kind != CellKind.BUF) continue;
             if (!IsCellHidden(cell.Id)) continue;
-            // BUF has exactly one D input and one Y output by
-            // construction — guard defensively anyway in case the
-            // synthesiser ever emits a malformed BUF.
-            if (cell.Inputs.Count == 0 || cell.Outputs.Count == 0) continue;
+            // A hidden BUF has exactly one input (IsCellHidden) and one output.
+            if (cell.Outputs.Count == 0) continue;
             var inNetId = cell.Inputs[0].NetId;
             var outNetId = cell.Outputs[0].NetId;
             var inWire = _layout.Wires.FirstOrDefault(w =>
