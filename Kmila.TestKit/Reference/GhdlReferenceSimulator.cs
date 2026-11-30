@@ -40,16 +40,9 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator
         try
         {
             var log = new StringBuilder();
-            string[] common = [$"--std={request.Standard ?? "08"}", "-fsynopsys", "-frelaxed"];
-            var copies = new List<string>(request.Sources.Count);
-            foreach (var src in request.Sources)
-            {
-                string copy = Path.Combine(work, Path.GetFileName(src));
-                File.WriteAllText(copy, SpaceTimeUnits(File.ReadAllText(src)));
-                copies.Add(Path.GetFileName(copy));
-            }
+            string[] common = Common(request.Standard);
             // One analysis in the given order (dependencies first), then elaborate and run.
-            int rc = await StepAsync(log, work, ct, ["-a", .. common, .. copies]);
+            int rc = await AnalyzeAsync(request.Sources, common, work, log, ct);
             if (rc != 0) return new ReferenceRun(false, null, log.ToString(), rc);
             const string Vcd = "golden.vcd";
             rc = await StepAsync(log, work, ct, ["--elab-run", .. common, request.Top, $"--vcd={Vcd}", $"--stop-time={request.DurationNs}ns"]);
@@ -59,7 +52,31 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator
         }
         finally
         {
-            try { Directory.Delete(work, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            DeleteWork(work);
+        }
+    }
+
+    /// <summary>
+    /// GHDL's synthesis of <paramref name="top"/> from <paramref name="sources"/> (analysed in
+    /// order) as its raw netlist (<c>ghdl synth --out=raw</c>), or null when GHDL cannot
+    /// synthesize it (a testbench, an unsupported construct); <paramref name="log"/> says why.
+    /// The register oracle of the v3.2.4 characterisation (<c>SimulatorBench ffcheck</c>).
+    /// </summary>
+    public async Task<(string? Raw, string Log)> SynthRawAsync(IReadOnlyList<string> sources, string top, CancellationToken ct = default)
+    {
+        string work = Path.Combine(Path.GetTempPath(), "kmila-bench", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            var log = new StringBuilder();
+            string[] common = Common(null);
+            if (await AnalyzeAsync(sources, common, work, log, ct) != 0) return (null, log.ToString());
+            var (rc, output) = await ExecAsync(["synth", .. common, "--out=raw", top], work, ct);
+            return rc == 0 ? (output, log.ToString()) : (null, log.Append(output).ToString());
+        }
+        finally
+        {
+            DeleteWork(work);
         }
     }
 
@@ -74,6 +91,35 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator
 
     [GeneratedRegex(@"(?<![\w.])(\d+(?:\.\d+)?)(fs|ps|ns|us|ms|sec|min|hr)\b", RegexOptions.IgnoreCase)]
     private static partial Regex UnitWithoutSpace();
+
+    /// <summary>
+    /// Removes a run's work directory. Best effort: a leftover under the system temporary
+    /// folder is harmless, so a failure is reported on stderr and the run's result stands.
+    /// </summary>
+    private static void DeleteWork(string work)
+    {
+        try { Directory.Delete(work, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"[ghdl] could not delete the work directory {work}: {e.GetType().Name}: {e.Message}");
+        }
+    }
+
+    /// <summary>The options every GHDL step takes (VHDL-2008 unless the case says otherwise).</summary>
+    private static string[] Common(string? standard) => [$"--std={standard ?? "08"}", "-fsynopsys", "-frelaxed"];
+
+    /// <summary>Copies <paramref name="sources"/> into <paramref name="work"/> (time literals spaced) and analyses them in order.</summary>
+    private async Task<int> AnalyzeAsync(IReadOnlyList<string> sources, string[] common, string work, StringBuilder log, CancellationToken ct)
+    {
+        var copies = new List<string>(sources.Count);
+        foreach (var src in sources)
+        {
+            string copy = Path.Combine(work, Path.GetFileName(src));
+            File.WriteAllText(copy, SpaceTimeUnits(File.ReadAllText(src)));
+            copies.Add(Path.GetFileName(copy));
+        }
+        return await StepAsync(log, work, ct, ["-a", .. common, .. copies]);
+    }
 
     private async Task<int> StepAsync(StringBuilder log, string work, CancellationToken ct, string[] args)
     {
