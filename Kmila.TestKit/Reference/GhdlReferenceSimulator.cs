@@ -47,8 +47,8 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator
             const string Vcd = "golden.vcd";
             rc = await StepAsync(log, work, ct, ["--elab-run", .. common, request.Top, $"--vcd={Vcd}", $"--stop-time={request.DurationNs}ns"]);
             string path = Path.Combine(work, Vcd);
-            bool ok = rc == 0 && File.Exists(path);
-            return new ReferenceRun(ok, ok ? File.ReadAllText(path) : null, log.ToString(), rc);
+            string? vcd = File.Exists(path) ? File.ReadAllText(path) : null;
+            return new ReferenceRun(rc == 0 && vcd != null, vcd, log.ToString(), rc);
         }
         finally
         {

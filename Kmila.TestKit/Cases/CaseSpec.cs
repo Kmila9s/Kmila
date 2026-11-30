@@ -29,6 +29,13 @@ public sealed class CaseSpec
     /// <summary>Why the case is not run (reported as SKIP), or null.</summary>
     [JsonPropertyName("skipReason")] public string? SkipReason { get; set; }
 
+    /// <summary>
+    /// The message of the <c>severity failure</c> that ends the run (the reference simulator
+    /// exits with an error after dumping up to that instant; Kmila reports it as its error),
+    /// or null: the run ends without error. See <see cref="CaseSimulation.Golden"/>.
+    /// </summary>
+    [JsonPropertyName("expectedFailure")] public string? ExpectedFailure { get; set; }
+
     /// <summary>Synthesis diagnostic kinds that are expected (permanent) for this design.</summary>
     [JsonPropertyName("expectedSynthDiagnostics")] public List<string> ExpectedSynthDiagnostics { get; set; } = new();
 

@@ -1774,6 +1774,8 @@
         var pidForCallbacks = _projectId;
         _coord.OnFrame += _ => RequestRepaint();
         _coord.OnError += msg => { _loadError = msg; InvokeAsync(StateHasChanged); };
+        _coord.OnEnded += msg => InvokeAsync(() =>
+            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Info)));
         _coord.OnStopped += () =>
         {
             // Capture pid + coord in the closure: if the user hopped to a new

@@ -66,7 +66,7 @@ public static class PracticeOracle
             string bench = Path.Combine(dir, harness.TopName + language.PrimaryExtension);
             await File.WriteAllTextAsync(bench, harness.Generate(HarnessSpec.From(run.Config)), ct);
             var golden = await reference.RunAsync(new ReferenceRequest([design, bench], harness.TopName, totalNs), ct);
-            if (!golden.Ok) return new OracleResult(test.Id, false, null, $"reference exit={golden.ExitCode}: {Tail(golden.Log)}");
+            if (!golden.Ok) return new OracleResult(test.Id, false, null, $"reference exit={golden.ExitCode}: {golden.LogTail}");
 
             var diff = WaveformComparer.Compare(
                 VcdReader.Parse(golden.Vcd!),
@@ -86,6 +86,4 @@ public static class PracticeOracle
             try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
-
-    private static string Tail(string log) => log.Length <= 300 ? log.Trim() : "…" + log[^300..].Trim();
 }
