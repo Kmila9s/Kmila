@@ -36,6 +36,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
     {
         var parser = Debugger.Repositories.Parser.FromSource(source);
         ExceptionDispatchInfo? error = null;
+        int skipsFrom = -1, skipsTo = -1;
         try
         {
             // G21: units of other files this text needs — the entity of an
@@ -46,10 +47,18 @@ public sealed class VhdlFrontend : HdlFrontendBase
                 ? SourceElaborator.CompanionUnits(companions, source)
                 : ([], []);
             foreach (var text in entities) parser.Entities.AddRange(ParseUnit(text, [], cancellationToken));
+            skipsFrom = Interpreter.Services.SkipDiagnosticLog.Instance.Entries.Count;
             parser.ParseFile(cancellationToken);
+            skipsTo = Interpreter.Services.SkipDiagnosticLog.Instance.Entries.Count;
             foreach (var text in architectures) ParseUnit(text, parser.Entities, cancellationToken);
         }
         catch (Exception ex) { error = ExceptionDispatchInfo.Capture(ex); }
+        // What the parser skipped or stubbed in this text (v3.2.5 H): shown with the other
+        // diagnostics (editor markers, kmila check). Notices of companion units are theirs.
+        var skips = Interpreter.Services.SkipDiagnosticLog.Instance.Entries;
+        skipsTo = skipsTo < 0 ? skips.Count : skipsTo;
+        if (skipsFrom >= 0)
+            for (int i = skipsFrom; i < skipsTo; i++) parser.Diagnostics.Add(skips[i].ToDiagnostic().OnText(skips[i].Subject, source));
         if (error is null) parser.Diagnostics.AddRange(Interpreter.Ir.Vhdl.VhdlWaitRules.NeverSuspending(parser.Entities));
         return new ParsedUnit(source, parser.Entities, parser.Diagnostics, error);
     }
