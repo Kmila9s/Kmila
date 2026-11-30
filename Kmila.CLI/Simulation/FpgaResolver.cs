@@ -45,14 +45,15 @@ public static class FpgaResolver
         }
         if (path == null || !File.Exists(path)) return null;
 
+        // A device file that exists but cannot be read is not an unknown device: the error says which file and why.
         try
         {
             using var fs = File.OpenRead(path);
             return JsonSerializer.Deserialize<FPGA>(fs);
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return null;
+            throw new InvalidOperationException($"the device file {path} for '{model}' could not be read: {ex.Message}", ex);
         }
     }
 

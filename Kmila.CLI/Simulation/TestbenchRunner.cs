@@ -82,7 +82,8 @@ public static class TestbenchRunner
         finally
         {
             Console.SetOut(originalOut);
-            try { Directory.Delete(dir, true); } catch { /* best-effort */ }
+            // The temporary project folder: a leftover in the temp folder is harmless.
+            try { Directory.Delete(dir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 }

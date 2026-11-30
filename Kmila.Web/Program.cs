@@ -549,9 +549,13 @@ public sealed class Program
                    .GetRequiredService<Kmila.Shared.Services.Api.LocalApiTokenProvider>()
                    .Set(token);
             }
-            catch
+            catch (Exception ex)
             {
-                // First-launch path: AppSettings table may not exist yet.
+                // v3.2.4 J8: the saved token could not be read — the local API stays closed
+                // (503 with this reason) instead of serving /api/v1 without authentication.
+                app.Services.GetRequiredService<Kmila.Shared.Services.Api.LocalApiTokenProvider>()
+                   .Fail($"{ex.GetType().Name}: {ex.Message}");
+                app.Logger.LogError(ex, "[API] could not load the library build mode or the local API token; /api/v1 is closed until the token is set in Settings");
             }
         });
 

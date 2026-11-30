@@ -407,7 +407,7 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
         // Bearer auth — same shape as the Web endpoint filter; /health exempt.
         if (route != "/health")
         {
-            var verdict = SimulationApiHandlers.CheckAuth(_tokens.Current, getHeader);
+            var verdict = SimulationApiHandlers.Gate(_tokens, getHeader);
             if (verdict is not null) return ToResult(verdict);
         }
 

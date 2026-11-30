@@ -48,7 +48,7 @@ public sealed class AnsiTerminal : IDisposable
         Write("\x1b[?1049h"); // enter alternate screen
         Write("\x1b[?25l");   // hide cursor
         Clear();
-        try { Console.TreatControlCAsInput = false; } catch { }
+        try { Console.TreatControlCAsInput = false; } catch (IOException) { /* no console attached (redirected): nothing to set */ }
         _entered = true;
     }
 
@@ -80,7 +80,8 @@ public sealed class AnsiTerminal : IDisposable
 
     private static int SafeDim(Func<int> read, int fallback)
     {
-        try { var v = read(); return v > 0 ? v : fallback; } catch { return fallback; }
+        // No console attached (redirected output): the terminal size is unknown, the fallback is used.
+        try { var v = read(); return v > 0 ? v : fallback; } catch (IOException) { return fallback; }
     }
 
     // ---- Windows virtual-terminal enablement -------------------------------

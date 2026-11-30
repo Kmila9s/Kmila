@@ -58,17 +58,14 @@ public static class SimulationApiEndpoints
         // knowing the secret.
         group.AddEndpointFilter(async (ctx, next) =>
         {
-            var provider = ctx.HttpContext.RequestServices.GetRequiredService<LocalApiTokenProvider>();
-            var expected = provider.Current;
-            if (string.IsNullOrEmpty(expected)) return await next(ctx);
-
             var path = ctx.HttpContext.Request.Path.Value ?? string.Empty;
             if (string.Equals(path, BasePath + "/health", StringComparison.Ordinal))
                 return await next(ctx);
 
+            var provider = ctx.HttpContext.RequestServices.GetRequiredService<LocalApiTokenProvider>();
             var headers  = ctx.HttpContext.Request.Headers;
-            var verdict  = SimulationApiHandlers.CheckAuth(
-                expected,
+            var verdict  = SimulationApiHandlers.Gate(
+                provider,
                 name => headers.TryGetValue(name, out var v) ? v.ToString() : null);
             if (verdict is not null) return ToResult(verdict);
 

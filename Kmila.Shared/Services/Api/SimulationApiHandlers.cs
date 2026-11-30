@@ -51,6 +51,16 @@ public static class SimulationApiHandlers
     });
 
     /// <summary>
+    /// The gate of every route but <c>/health</c> (v3.2.4 J8): 503 with the reason while the
+    /// saved token is unknown (still loading, or it could not be read) — the API fails closed —
+    /// then <see cref="CheckAuth"/> against the token.
+    /// </summary>
+    public static ApiResponse? Gate(LocalApiTokenProvider tokens, Func<string, string?> readHeader) =>
+        tokens.Unavailable is { } why
+            ? ApiResponse.Json(503, new ApiError { Error = "api_token_unavailable", Detail = why })
+            : CheckAuth(tokens.Current, readHeader);
+
+    /// <summary>
     /// Tier 5.2 Phase B follow-up — verifies the caller's bearer token
     /// against the configured secret. Returns <c>null</c> when auth is
     /// disabled (<paramref name="expectedToken"/> null/empty) or when the

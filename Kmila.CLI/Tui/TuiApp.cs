@@ -137,7 +137,11 @@ public sealed class TuiApp
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
-        catch { _files = new(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _files = new();
+            _status = $"the folder's files could not be listed: {ex.Message}";
+        }
         if (_fileSel >= _files.Count) _fileSel = Math.Max(0, _files.Count - 1);
     }
 
@@ -219,7 +223,8 @@ public sealed class TuiApp
         }
         finally
         {
-            if (temp != null) { try { File.Delete(temp); } catch { } }
+            // The temporary copy of the edited file: a leftover in the temp folder is harmless.
+            if (temp != null) { try { File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         }
     }
 

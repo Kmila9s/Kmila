@@ -326,7 +326,8 @@ public class ProgramBuilder : IDisposable
         // The clock is the clock-named port, proposed visibly (the «auto clock» badge).
         var config = StimulusBuilder.BuildConfig(design, portMoments, totalNs,
             systemClockMhz: systemClockMhz,
-            options: new StimulusOptions { InitialValues = initialValues });
+            options: new StimulusOptions { InitialValues = initialValues },
+            sourceName: Design.SourcePath);
 
         // Surface the config to stdout (and therefore /logs via the Console
         // redirector wired up in Program.cs) so the user can see exactly what
@@ -593,7 +594,8 @@ public class ProgramBuilder : IDisposable
         var config = StimulusBuilder.BuildConfig(
             unit.IrOf(entity), portMoments: null,
             totalNs: totalNs,
-            systemClockMhz: systemClockMhz);
+            systemClockMhz: systemClockMhz,
+            sourceName: tbPath);
 
         Console.WriteLine($"[Sim.TB] entity={entity.Name} durationFs={config.DurationFs} " +
             $"clocks={config.Clocks.Count} stimuli={config.Stimuli.Count}");

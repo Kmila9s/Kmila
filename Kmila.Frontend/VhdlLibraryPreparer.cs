@@ -48,7 +48,12 @@ internal static class VhdlLibraryPreparer
         {
             string source;
             try { source = File.ReadAllText(path); }
-            catch { continue; }   // unreadable sibling — the parser surfaces it later
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // An unreadable sibling: its libraries are not prepared here; reading it to parse it reports the same failure.
+                System.Diagnostics.Trace.TraceWarning($"[libraries] {path} could not be read ({e.Message}); its library clauses are not prepared");
+                continue;
+            }
 
             source = VhdlText.StripLineComments(source);
 

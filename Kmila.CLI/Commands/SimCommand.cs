@@ -195,7 +195,11 @@ public static class SimCommand
         // still written below; it is reported regardless of --quiet.
         bool aborted = result.EngineError != null;
         if (aborted)
-            Console.Error.WriteLine($"kmila sim: engine error: {result.EngineError}");
+        {
+            // As GHDL: the located error (file:line:@t:(severity): message), then the verdict.
+            Console.Error.WriteLine(result.EngineError);
+            Console.Error.WriteLine("kmila sim: simulation failed");
+        }
 
         // Assertions (--assert signal@time=value, repeatable; --assert-file <f>).
         var assertTokens = new List<string>(p.GetAll("assert"));
@@ -272,7 +276,8 @@ public static class SimCommand
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
         if (!quiet) Console.Error.WriteLine("[watch] running… (Ctrl+C to stop)");
-        try { await runOnce(); } catch { /* keep watching through failures */ }
+        // A failing first run is shown, and the watch goes on (the user fixes the file and saves).
+        try { await runOnce(); } catch (Exception ex) { Console.Error.WriteLine($"kmila sim: {ex.Message}"); }
 
         var dirs = new[] { topFile }.Concat(extras)
             .Select(f => Path.GetDirectoryName(Path.GetFullPath(f))!)
@@ -291,7 +296,8 @@ public static class SimCommand
             var now = DateTime.UtcNow;
             if ((now - last).TotalMilliseconds < 200) return;
             last = now;
-            try { if (pending.CurrentCount == 0) pending.Release(); } catch { }
+            // Another change already queued a run: this one is folded into it.
+            try { if (pending.CurrentCount == 0) pending.Release(); } catch (SemaphoreFullException) { }
         }
 
         foreach (var d in dirs)
@@ -314,7 +320,8 @@ public static class SimCommand
         }
         finally
         {
-            foreach (var w in watchers) { try { w.Dispose(); } catch { } }
+            // Releasing the watchers on exit: a failure leaves nothing for the user to do.
+            foreach (var w in watchers) { try { w.Dispose(); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[watch] watcher not released: {ex.Message}"); } }
         }
         if (!quiet) Console.Error.WriteLine("[watch] stopped.");
         return 0;

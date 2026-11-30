@@ -158,7 +158,8 @@ public sealed class HeadlessSimulator
             options.PortMoments is { Count: > 0 } ? options.PortMoments : null,
             totalNs: options.TotalNs,
             systemClockMhz: systemClockMhz,
-            options: options.Stimulus);
+            options: options.Stimulus,
+            sourceName: design.SourcePath);
         Phase("stimulus-end");
 
         log.Add($"[sim] entity={top.Name} ports={top.Ports.Count} durationFs={config.DurationFs} stimuli={config.Stimuli.Count} clocks={config.Clocks.Count}");
@@ -173,6 +174,8 @@ public sealed class HeadlessSimulator
         Phase("runner-begin");
         await runner.RunAsync(config);
         Phase("runner-end");
+        // The message says what, where and when; the stack is for diagnosing Kmila (verbose log).
+        if (runner.Failure is { } failure) log.Add($"[engine-trace] {failure}");
 
         var history = runner.Engine?.History
             ?? throw new InvalidOperationException("Simulation produced no SignalHistory.");

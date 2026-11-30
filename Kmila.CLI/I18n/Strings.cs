@@ -56,10 +56,11 @@ public sealed class Strings
             if (map == null) return;
             foreach (var (k, v) in map) into[k] = v;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // A malformed dictionary must not take the whole CLI down — keys
-            // simply echo through until the file is fixed.
+            // A malformed dictionary must not take the whole CLI down — keys simply echo through
+            // until the file is fixed; the warning says which file and why.
+            Console.Error.WriteLine($"kmila: warning: the message dictionary {path} could not be read ({ex.Message}); messages are shown by key");
         }
     }
 
@@ -71,6 +72,7 @@ public sealed class Strings
     {
         var fmt = T(key);
         try { return string.Format(fmt, args); }
-        catch (FormatException) { return fmt; }
+        // A translation whose placeholders do not match: the text and the values are both kept.
+        catch (FormatException) { return $"{fmt} [{string.Join(", ", args)}]"; }
     }
 }

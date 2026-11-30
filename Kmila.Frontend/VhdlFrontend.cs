@@ -24,7 +24,11 @@ public sealed class VhdlFrontend : HdlFrontendBase
                 PackageRegistry.Instance.RegisterDeclaredNamesFromSource(text);
                 PackageRegistry.Instance.RegisterContextClauses(text);
             }
-            catch { /* best-effort: names feed the undeclared-identifier check, use clauses the vector arithmetic */ }
+            catch (Exception ex)
+            {
+                // Best effort: names feed the undeclared-identifier check, use clauses the vector arithmetic.
+                log?.Invoke($"[names] {name}: {ex.Message}");
+            }
         }
     }
 
