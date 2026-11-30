@@ -41,7 +41,7 @@ public static class DiffCommand
 
         VcdDocument da, db;
         try { da = VcdReader.ParseFile(a); db = VcdReader.ParseFile(b); }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila diff: {ex.Message}"); return Task.FromResult(1); }
+        catch (Exception ex) { CliError.Write("diff", ex); return Task.FromResult(1); }
 
         // Optional signal filter.
         var only = p.GetAll("signals", "signal")

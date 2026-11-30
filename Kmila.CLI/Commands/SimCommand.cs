@@ -178,7 +178,7 @@ public static class SimCommand
         catch (Exception ex)
         {
             if (progress && !quiet) Console.Error.WriteLine();
-            Console.Error.WriteLine($"kmila sim: {ex.Message}");
+            CliError.Write("sim", ex, topFile);
             return 1;
         }
         if (progress && !quiet) Console.Error.WriteLine("\r[sim] 100%");
@@ -277,7 +277,7 @@ public static class SimCommand
 
         if (!quiet) Console.Error.WriteLine("[watch] running… (Ctrl+C to stop)");
         // A failing first run is shown, and the watch goes on (the user fixes the file and saves).
-        try { await runOnce(); } catch (Exception ex) { Console.Error.WriteLine($"kmila sim: {ex.Message}"); }
+        try { await runOnce(); } catch (Exception ex) { CliError.Write("sim", ex, topFile); }
 
         var dirs = new[] { topFile }.Concat(extras)
             .Select(f => Path.GetDirectoryName(Path.GetFullPath(f))!)
@@ -315,7 +315,7 @@ public static class SimCommand
                 catch (OperationCanceledException) { break; }
                 await Task.Delay(120, cts.Token).ContinueWith(_ => { }, TaskScheduler.Default);
                 if (!quiet) Console.Error.WriteLine($"[watch] change detected — re-running {DateTime.Now:HH:mm:ss}");
-                try { await runOnce(); } catch (Exception ex) { Console.Error.WriteLine($"kmila sim: {ex.Message}"); }
+                try { await runOnce(); } catch (Exception ex) { CliError.Write("sim", ex, topFile); }
             }
         }
         finally

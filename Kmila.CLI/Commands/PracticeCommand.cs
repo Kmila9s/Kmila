@@ -31,7 +31,7 @@ public static class PracticeCommand
 
         PracticeCatalog catalog;
         try { catalog = new PracticeCatalog(PracticeContent.OpenDelegate()); }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila practice: {ex.Message}"); return 1; }
+        catch (Exception ex) { CliError.Write("practice", ex); return 1; }
 
         switch (sub)
         {

@@ -1,0 +1,41 @@
+using Parser.Models;
+
+namespace Kmila.CLI.Cli;
+
+/// <summary>
+/// The one way a <c>kmila</c> command reports its failure (v3.2.4 J5): an analysis error as
+/// <c>kmila check</c> writes it (<c>file:line:col: error [code]: reason</c>, the column placed on
+/// the offending name), a failure the user can act on (a missing file, a bad option) with its
+/// message, and Kmila's own unexpected failure with its type — the stack only with
+/// <c>KMILA_VERBOSE=1</c>.
+/// </summary>
+internal static class CliError
+{
+    /// <summary>Writes the failure of <c>kmila <paramref name="command"/></c>; <paramref name="file"/> is the design file being read, when known.</summary>
+    public static void Write(string command, Exception ex, string? file = null)
+    {
+        string prefix = string.IsNullOrEmpty(command) ? "kmila" : $"kmila {command}";
+        switch (ex)
+        {
+            case ParserException or ISourcePosition:
+                string? text = null;
+                if (file is not null && File.Exists(file))
+                {
+                    // Only to place the column on the offending name; without it the line still is.
+                    try { text = File.ReadAllText(file); }
+                    catch (Exception read) when (read is IOException or UnauthorizedAccessException) { text = null; }
+                }
+                var d = Diagnostic.FromAnyException(ex, text, "ERROR");
+                Console.Error.WriteLine(d.Format(file ?? "design"));
+                break;
+            case IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or FormatException:
+                Console.Error.WriteLine($"{prefix}: {ex.Message}");
+                break;
+            default:
+                Console.Error.WriteLine($"{prefix}: internal error: {ex.GetType().Name}: {ex.Message}");
+                if (Environment.GetEnvironmentVariable("KMILA_VERBOSE") == "1") Console.Error.WriteLine(ex.StackTrace);
+                else Console.Error.WriteLine($"{prefix}: set KMILA_VERBOSE=1 to see where it failed, and please report it");
+                break;
+        }
+    }
+}

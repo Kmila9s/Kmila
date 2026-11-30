@@ -50,7 +50,7 @@ public static class FitCommand
 
         DesignLoader.Loaded loaded;
         try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top")); }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila fit: {ex.Message}"); return Task.FromResult(1); }
+        catch (Exception ex) { CliError.Write("fit", ex, top); return Task.FromResult(1); }
 
         // The whole design: a structural top (its logic in port-mapped children) counts its
         // subtree, each child specialized by its generic map.

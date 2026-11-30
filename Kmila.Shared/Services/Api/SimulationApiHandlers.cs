@@ -129,7 +129,7 @@ public static class SimulationApiHandlers
     {
         var project = store.Get(id);
         if (project == null)
-            return ApiResponse.Json(404, new ApiError { Error = "project_not_found" });
+            return ApiResponse.Json(404, new ApiError { Error = "project_not_found", Detail = $"no sandbox project with id \"{id}\" (it was deleted, expired, or never created)" });
         try
         {
             string full = project.WriteFile(body.Name, body.Content ?? string.Empty);
@@ -156,10 +156,10 @@ public static class SimulationApiHandlers
     {
         var project = store.Get(id);
         if (project == null)
-            return ApiResponse.Json(404, new ApiError { Error = "project_not_found" });
+            return ApiResponse.Json(404, new ApiError { Error = "project_not_found", Detail = $"no sandbox project with id \"{id}\" (it was deleted, expired, or never created)" });
         var content = project.ReadFile(name);
         if (content == null)
-            return ApiResponse.Json(404, new ApiError { Error = "file_not_found" });
+            return ApiResponse.Json(404, new ApiError { Error = "file_not_found", Detail = $"project \"{id}\" has no file \"{name}\"" });
         return ApiResponse.Text(200, content);
     }
 
@@ -171,7 +171,7 @@ public static class SimulationApiHandlers
     {
         return store.Delete(id)
             ? ApiResponse.NoContent()
-            : ApiResponse.Json(404, new ApiError { Error = "project_not_found" });
+            : ApiResponse.Json(404, new ApiError { Error = "project_not_found", Detail = $"no sandbox project with id \"{id}\" (it was deleted, expired, or never created)" });
     }
 
     /// <summary>Runs a headless simulation and maps failures to appropriate status codes.</summary>
@@ -189,6 +189,19 @@ public static class SimulationApiHandlers
         catch (ArgumentException ex)
         {
             return ApiResponse.Json(400, new ApiError { Error = "bad_request", Detail = ex.Message });
+        }
+        catch (Exception ex) when (ex is Parser.Models.ISourcePosition)
+        {
+            // An analysis error of the design (v3.2.4 J6): 422 with where it is, as `kmila check` says it.
+            var at = (Parser.Models.ISourcePosition)ex;
+            return ApiResponse.Json(422, new ApiError
+            {
+                Error  = "design_error",
+                Detail = ex is Parser.Models.ParserException p ? p.Reason : ex.Message,
+                File   = (ex as Parser.Models.ParserException)?.File,
+                Line   = at.Line > 0 ? at.Line : null,
+                Column = at.Column > 0 ? at.Column : null,
+            });
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
         {

@@ -30,11 +30,11 @@ public static class FlowCommand
 
         DesignLoader.Loaded loaded;
         try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top")); }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila flow: {ex.Message}"); return Task.FromResult(1); }
+        catch (Exception ex) { CliError.Write("flow", ex, top); return Task.FromResult(1); }
 
         string puml;
         try { puml = PlantUmlFlowRenderer.Render(FlowModelBuilder.Build(loaded.Designs)); }
-        catch (Exception ex) { Console.Error.WriteLine($"kmila flow: {ex.Message}"); return Task.FromResult(1); }
+        catch (Exception ex) { CliError.Write("flow", ex, top); return Task.FromResult(1); }
 
         if (string.IsNullOrWhiteSpace(puml))
         {
