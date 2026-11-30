@@ -297,8 +297,13 @@ public class PracticeCatalog
             using var r = new StreamReader(s);
             return await r.ReadToEndAsync();
         }
-        catch
+        catch (Exception ex) when (ContentFiles.IsMissing(ex))
         {
+            return null;   // absent (a translation falls back to English)
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[PracticeCatalog] {Path} exists but could not be read: {Reason}", path, ex.Message);
             return null;
         }
     }

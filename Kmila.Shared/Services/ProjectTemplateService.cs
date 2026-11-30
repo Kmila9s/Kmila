@@ -328,8 +328,13 @@ public sealed class ProjectTemplateService
             using var reader = new StreamReader(stream);
             return await reader.ReadToEndAsync();
         }
-        catch
+        catch (Exception ex) when (ContentFiles.IsMissing(ex))
         {
+            return null;   // absent (a translation falls back to English)
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[ProjectTemplateService] {Path} exists but could not be read: {Reason}", path, ex.Message);
             return null;
         }
     }
