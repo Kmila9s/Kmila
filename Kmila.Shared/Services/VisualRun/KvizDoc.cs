@@ -86,15 +86,29 @@ public static class KvizSerializer
     /// <summary>Deserializes a .kviz JSON string, returning null on empty or malformed input.</summary>
     /// <param name="json">The JSON string to parse.</param>
     /// <returns>The parsed document, or null if the input is empty or invalid.</returns>
-    public static KvizDoc? Deserialize(string json)
+    public static KvizDoc? Deserialize(string json) => TryRead(json, out var doc, out _) ? doc : null;
+
+    /// <summary>
+    /// Reads a .kviz document; false with <paramref name="error"/> (line and position inside it)
+    /// when it is not valid JSON, so the caller can tell the user — an empty text is simply no
+    /// document (false, no error).
+    /// </summary>
+    public static bool TryRead(string json, out KvizDoc? doc, out JsonException? error)
     {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try { return JsonSerializer.Deserialize<KvizDoc>(json, Opts); }
+        doc = null;
+        error = null;
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            doc = JsonSerializer.Deserialize<KvizDoc>(json, Opts);
+            return doc is not null;
+        }
         catch (JsonException ex)
         {
-            // A malformed .kviz reads as "no canvas" (the canvas starts empty); the reason is logged.
+            // Returned to the caller (which shows it); also traced for the log.
             System.Diagnostics.Trace.TraceWarning($"[KvizDoc] the .kviz document is not valid JSON (line {ex.LineNumber}, position {ex.BytePositionInLine}): {ex.Message}");
-            return null;
+            error = ex;
+            return false;
         }
     }
 

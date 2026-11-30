@@ -1552,7 +1552,9 @@
             if (_kvizFile != null)
             {
                 var content = (await ProjectFilesRepo.ReadFileContentAsync(_kvizFile, _project)).Content;
-                _doc = KvizSerializer.Deserialize(content ?? "") ?? FreshDoc();
+                if (!KvizSerializer.TryRead(content ?? "", out var loaded, out var kvizError) && kvizError is not null)
+                    ToastService.Failure(Traductor.T("ERR_OP_READ_KVIZ"), kvizError, _kvizFile.FileName);
+                _doc = loaded ?? FreshDoc();
                 // Baseline against what's on disk before sanitize touches
                 // the doc — that way if Sanitize prunes stale bindings, the
                 // resulting in-memory state is legitimately dirty and the
