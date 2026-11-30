@@ -206,8 +206,7 @@
         if (_focusOnRender && _open)
         {
             _focusOnRender = false;
-            try { await JS.InvokeVoidAsync("kmilaLessonIndex.opened"); }
-            catch { /* fine */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaLessonIndex.opened");
         }
     }
 
@@ -215,8 +214,7 @@
     {
         if (_selfRef != null)
         {
-            try { await JS.InvokeVoidAsync("kmilaLessonIndex.unbind", _bindToken); }
-            catch { /* circuit gone — fine */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaLessonIndex.unbind", _bindToken);
             _selfRef.Dispose();
         }
     }

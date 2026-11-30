@@ -1201,7 +1201,7 @@
         if (_pendingEditorRelayout)
         {
             _pendingEditorRelayout = false;
-            try { await JS.InvokeVoidAsync("kmilaRelayoutMonacoSoon"); } catch { }
+            await SafeJs.TryInvokeVoidAsync("kmilaRelayoutMonacoSoon");
         }
 
         if (!firstRender) return;
@@ -1747,8 +1747,7 @@
     /// </summary>
     private async Task OpenFpgaPickerAsync()
     {
-        try { await JS.InvokeVoidAsync("kmilaOpenFpgaPicker"); }
-        catch { /* TopBar not present in current layout — silent */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaOpenFpgaPicker");
     }
 
     private Task ShowCreateFileModalAsync() => ShowCreateFileInAsync(string.Empty);
@@ -3372,8 +3371,7 @@ end architecture behavioral;",
 
         // Wipe any stale parser markers — the content has moved, the squiggle
         // coordinates can't be trusted until the next Build.
-        try { await JS.InvokeVoidAsync("kmilaSetMonacoMarkers", (object)Array.Empty<object>()); }
-        catch { /* Monaco not ready — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaSetMonacoMarkers", (object)Array.Empty<object>());
 
         if (IsMarkdownFile)
         {

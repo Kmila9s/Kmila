@@ -875,12 +875,8 @@ else if (Data != null && Data.Signals.Count > 0)
         _radixOverride.Clear();
         _traceCache.Clear();
         _compareTraceCache.Clear();
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaWaveformSetRadix",
+        await SafeJs.TryInvokeVoidAsync("kmilaWaveformSetRadix",
                 _globalRadix?.ToString() ?? "");
-        }
-        catch { /* no JS (prerender) — the choice just isn't persisted */ }
     }
 
     private WaveformSignal? FindSignal(string name)
@@ -1406,12 +1402,8 @@ else if (Data != null && Data.Signals.Count > 0)
         _scrollLeftPx = newScroll;
 
         StateHasChanged();
-        try
-        {
-            await JS.InvokeVoidAsync(
+        await SafeJs.TryInvokeVoidAsync(
                 "kmilaWaveformScrollTo", ".waveform-viewer__body", (int)newScroll);
-        }
-        catch { /* prerender / no JS — DOM will sync on next observer fire */ }
     }
 
     /// <summary>
@@ -1450,12 +1442,8 @@ else if (Data != null && Data.Signals.Count > 0)
         _pxPerNs = (double)visiblePx / Math.Max(1L, maxNs);
         _scrollLeftPx = 0;
         StateHasChanged();
-        try
-        {
-            await JS.InvokeVoidAsync(
+        await SafeJs.TryInvokeVoidAsync(
                 "kmilaWaveformScrollTo", ".waveform-viewer__body", 0);
-        }
-        catch { /* fine */ }
     }
 
     /// <summary>

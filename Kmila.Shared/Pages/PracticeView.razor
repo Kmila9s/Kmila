@@ -461,8 +461,7 @@
         // Pipe fenced code blocks in the exercise statement through Monaco's
         // tokenizer so any VHDL snippet inside renders identically to the
         // Editor below. Idempotent — already-colorized blocks are skipped.
-        try { await JS.InvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown"); }
-        catch { /* monaco not loaded yet — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown");
     }
 
     protected override async Task OnParametersSetAsync()

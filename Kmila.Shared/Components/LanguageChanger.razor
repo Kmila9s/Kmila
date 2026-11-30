@@ -69,8 +69,7 @@
         // JS side: update the VHDL doc-language pointer so Monaco hover/completion
         // picks up the new translations immediately — providers re-invoke on every
         // user action, so no Monaco re-register is needed.
-        try { await JS.InvokeVoidAsync("kmilaSetDocsLang", code); }
-        catch { /* helper is in the inline <head> script — should always exist */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaSetDocsLang", code);
     }
 
     public void Dispose()

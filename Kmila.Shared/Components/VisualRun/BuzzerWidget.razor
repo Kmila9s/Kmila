@@ -173,11 +173,7 @@
     public async ValueTask DisposeAsync()
     {
         if (!_voiceAllocated) return;
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaAudio.dispose", Comp.Id);
-        }
-        catch { /* JS gone with the circuit; nothing to release */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaAudio.dispose", Comp.Id);
     }
 
     private async Task HandlePointerDown(Microsoft.AspNetCore.Components.Web.PointerEventArgs e)

@@ -480,6 +480,7 @@ public sealed class Program
         // Per-project editor session — open tabs, active index, split
         // state. Stored in browser localStorage keyed by project id.
         builder.Services.AddScoped<EditorSessionStore>();
+        builder.Services.AddScoped<SafeJs>();
 
         // GitHub Device-Flow OAuth + issue submission. Login is optional;
         // unconfigured Client ID leaves the in-app submit disabled but

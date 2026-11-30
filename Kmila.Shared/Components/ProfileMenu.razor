@@ -440,8 +440,7 @@
     private async Task SetLanguageAsync(string code)
     {
         await DbContext.SetSettingAsync(AppSettings.KEY_LANGUAGE, code);
-        try { await JS.InvokeVoidAsync("kmilaSetDocsLang", code); }
-        catch { /* helper missing — non-fatal */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaSetDocsLang", code);
     }
 
     private async Task SetThemeAsync(string theme)
@@ -490,8 +489,7 @@
     /// </summary>
     private async Task CloseRootMenuAsync()
     {
-        try { await JS.InvokeVoidAsync("eval", "document.querySelectorAll('details.kmila-profile-menu').forEach(d => d.open = false)"); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("eval", "document.querySelectorAll('details.kmila-profile-menu').forEach(d => d.open = false)");
     }
 
     public void Dispose()

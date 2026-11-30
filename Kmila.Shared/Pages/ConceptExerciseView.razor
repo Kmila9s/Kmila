@@ -288,8 +288,7 @@
         _codeDirty = false;
         // Pipe fenced code blocks in the brief (and the live code panel) through
         // Monaco's tokenizer so VHDL renders with the same colors as the Editor.
-        try { await JS.InvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown"); }
-        catch { /* monaco not loaded — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown");
     }
 
     private async Task ReloadAsync()
@@ -396,7 +395,7 @@
         // Restaurant world: replay the schedule in the figure.
         if (sim.Plan.ValueKind == System.Text.Json.JsonValueKind.Object)
         {
-            try { await JS.InvokeVoidAsync("kmilaExecSim.showPlan", sim.Plan); } catch { }
+            await SafeJs.TryInvokeVoidAsync("kmilaExecSim.showPlan", sim.Plan);
         }
         return true;
     }

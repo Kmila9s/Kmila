@@ -101,8 +101,7 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        try { await JS.InvokeVoidAsync("kmilaSetupTabDrag"); }
-        catch { /* prerender / sandboxed iframe — drag will silently no-op */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaSetupTabDrag");
     }
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
@@ -140,7 +139,7 @@
         if (info.TabIdx < 0 || info.PaneIdx < 0) return;
 
         // Consume the pending drop so a second pointerup elsewhere doesn't replay it.
-        try { await JS.InvokeVoidAsync("kmilaClearTabDrag"); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaClearTabDrag");
 
         // No-op on dropping a tab onto itself.
         if (info.PaneIdx == PaneIndex && info.TabIdx == destIdx) return;

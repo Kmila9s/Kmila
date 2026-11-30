@@ -1237,12 +1237,8 @@
     private async Task OnAdvancedModeChanged(ChangeEventArgs e)
     {
         _advancedMode = e.Value is bool b && b;
-        try
-        {
-            await JS.InvokeVoidAsync("localStorage.setItem",
+        await SafeJs.TryInvokeVoidAsync("localStorage.setItem",
                 "kmila-advanced-mode", _advancedMode ? "true" : "false");
-        }
-        catch { /* localStorage unavailable (private mode) — SQLite still holds it */ }
         await DbContext.SetSettingAsync(
             AppSettings.KEY_ADVANCED_MODE, _advancedMode ? "true" : "false");
         StateHasChanged();
@@ -2062,8 +2058,7 @@
     /// </summary>
     private async Task ChangeFpgaAsync()
     {
-        try { await JS.InvokeVoidAsync("kmilaOpenFpgaPicker"); }
-        catch { /* TopBar not present — the profile menu owns the picker */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaOpenFpgaPicker");
     }
 
     public void Dispose()

@@ -338,6 +338,7 @@ public static class MauiProgram
         // Per-project editor session — open tabs, active index, split state.
         // Stored in localStorage (browser/WebView) keyed by project id.
         builder.Services.AddScoped<EditorSessionStore>();
+        builder.Services.AddScoped<SafeJs>();
 
         // GitHub Device-Flow OAuth + issue submission. Login is optional;
         // the auth state propagates via the service's OnChange event so

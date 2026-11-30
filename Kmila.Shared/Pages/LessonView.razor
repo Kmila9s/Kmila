@@ -307,13 +307,11 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (string.IsNullOrEmpty(_body)) return;
-        try { await JS.InvokeVoidAsync("kmilaMermaidRun"); }
-        catch { /* not available during prerender / WebView boot — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaMermaidRun");
         // Pipe fenced code blocks through Monaco's tokenizer so VHDL snippets
         // in the body look identical to the Editor. Idempotent — skips blocks
         // already colorized for the current theme. See lesson-code.js.
-        try { await JS.InvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown"); }
-        catch { /* monaco not loaded yet (prerender) — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown");
     }
 
     private async Task ReloadAsync()

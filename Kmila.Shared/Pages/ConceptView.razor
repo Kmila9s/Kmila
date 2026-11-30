@@ -191,12 +191,10 @@
         if (string.IsNullOrEmpty(_body)) return;
         // Kick Mermaid in case the body contains diagrams. Same pattern as
         // LessonView — safe to call even when the global isn't loaded yet.
-        try { await JS.InvokeVoidAsync("kmilaMermaidRun"); }
-        catch { /* prerender / WebView boot — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaMermaidRun");
         // Match LessonView: feed fenced code blocks through Monaco's
         // tokenizer so the body's snippets look identical to the Editor.
-        try { await JS.InvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown"); }
-        catch { /* monaco not loaded yet — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown");
     }
 
     private async Task ReloadAsync()

@@ -196,7 +196,7 @@
         {
             if (_panZoomId > 0)
             {
-                try { await JS.InvokeVoidAsync("kmilaDetachPanZoom", _panZoomId); } catch { }
+                await SafeJs.TryInvokeVoidAsync("kmilaDetachPanZoom", _panZoomId);
                 _panZoomId = -1;
             }
             // Mermaid converts <pre> → <svg> asynchronously (and lazy-loads its
@@ -249,21 +249,21 @@
     private async Task Zoom(double factor)
     {
         if (!await EnsurePanZoomAsync()) return;
-        try { await JS.InvokeVoidAsync("kmilaPanZoomZoom", _panZoomId, factor); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomZoom", _panZoomId, factor);
     }
 
     /// <summary>Toolbar reset — back to 1× at the origin.</summary>
     private async Task ResetZoomAsync()
     {
         if (!await EnsurePanZoomAsync()) return;
-        try { await JS.InvokeVoidAsync("kmilaPanZoomReset", _panZoomId); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
     }
 
     /// <summary>Toolbar fit — reframe the whole diagram inside the viewport.</summary>
     private async Task FitAsync()
     {
         if (!await EnsurePanZoomAsync()) return;
-        try { await JS.InvokeVoidAsync("kmilaPanZoomFit", _panZoomId); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFit", _panZoomId);
     }
 
     private void OnLangChanged() => InvokeAsync(StateHasChanged);

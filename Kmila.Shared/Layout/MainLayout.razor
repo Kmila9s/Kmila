@@ -260,8 +260,7 @@ else
     /// the JS engine owns; silent if storage is unavailable.</summary>
     private async Task MarkTourSeenAsync(string storageKey)
     {
-        try { await JS.InvokeVoidAsync("localStorage.setItem", storageKey, "1"); }
-        catch { /* storage blocked — the session-level fallback still de-dupes */ }
+        await SafeJs.TryInvokeVoidAsync("localStorage.setItem", storageKey, "1");
     }
 
 

@@ -174,6 +174,8 @@ public static class Program
         builder.Services.AddScoped<IFileExportService, WasmFileExportService>();
 
         builder.Services.AddScoped<EditorSessionStore>();
+
+        builder.Services.AddScoped<SafeJs>();
         builder.Services.AddScoped<GitHubAuth>();
         builder.Services.AddScoped<Kmila.Shared.Services.VersionControl.GitHubRemote>();
         builder.Services.AddScoped<Kmila.Shared.Services.VersionControl.IProjectVersionControl,

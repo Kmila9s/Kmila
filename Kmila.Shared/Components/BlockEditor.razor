@@ -217,8 +217,7 @@
     public async ValueTask ClearAsync()
     {
         if (!_mounted) return;
-        try { await JS.InvokeVoidAsync("kmilaBlocklyClear", _workspaceId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocklyClear", _workspaceId);
     }
 
     // Phase G (2026-06-28) — floating toolbar bindings. Each method
@@ -228,14 +227,12 @@
     private async Task UndoAsync()
     {
         if (!_mounted) return;
-        try { await JS.InvokeVoidAsync("kmilaBlocksUndo", _workspaceId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocksUndo", _workspaceId);
     }
     private async Task RedoAsync()
     {
         if (!_mounted) return;
-        try { await JS.InvokeVoidAsync("kmilaBlocksRedo", _workspaceId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocksRedo", _workspaceId);
     }
     private async Task FitAsync()
     {
@@ -333,24 +330,16 @@
     public async ValueTask HighlightAsync(IEnumerable<string> blockIds, string cssClass)
     {
         if (!_mounted) return;
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaBlocksHighlight",
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocksHighlight",
                 _workspaceId, blockIds.ToArray(), cssClass);
-        }
-        catch { /* JS not ready — diagnostics will retry on next publish */ }
     }
 
     /// <summary>Remove all instances of <paramref name="cssClass"/> from this workspace.</summary>
     public async ValueTask ClearHighlightAsync(string cssClass)
     {
         if (!_mounted) return;
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaBlocksClearHighlight",
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocksClearHighlight",
                 _workspaceId, cssClass);
-        }
-        catch { }
     }
 
     /// <summary>
@@ -360,8 +349,7 @@
     public async ValueTask ResizeAsync()
     {
         if (!_mounted) return;
-        try { await JS.InvokeVoidAsync("kmilaBlocklyResize", _workspaceId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocklyResize", _workspaceId);
     }
 
     /// <summary>
@@ -382,8 +370,7 @@
     {
         if (_mounted)
         {
-            try { await JS.InvokeVoidAsync("kmilaBlocklyDispose", _workspaceId); }
-            catch { /* page already unloading */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaBlocklyDispose", _workspaceId);
         }
         _dotnetRef?.Dispose();
         _dotnetRef = null;

@@ -187,8 +187,7 @@
             // kmilaDockDragStart, so the grabber highlighted on hover but
             // never resized. Surface it to the console so a cache/JS failure
             // is diagnosable instead of invisible.
-            try { await JS.InvokeVoidAsync("console.error", "kmilaDockDragStart failed", ex.Message); }
-            catch { /* console unavailable — nothing more we can do */ }
+            await SafeJs.TryInvokeVoidAsync("console.error", "kmilaDockDragStart failed", ex.Message);
         }
     }
 
@@ -208,8 +207,7 @@
         try { await JS.InvokeVoidAsync("kmilaBroadcastEditorResize"); }
         catch (Exception ex)
         {
-            try { await JS.InvokeVoidAsync("console.error", "kmilaBroadcastEditorResize failed", ex.Message); }
-            catch { /* console unavailable — nothing more we can do */ }
+            await SafeJs.TryInvokeVoidAsync("console.error", "kmilaBroadcastEditorResize failed", ex.Message);
         }
     }
 
@@ -289,8 +287,7 @@
         // Monaco's ResizeObserver misses the layout flip when the shell's
         // padding-bottom recomputes via `--dock-h`; poke every editor
         // + fire a synthetic resize for any component that listens.
-        try { await JS.InvokeVoidAsync("kmilaBroadcastEditorResize"); }
-        catch { /* JS missing — no-op */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaBroadcastEditorResize");
     }
 
     // On phones the dock defaults to a peek state with the panel hidden, so
@@ -301,11 +298,7 @@
     {
         var wasActive = DockState.Active == id && !DockState.IsCollapsed;
         DockState.SetActive(id);
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaDockToggleForTab", wasActive);
-        }
-        catch { /* JS missing — no-op */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaDockToggleForTab", wasActive);
     }
 
     private void OnStateChanged()

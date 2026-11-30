@@ -817,14 +817,14 @@
     private async Task OnFileDragStartAsync(int id)
     {
         _draggedFileId = id;
-        try { await JS.InvokeVoidAsync("kmilaSetFileDrag", id); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaSetFileDrag", id);
     }
 
     private async Task OnFileDragEndAsync()
     {
         _draggedFileId = null;
         _dragOverFolder = null;
-        try { await JS.InvokeVoidAsync("kmilaClearFileDrag"); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaClearFileDrag");
     }
 
     private void OnFolderDragOver(string path)
@@ -1000,7 +1000,7 @@
 
         _draggedFileId = null;
         _dragOverFolder = null;
-        try { await JS.InvokeVoidAsync("kmilaClearFileDrag"); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaClearFileDrag");
 
         if (id == null) return;
         var file = _projectFiles.FirstOrDefault(f => f.Id == id.Value);

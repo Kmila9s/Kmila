@@ -903,8 +903,7 @@ else
     /// preference — not the shared web DB (that file is one row for everyone).</summary>
     private async Task PersistRenderModeAsync()
     {
-        try { await JS.InvokeVoidAsync("localStorage.setItem", RenderModeStorageKey, _renderMode.ToString()); }
-        catch { /* prerender / storage blocked — the in-memory choice still applies */ }
+        await SafeJs.TryInvokeVoidAsync("localStorage.setItem", RenderModeStorageKey, _renderMode.ToString());
     }
 
     /// <summary>Restores the saved style on first interactive render. Returns
@@ -1030,8 +1029,7 @@ else
     private async Task ToggleAutoReplayAsync()
     {
         _autoReplay = !_autoReplay;
-        try { await JS.InvokeVoidAsync("localStorage.setItem", AutoReplayKey, _autoReplay ? "1" : "0"); }
-        catch { /* storage blocked — the toggle still works for this session */ }
+        await SafeJs.TryInvokeVoidAsync("localStorage.setItem", AutoReplayKey, _autoReplay ? "1" : "0");
     }
 
     private async Task OnReplaySpeedChanged(Microsoft.AspNetCore.Components.ChangeEventArgs e)
@@ -1041,9 +1039,8 @@ else
                 System.Globalization.CultureInfo.InvariantCulture, out var sp))
         {
             Replay.SetReplaySpeed(sp);
-            try { await JS.InvokeVoidAsync("localStorage.setItem", ReplaySpeedKey,
-                sp.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
-            catch { }
+            await SafeJs.TryInvokeVoidAsync("localStorage.setItem", ReplaySpeedKey,
+                sp.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 
@@ -1145,12 +1142,8 @@ else
             ? _focusContextNets.Select(id => _netById.TryGetValue(id, out var n) ? n.Name : "")
                 .Where(s => s.Length > 0).ToArray()
             : System.Array.Empty<string>();
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaSchematicActivity", ".schematic-svg",
+        await SafeJs.TryInvokeVoidAsync("kmilaSchematicActivity", ".schematic-svg",
                 _debugFocusActive, activeCells, activeNets, ctxCells, ctxNets);
-        }
-        catch { /* JS not ready / circuit gone */ }
     }
 
     private void RefreshActiveStepCache()
@@ -1265,8 +1258,7 @@ else
             if (_needsRefit && _panZoomId > 0)
             {
                 _needsRefit = false;
-                try { await JS.InvokeVoidAsync("kmilaPanZoomFit", _panZoomId); }
-                catch { /* JS not ready (prerender / sandbox) */ }
+                await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFit", _panZoomId);
             }
             return;
         }
@@ -1475,10 +1467,9 @@ else
 
     private async Task ClearLiveActivityJsAsync()
     {
-        try { await JS.InvokeVoidAsync("kmilaSchematicActivity", ".schematic-svg", false,
+        await SafeJs.TryInvokeVoidAsync("kmilaSchematicActivity", ".schematic-svg", false,
             System.Array.Empty<string>(), System.Array.Empty<string>(),
-            System.Array.Empty<string>(), System.Array.Empty<string>()); }
-        catch { }
+            System.Array.Empty<string>(), System.Array.Empty<string>());
     }
 
     /// <summary>
@@ -1565,8 +1556,7 @@ else
         // Reset the JS gesture state too so this is a real "back to default".
         if (_panZoomId > 0)
         {
-            try { await JS.InvokeVoidAsync("kmilaPanZoomReset", _panZoomId); }
-            catch { /* JS not ready (prerender / sandbox) — toolbar reset still applied */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
         }
         StateHasChanged();
     }
