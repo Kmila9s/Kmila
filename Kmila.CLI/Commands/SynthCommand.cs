@@ -60,7 +60,7 @@ public static class SynthCommand
         int cells, nets;
         try
         {
-            var netlist = Synthesizer.Synthesize(loaded.Top);
+            var netlist = Synthesizer.Synthesize(loaded.TopDesign);
             cells = netlist.Cells.Count; nets = netlist.Nets.Count;
             // Lay out exactly like the GUI (SchematicViewer) does per style so the
             // terminal figure matches the app: Raw keeps the literal gate netlist +

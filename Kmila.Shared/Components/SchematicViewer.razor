@@ -54,7 +54,7 @@
         <pre style="white-space:pre-wrap;font-size:.8rem;opacity:.7;margin-top:.5rem;">@_synthesisError</pre>
     </div>
 }
-else if (Entity == null || _layout == null)
+else if (Design == null || _layout == null)
 {
     <div class="schematic-empty">
         <Icon Name="IconName.Diagram3" />
@@ -729,7 +729,8 @@ else
 }
 
 @code {
-    [Parameter] public Interpreter.Services.Entity? Entity { get; set; }
+    /// <summary>The design to draw, described in the IR (v3.2.4 G); re-synthesized only when the reference changes.</summary>
+    [Parameter] public Interpreter.Ir.IrDesign? Design { get; set; }
 
     /// <summary>
     /// Current waveform data — used in Debug mode to look up the value
@@ -776,7 +777,7 @@ else
     // between Naive (literal) and the clean modes only re-lays-out rather
     // than re-synthesising. Null when synthesis failed / no entity.
     private Netlist? _rawNetlist;
-    private Interpreter.Services.Entity? _lastEntity;
+    private Interpreter.Ir.IrDesign? _lastDesign;
 
     /// <summary>Lookup tables built once per layout — kept here rather
     /// than recomputed in render to avoid pathological re-render cost.</summary>
@@ -1325,20 +1326,20 @@ else
 
     protected override void OnParametersSet()
     {
-        if (Entity == null)
+        if (Design == null)
         {
             _layout = null;
             _synthesisError = null;
             return;
         }
-        if (!ReferenceEquals(_lastEntity, Entity))
+        if (!ReferenceEquals(_lastDesign, Design))
         {
             // Re-synthesise only when the entity reference actually changes.
             // Re-renders triggered by zoom / mode / selection changes go
             // straight to render without paying the synthesis cost.
             try
             {
-                _rawNetlist = Synthesizer.Synthesize(Entity);
+                _rawNetlist = Synthesizer.Synthesize(Design);
                 RebuildDisplayLayout();
                 RegenerateColours(reseed: true);
                 ClearSelection();
@@ -1354,12 +1355,12 @@ else
                 // keep using the rest of the editor.
                 _rawNetlist = null;
                 _layout = null;
-                _synthesisError = $"{ex.GetType().Name}: {ex.Message}";
+                _synthesisError = $"The schematic of \"{Design.Name}\" could not be drawn: {ex.Message}";
                 Logger.LogError(ex,
-                    "[SchematicViewer] Synthesis/layout failed for entity {Entity}",
-                    Entity?.Name ?? "(unknown)");
+                    "[SchematicViewer] Synthesis/layout failed for design {Design}",
+                    Design.Name);
             }
-            _lastEntity = Entity;
+            _lastDesign = Design;
         }
     }
 

@@ -38,7 +38,7 @@ public static class DesignShape
         {
             string key = $"{item}/{entity.Name}";
             Netlist? netlist = null;
-            sections[$"{key}/netlist"] = Guard(() => NetlistCanon.Of(netlist = Synthesizer.Synthesize(entity)));
+            sections[$"{key}/netlist"] = Guard(() => NetlistCanon.Of(netlist = Synthesizer.Synthesize(design.Unit!.IrOf(entity))));
             sections[$"{key}/diag"] = netlist is null ? "" : NetlistCanon.Diagnostics(netlist);
             var self = entity.ResourceUsage;
             Resources? whole = null;
