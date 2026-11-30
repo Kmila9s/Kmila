@@ -144,6 +144,8 @@ public sealed class ParsedUnit
         if (LineMap is null) return;
         if (error?.SourceException is Parser.Models.ParserException parseError)
             _error = ExceptionDispatchInfo.Capture(LineMap.Relocate(parseError));
+        else if (error?.SourceException is Parser.Repositories.TokenStream.StreamerException streamError)
+            _error = ExceptionDispatchInfo.Capture(LineMap.Relocate(streamError));
         for (int i = 0; i < diagnostics.Count; i++) diagnostics[i] = LineMap.Relocate(diagnostics[i]);
     }
 
