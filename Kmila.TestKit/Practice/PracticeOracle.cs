@@ -83,7 +83,7 @@ public static class PracticeOracle
         }
         finally
         {
-            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { Directory.Delete(dir, recursive: true); } catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException) { /* a leftover temporary folder is harmless */ }
         }
     }
 }

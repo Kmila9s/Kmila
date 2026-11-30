@@ -29,7 +29,7 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator
             var (rc, output) = await ExecAsync(new[] { "--version" }, ".", ct);
             return (rc == 0, output.Split('\n').FirstOrDefault()?.Trim() ?? "");
         }
-        catch (System.ComponentModel.Win32Exception) { return (false, ""); }
+        catch (System.ComponentModel.Win32Exception) { /* GHDL is not installed: reported as unavailable */ return (false, ""); }
     }
 
     /// <inheritdoc />

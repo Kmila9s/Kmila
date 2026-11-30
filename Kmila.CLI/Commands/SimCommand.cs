@@ -312,7 +312,7 @@ public static class SimCommand
             while (!cts.IsCancellationRequested)
             {
                 try { await pending.WaitAsync(cts.Token); }
-                catch (OperationCanceledException) { break; }
+                catch (OperationCanceledException) { /* Ctrl+C ends the watch loop */ break; }
                 await Task.Delay(120, cts.Token).ContinueWith(_ => { }, TaskScheduler.Default);
                 if (!quiet) Console.Error.WriteLine($"[watch] change detected — re-running {DateTime.Now:HH:mm:ss}");
                 try { await runOnce(); } catch (Exception ex) { CliError.Write("sim", ex, topFile); }

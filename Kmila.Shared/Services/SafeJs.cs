@@ -39,6 +39,7 @@ public sealed class SafeJs(IJSRuntime js, ILogger<SafeJs> logger)
         }
         catch (Exception ex) when (Ignore(ex, what))
         {
+            // Ignore logged it unless it was transient.
             return false;
         }
     }
@@ -52,6 +53,7 @@ public sealed class SafeJs(IJSRuntime js, ILogger<SafeJs> logger)
         }
         catch (Exception ex) when (Ignore(ex, what))
         {
+            // Ignore logged it unless it was transient.
             return default;
         }
     }

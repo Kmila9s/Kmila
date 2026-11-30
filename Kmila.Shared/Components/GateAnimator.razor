@@ -949,7 +949,7 @@
             {
                 var delay = Math.Max(120, (int)(BaseStepMs / Math.Max(0.1, _speed)));
                 try { await Task.Delay(delay, token); }
-                catch (TaskCanceledException) { return; }
+                catch (TaskCanceledException) { /* paused: the playback loop ends */ return; }
                 if (token.IsCancellationRequested) return;
 
                 SnapshotValues();

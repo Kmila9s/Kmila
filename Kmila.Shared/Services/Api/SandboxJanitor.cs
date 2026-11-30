@@ -47,7 +47,7 @@ public sealed class SandboxJanitor : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try { await Task.Delay(InitialDelay, stoppingToken); }
-        catch (TaskCanceledException) { return; }
+        catch (TaskCanceledException) { /* shutdown */ return; }
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -65,7 +65,7 @@ public sealed class SandboxJanitor : BackgroundService
                 _log.LogWarning(ex, "[sandbox-janitor] sweep failed; will retry next tick");
             }
             try { await Task.Delay(Interval, stoppingToken); }
-            catch (TaskCanceledException) { return; }
+            catch (TaskCanceledException) { /* shutdown */ return; }
         }
     }
 }

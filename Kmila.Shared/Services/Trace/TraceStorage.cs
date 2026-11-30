@@ -87,9 +87,11 @@ public sealed class TraceStorage
             var drive = new DriveInfo(root);
             return drive.AvailableFreeSpace >= minFreeBytes;
         }
-        catch
+        catch (Exception ex) when (ex is PlatformNotSupportedException or IOException or ArgumentException or UnauthorizedAccessException)
         {
-            return true; // platform without DriveInfo support (mobile sandboxes) — size cap still applies
+            // Platform without DriveInfo support (mobile sandboxes): the size cap still applies.
+            _log.LogDebug(ex, "[TraceStorage] free disk space unknown, only the size cap applies: {Reason}", ex.Message);
+            return true;
         }
     }
 

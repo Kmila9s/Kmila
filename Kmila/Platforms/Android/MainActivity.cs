@@ -49,7 +49,7 @@ public class MainActivity : MauiAppCompatActivity
             return;
         }
         webview.EvaluateJavascript(
-            "(function(){try{return window.kmilaHandleAndroidBack ? kmilaHandleAndroidBack() : false;}catch(e){return false;}})()",
+            "(function(){try{return window.kmilaHandleAndroidBack ? kmilaHandleAndroidBack() : false;}catch(e){/* no page handler: Android handles Back */return false;}})()",
             new BackJsCallback(this));
         // Do NOT call base.OnBackPressed() here — the JS callback runs
         // async on the UI thread and decides whether to finish() or not.

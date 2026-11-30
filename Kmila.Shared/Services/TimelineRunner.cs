@@ -151,6 +151,7 @@ public class TimelineRunner
             }
             catch (TaskCanceledException)
             {
+                // Paused or stopped: the loop ends.
                 return;
             }
             if (token.IsCancellationRequested) return;

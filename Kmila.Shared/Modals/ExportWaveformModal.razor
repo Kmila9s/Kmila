@@ -230,7 +230,7 @@
     {
         if (value < 0) value = 0;
         try { return checked((long)value * scale.NsPerUnit()); }
-        catch (OverflowException) { return long.MaxValue; }
+        catch (OverflowException) { /* a duration beyond the range of long is clamped */ return long.MaxValue; }
     }
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);

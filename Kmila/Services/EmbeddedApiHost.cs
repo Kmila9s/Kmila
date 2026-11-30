@@ -328,8 +328,8 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
             {
                 ctx = await listener.GetContextAsync().ConfigureAwait(false);
             }
-            catch (HttpListenerException) { break; }
-            catch (ObjectDisposedException) { break; }
+            catch (HttpListenerException) { /* the host was stopped: the loop ends */ break; }
+            catch (ObjectDisposedException) { /* the host was disposed: the loop ends */ break; }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 _log.LogDebug(ex, "[EmbeddedApiHost] Accept failed.");
@@ -589,8 +589,8 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
         {
             TcpClient client;
             try { client = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false); }
-            catch (OperationCanceledException) { break; }
-            catch (ObjectDisposedException)    { break; }
+            catch (OperationCanceledException) { /* the host was stopped: the loop ends */ break; }
+            catch (ObjectDisposedException)    { /* the host was disposed: the loop ends */ break; }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 _log.LogDebug(ex, "[EmbeddedApiHost] (iOS) Accept failed.");
