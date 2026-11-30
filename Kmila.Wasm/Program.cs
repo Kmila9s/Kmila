@@ -171,7 +171,7 @@ public static class Program
         builder.Services.AddScoped<UserSampleService>();
 
         // File export — browser anchor-download via JS interop.
-        builder.Services.AddScoped<IFileExportService, WasmFileExportService>();
+        builder.Services.AddScoped<IFileExportService, BrowserFileExportService>();
 
         builder.Services.AddScoped<EditorSessionStore>();
 
@@ -209,9 +209,11 @@ public static class Program
             var policy = LibraryBuildModeExtensions.ParseToken(raw);
             compiler.Orchestrator.Policy = LibraryBuildModeExtensions.ToPolicy(policy);
         }
-        catch
+        catch (Exception ex)
         {
-            // First-run: the AppSettings table may not exist yet.
+            // The first build uses the default library mode; the schema is retried on first use.
+            host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Kmila.Wasm.Startup")
+                .LogWarning(ex, "[Startup] the database could not be prepared or the library-build mode read: {Reason}", ex.Message);
         }
 
         // Keep the library resolver in sync with disk on user-asset changes.
@@ -221,9 +223,11 @@ public static class Program
             var userAssets = host.Services.GetRequiredService<UserAssetStore>();
             userAssets.OnChange += () => userAssets.SyncResolver(compiler.Resolver);
         }
-        catch
+        catch (Exception ex)
         {
-            // Best-effort.
+            // Best-effort: the Settings UI also calls SyncResolver after each import / delete.
+            host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Kmila.Wasm.Startup")
+                .LogWarning(ex, "[Startup] user libraries will not follow imports/deletes automatically: {Reason}", ex.Message);
         }
 
         // Route Console.WriteLine from the engine libs into the in-app /logs view.

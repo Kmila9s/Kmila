@@ -221,7 +221,12 @@ public sealed class TraceSession : IDisposable
                     }
                     catch
                     {
-                        try { _db.Rollback(); } catch { /* ignore */ }
+                        try { _db.Rollback(); }
+                        catch (Exception rollbackEx)
+                        {
+                            // The original failure is rethrown below; the failed rollback is only reported.
+                            _log.LogWarning(rollbackEx, "[TraceSession] rollback after a failed batch also failed: {Reason}", rollbackEx.Message);
+                        }
                         throw;
                     }
                 }
@@ -425,12 +430,22 @@ public sealed class TraceSession : IDisposable
         _queue.Writer.TryComplete();
         lock (_dbLock)
         {
-            try { _db?.Close(); } catch { /* ignore */ }
+            try { _db?.Close(); }
+            catch (Exception ex)
+            {
+                // Closing at dispose: the file is deleted next (or swept on the next start).
+                _log.LogWarning(ex, "[TraceSession] the trace database {File} did not close cleanly: {Reason}", _path, ex.Message);
+            }
             _db = null;
         }
         foreach (var f in new[] { _path, _path + "-wal", _path + "-shm" })
         {
-            try { if (File.Exists(f)) File.Delete(f); } catch { /* best effort; swept on next start */ }
+            try { if (File.Exists(f)) File.Delete(f); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Swept on the next start.
+                _log.LogDebug(ex, "[TraceSession] trace file {File} not deleted: {Reason}", f, ex.Message);
+            }
         }
     }
 }

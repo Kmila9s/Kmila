@@ -400,7 +400,12 @@ public class ProgramBuilder : IDisposable
             LastRunStopReason = reason;
             Console.WriteLine($"[Sim.Watchdog] stopping run: {reason} " +
                 $"(heapMB={GC.GetTotalMemory(false) / (1024 * 1024)} traceBytes={trace?.BytesWritten ?? 0})");
-            try { OnRunWatchdogStopped?.Invoke(reason); } catch { /* UI listener must not block the stop */ }
+            try { OnRunWatchdogStopped?.Invoke(reason); }
+            catch (Exception listenerEx)
+            {
+                // A UI listener must not block the stop; it is reported and the run still stops.
+                Console.WriteLine($"[Sim.Watchdog] a stop listener failed: {listenerEx.GetType().Name}: {listenerEx.Message}");
+            }
             runner.Stop();
         });
 

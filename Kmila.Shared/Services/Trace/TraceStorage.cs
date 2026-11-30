@@ -103,7 +103,11 @@ public sealed class TraceStorage
             {
                 if (File.GetLastWriteTimeUtc(file) < cutoff) File.Delete(file);
             }
-            catch { /* in use or already gone */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // In use or already gone: the next sweep retries.
+                _log.LogDebug(ex, "[TraceStorage] old trace {File} not deleted: {Reason}", file, ex.Message);
+            }
         }
     }
 }

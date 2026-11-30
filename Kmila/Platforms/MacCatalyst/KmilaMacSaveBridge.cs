@@ -44,7 +44,8 @@ internal static class KmilaMacSaveBridge
                 $"window.kmilaRunEditorCommand && window.kmilaRunEditorCommand('{safe}');",
                 (_, __) => { });
         }
-        catch { /* WebView mid-teardown — nothing to do */ }
+        // WebView mid-teardown: there is no page to run the command in.
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[MacSaveBridge] the editor command could not reach the WebView: {ex.Message}"); }
     }
 
     /// <summary>Back-compat shim.</summary>
@@ -68,7 +69,8 @@ internal static class KmilaMacSaveBridge
                 if (!string.IsNullOrEmpty(text)) UIPasteboard.General.String = text;
             });
         }
-        catch { /* WebView mid-teardown */ }
+        // WebView mid-teardown: nothing is copied.
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[MacSaveBridge] the selection could not be copied from the WebView: {ex.Message}"); }
     }
 
     /// <summary>⌘V — insert the system pasteboard text into the focused Monaco editor.</summary>
@@ -87,7 +89,8 @@ internal static class KmilaMacSaveBridge
                 $"window.kmilaNativePaste && window.kmilaNativePaste({json});",
                 (_, __) => { });
         }
-        catch { /* WebView mid-teardown */ }
+        // WebView mid-teardown: nothing is pasted.
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[MacSaveBridge] the paste could not reach the WebView: {ex.Message}"); }
     }
 
     /// <summary>⌘A — select all text in the focused Monaco editor.</summary>
@@ -101,6 +104,7 @@ internal static class KmilaMacSaveBridge
                 "window.kmilaNativeSelectAll && window.kmilaNativeSelectAll();",
                 (_, __) => { });
         }
-        catch { /* WebView mid-teardown */ }
+        // WebView mid-teardown: nothing is selected.
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[MacSaveBridge] select-all could not reach the WebView: {ex.Message}"); }
     }
 }

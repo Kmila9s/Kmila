@@ -97,13 +97,10 @@ public class GitHubAuth
     {
         // Pick up any runtime-configured Client ID (set via Settings)
         // before deciding whether to skip sign-in attempts.
-        try
-        {
-            var storedClientId = await _db.GetSettingAsync(ClientIdSettingKey);
-            if (!string.IsNullOrWhiteSpace(storedClientId))
-                _clientId = storedClientId;
-        }
-        catch { /* DB read hiccup is non-fatal — fall back to const */ }
+        // GetSettingAsync logs a failed read and returns null: the built-in client id stays.
+        var storedClientId = await _db.GetSettingAsync(ClientIdSettingKey);
+        if (!string.IsNullOrWhiteSpace(storedClientId))
+            _clientId = storedClientId;
 
         if (Account != null) return;
         var token = await _db.GetSettingAsync(TokenSettingKey);
@@ -381,7 +378,10 @@ public class GitHubAuth
                 var stream = await res.Content.ReadAsStreamAsync(ct);
                 doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
             }
-            catch { /* empty (204) or non-JSON body — leave doc null */ }
+            catch (JsonException)
+            {
+                // Empty (204) or non-JSON body: there is no document; the status code decides the result.
+            }
 
             if (!res.IsSuccessStatusCode)
             {

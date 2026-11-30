@@ -36,7 +36,8 @@ public sealed class AnsiTerminal : IDisposable
     {
         EnableWindowsVirtualTerminal();
 
-        try { Console.OutputEncoding = new UTF8Encoding(false); } catch { /* redirected */ }
+        // Redirected output has no console encoding to set: the bytes are written as UTF-8 anyway.
+        try { Console.OutputEncoding = new UTF8Encoding(false); } catch (IOException) { }
 
         var noColor = Environment.GetEnvironmentVariable("NO_COLOR");
         var term = Environment.GetEnvironmentVariable("TERM");
@@ -108,10 +109,11 @@ public sealed class AnsiTerminal : IDisposable
             if (GetConsoleMode(handle, out uint mode))
                 SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
         }
-        catch
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
         {
-            // Older Windows without VT support — the app still runs; glyphs
+            // Older Windows without VT support — the app still runs; colours and glyphs
             // may degrade. UseUnicode detection + --ascii cover that case.
+            Console.Error.WriteLine($"kmila: this console has no ANSI support ({ex.Message}); use --ascii if the screen looks wrong.");
         }
     }
 }

@@ -300,7 +300,11 @@ public class PracticeEvaluator
                             totalSamples = diag.TotalSamples;
                         }
                     }
-                    catch { /* defensive — diagnostic must not throw */ }
+                    catch (Exception diagEx)
+                    {
+                        // The warning below is still logged, without the sample counts.
+                        _logger.LogDebug(diagEx, "[PracticeEvaluator] the trace counts for the diagnostic could not be read: {Reason}", diagEx.Message);
+                    }
                     _logger.LogWarning(
                         "[Practice] Sim ended without history for test {Tc}: tracked-signals={Sigs}, total-samples={Samples}, history-null={NullHist}",
                         test.Id, trackedCount, totalSamples, diag == null);
@@ -320,7 +324,12 @@ public class PracticeEvaluator
         }
         finally
         {
-            try { Directory.Delete(tempDir, true); } catch { /* best-effort */ }
+            try { Directory.Delete(tempDir, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A leftover temporary folder; the OS cleans its temp directory.
+                _logger.LogDebug(ex, "[PracticeEvaluator] the temporary folder {Dir} was not deleted: {Reason}", tempDir, ex.Message);
+            }
         }
     }
 

@@ -48,8 +48,8 @@ public static class MauiProgram
 						using FileStream destination = File.Create(target);
 						await source.CopyToAsync(destination);
 					}catch(Exception ex){
-						// If the bundled file is missing, create an empty database file
-						Console.WriteLine(ex.Message);
+						// The bundled database is missing or unreadable: start from an empty one (the schema is created on first use).
+						Console.WriteLine($"[Startup] the bundled database {filePath} could not be copied to {target}; starting with an empty one: {ex.GetType().Name}: {ex.Message}");
 						File.Create(target).Dispose();
 					}
 				}
@@ -179,14 +179,7 @@ public static class MauiProgram
                 catch (FileNotFoundException)
                 {
                     // 3. Alternative: files sometimes live at the root of Raw.
-                    try
-                    {
-                        return await FileSystem.OpenAppPackageFileAsync(fileName);
-                    }
-                    catch
-                    {
-                        throw new FileNotFoundException($"Dictionary not found: {path}");
-                    }
+                    return await Kmila.Services.PackagedContent.OpenAsync(fileName, $"Dictionary (looked for {path} and {fileName})");
                 }
             });
         });
@@ -195,17 +188,7 @@ public static class MauiProgram
         // from the app package via FileSystem.OpenAppPackageFileAsync.
         builder.Services.AddSingleton<LessonCatalog>(provider =>
             new LessonCatalog(
-                async path =>
-                {
-                    try
-                    {
-                        return await FileSystem.OpenAppPackageFileAsync(path);
-                    }
-                    catch (FileNotFoundException)
-                    {
-                        throw new FileNotFoundException($"Lesson asset not found: {path}");
-                    }
-                },
+                path => Kmila.Services.PackagedContent.OpenAsync(path, "Lesson asset"),
                 provider.GetRequiredService<ILoggerFactory>().CreateLogger<LessonCatalog>()));
 
         // Progress tracker for lessons — scoped so repeated navigations reuse
@@ -217,17 +200,7 @@ public static class MauiProgram
         // wwwroot/Data in Kmila.csproj.
         builder.Services.AddSingleton<SourceCatalogService>(provider =>
             new SourceCatalogService(
-                async path =>
-                {
-                    try
-                    {
-                        return await FileSystem.OpenAppPackageFileAsync(path);
-                    }
-                    catch (FileNotFoundException)
-                    {
-                        throw new FileNotFoundException($"Source asset not found: {path}");
-                    }
-                },
+                path => Kmila.Services.PackagedContent.OpenAsync(path, "Source asset"),
                 provider.GetRequiredService<ILoggerFactory>().CreateLogger<SourceCatalogService>()));
 
         // Concepts catalog — execution-models mini-curriculum. Reads its
@@ -237,17 +210,7 @@ public static class MauiProgram
         // actually ships the files into the bundle.
         builder.Services.AddSingleton<ConceptCatalog>(provider =>
             new ConceptCatalog(
-                async path =>
-                {
-                    try
-                    {
-                        return await FileSystem.OpenAppPackageFileAsync(path);
-                    }
-                    catch (FileNotFoundException)
-                    {
-                        throw new FileNotFoundException($"Concept asset not found: {path}");
-                    }
-                },
+                path => Kmila.Services.PackagedContent.OpenAsync(path, "Concept asset"),
                 provider.GetRequiredService<ILoggerFactory>().CreateLogger<ConceptCatalog>()));
 
         // Concept progress — scoped sibling to LessonProgressStore.
@@ -270,17 +233,7 @@ public static class MauiProgram
         // exercise and serializes runs through a semaphore.
         builder.Services.AddSingleton<Kmila.Shared.Services.Practice.PracticeCatalog>(provider =>
             new Kmila.Shared.Services.Practice.PracticeCatalog(
-                async path =>
-                {
-                    try
-                    {
-                        return await FileSystem.OpenAppPackageFileAsync(path);
-                    }
-                    catch (FileNotFoundException)
-                    {
-                        throw new FileNotFoundException($"Practice asset not found: {path}");
-                    }
-                },
+                path => Kmila.Services.PackagedContent.OpenAsync(path, "Practice asset"),
                 provider.GetRequiredService<ILoggerFactory>().CreateLogger<Kmila.Shared.Services.Practice.PracticeCatalog>()));
         builder.Services.AddSingleton<Kmila.Shared.Services.Practice.PracticeEvaluator>();
 
@@ -291,17 +244,7 @@ public static class MauiProgram
         // ProjectFiles repositories.
         builder.Services.AddScoped<ProjectTemplateService>(provider =>
             new ProjectTemplateService(
-                async path =>
-                {
-                    try
-                    {
-                        return await FileSystem.OpenAppPackageFileAsync(path);
-                    }
-                    catch (FileNotFoundException)
-                    {
-                        throw new FileNotFoundException($"Template asset not found: {path}");
-                    }
-                },
+                path => Kmila.Services.PackagedContent.OpenAsync(path, "Template asset"),
                 provider.GetRequiredService<Projects>(),
                 provider.GetRequiredService<ProjectFiles>(),
                 provider.GetRequiredService<JSONFileReader>(),
@@ -331,7 +274,7 @@ public static class MauiProgram
 
         // Cross-platform file export — MAUI heads write to
         // ~/Documents/Kmila/<Category>/ on macOS, iOS, and Android (via
-        // MediaStore on API 29+). Web target registers WebFileExportService
+        // MediaStore on API 29+). Web target registers BrowserFileExportService
         // in Kmila.Web/Program.cs which delegates to the JS download helpers.
         builder.Services.AddSingleton<IFileExportService, MauiFileExportService>();
 
@@ -394,7 +337,11 @@ public static class MauiProgram
                             sv.PinchGestureRecognizer.Enabled = false;
                     }
                 }
-                catch { /* platform quirk — viewport meta still guards zoom */ }
+                catch (Exception ex)
+                {
+                    // Platform quirk: the viewport meta still guards zoom.
+                    System.Diagnostics.Trace.TraceWarning($"[Startup] native WebView zoom could not be disabled: {ex.Message}");
+                }
 #elif WINDOWS
                 handler.PlatformView.CoreWebView2Initialized += static (_, e) =>
                 {
@@ -404,7 +351,11 @@ public static class MauiProgram
                         s.IsZoomControlEnabled = false;
                         s.IsPinchZoomEnabled   = false;
                     }
-                    catch { /* older WebView2 runtime without these settings — best-effort */ }
+                    catch (Exception ex)
+                    {
+                        // Older WebView2 runtime without these settings: the viewport meta still guards zoom.
+                        System.Diagnostics.Trace.TraceWarning($"[Startup] WebView2 zoom settings unavailable: {ex.Message}");
+                    }
                 };
 #endif
             });
@@ -466,9 +417,11 @@ public static class MauiProgram
                 var policy   = Kmila.Shared.Models.LibraryBuildModeExtensions.ParseToken(raw);
                 compiler.Orchestrator.Policy = Kmila.Shared.Models.LibraryBuildModeExtensions.ToPolicy(policy);
             }
-            catch
+            catch (Exception ex)
             {
-                // First-launch path: AppSettings table may not exist yet.
+                // The first build uses the default library mode; the Settings page re-applies it on mount.
+                app.Services.GetService<ILoggerFactory>()?.CreateLogger("Kmila.Startup")
+                    .LogWarning(ex, "[Startup] the library-build mode could not be applied: {Reason}", ex.Message);
             }
         });
 
@@ -508,13 +461,9 @@ public static class MauiProgram
                 // port-in-use — the Settings toggle handler retries on click.
                 // Log it (was silently swallowed) so a genuine start failure is
                 // diagnosable from logcat instead of invisible.
-                try
-                {
-                    app.Services.GetService<ILoggerFactory>()?
-                        .CreateLogger("EmbeddedApiHost")
-                        .LogWarning(ex, "[EmbeddedApiHost] Auto-start on launch failed (will retry on Settings toggle).");
-                }
-                catch { /* logging must never crash startup */ }
+                app.Services.GetService<ILoggerFactory>()?
+                    .CreateLogger("EmbeddedApiHost")
+                    .LogWarning(ex, "[EmbeddedApiHost] Auto-start on launch failed (will retry on Settings toggle): {Reason}", ex.Message);
             }
         });
 #endif
@@ -528,9 +477,11 @@ public static class MauiProgram
             var userAssets = app.Services.GetRequiredService<UserAssetStore>();
             userAssets.OnChange += () => userAssets.SyncResolver(compiler.Resolver);
         }
-        catch
+        catch (Exception ex)
         {
-            // Subscription is best-effort.
+            // Best-effort: the Settings UI also calls SyncResolver after each import / delete.
+            app.Services.GetService<ILoggerFactory>()?.CreateLogger("Kmila.Startup")
+                .LogWarning(ex, "[Startup] user libraries will not follow imports/deletes automatically: {Reason}", ex.Message);
         }
 
         // Redirect Console.Out into an ILogger so that Console.WriteLine calls
@@ -568,8 +519,10 @@ public static class MauiProgram
             return 0;
 #endif
         }
-        catch
+        catch (Exception ex)
         {
+            // 0 lets the watchdog derive the budget from the GC instead.
+            System.Diagnostics.Trace.TraceWarning($"[Startup] the device memory could not be read for the watchdog budget: {ex.Message}");
             return 0;
         }
     }
