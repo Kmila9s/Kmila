@@ -3,7 +3,7 @@ using System.Text;
 using Interpreter.Services;
 using Interpreter.Synthesis;
 using Kmila.Frontend;
-using Kmila.Shared.Services;
+using Kmila.Shared.Services.Flow;
 
 namespace Kmila.TestKit.Shape;
 
@@ -28,7 +28,7 @@ public static class DesignShape
     {
         var sections = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var summary = new List<string>();
-        string flow = Guard(() => PlantUmlFlowEmitter.Emit(design.Entities));
+        string flow = Guard(() => PlantUmlFlowRenderer.Render(FlowModelBuilder.Build(design.Entities.Select(design.Unit!.IrOf))));
         sections[$"{item}/flow"] = flow;
         int flowLines = flow.Count(ch => ch == '\n');
 
