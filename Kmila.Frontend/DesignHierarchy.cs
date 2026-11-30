@@ -25,6 +25,9 @@ public sealed class DesignHierarchy
     private readonly Dictionary<string, IrDesign> _specialized = new(StringComparer.Ordinal);
     private readonly Dictionary<IrDesign, Netlist> _netlists = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrDesign, ResourceUsage> _self = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrDesign, ResourceUsage> _hierarchical = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrInstance, IrDesign?> _resolved = new(ReferenceEqualityComparer.Instance);
+    private HashSet<string>? _instantiated;
     private readonly List<Diagnostic> _diagnostics = [];
 
     private DesignHierarchy() { }
@@ -67,12 +70,16 @@ public sealed class DesignHierarchy
     /// <summary>What could not be read or specialized, with the reason (warnings: the rest of the hierarchy still counts).</summary>
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 
+    /// <summary>Each unit of the hierarchy (the one that counts for its name) with the parse it comes from, in the order first seen.</summary>
+    public IEnumerable<(ParsedUnit Unit, Entity Entity)> Units => _units.Values.Select(u => (u.Unit, u.Entity));
+
     /// <summary>The unit named <paramref name="name"/> with its default generics, or null.</summary>
     public IrDesign? Find(string name) => _units.TryGetValue(name, out var u) ? u.Unit.IrOf(u.Entity) : null;
 
     /// <summary>True when some unit of the hierarchy instantiates <paramref name="unit"/>.</summary>
     public bool IsInstantiated(string unit) =>
-        _units.Values.Any(u => u.Unit.IrOf(u.Entity).Instances.Any(i => i.Unit.Equals(unit, StringComparison.OrdinalIgnoreCase)));
+        (_instantiated ??= _units.Values.SelectMany(u => u.Unit.IrOf(u.Entity).Instances).Select(i => i.Unit)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase)).Contains(unit);
 
     /// <summary>
     /// The unit <paramref name="instance"/> elaborates: the named unit with the instance's generic
@@ -80,6 +87,13 @@ public sealed class DesignHierarchy
     /// hierarchy has that name.
     /// </summary>
     public IrDesign? Resolve(IrInstance instance)
+    {
+        if (!_resolved.TryGetValue(instance, out var resolved))
+            _resolved[instance] = resolved = ResolveOnce(instance);
+        return resolved;
+    }
+
+    private IrDesign? ResolveOnce(IrInstance instance)
     {
         if (!_units.TryGetValue(instance.Unit, out var u)) return null;
         var child = u.Unit.IrOf(u.Entity);
@@ -137,7 +151,12 @@ public sealed class DesignHierarchy
     }
 
     /// <summary>The resources of <paramref name="design"/> with one copy of each instance's subtree.</summary>
-    public ResourceUsage HierarchicalOf(IrDesign design) => ResourceEstimator.Hierarchical(design, SelfOf, Resolve);
+    public ResourceUsage HierarchicalOf(IrDesign design)
+    {
+        if (!_hierarchical.TryGetValue(design, out var usage))
+            _hierarchical[design] = usage = ResourceEstimator.Hierarchical(design, SelfOf, Resolve);
+        return usage;
+    }
 
     /// <summary>True when some instance of <paramref name="design"/> resolves in this hierarchy (its figures aggregate a subtree).</summary>
     public bool Aggregates(IrDesign design) => design.Instances.Any(i => _units.ContainsKey(i.Unit));

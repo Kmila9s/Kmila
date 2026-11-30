@@ -66,8 +66,12 @@ public static class DesignShape
     public static int FlipFlops(Entity entity, DesignResult design)
     {
         var ir = design.Unit!.IrOf(entity);
-        return DesignHierarchy.Of(Frontends.For(design.Language), design.Unit).HierarchicalOf(ir).FlipFlops;
+        var hierarchy = Hierarchies.GetValue(design, d => DesignHierarchy.Of(Frontends.For(d.Language), d.Unit!));
+        return hierarchy.HierarchicalOf(ir).FlipFlops;
     }
+
+    // One hierarchy per loaded design: the entities of a file share their children's syntheses.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DesignResult, DesignHierarchy> Hierarchies = new();
 
     private static string Format(ResourceUsage r) =>
         string.Create(CultureInfo.InvariantCulture,

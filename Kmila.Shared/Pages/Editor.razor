@@ -689,8 +689,8 @@
     /// <summary>
     /// Recomputes <see cref="_scopedEntities"/> for the active scope and keeps
     /// the schematic's selected entity valid. MainFile mirrors the build's
-    /// parser output; AllProjectFiles parses every project .vhd (now reliably
-    /// on disk after <c>MaterializeToDiskAsync</c>) and merges by entity name.
+    /// parser output; AllProjectFiles takes the units of the build's design
+    /// hierarchy (one per entity name).
     /// </summary>
     // The parse each scoped entity comes from: its IR is that unit's (one description per unit).
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Interpreter.Services.Entity, Kmila.Frontend.ParsedUnit> _unitOf = new();
@@ -706,28 +706,16 @@
         var merged = new List<Interpreter.Services.Entity>();
         if (_entityScope == EntityScope.AllProjectFiles)
         {
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var f in _projectFiles)
+            // The project's units as the build's hierarchy holds them (each file parsed once; the
+            // first unit of a name wins unless a later one has a body; a file that does not parse
+            // is a warning of the build). Their IR objects are the hierarchy's, so the schematic
+            // reuses its netlists.
+            var hierarchy = Builder.Hierarchy ?? Kmila.Frontend.DesignHierarchy.Load(
+                _projectFiles.Select(DiskPathFor).OfType<string>());
+            foreach (var (unit, e) in hierarchy.Units)
             {
-                var path = DiskPathFor(f);
-                if (path == null || !Kmila.Frontend.HdlLanguages.IsHdlSource(path))
-                    continue;
-                var unit = Kmila.Frontend.Frontends.ForPath(path).ParseFile(path);
-                if (unit.Error != null) continue; // skip files that don't parse; show what we can
-                foreach (var e in unit.Entities)
-                {
-                    if (e?.Name == null) continue;
-                    _unitOf.AddOrUpdate(e, unit);
-                    // Keep the first definition; prefer one that has an
-                    // architecture if a later file supplies it.
-                    if (seen.Add(e.Name)) merged.Add(e);
-                    else if (e.Architecture != null)
-                    {
-                        var idx = merged.FindIndex(x =>
-                            string.Equals(x.Name, e.Name, StringComparison.OrdinalIgnoreCase));
-                        if (idx >= 0 && merged[idx].Architecture == null) merged[idx] = e;
-                    }
-                }
+                _unitOf.AddOrUpdate(e, unit);
+                merged.Add(e);
             }
         }
         else if (_entityScope == EntityScope.Flattened)

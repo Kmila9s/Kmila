@@ -64,7 +64,7 @@ public static class MermaidFlowRenderer
                         break;
                     case FlowConcurrent concurrent:
                         var stmtId = Next("c");
-                        sb.AppendLine($"    {stmtId}[\"{Esc(Truncate(concurrent.Text))}\"]:::stmt");
+                        sb.AppendLine($"    {stmtId}[\"{Esc(FlowText.Truncate(concurrent.Text))}\"]:::stmt");
                         sb.AppendLine($"    {archId} --> {stmtId}");
                         break;
                 }
@@ -94,7 +94,7 @@ public static class MermaidFlowRenderer
                             break; // else is terminal
                         }
                         string keyword = first ? labels.If : labels.Elsif;
-                        string diaLabel = string.IsNullOrWhiteSpace(branch.Condition) ? keyword : $"{keyword} {Truncate(branch.Condition.Trim(), 48)}";
+                        string diaLabel = string.IsNullOrWhiteSpace(branch.Condition) ? keyword : $"{keyword} {FlowText.Truncate(branch.Condition.Trim(), 48)}";
                         string diaId = Next("if");
                         sb.AppendLine($"    {diaId}{{{{\"{Esc(diaLabel)}\"}}}}:::cond");
                         sb.AppendLine(first ? Edge(prev, diaId, inLabel, inDotted) : Edge(from!, diaId, labels.No, false));
@@ -110,7 +110,7 @@ public static class MermaidFlowRenderer
                 case FlowSwitch sw:
                 {
                     var diamondId = Next("case");
-                    string caseLabel = string.IsNullOrWhiteSpace(sw.Selector) || sw.Selector == "?" ? labels.Case : $"{labels.Case} {Truncate(sw.Selector, 48)}";
+                    string caseLabel = string.IsNullOrWhiteSpace(sw.Selector) ? labels.Case : $"{labels.Case} {FlowText.Truncate(sw.Selector, 48)}";
                     sb.AppendLine($"    {diamondId}{{{{\"{Esc(caseLabel)}\"}}}}:::cond");
                     sb.AppendLine(Edge(prev, diamondId, inLabel, inDotted));
                     string endId = Next("caseend");
@@ -134,7 +134,7 @@ public static class MermaidFlowRenderer
                 case FlowStep step:
                 {
                     var stmtId = Next("s");
-                    sb.AppendLine($"    {stmtId}[\"{Esc(Truncate(step.Text))}\"]:::stmt");
+                    sb.AppendLine($"    {stmtId}[\"{Esc(FlowText.Truncate(step.Text))}\"]:::stmt");
                     sb.AppendLine(Edge(prev, stmtId, inLabel, inDotted));
                     return stmtId;
                 }
@@ -161,7 +161,6 @@ public static class MermaidFlowRenderer
         return string.IsNullOrEmpty(label) ? $"    {from} {arrow} {to}" : $"    {from} {arrow}|\"{Esc(label)}\"| {to}";
     }
 
-    private static string Truncate(string s, int max = 64) => PlantUmlFlowRenderer.Truncate(s, max);
 
     /// <summary>
     /// Escapes a label for a double-quoted Mermaid label rendered as native SVG text

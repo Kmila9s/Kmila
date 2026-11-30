@@ -89,7 +89,19 @@
     /// headline track the tightest constraint — which is what matters for
     /// "will this design fit?".
     /// </summary>
-    private double? ResourcePercent => ComputeResourcePercent();
+    // The gauge re-renders on every progress tick: computed once per (hierarchy, design, device).
+    private (object? Hierarchy, object? Design, object? Fpga) _percentKey;
+    private double? _percent;
+
+    private double? ResourcePercent
+    {
+        get
+        {
+            var key = ((object?)Builder.Hierarchy, (object?)Builder.Design, (object?)SelectedFPGA?.FPGA);
+            if (!key.Equals(_percentKey)) { _percentKey = key; _percent = ComputeResourcePercent(); }
+            return _percent;
+        }
+    }
 
     protected override void OnInitialized()
     {

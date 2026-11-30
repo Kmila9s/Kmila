@@ -50,26 +50,9 @@ public sealed class VhdlFrontend : HdlFrontendBase
             foreach (var text in architectures) ParseUnit(text, parser.Entities, cancellationToken);
         }
         catch (Exception ex) { error = ExceptionDispatchInfo.Capture(ex); }
-        if (error is null) parser.Diagnostics.AddRange(NeverSuspending(parser.Entities));
+        if (error is null) parser.Diagnostics.AddRange(Interpreter.Ir.Vhdl.VhdlWaitRules.NeverSuspending(parser.Entities));
         return new ParsedUnit(source, parser.Entities, parser.Diagnostics, error);
     }
-
-    /// <summary>
-    /// R3 (v3.2.4 E): a written process with neither a sensitivity list nor a wait never suspends.
-    /// GHDL accepts it with a warning at analysis; simulating it is the error.
-    /// </summary>
-    private static IEnumerable<Parser.Models.Diagnostic> NeverSuspending(IEnumerable<Entity> entities) =>
-        entities.Where(e => e.Architecture is not null)
-            .SelectMany(e => Interpreter.Repositories.GenerateBlock.Flatten(e.Architecture.Tasks).OfType<Process>())
-            .Where(p => p.NeverSuspends)
-            .Select(p => new Parser.Models.Diagnostic
-            {
-                Severity = Parser.Models.DiagnosticSeverity.Warning,
-                Code = "PROCESS-NO-WAIT",
-                Line = Math.Max(1, p.SourceLine),
-                Message = $"process{(p.Label is null ? "" : $" \"{p.Label}\"")} has neither a sensitivity list nor a wait statement: " +
-                          "it never suspends (infinite loop at time 0); add a sensitivity list or a wait (LRM 11.3)",
-            });
 
     protected override Interpreter.Ir.IrDesign Lower(Entity unit, ElaborationLineMap? lineMap) =>
         Interpreter.Ir.Vhdl.VhdlDesignAdapter.From(unit, lineMap);

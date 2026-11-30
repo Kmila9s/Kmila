@@ -68,7 +68,7 @@ public static class PlantUmlFlowRenderer
                 sb.AppendLine(Inv, $"{pad}}}");
                 break;
             case FlowConcurrent concurrent:
-                sb.AppendLine(Inv, $"{pad}:{EscapeLabel(Truncate(concurrent.Text))};");
+                sb.AppendLine(Inv, $"{pad}:{EscapeLabel(FlowText.Truncate(concurrent.Text))};");
                 break;
         }
     }
@@ -89,7 +89,7 @@ public static class PlantUmlFlowRenderer
                     }
                     else
                     {
-                        string condition = string.IsNullOrWhiteSpace(branch.Condition) ? "?" : Truncate(branch.Condition.Trim(), 48);
+                        string condition = string.IsNullOrWhiteSpace(branch.Condition) ? "?" : FlowText.Truncate(branch.Condition.Trim(), 48);
                         sb.AppendLine(Inv, $"{pad}{(first ? "if" : "elseif")} (\"{EscapeQuoted(condition)}\") then (yes)");
                     }
                     first = false;
@@ -100,10 +100,10 @@ public static class PlantUmlFlowRenderer
                 sb.AppendLine(Inv, $"{pad}endif");
                 break;
             case FlowSwitch sw:
-                sb.AppendLine(Inv, $"{pad}switch (\"{EscapeQuoted(Truncate(sw.Selector, 48))}\")");
+                sb.AppendLine(Inv, $"{pad}switch (\"{EscapeQuoted(FlowText.Truncate(sw.Selector ?? "?", 48))}\")");
                 foreach (var c in sw.Cases)
                 {
-                    sb.AppendLine(Inv, $"{pad}case (\"{EscapeQuoted(Truncate(c.Label, 32))}\")");
+                    sb.AppendLine(Inv, $"{pad}case (\"{EscapeQuoted(FlowText.Truncate(c.Label, 32))}\")");
                     foreach (var inner in c.Body) Node(sb, inner, indent + 1);
                 }
                 sb.AppendLine(Inv, $"{pad}endswitch");
@@ -115,17 +115,9 @@ public static class PlantUmlFlowRenderer
                 sb.AppendLine(Inv, $"{pad}repeat while (\"{EscapeQuoted(keyword)} iter\")");
                 break;
             case FlowStep step:
-                sb.AppendLine(Inv, $"{pad}:{EscapeLabel(Truncate(step.Text))};");
+                sb.AppendLine(Inv, $"{pad}:{EscapeLabel(FlowText.Truncate(step.Text))};");
                 break;
         }
-    }
-
-    /// <summary>Collapses whitespace and cuts <paramref name="s"/> to <paramref name="max"/> characters with an ellipsis.</summary>
-    internal static string Truncate(string s, int max = 64)
-    {
-        if (string.IsNullOrEmpty(s)) return s;
-        s = Regex.Replace(s, @"\s+", " ").Trim();
-        return s.Length <= max ? s : s[..(max - 1)] + "…";
     }
 
     /// <summary>
