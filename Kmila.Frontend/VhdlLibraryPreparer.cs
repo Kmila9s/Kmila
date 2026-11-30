@@ -123,7 +123,7 @@ internal static class VhdlLibraryPreparer
                     {
                         Name        = sym.Name,
                         PackageName = lib.LibraryName,
-                        IsPure      = sym.Kind == LibrarySymbolKind.Function
+                        IsFunction      = sym.Kind == LibrarySymbolKind.Function
                     });
                     break;
                 case LibrarySymbolKind.Type:

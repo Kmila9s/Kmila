@@ -143,7 +143,6 @@ public sealed class ParsedUnit
 
     private readonly ExceptionDispatchInfo? _error;
     private Func<Entity, ElaborationLineMap?, IrDesign> _lower = null!;
-    private readonly ConditionalWeakTable<Entity, IrDesign> _ir = new();
 
     /// <summary>Sets how this unit's design units lower to the IR (the producing front-end's); returns the unit.</summary>
     internal ParsedUnit LoweredBy(Func<Entity, ElaborationLineMap?, IrDesign> lower)
@@ -153,10 +152,11 @@ public sealed class ParsedUnit
     }
 
     /// <summary>
-    /// The language-neutral form of <paramref name="unit"/> (one of <see cref="Entities"/>, with an
-    /// architecture): what the engine, the stimulus builder and the harness read. Lowered once per unit.
+    /// The language-neutral form of <paramref name="unit"/> (one of <see cref="Entities"/>; without an
+    /// architecture, its interface): what the engine, the stimulus builder, the harness, synthesis
+    /// and the flow diagrams read. Lowered once per unit (the front-end keeps the description).
     /// </summary>
-    public IrDesign IrOf(Entity unit) => _ir.GetValue(unit, u => _lower(u, LineMap));
+    public IrDesign IrOf(Entity unit) => _lower(unit, LineMap);
 
     /// <summary>The text that was parsed.</summary>
     public string Source { get; }
