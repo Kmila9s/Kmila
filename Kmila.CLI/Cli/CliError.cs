@@ -25,8 +25,7 @@ internal static class CliError
                     try { text = File.ReadAllText(file); }
                     catch (Exception read) when (read is IOException or UnauthorizedAccessException) { text = null; }
                 }
-                var d = Diagnostic.FromAnyException(ex, text, "ERROR");
-                Console.Error.WriteLine(d.Format(file ?? "design"));
+                Console.Error.WriteLine(Diagnostic.Describe(ex, file ?? "design", text));
                 break;
             case IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or FormatException:
                 Console.Error.WriteLine($"{prefix}: {ex.Message}");

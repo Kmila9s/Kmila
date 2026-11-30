@@ -2380,15 +2380,16 @@
                 // Log the whole exception (stack + inner) so bare NREs don't
                 // surface as a useless "Object reference not set" toast.
                 Logger.LogError(ex, "[Editor] Simulation failed");
-                var detail = ex.ToString();
+                // The user reads where and why (an analysis error as `kmila check` writes it); the
+                // stack stays in the application log above, not in the Output panel.
+                var detail = Parser.Models.Diagnostic.Describe(ex, Builder?.Design?.SourcePath ?? "design");
                 await InvokeAsync(() =>
                 {
                     Sim.SetState(SimState.BuildError);
                     Sim.EndRun();
-                    Log.Error($"{Traductor.T("SIM_LOG_ERROR")}: {ex.Message}");
-                    Log.Error(detail);
+                    Log.Error($"{Traductor.T("SIM_LOG_ERROR")}: {detail}");
                     DockState.SetActive(EditorTab.Output);
-                    ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+                    ToastService.Notify(Message(Traductor.T("SIM_LOG_ERROR"), detail, ToastType.Danger));
                     StateHasChanged();
                 });
             }

@@ -576,13 +576,17 @@ public class ProgramBuilder : IDisposable
             var flat = frontend.ElaborateSource(sources, tbName);
             if (!string.IsNullOrEmpty(flat)) unit = frontend.ParseSource(flat);
         }
+        catch (Exception elabEx) when (sources.Count > 1)
+        {
+            // Elaboration THREW on a multi-file design: simulating the testbench alone would show a
+            // DUT that never moves (all zeros). The run stops and says why (v3.2.4 J).
+            throw new InvalidOperationException(
+                $"the testbench \"{tbName}\" could not be elaborated with the project's {sources.Count} files: {elabEx.Message}", elabEx);
+        }
         catch (Exception elabEx)
         {
-            // Elaboration THREW — don't let it masquerade as a zero waveform.
-            // Fall back to the raw source so a single-file design runs, but
-            // surface the failure so a multi-file design that can't resolve its
-            // DUT is diagnosable instead of silently producing all zeros.
-            Console.Error.WriteLine($"[Sim.TB] elaboration failed for '{tbName}': {elabEx.GetType().Name}: {elabEx.Message}");
+            // A single file: nothing to inline, so its own text runs; the console says what failed.
+            Console.Error.WriteLine($"[Sim.TB] elaboration of '{tbName}' failed ({elabEx.GetType().Name}: {elabEx.Message}); its own text is simulated");
         }
         unit.ThrowIfFailed();
         if (unit.Entities.Count == 0)
