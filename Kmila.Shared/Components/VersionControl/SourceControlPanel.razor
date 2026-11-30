@@ -280,7 +280,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_VC_LOAD"), ex);
         }
         finally { StateHasChanged(); }
     }
@@ -307,7 +307,12 @@
             var remote = SP.GetService(typeof(GitHubRemote)) as GitHubRemote;
             return remote == null ? null : await remote.ListReposAsync();
         }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            // The picker opens empty and the user can type owner/name by hand.
+            ToastService.Failure(Traductor.T("ERR_OP_VC_LIST_REPOS"), ex, GitHubAuth.Account?.Login);
+            return null;
+        }
     }
 
     private void OnRepoPicked(ChangeEventArgs e)
@@ -434,7 +439,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_VC_RUN"), ex);
         }
         finally { _busy = false; StateHasChanged(); }
     }

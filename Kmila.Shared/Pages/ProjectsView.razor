@@ -2051,7 +2051,7 @@ end rtl;
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("PROJECTS_SAMPLE_ERROR"), ex, sample.Title);
         }
     }
 
@@ -2188,8 +2188,8 @@ end rtl;
             // sample creation.
             else if (!string.IsNullOrEmpty(def.TestbenchFile))
             {
-                try { await DbContext.SetProjectTestbenchAsync(project.Id, def.TestbenchFile); }
-                catch { /* non-fatal: user can still pick the testbench manually */ }
+                // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+                await DbContext.SetProjectTestbenchAsync(project.Id, def.TestbenchFile);
             }
 
             ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"),
@@ -2200,7 +2200,7 @@ end rtl;
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("PROJECTS_SAMPLE_ERROR"), ex, Traductor.T(def.NameKey));
         }
     }
 
@@ -2229,75 +2229,67 @@ end rtl;
     /// </summary>
     private async Task SaveSampleConfigurationAsync()
     {
-        try
+        // SaveConfigurationAsync records a failed save in LastError and the trace; the project is already created.
+        var portMoments = new List<PortMomentConfiguration>
         {
-            var portMoments = new List<PortMomentConfiguration>
+            new PortMomentConfiguration
             {
-                new PortMomentConfiguration
+                PortName = "clk",
+                Values = new List<PortMomentValue>
                 {
-                    PortName = "clk",
-                    Values = new List<PortMomentValue>
-                    {
-                        new PortMomentValue { Time = 0, TimeScale = "CLK", Value = "CLOCK" }
-                    }
-                },
-                new PortMomentConfiguration
-                {
-                    PortName = "reset",
-                    Values = new List<PortMomentValue>
-                    {
-                        new PortMomentValue { Time = 0,  TimeScale = "NS", Value = "1" },
-                        new PortMomentValue { Time = 50, TimeScale = "NS", Value = "0" }
-                    }
-                },
-                new PortMomentConfiguration
-                {
-                    PortName = "run",
-                    Values = new List<PortMomentValue>
-                    {
-                        new PortMomentValue { Time = 0,     TimeScale = "NS", Value = "0" },
-                        new PortMomentValue { Time = 100,   TimeScale = "NS", Value = "1" },
-                        new PortMomentValue { Time = 12000, TimeScale = "NS", Value = "0" },
-                        new PortMomentValue { Time = 18000, TimeScale = "NS", Value = "1" }
-                    }
-                },
-                new PortMomentConfiguration
-                {
-                    PortName = "dir",
-                    Values = new List<PortMomentValue>
-                    {
-                        new PortMomentValue { Time = 0, TimeScale = "NS", Value = "1" }
-                    }
-                },
-                new PortMomentConfiguration
-                {
-                    PortName = "nudge",
-                    Values = new List<PortMomentValue>
-                    {
-                        new PortMomentValue { Time = 0,     TimeScale = "NS", Value = "0" },
-                        new PortMomentValue { Time = 22000, TimeScale = "NS", Value = "1" },
-                        new PortMomentValue { Time = 23000, TimeScale = "NS", Value = "0" }
-                    }
+                    new PortMomentValue { Time = 0, TimeScale = "CLK", Value = "CLOCK" }
                 }
-            };
+            },
+            new PortMomentConfiguration
+            {
+                PortName = "reset",
+                Values = new List<PortMomentValue>
+                {
+                    new PortMomentValue { Time = 0,  TimeScale = "NS", Value = "1" },
+                    new PortMomentValue { Time = 50, TimeScale = "NS", Value = "0" }
+                }
+            },
+            new PortMomentConfiguration
+            {
+                PortName = "run",
+                Values = new List<PortMomentValue>
+                {
+                    new PortMomentValue { Time = 0,     TimeScale = "NS", Value = "0" },
+                    new PortMomentValue { Time = 100,   TimeScale = "NS", Value = "1" },
+                    new PortMomentValue { Time = 12000, TimeScale = "NS", Value = "0" },
+                    new PortMomentValue { Time = 18000, TimeScale = "NS", Value = "1" }
+                }
+            },
+            new PortMomentConfiguration
+            {
+                PortName = "dir",
+                Values = new List<PortMomentValue>
+                {
+                    new PortMomentValue { Time = 0, TimeScale = "NS", Value = "1" }
+                }
+            },
+            new PortMomentConfiguration
+            {
+                PortName = "nudge",
+                Values = new List<PortMomentValue>
+                {
+                    new PortMomentValue { Time = 0,     TimeScale = "NS", Value = "0" },
+                    new PortMomentValue { Time = 22000, TimeScale = "NS", Value = "1" },
+                    new PortMomentValue { Time = 23000, TimeScale = "NS", Value = "0" }
+                }
+            }
+        };
 
-            var cfg = ConfigurationService.CreateConfiguration(
-                name: Traductor.T("PROJECTS_SAMPLE_CONFIG_NAME"),
-                description: Traductor.T("PROJECTS_SAMPLE_CONFIG_DESCRIPTION"),
-                fpga: SelectedFPGA?.FPGA,
-                fpgaPath: SelectedFPGA?.Path ?? string.Empty,
-                timeValue: 30,
-                timeScale: "US",
-                portMoments: portMoments);
+        var cfg = ConfigurationService.CreateConfiguration(
+            name: Traductor.T("PROJECTS_SAMPLE_CONFIG_NAME"),
+            description: Traductor.T("PROJECTS_SAMPLE_CONFIG_DESCRIPTION"),
+            fpga: SelectedFPGA?.FPGA,
+            fpgaPath: SelectedFPGA?.Path ?? string.Empty,
+            timeValue: 30,
+            timeScale: "US",
+            portMoments: portMoments);
 
-            await ConfigService.SaveConfigurationAsync(cfg);
-        }
-        catch
-        {
-            // Non-fatal: the project + VHDL file are already created; the user
-            // can still configure manually. Stay silent to avoid confusing the
-            // main success toast with a secondary warning.
-        }
+        await ConfigService.SaveConfigurationAsync(cfg);
     }
 
     /// <summary>

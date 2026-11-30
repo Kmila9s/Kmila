@@ -167,7 +167,7 @@
                 await JS.InvokeVoidAsync("kmilaAudio.stop", Comp.Id);
             }
         }
-        catch { /* JS not ready during prerender / SSR — retry next pass */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaAudio.setTone")) { /* JS not ready during prerender / SSR — retry next pass */ }
     }
 
     public async ValueTask DisposeAsync()

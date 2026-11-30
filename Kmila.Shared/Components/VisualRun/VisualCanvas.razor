@@ -214,7 +214,7 @@
             var s = await JS.InvokeAsync<double>("kmilaGetTransformScale", ".visual-page__canvas-wrap");
             if (s > 0.01) _dragScale = s;
         }
-        catch { /* JS unavailable in prerender/tests — fall back to 1.0 (already set). */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaGetTransformScale")) { /* JS unavailable in prerender/tests — fall back to 1.0 (already set). */ }
     }
 
     // Fires for every pointerdown on the canvas — widget pointerdowns

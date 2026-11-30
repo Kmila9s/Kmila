@@ -1309,7 +1309,7 @@
                 StateHasChanged();
             }
         }
-        catch { /* JS not ready — no-op; user can retry */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaCanvasRecordStart")) { /* JS not ready — no-op; user can retry */ }
     }
 
     private async Task StopRecording()
@@ -1317,38 +1317,33 @@
         if (_recState != RecState.Recording) return;
         _recState = RecState.Stopping;
         StateHasChanged();
-        try { await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStop", _recSessionId); }
-        finally
-        {
-            _recPoll?.Dispose();
-            _recPoll = null;
-            _recState = RecState.Idle;
-            _recSessionId = -1;
-            _recElapsedMs = 0;
-            await InvokeAsync(StateHasChanged);
-        }
+        await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStop", _recSessionId);
+        _recPoll?.Dispose();
+        _recPoll = null;
+        _recState = RecState.Idle;
+        _recSessionId = -1;
+        _recElapsedMs = 0;
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task PollRecordStatus()
     {
         if (_recState != RecState.Recording) return;
-        try
+        var s = await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStatus", _recSessionId);
+        // No status (the call failed, already logged): the next poll asks again.
+        if (s.ValueKind != System.Text.Json.JsonValueKind.Object) return;
+        if (s.TryGetProperty("elapsedMs", out var em)) _recElapsedMs = em.GetInt32();
+        if (s.TryGetProperty("capMs", out var cm)) _recCapMs = cm.GetInt32();
+        if (s.TryGetProperty("state", out var st) && st.GetString() == "idle")
         {
-            var s = await JS.InvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStatus", _recSessionId);
-            if (s.TryGetProperty("elapsedMs", out var em)) _recElapsedMs = em.GetInt32();
-            if (s.TryGetProperty("capMs", out var cm)) _recCapMs = cm.GetInt32();
-            if (s.TryGetProperty("state", out var st) && st.GetString() == "idle")
-            {
-                // JS-side hard-cap force-stopped us — resync UI.
-                _recPoll?.Dispose();
-                _recPoll = null;
-                _recState = RecState.Idle;
-                _recSessionId = -1;
-                _recElapsedMs = 0;
-            }
-            await InvokeAsync(StateHasChanged);
+            // JS-side hard-cap force-stopped us — resync UI.
+            _recPoll?.Dispose();
+            _recPoll = null;
+            _recState = RecState.Idle;
+            _recSessionId = -1;
+            _recElapsedMs = 0;
         }
-        catch { }
+        await InvokeAsync(StateHasChanged);
     }
 
     private static string FormatElapsed(int elapsedMs, int capMs)
@@ -1372,15 +1367,12 @@
     protected override async Task OnInitializedAsync()
     {
         Traductor.StaticOnLangChanged += OnLanguageChanged;
-        try
-        {
-            var raw = await DbContext.GetSettingAsync(AppSettings.KEY_VISUAL_RING_BUFFER);
-            if (int.TryParse(raw, out var rb) && rb >= 256 && rb <= 16384)
-                _settingsRingBuffer = rb;
-            _initialValues = Kmila.Shared.Services.StimulusOptions.ParsePolicyOrLrm(
-                await DbContext.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES));
-        }
-        catch { }
+        // GetSettingAsync logs a read failure and returns null: the defaults stay.
+        var raw = await DbContext.GetSettingAsync(AppSettings.KEY_VISUAL_RING_BUFFER);
+        if (int.TryParse(raw, out var rb) && rb >= 256 && rb <= 16384)
+            _settingsRingBuffer = rb;
+        _initialValues = Kmila.Shared.Services.StimulusOptions.ParsePolicyOrLrm(
+            await DbContext.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES));
     }
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
@@ -1517,7 +1509,7 @@
         {
             if (f.PortValues.TryGetValue(p.Name, out var v))
             {
-                try { p.Value = v; } catch { }
+                p.Value = v;
             }
         }
     }
@@ -1824,11 +1816,8 @@
         // frames will arrive to switch tones off on their own.
         await SafeJs.TryInvokeVoidAsync("kmilaAudio.stopAll");
         StopRepaintTicker();
-        try
-        {
-            await Task.WhenAny(coord.WaitForStopAsync(), Task.Delay(2000));
-        }
-        catch { }
+        // WhenAny never throws: a stop that faults or takes longer than 2 s just ends the wait.
+        await Task.WhenAny(coord.WaitForStopAsync(), Task.Delay(2000));
         StateHasChanged();
     }
 
@@ -2888,7 +2877,7 @@
                     }
                 }
             }
-            catch { /* JS not ready — stay OFF (safe default) */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* JS not ready — stay OFF (safe default) */ }
         }
 
         if (!_panZoomAttached)
@@ -2914,7 +2903,7 @@
                     });
                 _panZoomAttached = _panZoomId > 0;
             }
-            catch { /* JS not ready during prerender / SSR — retry next pass */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaAttachPanZoom")) { /* JS not ready during prerender / SSR — retry next pass */ }
         }
 
         if (_pendingPanZoomInvalidate && _panZoomId > 0)
@@ -2952,12 +2941,8 @@
         // rerun so the content doesn't leave gaps or slip off-viewport.
         if (_panZoomId > 0)
         {
-            try
-            {
-                await Task.Yield();  // let the class flip commit first
-                await JS.InvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
-            }
-            catch { }
+            await Task.Yield();  // let the class flip commit first
+            await SafeJs.TryInvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
         }
     }
 
@@ -3008,8 +2993,7 @@
         _coord?.Dispose();
         if (_panZoomId > 0)
         {
-            try { _ = JS.InvokeVoidAsync("kmilaDetachPanZoom", _panZoomId).AsTask(); }
-            catch { }
+            _ = SafeJs.TryInvokeVoidAsync("kmilaDetachPanZoom", _panZoomId);
             _panZoomId = -1;
             _panZoomAttached = false;
         }

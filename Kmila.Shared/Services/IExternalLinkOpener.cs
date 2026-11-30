@@ -1,5 +1,3 @@
-using Microsoft.JSInterop;
-
 namespace Kmila.Shared.Services;
 
 /// <summary>
@@ -38,15 +36,15 @@ public interface IExternalLinkOpener
 /// </summary>
 public class JsExternalLinkOpener : IExternalLinkOpener
 {
-    private readonly IJSRuntime _js;
+    private readonly SafeJs _js;
 
-    public JsExternalLinkOpener(IJSRuntime js) => _js = js;
+    public JsExternalLinkOpener(SafeJs js) => _js = js;
 
     /// <inheritdoc />
     public async Task OpenAsync(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return;
-        try { await _js.InvokeVoidAsync("open", url, "_blank", "noopener"); }
-        catch { /* prerender / no JS available — nothing we can do from here */ }
+        // Prerender has no window to open from; a blocked pop-up is logged with the reason (SafeJs).
+        await _js.TryInvokeVoidAsync("open", url, "_blank", "noopener");
     }
 }

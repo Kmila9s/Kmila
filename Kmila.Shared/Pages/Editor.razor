@@ -1216,7 +1216,7 @@
             _saveDotNetRef ??= DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("kmilaRegisterEditorSave", _saveDotNetRef);
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "document.documentElement.setAttribute"))
         {
             // JS not available (prerender) — fine, the Ctrl+S suppression script in App.razor will simply no-op.
         }
@@ -1253,17 +1253,14 @@
     /// </summary>
     private async Task HydrateDefaultDockTabAsync()
     {
-        try
+        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+        var saved = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
+        if (!string.IsNullOrWhiteSpace(saved) &&
+            Enum.TryParse<EditorTab>(saved, ignoreCase: true, out var tab))
         {
-            var saved = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
-            if (!string.IsNullOrWhiteSpace(saved) &&
-                Enum.TryParse<EditorTab>(saved, ignoreCase: true, out var tab))
-            {
-                DockState.SetActive(tab);
-                await InvokeAsync(StateHasChanged);
-            }
+            DockState.SetActive(tab);
+            await InvokeAsync(StateHasChanged);
         }
-        catch { /* DB unavailable — fall back to default */ }
     }
 
     protected override async Task OnParametersSetAsync()
@@ -1286,41 +1283,38 @@
         // automated harnesses without simulating taps against the
         // `<button>` elements that this WebView's user-activation gating
         // rejects.
-        try
+        // Neither the query parsing nor the settings read throws (the read logs its own failure).
+        EditorTab? requested = null;
+        var query = new Uri(NavigationManager.Uri).Query;
+        if (!string.IsNullOrEmpty(query))
         {
-            EditorTab? requested = null;
-            var query = new Uri(NavigationManager.Uri).Query;
-            if (!string.IsNullOrEmpty(query))
+            foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
             {
-                foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+                var eq = pair.IndexOf('=');
+                var key  = eq >= 0 ? pair[..eq]   : pair;
+                var val  = eq >= 0 ? pair[(eq+1)..] : string.Empty;
+                if (string.Equals(Uri.UnescapeDataString(key), "tab", StringComparison.OrdinalIgnoreCase) &&
+                    Enum.TryParse<EditorTab>(Uri.UnescapeDataString(val), ignoreCase: true, out var parsed))
                 {
-                    var eq = pair.IndexOf('=');
-                    var key  = eq >= 0 ? pair[..eq]   : pair;
-                    var val  = eq >= 0 ? pair[(eq+1)..] : string.Empty;
-                    if (string.Equals(Uri.UnescapeDataString(key), "tab", StringComparison.OrdinalIgnoreCase) &&
-                        Enum.TryParse<EditorTab>(Uri.UnescapeDataString(val), ignoreCase: true, out var parsed))
-                    {
-                        requested = parsed;
-                        break;
-                    }
-                }
-            }
-
-            if (requested is { } tab)
-            {
-                DockState.SetActive(tab);
-            }
-            else
-            {
-                var savedDefault = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
-                if (!string.IsNullOrWhiteSpace(savedDefault) &&
-                    Enum.TryParse<EditorTab>(savedDefault, ignoreCase: true, out var saved))
-                {
-                    DockState.SetActive(saved);
+                    requested = parsed;
+                    break;
                 }
             }
         }
-        catch { /* malformed query or DB read — ignore */ }
+
+        if (requested is { } tab)
+        {
+            DockState.SetActive(tab);
+        }
+        else
+        {
+            var savedDefault = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
+            if (!string.IsNullOrWhiteSpace(savedDefault) &&
+                Enum.TryParse<EditorTab>(savedDefault, ignoreCase: true, out var saved))
+            {
+                DockState.SetActive(saved);
+            }
+        }
     }
 
     /// <summary>
@@ -1360,28 +1354,25 @@
         // elaborates to nothing and the waveform is all zeros. Rematerialize
         // the DB-backed content to disk on open so SourceElaborator sees the
         // complete design. Best-effort — never blocks the open.
-        try { await ProjectFiles.MaterializeToDiskAsync(_project, _projectFiles); }
-        catch { /* non-fatal: the per-run safety net re-tries before simulating */ }
+        // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
+        await ProjectFiles.MaterializeToDiskAsync(_project, _projectFiles);
 
         // Restore the per-project Workbench selection: if a testbench marker
         // exists (and the file is still present), switch to testbench stimulus
         // mode with that file. Otherwise default to the port-moment timeline.
-        try
+        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+        var tb = await DbContext.GetProjectTestbenchAsync(_projectId);
+        if (!string.IsNullOrWhiteSpace(tb)
+            && _projectFiles.Any(f => string.Equals(f.RelativePath, tb, StringComparison.OrdinalIgnoreCase)))
         {
-            var tb = await DbContext.GetProjectTestbenchAsync(_projectId);
-            if (!string.IsNullOrWhiteSpace(tb)
-                && _projectFiles.Any(f => string.Equals(f.RelativePath, tb, StringComparison.OrdinalIgnoreCase)))
-            {
-                Sim.SetTestbenchFile(tb);
-                Sim.SetStimulusMode(StimulusSource.Testbench);
-            }
-            else
-            {
-                Sim.SetTestbenchFile(null);
-                Sim.SetStimulusMode(StimulusSource.PortMoments);
-            }
+            Sim.SetTestbenchFile(tb);
+            Sim.SetStimulusMode(StimulusSource.Testbench);
         }
-        catch { /* non-fatal: default to port-moment mode */ }
+        else
+        {
+            Sim.SetTestbenchFile(null);
+            Sim.SetStimulusMode(StimulusSource.PortMoments);
+        }
 
         // Run-target picker state: the entry-point file name (for the dropdown
         // label) and the saved run-target mode. Best-effort — the resolvers
@@ -1539,12 +1530,9 @@
 
             if (config.FPGA != null && !string.IsNullOrEmpty(config.FPGA.Path))
             {
-                try
-                {
-                    var fpga = await JsonReader.ReadFPGAJsonFileAsync(config.FPGA.Path);
-                    if (fpga != null) SelectedFPGA.SetFPGA(fpga, config.FPGA.Path);
-                }
-                catch { /* non-fatal */ }
+                // ReadFPGAJsonFileAsync logs an unreadable description and returns null.
+                var fpga = await JsonReader.ReadFPGAJsonFileAsync(config.FPGA.Path);
+                if (fpga != null) SelectedFPGA.SetFPGA(fpga, config.FPGA.Path);
             }
 
             Sim.MarkLoaded(config.Name ?? Traductor.T("EDITOR_SAMPLE_CONFIG_FALLBACK"));
@@ -1588,12 +1576,9 @@
 
             if (config.FPGA != null && !string.IsNullOrEmpty(config.FPGA.Path))
             {
-                try
-                {
-                    var fpga = await JsonReader.ReadFPGAJsonFileAsync(config.FPGA.Path);
-                    if (fpga != null) SelectedFPGA.SetFPGA(fpga, config.FPGA.Path);
-                }
-                catch { /* non-fatal */ }
+                // ReadFPGAJsonFileAsync logs an unreadable description and returns null.
+                var fpga = await JsonReader.ReadFPGAJsonFileAsync(config.FPGA.Path);
+                if (fpga != null) SelectedFPGA.SetFPGA(fpga, config.FPGA.Path);
             }
 
             Sim.MarkLoaded(name);
@@ -1768,7 +1753,7 @@
         // that left ⌘N doing nothing at all.
         string editorContent = string.Empty;
         try { if (_pane?.Monaco != null) editorContent = await _pane.Monaco.GetValue(); }
-        catch { /* Monaco not ready — create against empty content */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.GetValue")) { /* Monaco not ready — create against empty content */ }
 
         Dictionary<string, object> parameters = new()
         {
@@ -1815,13 +1800,10 @@
             _runTargetMode = RunTargetMode.EntryPoint;
             return;
         }
-        try
-        {
-            var marker = await DbContext.GetProjectMainFileAsync(_projectId);
-            _entryPointName = ResolveEntryName(marker);
-            _runTargetMode = await DbContext.GetProjectRunTargetModeAsync(_projectId);
-        }
-        catch { /* non-fatal: picker just shows defaults */ }
+        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+        var marker = await DbContext.GetProjectMainFileAsync(_projectId);
+        _entryPointName = ResolveEntryName(marker);
+        _runTargetMode = await DbContext.GetProjectRunTargetModeAsync(_projectId);
     }
 
     /// <summary>Resolves a stored entry-point marker (RelativePath) to a display
@@ -1858,12 +1840,9 @@
     {
         if (_projectId > 0 && file is not null)
         {
-            try
-            {
-                await DbContext.SetProjectMainFileAsync(_projectId, file.RelativePath);
-                await DbContext.SetProjectRunTargetModeAsync(_projectId, RunTargetMode.EntryPoint);
-            }
-            catch { /* non-fatal: run still honors the in-memory choice below */ }
+            // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+            await DbContext.SetProjectMainFileAsync(_projectId, file.RelativePath);
+            await DbContext.SetProjectRunTargetModeAsync(_projectId, RunTargetMode.EntryPoint);
         }
         _runTargetMode = RunTargetMode.EntryPoint;
         await RefreshRunTargetStateAsync();   // refresh the entry-point label
@@ -1876,8 +1855,8 @@
     {
         if (_projectId > 0)
         {
-            try { await DbContext.SetProjectRunTargetModeAsync(_projectId, mode); }
-            catch { /* non-fatal: run still honors the in-memory choice below */ }
+            // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+            await DbContext.SetProjectRunTargetModeAsync(_projectId, mode);
         }
         _runTargetMode = mode;
         await OnRunRequested();
@@ -2052,7 +2031,11 @@
                     ex, Builder.Design?.SourceText, "BUILD-FAILED"));
                 await PublishDiagnosticsAsync();
             }
-            catch { /* surfaced in Output log already */ }
+            catch (Exception diagEx)
+            {
+                // The build failure itself is already in the Output log; only its diagnostic entry is lost.
+                Logger.LogWarning(diagEx, "[Editor] the build failure could not be added to the diagnostics: {Reason}", diagEx.Message);
+            }
             Sim.SetState(SimState.BuildError);
             Log.Error($"{Traductor.T("SIM_LOG_BUILD_FAILED")}: {ex.Message}");
             DockState.SetActive(EditorTab.Output);
@@ -2065,7 +2048,11 @@
             // because reflection-based AST walking is fault-tolerant but the
             // JS interop call could still fail in edge cases (CDN blocked).
             try { if (_flowDiagram != null) await _flowDiagram.RefreshAsync(); }
-            catch { }
+            catch (Exception ex)
+            {
+                // The Flow tab keeps its previous diagram; the build result itself is unaffected.
+                Logger.LogWarning(ex, "[Editor] the Flow tab could not be refreshed after the build: {Reason}", ex.Message);
+            }
             StateHasChanged();
         }
     }
@@ -2218,25 +2205,19 @@
 
         // Persist the per-project Workbench selection so it's restored next
         // time the project opens. Best-effort — never blocks a run.
-        try
-        {
-            if (workbenchRun)
-                await DbContext.SetProjectTestbenchAsync(_projectId, Sim.TestbenchFile!);
-            else
-                await DbContext.ClearProjectTestbenchAsync(_projectId);
-        }
-        catch { /* non-fatal */ }
+        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+        if (workbenchRun)
+            await DbContext.SetProjectTestbenchAsync(_projectId, Sim.TestbenchFile!);
+        else
+            await DbContext.ClearProjectTestbenchAsync(_projectId);
 
         // Ensure every design file is physically on the FS before we simulate.
         // The testbench/elaboration paths read the sources from disk; on the
         // WASM head the FS can lag the DB (see MaterializeToDiskAsync), which
         // would silently drop structural sub-entities and zero the waveform.
-        try
-        {
-            if (_project != null)
-                await ProjectFiles.MaterializeToDiskAsync(_project, _projectFiles);
-        }
-        catch { /* non-fatal: best-effort disk sync */ }
+        // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
+        if (_project != null)
+            await ProjectFiles.MaterializeToDiskAsync(_project, _projectFiles);
 
         if (!workbenchRun)
         {
@@ -2482,7 +2463,7 @@
                 StateHasChanged();
             }
         }catch(Exception ex){
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_SAVE_FILE"), ex, _openedFile?.FileName);
         }
     }
 
@@ -2545,7 +2526,7 @@
                 }
             }
         }catch(Exception ex){
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_CLOSE_REMOVED_FILE"), ex, file.FileName);
         }
     }
     /// <summary>
@@ -2559,7 +2540,7 @@
         try{
             await OpenFileInTabAsync(file);
         }catch(Exception ex){
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_OPEN_FILE"), ex, file.FileName);
         }
     }
     /// <summary>
@@ -2773,6 +2754,10 @@ end architecture behavioral;",
     /// <summary>Lazily creates (once per page instance) the throwaway empty
     /// model used to blank a pane with no tabs. GUID URI so it can't collide
     /// in Monaco's global registry across navigations.</summary>
+    /// <summary>Shows the blank placeholder model in a pane left without tabs (a Monaco failure is logged by SafeJs).</summary>
+    private Task ShowBlankModelAsync(EditorPane pane) =>
+        SafeJs.TryAsync("Monaco.SetModel(blank)", async () => await pane.Monaco.SetModel(await GetBlankModelAsync()));
+
     private async Task<BlazorMonaco.Editor.TextModel> GetBlankModelAsync()
     {
         _blankModel ??= await BlazorMonaco.Editor.Global.CreateModel(
@@ -2939,7 +2924,7 @@ end architecture behavioral;",
                     if (pane.Initialized) await pane.Monaco.Layout();
                 }
             }
-            catch { /* Monaco may not be mounted yet — fine */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.Layout")) { /* Monaco may not be mounted yet — fine */ }
         }
         else if (tab == EditorCardTab.Blocks)
         {
@@ -2948,7 +2933,7 @@ end architecture behavioral;",
             // height. Re-measure now that it's visible — without this the view
             // needs a second tab flip before it renders correctly (#5b).
             try { if (_vhdlBlockEditor != null) await _vhdlBlockEditor.ResizeAsync(); }
-            catch { /* block engine not mounted yet — fine */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "_vhdlBlockEditor.ResizeAsync")) { /* block engine not mounted yet — fine */ }
         }
         else if (tab == EditorCardTab.Replay)
         {
@@ -2956,7 +2941,7 @@ end architecture behavioral;",
             // 0px, its scroll viewport stays broken until re-laid-out, which is
             // why the code wouldn't scroll to the executing line (#7).
             try { if (_stepReplayPanel != null) await _stepReplayPanel.RelayoutAsync(); }
-            catch { /* replay player not mounted yet — fine */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "_stepReplayPanel.RelayoutAsync")) { /* replay player not mounted yet — fine */ }
         }
     }
 
@@ -2998,7 +2983,7 @@ end architecture behavioral;",
                 Sim.SetState(SimState.Idle);
             }
         }
-        catch { /* Monaco may not be mounted yet — fine */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.SetValue")) { /* Monaco may not be mounted yet — fine */ }
     }
 
     /// <summary>
@@ -3024,9 +3009,8 @@ end architecture behavioral;",
             return;
         }
 
-        string source;
-        try { source = await _pane.Monaco.GetValue(); }
-        catch { return; }
+        var source = await SafeJs.TryAsync("Monaco.GetValue", () => _pane.Monaco.GetValue());
+        if (source is null) return;
 
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -3098,9 +3082,7 @@ end architecture behavioral;",
             return;
         }
 
-        string? workspaceJson;
-        try { workspaceJson = await _vhdlBlockEditor.SerializeAsync(); }
-        catch { return; }
+        var workspaceJson = await _vhdlBlockEditor.SerializeAsync();
         if (string.IsNullOrWhiteSpace(workspaceJson)) return;
 
         // Treat an empty top-level array as "no workspace to persist"
@@ -3116,7 +3098,12 @@ end architecture behavioral;",
                 return;
             }
         }
-        catch { return; }
+        catch (System.Text.Json.JsonException ex)
+        {
+            // Blockly returned something that is not JSON: the sidecar is not overwritten with it.
+            Logger.LogWarning(ex, "[Editor] the block workspace of {File} is not valid JSON, its sidecar is not saved: {Reason}", vhdFile.FileName, ex.Message);
+            return;
+        }
 
         var sidecarName = GetSidecarName(vhdFile.FileName);
         var existing = _sidecarFiles.FirstOrDefault(f =>
@@ -3266,7 +3253,7 @@ end architecture behavioral;",
                 await JS.InvokeVoidAsync("kmilaEditorClearExecHighlights");
             }
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaEditorHighlightExecLines"))
         {
             // Monaco may not be mounted yet (Replay tab open without editor
             // surface) or the JS bridge may be torn down on circuit close —
@@ -3316,7 +3303,7 @@ end architecture behavioral;",
                 if (_pane?.Monaco != null)
                     source = await _pane.Monaco.GetValue() ?? string.Empty;
             }
-            catch { /* Monaco may not be mounted in headless / test paths */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.GetValue")) { /* Monaco may not be mounted in headless / test paths */ }
 
             // Refresh the map from current content when we could read it.
             // Otherwise lean on whatever the last run/refresh built — only
@@ -3341,7 +3328,7 @@ end architecture behavioral;",
             await JS.InvokeVoidAsync("kmilaSetMonacoBreakpoints",
                 all, untracked, Traductor.T("EDITOR_BP_UNTRACKED_WARN"));
         }
-        catch { /* Monaco may not be mounted — fine */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaSetMonacoBreakpoints")) { /* Monaco may not be mounted — fine */ }
     }
 
     /// <summary>
@@ -3560,7 +3547,7 @@ end architecture behavioral;",
                 if (_pane?.Monaco != null)
                     source = await _pane.Monaco.GetValue() ?? string.Empty;
             }
-            catch { /* Monaco may not be mounted in headless / test paths */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.GetValue")) { /* Monaco may not be mounted in headless / test paths */ }
 
             // Phase C: cache the waveform + source in ReplayState so the
             // detail-level selector can rebuild without rerunning the sim.
@@ -3607,7 +3594,7 @@ end architecture behavioral;",
         catch (Exception ex)
         {
             Logger.LogError(ex, "[Editor] VCD export failed");
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("EDITOR_VCD_EXPORT_FAILED"), ex);
         }
     }
 
@@ -3742,7 +3729,7 @@ end architecture behavioral;",
                     options);
                 if (!ok) return;
             }
-            catch
+            catch (Exception ex) when (SafeJs.Ignore(ex, "_closeTabDialog.ShowAsync"))
             {
                 // Dialog couldn't render (prerender / disposed). Fall through
                 // and close — losing one tab's dirty state is preferable to
@@ -3771,7 +3758,7 @@ end architecture behavioral;",
                 // Single, un-split pane: swap to a blank placeholder model
                 // rather than SetValue("") — SetValue would mutate (wipe) the
                 // closed tab's model if anything still referenced it.
-                try { await pane.Monaco.SetModel(await GetBlankModelAsync()); } catch { }
+                await ShowBlankModelAsync(pane);
             }
         }
         else if (wasActive || idx <= pane.ActiveIndex)
@@ -3795,7 +3782,7 @@ end architecture behavioral;",
             pane.ActiveIndex = -1;
             if (pane.Initialized)
             {
-                try { await pane.Monaco.SetModel(await GetBlankModelAsync()); } catch { }
+                await ShowBlankModelAsync(pane);
             }
         }
     }
@@ -3827,7 +3814,7 @@ end architecture behavioral;",
                     await JS.InvokeVoidAsync("eval",
                         $"monaco.editor.getModel(monaco.Uri.parse('{tab.ModelUri}'))?.dispose()");
             }
-            catch { /* swallow — leaked model is the lesser evil */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "eval")) { /* swallow — leaked model is the lesser evil */ }
         }
         tab.Model = null;
     }
@@ -4042,7 +4029,7 @@ end architecture behavioral;",
             }
             else if (src.Initialized)
             {
-                try { await src.Monaco.SetModel(await GetBlankModelAsync()); } catch { }
+                await ShowBlankModelAsync(src);
             }
 
             // pane B's Monaco mounts on the next render; OnEditorInitAsync will
@@ -4108,7 +4095,7 @@ end architecture behavioral;",
             keep.ActiveIndex = -1;
             if (keep.Initialized)
             {
-                try { await keep.Monaco.SetModel(await GetBlankModelAsync()); } catch { }
+                await ShowBlankModelAsync(keep);
             }
         }
 
@@ -4221,13 +4208,13 @@ end architecture behavioral;",
         // Phase B+ Deep AST (follow-up): release the gutter-click JS hookup
         // + DotNet reference. JS-side calls become no-ops once the ref is
         // disposed; the editor instance itself outlives this scope.
-        try { _ = JS.InvokeVoidAsync("kmilaDisposeMonacoBreakpoints"); } catch { }
+        _ = SafeJs.TryInvokeVoidAsync("kmilaDisposeMonacoBreakpoints");
         _bpDotNetRef?.Dispose();
         _bpDotNetRef = null;
 
         // Release the Ctrl/Cmd+S save bridge so the global handler stops calling
         // into a disposed component after we navigate away from the editor.
-        try { _ = JS.InvokeVoidAsync("kmilaUnregisterEditorSave"); } catch { }
+        _ = SafeJs.TryInvokeVoidAsync("kmilaUnregisterEditorSave");
         _saveDotNetRef?.Dispose();
         _saveDotNetRef = null;
         Sim.OnChange                      -= OnSimParamsChanged;
@@ -4251,7 +4238,7 @@ end architecture behavioral;",
         {
             var blank = _blankModel;
             _blankModel = null;
-            try { _ = blank.DisposeModel(); } catch { }
+            _ = SafeJs.TryAsync("Monaco.DisposeModel(blank)", () => blank.DisposeModel());
         }
 
         // Flush the session right before unmount so the very last edit

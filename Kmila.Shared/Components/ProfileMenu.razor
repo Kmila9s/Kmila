@@ -345,7 +345,7 @@
         {
             stored = await JS.InvokeAsync<string?>("localStorage.getItem", "kmila-theme");
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem"))
         {
             // JS interop can fail during prerender — fall through to SQLite.
         }
@@ -379,24 +379,17 @@
             // its own — on a cold app start it begins empty. Restore from
             // SQLite (AppSettings.KEY_FPGA_PATH) so the user doesn't have to
             // re-pick a board every launch (a real Run-pipeline blocker).
-            try
+            // Neither the settings read nor ReadFPGAJsonFileAsync throws: both log and return null.
+            var savedPath = await DbContext.GetSettingAsync(AppSettings.KEY_FPGA_PATH);
+            if (!string.IsNullOrWhiteSpace(savedPath) && _fpgas.Contains(savedPath))
             {
-                var savedPath = await DbContext.GetSettingAsync(AppSettings.KEY_FPGA_PATH);
-                if (!string.IsNullOrWhiteSpace(savedPath) && _fpgas.Contains(savedPath))
+                var restored = await JsonReader.ReadFPGAJsonFileAsync(savedPath);
+                if (restored is not null)
                 {
-                    var restored = await JsonReader.ReadFPGAJsonFileAsync(savedPath);
-                    if (restored is not null)
-                    {
-                        _fpga = restored;
-                        _selectedFPGA = savedPath;
-                        SelectedFPGA!.SetFPGA(restored, savedPath);
-                    }
+                    _fpga = restored;
+                    _selectedFPGA = savedPath;
+                    SelectedFPGA!.SetFPGA(restored, savedPath);
                 }
-            }
-            catch
-            {
-                // Persistence is best-effort; a bad saved path just falls
-                // back to the empty "Select FPGA…" state.
             }
         }
     }
@@ -431,8 +424,8 @@
         if (_fpga is not null) SelectedFPGA.SetFPGA(_fpga, path);
         // Persist so the picked board survives a cold app restart — the
         // SelectedFPGA singleton has no persistence layer of its own.
-        try { await DbContext.SetSettingAsync(AppSettings.KEY_FPGA_PATH, path); }
-        catch { /* best-effort; user can re-pick if SQLite write fails */ }
+        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+        await DbContext.SetSettingAsync(AppSettings.KEY_FPGA_PATH, path);
         _filter = "";
         StateHasChanged();
     }

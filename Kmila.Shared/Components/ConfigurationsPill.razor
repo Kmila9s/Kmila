@@ -231,17 +231,14 @@
         // Apply FPGA — match by path first, fall back to model
         if (config.FPGA != null && !string.IsNullOrEmpty(config.FPGA.Model))
         {
-            try
+            // ReadFPGAJsonFileAsync logs an unreadable description and returns null.
+            var fpga = !string.IsNullOrEmpty(config.FPGA.Path)
+                ? await JsonReader.ReadFPGAJsonFileAsync(config.FPGA.Path)
+                : null;
+            if (fpga != null)
             {
-                var fpga = !string.IsNullOrEmpty(config.FPGA.Path)
-                    ? await JsonReader.ReadFPGAJsonFileAsync(config.FPGA.Path)
-                    : null;
-                if (fpga != null)
-                {
-                    SelectedFPGA.SetFPGA(fpga, config.FPGA.Path);
-                }
+                SelectedFPGA.SetFPGA(fpga, config.FPGA.Path);
             }
-            catch { /* non-fatal — config still loads without FPGA */ }
         }
 
         Sim.MarkLoaded(name);

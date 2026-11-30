@@ -202,12 +202,13 @@ public static class AnnotationSkins
         if (hex.Length == 3)
             hex = string.Concat(hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]);
         if (hex.Length < 6) return (226, 232, 240);
-        try
-        {
-            return (Convert.ToInt32(hex.Substring(0, 2), 16),
-                    Convert.ToInt32(hex.Substring(2, 2), 16),
-                    Convert.ToInt32(hex.Substring(4, 2), 16));
-        }
-        catch { return (226, 232, 240); }
+        const System.Globalization.NumberStyles Hex = System.Globalization.NumberStyles.AllowHexSpecifier;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        // A colour that is not hex keeps the neutral default (the skin's author sees it unstyled).
+        return int.TryParse(hex.AsSpan(0, 2), Hex, inv, out var r)
+               && int.TryParse(hex.AsSpan(2, 2), Hex, inv, out var g)
+               && int.TryParse(hex.AsSpan(4, 2), Hex, inv, out var b)
+            ? (r, g, b)
+            : (226, 232, 240);
     }
 }

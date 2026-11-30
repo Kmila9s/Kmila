@@ -243,7 +243,7 @@
                 StateHasChanged();
             }
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem"))
         {
             // localStorage may be blocked (private mode, sandboxed iframe) —
             // fall back to the in-memory default silently.
@@ -255,18 +255,15 @@
         // Hydrate) so the accent indicator and dock body re-render to the
         // pref tab. Used by automation harnesses to drive the editor onto
         // a specific view via SQLite-seed without simulating dock-tab taps.
-        try
+        // The settings read logs its own failure; PersistAsync goes through SafeJs.
+        var savedDefault = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
+        if (!string.IsNullOrWhiteSpace(savedDefault) &&
+            Enum.TryParse<EditorTab>(savedDefault, ignoreCase: true, out var pref))
         {
-            var savedDefault = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
-            if (!string.IsNullOrWhiteSpace(savedDefault) &&
-                Enum.TryParse<EditorTab>(savedDefault, ignoreCase: true, out var pref))
-            {
-                DockState.SetActive(pref);
-                await PersistAsync();
-                StateHasChanged();
-            }
+            DockState.SetActive(pref);
+            await PersistAsync();
+            StateHasChanged();
         }
-        catch { /* DB unavailable — fall back to in-memory default */ }
     }
 
     private async Task PersistAsync()
@@ -277,7 +274,7 @@
             await JS.InvokeVoidAsync("localStorage.setItem", COLLAPSED_KEY, DockState.IsCollapsed ? "true" : "false");
             await JS.InvokeVoidAsync("localStorage.setItem", HEIGHT_KEY, DockState.Height.ToString());
         }
-        catch { /* see OnAfterRenderAsync */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.setItem")) { /* see OnAfterRenderAsync */ }
     }
 
     private async Task ToggleCollapsedAsync()

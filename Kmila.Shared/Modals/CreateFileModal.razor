@@ -136,7 +136,7 @@
                 ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), Traductor.T("CREATE_FILE_VALIDATION_ERROR"), ToastType.Danger));
             }
         }catch(Exception ex){
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_CREATE_FILE"), ex, _projectFile?.FileName);
         }finally{
             _creatingFile = false;
             StateHasChanged();

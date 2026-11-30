@@ -79,7 +79,7 @@
                 StateHasChanged();
             }
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaPlatformInfo"))
         {
             // Prerender / JS unavailable — the default "Ctrl" label is a fine fallback.
         }

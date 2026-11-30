@@ -19,41 +19,53 @@ public sealed class SafeJs(IJSRuntime js, ILogger<SafeJs> logger)
         ex is InvalidOperationException or JSDisconnectedException or TaskCanceledException;
 
     /// <summary>Calls <paramref name="identifier"/>; false when it did not complete (a real failure is logged).</summary>
-    public async Task<bool> TryInvokeVoidAsync(string identifier, params object?[]? args)
+    public Task<bool> TryInvokeVoidAsync(string identifier, params object?[]? args) =>
+        TryAsync(identifier, () => js.InvokeVoidAsync(identifier, args).AsTask());
+
+    /// <summary>Calls <paramref name="identifier"/> for a result; default when it did not complete (a real failure is logged).</summary>
+    public Task<T?> TryInvokeAsync<T>(string identifier, params object?[]? args) =>
+        TryAsync<T>(identifier, () => js.InvokeAsync<T>(identifier, args).AsTask());
+
+    /// <summary>
+    /// Runs a JS-backed call that is not a plain function (a Monaco or Blockly component method,
+    /// a JS module); false when it did not complete. <paramref name="what"/> names it in the log.
+    /// </summary>
+    public async Task<bool> TryAsync(string what, Func<Task> call)
     {
         try
         {
-            await js.InvokeVoidAsync(identifier, args);
+            await call();
             return true;
         }
-        catch (Exception ex) when (IsTransient(ex))
+        catch (Exception ex) when (Ignore(ex, what))
         {
-            // Prerender or teardown: the call is retried by the next render or user action.
-            return false;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "[JS] the call to {Function} failed: {Reason}", identifier, ex.Message);
             return false;
         }
     }
 
-    /// <summary>Calls <paramref name="identifier"/> for a result; default when it did not complete (a real failure is logged).</summary>
-    public async Task<T?> TryInvokeAsync<T>(string identifier, params object?[]? args)
+    /// <summary>As <see cref="TryAsync(string, Func{Task})"/> for a call with a result; default when it did not complete.</summary>
+    public async Task<T?> TryAsync<T>(string what, Func<Task<T>> call)
     {
         try
         {
-            return await js.InvokeAsync<T>(identifier, args);
+            return await call();
         }
-        catch (Exception ex) when (IsTransient(ex))
+        catch (Exception ex) when (Ignore(ex, what))
         {
-            // Prerender or teardown: the call is retried by the next render or user action.
             return default;
         }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "[JS] the call to {Function} failed: {Reason}", identifier, ex.Message);
-            return default;
-        }
+    }
+
+    /// <summary>
+    /// Exception filter for a block of JS-backed calls whose failure the UI survives
+    /// (<c>catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaFoo"))</c>): a transient failure
+    /// (prerender, teardown; retried by the next render or user action) is ignored, any other is
+    /// logged with <paramref name="what"/> and the reason. Always true: the block's fallback runs.
+    /// </summary>
+    public bool Ignore(Exception ex, string what)
+    {
+        if (!IsTransient(ex))
+            logger.LogWarning(ex, "[JS] the call to {Function} failed: {Reason}", what, ex.Message);
+        return true;
     }
 }
