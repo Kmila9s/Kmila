@@ -486,8 +486,12 @@ public sealed class VisualRunCoordinator : IDisposable
     /// <summary>Stops the loop, waits briefly for it to finish, and releases engine resources.</summary>
     public void Dispose()
     {
-        try { Stop(); } catch { }
-        try { _loopTask?.Wait(500); } catch { }
+        // Disposal must not throw: a failure to stop or to join the loop is logged and the
+        // engine is released anyway.
+        try { Stop(); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[VisualRun] stopping the run while disposing failed: {ex.GetType().Name}: {ex.Message}"); }
+        try { _loopTask?.Wait(500); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[VisualRun] the run loop ended with {ex.GetType().Name}: {ex.Message}"); }
         _cts?.Dispose();
         _engine?.Dispose();
     }

@@ -101,7 +101,12 @@ public class GitHubRemote
         if (enc == "base64")
         {
             try { return Encoding.UTF8.GetString(Convert.FromBase64String(raw.Replace("\n", "", System.StringComparison.Ordinal))); }
-            catch { return raw; }
+            catch (FormatException ex)
+            {
+                // GitHub said base64 but sent something else: the raw content is used as is, and logged.
+                System.Diagnostics.Trace.TraceWarning($"[GitHub] the file content is not valid base64 ({ex.Message}); using it as plain text");
+                return raw;
+            }
         }
         return raw;
     }

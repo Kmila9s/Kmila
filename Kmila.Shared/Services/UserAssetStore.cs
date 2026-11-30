@@ -451,8 +451,10 @@ public class UserAssetStore : IDisposable
         {
             return Frontends.ForPath(filePath).DeclaredLibraryUnits(File.ReadAllText(filePath));
         }
-        catch
+        catch (Exception ex)
         {
+            // Best effort: the listing shows no packages for this file; compiling it reports its real error.
+            System.Diagnostics.Trace.TraceWarning($"[UserAssetStore] the packages of {filePath} could not be listed: {ex.GetType().Name}: {ex.Message}");
             return Array.Empty<string>();
         }
     }
@@ -544,7 +546,12 @@ public class UserAssetStore : IDisposable
         if (!File.Exists(filePath)) return null;
         byte[] all;
         try { all = File.ReadAllBytes(filePath); }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            // Best effort: the caller treats null as "no package to ship"; the reason is logged.
+            System.Diagnostics.Trace.TraceWarning($"[UserAssetStore] {filePath} could not be read: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
 
         if (string.IsNullOrEmpty(packageName)) return all;
 

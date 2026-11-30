@@ -80,8 +80,10 @@ public class JSONFileReader
             string json = await File.ReadAllTextAsync(JsonFile);
             return JsonSerializer.Deserialize<FPGA>(json);
         }
-        catch
+        catch (Exception ex)
         {
+            // The device is reported as unavailable (null); why it could not be read is logged.
+            _logger.LogWarning(ex, "[JSONFileReader] the FPGA description {File} could not be read: {Reason}", JsonFile, ex.Message);
             return null;
         }
     }

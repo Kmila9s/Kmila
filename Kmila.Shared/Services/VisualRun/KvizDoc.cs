@@ -90,7 +90,12 @@ public static class KvizSerializer
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
         try { return JsonSerializer.Deserialize<KvizDoc>(json, Opts); }
-        catch { return null; }
+        catch (JsonException ex)
+        {
+            // A malformed .kviz reads as "no canvas" (the canvas starts empty); the reason is logged.
+            System.Diagnostics.Trace.TraceWarning($"[KvizDoc] the .kviz document is not valid JSON (line {ex.LineNumber}, position {ex.BytePositionInLine}): {ex.Message}");
+            return null;
+        }
     }
 
     // Convenience helpers for typed config access. JsonElement keeps the
