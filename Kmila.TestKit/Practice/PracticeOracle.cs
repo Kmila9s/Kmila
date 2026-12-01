@@ -59,6 +59,7 @@ public static class PracticeOracle
                 TotalNs = totalNs,
                 SystemClockMhz = test.SystemClockMhz,
                 PortMoments = test.Inputs,
+                Strict = true,   // compared with GHDL (rule 26)
             });
             if (run.EngineError != null) return new OracleResult(test.Id, false, null, "kmila: " + run.EngineError);
 

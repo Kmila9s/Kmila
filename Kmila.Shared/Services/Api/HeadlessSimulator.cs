@@ -82,6 +82,7 @@ public sealed class HeadlessSimulator
             PortMoments    = MaterializePortMoments(request.PortMoments),
             WallTimeoutMs  = wallMs,
             Stimulus       = StimulusOptionsOf(request),
+            Strict         = request.Strict,
         });
     }
 
@@ -164,6 +165,7 @@ public sealed class HeadlessSimulator
             systemClockMhz: systemClockMhz,
             options: options.Stimulus,
             sourceName: design.SourcePath);
+        config.Strict = options.Strict;
         Phase("stimulus-end");
 
         log.Add($"[sim] entity={top.Name} ports={top.Ports.Count} durationFs={config.DurationFs} stimuli={config.Stimuli.Count} clocks={config.Clocks.Count}");
@@ -265,6 +267,8 @@ public sealed class HeadlessRunOptions
     public StimulusOptions? Stimulus { get; init; }
     /// <summary>Wall-clock budget for load + simulation, or null for none.</summary>
     public int? WallTimeoutMs { get; init; }
+    /// <summary>Run with GHDL's run-time checks (rule 26; <see cref="Interpreter.Models.SimulationConfig.Strict"/>).</summary>
+    public bool Strict { get; init; }
 }
 
 /// <summary>Output of <see cref="HeadlessSimulator.RunProjectAsync"/>.</summary>

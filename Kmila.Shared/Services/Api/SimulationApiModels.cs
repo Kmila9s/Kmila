@@ -73,6 +73,11 @@ public sealed class SimulateRequest
     /// </summary>
     [JsonPropertyName("initialValues")] public string? InitialValues { get; set; }
     /// <summary>
+    /// Run with GHDL's run-time checks for forms the standard rejects (rule 26): the bench and the
+    /// GHDL oracles set it to compare with GHDL. Omitted/false: a permissive run, as the App runs.
+    /// </summary>
+    [JsonPropertyName("strict")] public bool Strict { get; set; }
+    /// <summary>
     /// Clocks driven on input ports. When omitted: none under <c>"lrm"</c>; the clock-named port
     /// (<c>clk</c>, <c>clock</c>…) at <see cref="SystemClockMhz"/> under <c>"didactic"</c>.
     /// </summary>
