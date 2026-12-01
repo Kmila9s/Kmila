@@ -146,6 +146,10 @@ public sealed class HeadlessSimulator
         log.AddRange(design.Log);
         Phase("load-end");
         design.ThrowIfFailed();
+        // Rule 26: forms GHDL rejects that this run executes anyway, shown with the run (never blocking it).
+        var notices = design.Unit?.Diagnostics.Where(d => d.GhdlRejects).ToList() ?? [];
+        string noticeFile = Path.GetFileName(design.SourcePath ?? "design");
+        foreach (var notice in notices) log.Add($"[ghdl-rejects] {notice.Format(noticeFile)}");
 
         if (design.Entities.Count == 0)
             throw new InvalidOperationException("Parser produced no entities.");
@@ -199,6 +203,7 @@ public sealed class HeadlessSimulator
             DurationMs = sw.ElapsedMilliseconds,
             Log        = log,
             EngineError = runner.Error,
+            Notices    = notices,
         };
     }
 
@@ -265,6 +270,9 @@ public sealed class HeadlessRunOptions
 /// <summary>Output of <see cref="HeadlessSimulator.RunProjectAsync"/>.</summary>
 public sealed class HeadlessRunResult
 {
+    /// <summary>The forms GHDL rejects that the run executed anyway, with how (rule 26; warnings, never blocking).</summary>
+    public IReadOnlyList<Parser.Models.Diagnostic> Notices { get; init; } = [];
+
     /// <summary>The design that ran (the configuration's).</summary>
     public Interpreter.Ir.IrDesign Design => Config.Design;
     public required SignalHistory History { get; init; }

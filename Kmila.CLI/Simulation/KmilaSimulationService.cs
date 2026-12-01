@@ -30,6 +30,9 @@ public sealed class SimRunResult
     public string EngineConsole { get; init; } = string.Empty;
     /// <summary>Error that aborted the engine mid-run (the history is partial), or null.</summary>
     public string? EngineError { get; init; }
+
+    /// <summary>Forms GHDL rejects that the run executed anyway, as <c>file:line:col: warning [code]: …</c> lines (rule 26).</summary>
+    public IReadOnlyList<string> Notices { get; init; } = [];
 }
 
 /// <summary>Inputs for one simulation run.</summary>
@@ -136,6 +139,7 @@ public sealed class KmilaSimulationService
             Log = run.Log,
             EngineConsole = captured.ToString(),
             EngineError = run.EngineError,
+            Notices = [.. run.Notices.Select(n => n.Format(Path.GetFileName(request.TopFilePath)))],
         };
     }
 }

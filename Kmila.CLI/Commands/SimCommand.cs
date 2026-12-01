@@ -182,6 +182,8 @@ public static class SimCommand
             return 1;
         }
         if (progress && !quiet) Console.Error.WriteLine("\r[sim] 100%");
+        // Rule 26: what GHDL would reject but this run executed, and how (`kmila check` reports it as an error).
+        if (!quiet) foreach (var notice in result.Notices) Console.Error.WriteLine(notice);
 
         if (verbose && !quiet)
         {

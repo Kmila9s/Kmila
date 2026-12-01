@@ -80,7 +80,8 @@ public static class CheckCommand
                 });
 
             var name = Path.GetFileName(file);
-            foreach (var d in diags.OrderBy(d => d.Line).ThenBy(d => d.StartColumn))
+            // The strict validator (rule 26): a form GHDL rejects is an error here, a warning when simulating.
+            foreach (var d in diags.Select(d => d.AsValidated()).OrderBy(d => d.Line).ThenBy(d => d.StartColumn))
             {
                 switch (d.Severity)
                 {
