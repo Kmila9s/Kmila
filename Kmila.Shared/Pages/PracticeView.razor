@@ -146,6 +146,19 @@
                                 }
                             </div>
                         }
+                        @if (_verdict.Notices is { Count: > 0 } notices)
+                        {
+                            @* Rule 26: forms GHDL rejects that ran anyway; the attempt is graded by behaviour. *@
+                            <div class="practice-verdict__notices">
+                                <strong>@Traductor.T("PRACTICE_GHDL_NOTICES")</strong>
+                                <ul>
+                                    @foreach (var notice in notices)
+                                    {
+                                        <li><code>@notice</code></li>
+                                    }
+                                </ul>
+                            </div>
+                        }
                         <ul class="practice-verdict__tests">
                             @{ int idx = 0; }
                             @foreach (var r in _verdict.TestResults)

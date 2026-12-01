@@ -175,6 +175,7 @@ public record PracticeTestResult(
 /// <param name="BuildErrorMessage">Short build error message, or null when the build succeeded.</param>
 /// <param name="BuildErrorDetail">Detailed build error output, or null when the build succeeded.</param>
 /// <param name="TestResults">Per-test-case results produced while grading the attempt.</param>
+/// <param name="Notices">Forms of the design GHDL rejects that ran anyway (rule 26): shown with the verdict, never failing it.</param>
 public record PracticeAttemptVerdict(
     PracticeVerdictKind Kind,
     string ExerciseId,
@@ -183,4 +184,5 @@ public record PracticeAttemptVerdict(
     long TotalDurationMs,
     string? BuildErrorMessage,
     string? BuildErrorDetail,
-    List<PracticeTestResult> TestResults);
+    List<PracticeTestResult> TestResults,
+    IReadOnlyList<string>? Notices = null);

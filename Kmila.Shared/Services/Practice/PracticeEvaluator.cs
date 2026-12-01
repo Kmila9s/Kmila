@@ -46,6 +46,8 @@ public class PracticeEvaluator
         var totalSw = Stopwatch.StartNew();
         long buildMs = 0;
         var results = new List<PracticeTestResult>();
+        // Rule 26: forms GHDL rejects in the student's design; the attempt is graded by behaviour and shows them.
+        var notices = new SortedSet<string>(StringComparer.Ordinal);
 
         // Modality-aware code transformation. For FillGap exercises only the
         // text between the BEGIN_EDIT and END_EDIT marker lines (in whatever
@@ -108,7 +110,7 @@ public class PracticeEvaluator
                 string? errorClass = null;
                 try
                 {
-                    actual = await SimulateAsync(graderInput, language, test, ct);
+                    actual = await SimulateAsync(graderInput, language, test, ct, notices);
                 }
                 catch (BuildPhaseException bex)
                 {
@@ -158,7 +160,8 @@ public class PracticeEvaluator
                 TotalDurationMs: totalSw.ElapsedMilliseconds,
                 BuildErrorMessage: buildErrorMsg,
                 BuildErrorDetail: buildErrorDetail,
-                TestResults: results);
+                TestResults: results,
+                Notices: [.. notices]);
         }
         finally
         {
@@ -184,7 +187,8 @@ public class PracticeEvaluator
     /// <see cref="BuildPhaseException"/> if the parse/build phase fails so
     /// callers can distinguish those from runtime simulation errors.
     /// </summary>
-    private async Task<WaveformData?> SimulateAsync(string source, HdlLanguage language, PracticeTestCase test, CancellationToken ct)
+    private async Task<WaveformData?> SimulateAsync(string source, HdlLanguage language, PracticeTestCase test, CancellationToken ct,
+        ISet<string>? notices = null)
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "kmila-practice", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
@@ -225,6 +229,8 @@ public class PracticeEvaluator
             {
                 builder.OnBuildError -= OnErr;
             }
+            foreach (var notice in builder.Design?.Unit?.Diagnostics.Where(d => d.GhdlRejects) ?? [])
+                notices?.Add(notice.Format(fileName));
 
             // Runner completion. ProgramBuilder fires its events synchronously
             // from inside SimulationRunner.OnSimulationEnded — `OnSimulationEnded`
