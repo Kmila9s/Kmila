@@ -83,7 +83,9 @@ public sealed class VhdlFrontend : HdlFrontendBase
         var skips = Interpreter.Services.SkipDiagnosticLog.Instance.Entries;
         skipsTo = skipsTo < 0 ? skips.Count : skipsTo;
         if (skipsFrom >= 0)
-            for (int i = skipsFrom; i < skipsTo; i++) parser.Diagnostics.Add(skips[i].ToDiagnostic().OnText(skips[i].Subject, source));
+            for (int i = skipsFrom; i < skipsTo; i++)
+                if (!skips.Take(i).Skip(skipsFrom).Contains(skips[i]))   // an expression compiled twice says it once
+                    parser.Diagnostics.Add(skips[i].ToDiagnostic().OnText(skips[i].Subject, source));
         if (_scanNotices.TryGetValue(source, out var scanned))
             foreach (var notice in scanned)
                 if (!parser.Diagnostics.Any(d => d.Code == notice.Code && d.Line == notice.Line))
