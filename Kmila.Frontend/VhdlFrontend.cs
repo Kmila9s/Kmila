@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using Interpreter.Services;
+using Parser.Models;
 
 namespace Kmila.Frontend;
 
@@ -59,6 +60,12 @@ public sealed class VhdlFrontend : HdlFrontendBase
         skipsTo = skipsTo < 0 ? skips.Count : skipsTo;
         if (skipsFrom >= 0)
             for (int i = skipsFrom; i < skipsTo; i++) parser.Diagnostics.Add(skips[i].ToDiagnostic().OnText(skips[i].Subject, source));
+        foreach (var (library, line) in VhdlLibraryPreparer.MissingLibraryClauses(source))
+            parser.Diagnostics.Add(new Diagnostic
+            {
+                Severity = DiagnosticSeverity.Warning, GhdlRejects = true, Code = "GHDL-LIBRARY-CLAUSE", Line = line, StartColumn = 1, EndColumn = 2, PositionKnown = true,
+                Message = $"no declaration for \"{library.ToLowerInvariant()}\" (GHDL rejects this); Kmila declares `library {library};` implicitly for this `use` clause",
+            }.OnText(library, source));
         if (error is null) parser.Diagnostics.AddRange(Interpreter.Ir.Vhdl.VhdlWaitRules.NeverSuspending(parser.Entities));
         return new ParsedUnit(source, parser.Entities, parser.Diagnostics, error);
     }
