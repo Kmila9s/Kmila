@@ -10,15 +10,25 @@ public sealed class VhdlFrontend : HdlFrontendBase
 {
     public override HdlLanguage Language => HdlLanguages.Vhdl;
 
+    /// <summary>
+    /// The forms GHDL rejects that the declaration scan read in each file (a package's record
+    /// field named <c>buffer</c>), by the file's text: the analysis of that text reports them
+    /// with its own (rule 26), since the parse of the text does not read those declarations again.
+    /// </summary>
+    private readonly Dictionary<string, List<SkipDiagnostic>> _scanNotices = new(StringComparer.Ordinal);
+
     protected override void ScanCore(IEnumerable<string> files, Action<string>? log)
     {
+        _scanNotices.Clear();
         foreach (var f in files)
         {
             var name = Path.GetFileName(f);
             try { EntityRegistry.Instance.ScanFile(f); }
             catch (Exception ex) { log?.Invoke($"[scan] {name}: {ex.Message}"); }
+            int noticesFrom = SkipDiagnosticLog.Instance.Entries.Count;
             try { PackageSubtypeScanner.ScanFile(f); }
             catch (Exception ex) { log?.Invoke($"[subscan] {name}: {ex.Message}"); }
+            KeepScanNotices(f, noticesFrom, log);
             try
             {
                 string text = File.ReadAllText(f);
@@ -30,6 +40,20 @@ public sealed class VhdlFrontend : HdlFrontendBase
                 // Best effort: names feed the undeclared-identifier check, use clauses the vector arithmetic.
                 log?.Invoke($"[names] {name}: {ex.Message}");
             }
+        }
+    }
+
+    private void KeepScanNotices(string file, int from, Action<string>? log)
+    {
+        var entries = SkipDiagnosticLog.Instance.Entries;
+        var conformance = Enumerable.Range(from, entries.Count - from).Select(i => entries[i])
+            .Where(e => e.Severity is SkipSeverity.NonConforming or SkipSeverity.Broken).ToList();
+        if (conformance.Count == 0) return;
+        try { _scanNotices[File.ReadAllText(file)] = conformance; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The scan read it a moment ago; if it cannot be read now its notices are only logged.
+            log?.Invoke($"[subscan] {Path.GetFileName(file)}: {conformance.Count} notice(s) not attached ({ex.Message})");
         }
     }
 
@@ -60,6 +84,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
         skipsTo = skipsTo < 0 ? skips.Count : skipsTo;
         if (skipsFrom >= 0)
             for (int i = skipsFrom; i < skipsTo; i++) parser.Diagnostics.Add(skips[i].ToDiagnostic().OnText(skips[i].Subject, source));
+        if (_scanNotices.TryGetValue(source, out var scanned))
+            foreach (var notice in scanned)
+                if (!parser.Diagnostics.Any(d => d.Code == notice.Code && d.Line == notice.Line))
+                    parser.Diagnostics.Add(notice.ToDiagnostic().OnText(notice.Subject, source));
         foreach (var (library, line) in VhdlLibraryPreparer.MissingLibraryClauses(source))
             parser.Diagnostics.Add(new Diagnostic
             {
