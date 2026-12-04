@@ -31,6 +31,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
         }
         try { GenericPackages.Collect(texts); }
         catch (ParserException ex) { log?.Invoke($"[generic] {ex.Message}"); }
+        ScanIeee2008(texts, log);
         foreach (var f in sources)
         {
             var name = Path.GetFileName(f);
@@ -56,6 +57,28 @@ public sealed class VhdlFrontend : HdlFrontendBase
                 log?.Invoke($"[names] {name}: {ex.Message}");
             }
         }
+    }
+
+    private static readonly Regex UseIeeeRe = new(@"(?im)\buse\s+ieee\s*\.\s*([a-z_][a-z0-9_]*)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The IEEE 2008 packages read verbatim (C24b, <see cref="LibraryCompiler.Services.Ieee2008Sources"/>) that
+    /// <paramref name="texts"/> use: their types, constants and subprogram bodies, like a package of the design.
+    /// </summary>
+    private static void ScanIeee2008(IReadOnlyList<string> texts, Action<string>? log)
+    {
+        var used = texts.SelectMany(t => UseIeeeRe.Matches(VhdlText.StripLineComments(t)).Select(m => m.Groups[1].Value))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var package in LibraryCompiler.Services.Ieee2008Sources.Packages.Where(used.Contains))
+            foreach (var (file, text) in LibraryCompiler.Services.Ieee2008Sources.Texts(package))
+            {
+                try
+                {
+                    PackageSubtypeScanner.ScanText(text, file);
+                    PackageRegistry.Instance.RegisterDeclaredNamesFromSource(text);
+                }
+                catch (ParserException ex) { log?.Invoke($"[ieee2008] {file}: {ex.Message}"); }
+            }
     }
 
     private void KeepScanNotices(string file, int from, Action<string>? log)
