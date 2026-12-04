@@ -100,9 +100,15 @@ public static class VcdReader
                 if (i + 1 < tokens.Count && byId.TryGetValue(tokens[++i], out var sig))
                     sig.Transitions.Add(new VcdChange(now, tok[1..]));
             }
-            else if (c0 is 'r' or 'R' or 's' or 'S')
+            else if (c0 is 'r' or 'R')
             {
-                i++; // real / string value: skip the identifier as well
+                // A real (v3.2.5 E): kept as its text, GHDL's shortest round-trip form, which Kmila writes too.
+                if (i + 1 < tokens.Count && byId.TryGetValue(tokens[++i], out var sig))
+                    sig.Transitions.Add(new VcdChange(now, tok[1..]));
+            }
+            else if (c0 is 's' or 'S')
+            {
+                i++; // string value: skip the identifier as well
             }
             else if (StdLogic.IsValue(c0))
             {
