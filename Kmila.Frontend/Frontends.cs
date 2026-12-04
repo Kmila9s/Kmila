@@ -20,10 +20,10 @@ public static class Frontends
         For(HdlLanguages.FromPath(path) ?? throw new NotSupportedException($"'{Path.GetFileName(path)}' is not a supported HDL source."));
 
     /// <summary>
-    /// The front-end for a set of sources. All HDL files must share one
-    /// language (mixed-language designs are not supported yet).
+    /// The front-end for a set of sources: their language's, or — when they are in more than one
+    /// language (C25) — a <see cref="MixedFrontend"/> over each language's front-end.
     /// </summary>
-    /// <exception cref="NotSupportedException">No HDL source, or more than one language.</exception>
+    /// <exception cref="NotSupportedException">No HDL source, or a language without a front-end.</exception>
     public static IHdlFrontend ForSources(IEnumerable<string> paths)
     {
         var languages = paths.Select(HdlLanguages.FromPath).OfType<HdlLanguage>().Distinct().ToList();
@@ -31,8 +31,24 @@ public static class Frontends
         {
             0 => throw new NotSupportedException("No supported HDL source found."),
             1 => For(languages[0]),
-            _ => throw new NotSupportedException(
-                     $"Mixed-language designs are not supported ({string.Join(", ", languages.Select(l => l.DisplayName))})."),
+            _ => new MixedFrontend(languages.Select(For).ToList()),
         };
+    }
+
+    /// <summary>Registers <paramref name="frontend"/> for <paramref name="language"/> (test-only hook, like <see cref="HdlLanguages.RegisterForTesting"/>).</summary>
+    internal static IDisposable RegisterForTesting(HdlLanguage language, IHdlFrontend frontend)
+    {
+        var languageRegistration = HdlLanguages.RegisterForTesting(language);
+        _byId[language.Id] = frontend;
+        return new Unregister(language, languageRegistration);
+    }
+
+    private sealed class Unregister(HdlLanguage language, IDisposable languageRegistration) : IDisposable
+    {
+        public void Dispose()
+        {
+            _byId.Remove(language.Id);
+            languageRegistration.Dispose();
+        }
     }
 }
