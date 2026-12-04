@@ -58,11 +58,12 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator
 
     /// <summary>
     /// GHDL's synthesis of <paramref name="top"/> from <paramref name="sources"/> (analysed in
-    /// order) as its raw netlist (<c>ghdl synth --out=raw</c>), or null when GHDL cannot
-    /// synthesize it (a testbench, an unsupported construct); <paramref name="log"/> says why.
-    /// The register oracle of the v3.2.4 characterisation (<c>SimulatorBench ffcheck</c>).
+    /// order) in <paramref name="format"/> (<c>ghdl synth --out=raw</c> — the register oracle,
+    /// <c>SimulatorBench ffcheck</c> — or <c>verilog</c>, what yosys maps to LUTs for
+    /// <c>SimulatorBench lutcheck</c>), or null when GHDL cannot synthesize it (a testbench, an
+    /// unsupported construct); <paramref name="log"/> says why.
     /// </summary>
-    public async Task<(string? Raw, string Log)> SynthRawAsync(IReadOnlyList<string> sources, string top, CancellationToken ct = default)
+    public async Task<(string? Raw, string Log)> SynthAsync(IReadOnlyList<string> sources, string top, string format = "raw", CancellationToken ct = default)
     {
         string work = Path.Combine(Path.GetTempPath(), "kmila-bench", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -71,7 +72,7 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator
             var log = new StringBuilder();
             string[] common = Common(null);
             if (await AnalyzeAsync(sources, common, work, log, ct) != 0) return (null, log.ToString());
-            var (rc, output) = await ExecAsync(["synth", .. common, "--out=raw", top], work, ct);
+            var (rc, output) = await ExecAsync(["synth", .. common, $"--out={format}", top], work, ct);
             return rc == 0 ? (output, log.ToString()) : (null, log.Append(output).ToString());
         }
         finally
