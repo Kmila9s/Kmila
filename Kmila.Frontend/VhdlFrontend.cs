@@ -20,6 +20,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
     protected override void ScanCore(IEnumerable<string> files, Action<string>? log)
     {
         _scanNotices.Clear();
+        PackageSubtypeScanner.ScanText(PackageSubtypeScanner.StandardDeclarations, "std.standard");
         foreach (var f in files)
         {
             var name = Path.GetFileName(f);
