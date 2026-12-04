@@ -28,6 +28,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
             int noticesFrom = SkipDiagnosticLog.Instance.Entries.Count;
             try { PackageSubtypeScanner.ScanFile(f); }
             catch (Exception ex) { log?.Invoke($"[subscan] {name}: {ex.Message}"); }
+            // The file's design units, for the notices of its binding indications (C13): the
+            // library the elaboration scans later reads them again outside any file's analysis.
+            try { SourceElaborator.AnalyzeDesignUnits(f, File.ReadAllText(f)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Invoke($"[units] {name}: {ex.Message}"); }
             KeepScanNotices(f, noticesFrom, log);
             try
             {
