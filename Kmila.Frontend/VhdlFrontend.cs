@@ -21,7 +21,17 @@ public sealed class VhdlFrontend : HdlFrontendBase
     {
         _scanNotices.Clear();
         PackageSubtypeScanner.ScanText(PackageSubtypeScanner.StandardDeclarations, "std.standard");
-        foreach (var f in files)
+        // The generic packages of every file first: an instance may be in any file (C24b).
+        var sources = files.ToList();
+        var texts = new List<string>();
+        foreach (var f in sources)
+        {
+            try { texts.Add(File.ReadAllText(f)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Invoke($"[generic] {Path.GetFileName(f)}: {ex.Message}"); }
+        }
+        try { GenericPackages.Collect(texts); }
+        catch (ParserException ex) { log?.Invoke($"[generic] {ex.Message}"); }
+        foreach (var f in sources)
         {
             var name = Path.GetFileName(f);
             try { EntityRegistry.Instance.ScanFile(f); }
@@ -31,12 +41,12 @@ public sealed class VhdlFrontend : HdlFrontendBase
             catch (Exception ex) { log?.Invoke($"[subscan] {name}: {ex.Message}"); }
             // The file's design units, for the notices of its binding indications (C13): the
             // library the elaboration scans later reads them again outside any file's analysis.
-            try { SourceElaborator.AnalyzeDesignUnits(f, File.ReadAllText(f)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Invoke($"[units] {name}: {ex.Message}"); }
+            try { SourceElaborator.AnalyzeDesignUnits(f, GenericPackages.Read(f)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ParserException) { log?.Invoke($"[units] {name}: {ex.Message}"); }
             KeepScanNotices(f, noticesFrom, log);
             try
             {
-                string text = File.ReadAllText(f);
+                string text = GenericPackages.Read(f);
                 PackageRegistry.Instance.RegisterDeclaredNamesFromSource(text);
                 PackageRegistry.Instance.RegisterContextClauses(text);
             }
@@ -64,9 +74,17 @@ public sealed class VhdlFrontend : HdlFrontendBase
 
     protected override ParsedUnit ParseCore(string source, IReadOnlyList<string> companions, CancellationToken cancellationToken)
     {
-        var parser = Debugger.Repositories.Parser.FromSource(source);
+        Debugger.Repositories.Parser parser;
         ExceptionDispatchInfo? error = null;
+        // Generic package instances become ordinary packages after the last line (C24b): every line keeps its number.
+        try { parser = Debugger.Repositories.Parser.FromSource(GenericPackages.Expand(source)); }
+        catch (ParserException ex)
+        {
+            parser = Debugger.Repositories.Parser.FromSource(source);
+            error = ExceptionDispatchInfo.Capture(ex);
+        }
         int skipsFrom = -1, skipsTo = -1;
+        if (error is null)
         try
         {
             // G21: units of other files this text needs — the entity of an

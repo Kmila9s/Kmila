@@ -22,6 +22,7 @@ public static class EngineState
         FunctionRegistry.Instance.Clear();
         SkipDiagnosticLog.Instance.Clear();
         ReservedNames.Instance.Clear();
+        GenericPackages.Clear();
         global::Parser.Services.ParseProfile.Reset();
     }
 
