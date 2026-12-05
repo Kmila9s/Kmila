@@ -57,9 +57,9 @@ public enum EditorTab
 /// <summary>
 /// The interface state of the open editor (UI1; replaces EditorDockState; the plan calls it
 /// EditorSession, the name of the stored tab session in Models, which EditorSessionStore keeps): which view the canvas shows,
-/// which timeline panel is open and whether it is folded, which drawers are open on narrow
-/// screens, and the waveform the timeline, the inspector and the signal card read. The editor
-/// page drives it; its parts only read it and ask for changes through it.
+/// which timeline panel is open and whether it is folded, and which drawers are open on narrow
+/// screens. The editor page drives it (it also owns the waveform); its parts read it and ask
+/// for changes through it.
 /// </summary>
 public sealed class EditorUiState(UserPreferences prefs, UiModeState mode)
 {
@@ -85,12 +85,6 @@ public sealed class EditorUiState(UserPreferences prefs, UiModeState mode)
 
     /// <summary>The inspector's simulation settings are being edited (instead of summarized).</summary>
     public bool EditingSimulation { get; private set; }
-
-    /// <summary>The waveform on show: the live or last run, or a saved run.</summary>
-    public WaveformData? Waveform { get; set; }
-
-    /// <summary>Two or more saved runs overlaid; shown instead of <see cref="Waveform"/>.</summary>
-    public List<SimulationSnapshot>? Compare { get; set; }
 
     /// <summary>Raised after any layout state changed.</summary>
     public event Action? Changed;
@@ -168,13 +162,18 @@ public sealed class EditorUiState(UserPreferences prefs, UiModeState mode)
 
     /// <summary>
     /// Sends an old dock tab (a <c>?tab=</c> link or the stored default) to its new place.
-    /// Places that exist only in Advanced switch the interface to Advanced, since the link
-    /// asked for them. Returns the canvas view to switch to, when the place is a view.
+    /// A place that exists only in Advanced switches the interface to Advanced when
+    /// <paramref name="switchMode"/> (a link asked for it); otherwise (the stored default, read
+    /// on every open) it is skipped in Simple, so a setting never changes the user's mode.
+    /// Returns the canvas view to switch to, when the place is a view.
     /// </summary>
-    public async Task<EditorView?> RevealAsync(EditorTab legacy)
+    public async Task<EditorView?> RevealAsync(EditorTab legacy, bool switchMode)
     {
         if (legacy is not (EditorTab.Waveforms or EditorTab.Files) && !mode.IsAdvanced)
+        {
+            if (!switchMode) return null;
             await mode.SetAsync(UiMode.Advanced);
+        }
         switch (legacy)
         {
             case EditorTab.Schematic:
@@ -210,7 +209,6 @@ public sealed class EditorUiState(UserPreferences prefs, UiModeState mode)
         View = EditorView.Code;
         Tab = TimelineTab.Waves;
         TreeOpen = InspectorOpen = SourceControlOpen = EditingSimulation = false;
-        Compare = null;
         Changed?.Invoke();
     }
 }

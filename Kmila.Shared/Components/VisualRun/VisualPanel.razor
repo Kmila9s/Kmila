@@ -763,7 +763,7 @@
     // Editor.razor keeps the VisualPanel mounted (display:none) when the user
     // switches to Code/Blocks/Replay — otherwise the coord's Task.Run loop
     // would keep ticking against a hidden subtree. Editor drives this
-    // parameter from _editorCardTab == Visual; on the standalone /visual/{id}
+    // parameter from its view (EditorView.Visual); on the standalone /visual/{id}
     // route it stays true. Transitions are handled in OnParametersSetAsync:
     // true→false auto-pauses the coord, false→true auto-resumes it (only when
     // WE paused it — a user Pause via the toolbar sets no flag, so auto-resume

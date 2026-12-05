@@ -5,6 +5,7 @@
         class="k-chip @(Warn ? "is-warn" : "") @Class"
         aria-haspopup="@(HasPopup ? "dialog" : null)"
         aria-expanded="@(HasPopup ? (Expanded ? "true" : "false") : null)"
+        aria-controls="@Controls"
         aria-label="@Label"
         data-testid="@TestId"
         @onclick="OnClick">
@@ -19,6 +20,8 @@
     [Parameter] public string? Label { get; set; }
     [Parameter] public bool HasPopup { get; set; } = true;
     [Parameter] public bool Expanded { get; set; }
+    /// <summary>The id of the popover it opens (aria-controls).</summary>
+    [Parameter] public string? Controls { get; set; }
     [Parameter] public bool Warn { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter] public string? TestId { get; set; }

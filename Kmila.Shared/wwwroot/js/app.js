@@ -1652,48 +1652,10 @@ window.downloadFile = function (fileName, content) {
 })();
 
 
-/* ─── Bottom-sheet dock controller (mobile) ──────────────────────────────────
- * Below 768px we treat the dock as a 3-snap-point bottom sheet. Snap points
- * are stored as data attributes on the dock element (peek/half/full) so CSS
- * keeps full control of the visual states and JS only updates a class.
- *
- * The grabber on the dock (handled separately by kmilaDockDragStart) keeps
- * working — when this controller is active it intercepts the drag and snaps
- * to the nearest point on release. */
-window.kmilaSetDockSnap = function (point) {
-    const dock = document.querySelector('.kmila-dock');
-    if (!dock) return;
-    dock.classList.remove('kmila-dock--snap-peek', 'kmila-dock--snap-half', 'kmila-dock--snap-full');
-    if (point === 'peek' || point === 'half' || point === 'full') {
-        dock.classList.add('kmila-dock--snap-' + point);
-        try { localStorage.setItem('kmila-dock-snap', point); } catch (_) {}
-    }
-    if (typeof window.kmilaBroadcastEditorResize === 'function') {
-        window.kmilaBroadcastEditorResize();
-    }
-};
-
-/* Fire when the dock changes size (collapse toggle, snap change, drag
- * release). Chromium 124 on Android WebView doesn't always re-layout
- * nested flex descendants when a parent's padding-bottom recomputes via
- * a `body:has()` CSS-variable flip, so Monaco's ResizeObserver misses
- * the invalidation. Explicit `editor.layout()` + a synthetic window
- * resize covers Monaco and any component that listens to resize. */
-window.kmilaBroadcastEditorResize = function () {
-    try { window.dispatchEvent(new Event('resize')); } catch (_) {}
-    if (typeof monaco !== 'undefined' && monaco.editor) {
-        try {
-            monaco.editor.getEditors().forEach(function (e) {
-                if (e && typeof e.layout === 'function') e.layout();
-            });
-        } catch (_) {}
-    }
-};
-
 /* Re-layout every Monaco editor after a split toggle (open OR close), where
  * the pane count changed and the surviving pane's editor is left stuck at the
  * old (half) width with a blank band beside it. Three things make this
- * reliable where a plain kmilaBroadcastEditorResize was not:
+ * reliable where a plain window resize event was not:
  *   1. EXPLICIT dimensions. With `automaticLayout: true`, a no-arg layout()
  *      can reuse Monaco's cached container size (the ResizeObserver misses the
  *      pane resize — the whole reason the band appears), so we measure the
@@ -1760,40 +1722,6 @@ window.kmilaVisualEnsurePropsVisible = function (componentId) {
         }
     } catch (_) {}
 };
-
-/* Called from EditorDock after a tab tap on mobile so the bottom-sheet
- * auto-opens to reveal the panel content (entities / schematic / flow /
- * ports / …). Without this the default peek state shows the tab strip but
- * keeps `.kmila-dock__panel` at `display: none`, so the user sees nothing
- * happen on tap.
- *
- *   wasActive=true   tap re-hit the already-active tab → close to peek
- *                    (gives the user a way to dismiss the sheet without
- *                    digging for the chevron)
- *   wasActive=false  tab changed (or dock was peek/collapsed) → snap to half
- *                    if not already half/full. Already at full?  leave alone
- *                    so we don't shrink a deliberately-maximised sheet. */
-window.kmilaDockToggleForTab = function (wasActive) {
-    if (!window.matchMedia('(max-width: 768px)').matches) return;
-    // Defer to the next tick so the class flip runs *after* Blazor's pending
-    // re-render (triggered by SetActive). If we ran synchronously and the
-    // user was previously collapsed, Blazor would rewrite the dock's class
-    // attribute and wipe the snap class we just added.
-    setTimeout(function () {
-        const dock = document.querySelector('.kmila-dock');
-        if (!dock) return;
-        const isHalf = dock.classList.contains('kmila-dock--snap-half');
-        const isFull = dock.classList.contains('kmila-dock--snap-full');
-        if (wasActive && (isHalf || isFull)) {
-            window.kmilaSetDockSnap('peek');
-            return;
-        }
-        if (!isHalf && !isFull) {
-            window.kmilaSetDockSnap('half');
-        }
-    }, 0);
-};
-
 
 /* ─── Practice: Monaco visual region lock for FillGap exercises ──────────────
  * Phase 1 — visual layer only. The actual enforcement happens server-side in

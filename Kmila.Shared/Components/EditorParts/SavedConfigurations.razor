@@ -1,0 +1,124 @@
+@*
+    SavedConfigurations (UI1; replaces ConfigurationsPill of the old top bar): the saved
+    simulation configurations in the inspector's Simulation section (Advanced). Load one,
+    delete one, save the current settings under a new name or save changes to the loaded one.
+    Every action goes through SimulationConfigurations; a failure says which configuration
+    and why (ConfigurationService's LastError).
+*@
+@implements IDisposable
+@inject SimulationConfigurations Configs
+@inject SimulationParameters Sim
+
+<section class="ed-configs" aria-label="@Traductor.T("ED_SAVED_CONFIGS")" data-testid="saved-configs">
+    <p class="ed-sub">
+        @Traductor.T("ED_SAVED_CONFIGS")
+        @if (!string.IsNullOrEmpty(Sim.LoadedName))
+        {
+            <span class="k-muted">· @Sim.LoadedName@(Sim.IsDirty ? $" ({Traductor.T("CONFIG_MODIFIED")})" : "")</span>
+        }
+    </p>
+    @if (_names.Count > 0)
+    {
+        <ul class="ed-configs__list">
+            @foreach (var name in _names)
+            {
+                var n = name;
+                var current = string.Equals(n, Sim.LoadedName, StringComparison.Ordinal);
+                <li>
+                    <button type="button" class="ed-configs__load @(current ? "is-current" : "")" @onclick="() => LoadAsync(n)"
+                            aria-current="@(current ? "true" : null)">
+                        <Icon Name="@(current ? IconName.CheckLg : IconName.Bookmark)" />
+                        <span>@n</span>
+                    </button>
+                    <button type="button" class="kmila-btn-icon ed-configs__delete" @onclick="() => DeleteAsync(n)"
+                            aria-label="@($"{Traductor.T("CONFIG_DELETE")} {n}")" title="@Traductor.T("CONFIG_DELETE")">
+                        <Icon Name="IconName.Trash" />
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+    <div class="ed-configs__actions">
+        @if (!string.IsNullOrEmpty(Sim.LoadedName) && Sim.IsDirty)
+        {
+            <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--primary" @onclick="() => SaveAsync(Sim.LoadedName!)">
+                <Icon Name="IconName.Floppy2" /><span>@Traductor.T("CONFIG_SAVE_CHANGES")</span>
+            </button>
+        }
+        @if (_savingAs)
+        {
+            <div class="ed-configs__saveas">
+                <input type="text" @bind="_newName" @bind:event="oninput" @onkeydown="OnSaveAsKeyDownAsync"
+                       placeholder="@Traductor.T("CONFIG_NAME_PLACEHOLDER")" aria-label="@Traductor.T("CONFIG_SAVE_AS")" />
+                <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--accent" disabled="@string.IsNullOrWhiteSpace(_newName)"
+                        @onclick="() => SaveAsync(_newName.Trim())">@Traductor.T("COMMON_SAVE")</button>
+                <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--ghost" @onclick="CancelSaveAs">@Traductor.T("COMMON_CANCEL")</button>
+            </div>
+        }
+        else
+        {
+            <button type="button" class="ed-link" @onclick="() => _savingAs = true">
+                <Icon Name="IconName.Plus" /> @Traductor.T("CONFIG_SAVE_AS")
+            </button>
+        }
+    </div>
+</section>
+
+@code {
+    private IReadOnlyList<string> _names = [];
+    private bool _savingAs;
+    private string _newName = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Configs.Changed += OnConfigsChanged;
+        Sim.OnChange += OnStateChanged;
+        Traductor.StaticOnLangChanged += OnStateChanged;
+        _names = await Configs.NamesAsync();
+    }
+
+    private void OnConfigsChanged() => InvokeAsync(async () => { _names = await Configs.NamesAsync(); StateHasChanged(); });
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void CancelSaveAs() { _savingAs = false; _newName = string.Empty; }
+
+    private async Task OnSaveAsKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(_newName)) await SaveAsync(_newName.Trim());
+        else if (e.Key == "Escape") CancelSaveAs();
+    }
+
+    private async Task SaveAsync(string name)
+    {
+        if (await Configs.SaveCurrentAsync(name))
+        {
+            CancelSaveAs();
+            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), string.Format(Traductor.T("CONFIG_SAVED_OK"), name), ToastType.Success));
+        }
+        else
+            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), $"{Traductor.T("CONFIG_SAVE_FAILED")} «{name}»: {Configs.LastError}", ToastType.Danger));
+    }
+
+    private async Task LoadAsync(string name)
+    {
+        if (await Configs.LoadAsync(name))
+            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), string.Format(Traductor.T("CONFIG_LOADED"), name), ToastType.Success));
+        else
+            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), $"{Traductor.T("CONFIG_LOAD_FAILED")} «{name}»: {Configs.LastError}", ToastType.Danger));
+    }
+
+    private async Task DeleteAsync(string name)
+    {
+        if (await Configs.DeleteAsync(name))
+            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), string.Format(Traductor.T("CONFIG_DELETED"), name), ToastType.Info));
+        else
+            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), $"{Traductor.T("CONFIG_DELETE_FAILED")} «{name}»: {Configs.LastError}", ToastType.Danger));
+    }
+
+    public void Dispose()
+    {
+        Configs.Changed -= OnConfigsChanged;
+        Sim.OnChange -= OnStateChanged;
+        Traductor.StaticOnLangChanged -= OnStateChanged;
+    }
+}

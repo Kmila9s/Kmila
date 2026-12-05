@@ -359,16 +359,9 @@ public static class WaveformExporter
             var anchor = i == 0 ? "start" : (i == LabelCount ? "end" : "middle");
             sb.Append(CultureInfo.InvariantCulture,
                 $"<text x=\"{x:0.##}\" y=\"{rulerY + 17}\" text-anchor=\"{anchor}\" font-size=\"10\" fill=\"#64748b\">");
-            sb.Append(FormatAxisLabel(ns));
+            sb.Append(WaveformData.FormatNs(ns));
             sb.Append("</text>\n");
         }
     }
 
-    private static string FormatAxisLabel(long ns)
-    {
-        if (Math.Abs(ns) >= 1_000_000_000) return $"{ns / 1_000_000_000.0:0.##} s";
-        if (Math.Abs(ns) >= 1_000_000)     return $"{ns / 1_000_000.0:0.##} ms";
-        if (Math.Abs(ns) >= 1_000)         return $"{ns / 1_000.0:0.##} µs";
-        return $"{ns} ns";
-    }
 }

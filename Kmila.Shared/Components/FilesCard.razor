@@ -58,7 +58,7 @@
             @* Inline new-folder input at root *@
             @if (_newFolderParent == string.Empty)
             {
-                <li class="file-row file-row--folder is-editing" style="padding-left: 0">
+                <li class="file-row file-row--folder is-editing" style="padding-inline-start: 0">
                     <span class="file-row__icon"><Icon Name="IconName.Folder2" /></span>
                     <input type="text"
                            class="file-row__rename"
@@ -80,7 +80,7 @@
                     var isDropTarget = _dragOverFolder == path;
                     var isRenaming = _renamingFolderPath == path;
                     <li class="file-row file-row--folder @(isDropTarget ? "is-drop" : "")"
-                        style="padding-left: @(row.Depth * 16)px"
+                        style="padding-inline-start: @(row.Depth)rem"
                         @ondragover:preventDefault="true"
                         @ondragover="() => OnFolderDragOver(path)"
                         @ondragleave="() => OnFolderDragLeave(path)"
@@ -132,7 +132,7 @@
                     if (_newFolderParent == path)
                     {
                         <li class="file-row file-row--folder is-editing"
-                            style="padding-left: @((row.Depth + 1) * 16)px">
+                            style="padding-inline-start: @(row.Depth + 1)rem">
                             <span class="file-row__icon"><Icon Name="IconName.Folder2" /></span>
                             <input type="text"
                                    class="file-row__rename"
@@ -153,7 +153,7 @@
                     var isEditing = _editingFile?.Id == file.Id;
                     var isEntry = _entryFileName != null && string.Equals(_entryFileName, file.RelativePath, StringComparison.Ordinal);
                     <li class="file-row file-row--@info.Variant @(isActive ? "is-active" : "") @(isEntry ? "is-entry" : "")"
-                        style="padding-left: @(row.Depth * 16)px"
+                        style="padding-inline-start: @(row.Depth)rem"
                         draggable="true"
                         @ondragstart="() => OnFileDragStartAsync(file.Id)"
                         @ondragend="OnFileDragEndAsync"
@@ -194,20 +194,8 @@
                             </button>
                         }
 
-                        <span class="file-row__chip">@info.Label</span>
-
                         @if (!isEditing)
                         {
-                            <KmilaTooltip TextKey="FILES_OPEN_TIP" Placement="Left">
-                                <button type="button"
-                                        class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm file-row__open"
-                                        @onclick:stopPropagation="true"
-                                        @onclick="() => OpenFileAsync(file)">
-                                    <Icon Name="IconName.BoxArrowUpRight" />
-                                    <span>@Traductor.T("FILES_OPEN")</span>
-                                </button>
-                            </KmilaTooltip>
-
                             var fileMenuKey = $"file:{file.Id}";
                             <KmilaTooltip TextKey="FILES_MORE_ACTIONS">
                                 <button type="button"

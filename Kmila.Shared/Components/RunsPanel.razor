@@ -34,17 +34,16 @@
 
 @if (_snapshots == null)
 {
-    <div class="kmila-dock__empty">
+    <KEmptyState>
         <Spinner Type="SpinnerType.Border" Color="SpinnerColor.Primary" />
-    </div>
+    </KEmptyState>
 }
 else if (_snapshots.Count == 0)
 {
-    <div class="kmila-dock__empty">
-        <div class="kmila-dock__empty-icon"><Icon Name="IconName.ClockHistory" /></div>
+    <KEmptyState Icon="IconName.ClockHistory">
         <p>@Traductor.T("RUNS_EMPTY")</p>
         <small class="text-muted">@Traductor.T("RUNS_EMPTY_HINT")</small>
-    </div>
+    </KEmptyState>
 }
 else
 {

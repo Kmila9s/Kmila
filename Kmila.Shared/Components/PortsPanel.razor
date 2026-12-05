@@ -25,15 +25,14 @@
 
 @if (!hasEntities)
 {
-    <div class="kmila-dock__empty">
-        <div class="kmila-dock__empty-icon"><Icon Name="IconName.Diagram3" /></div>
+    <KEmptyState Icon="IconName.Diagram3">
         <p>@Traductor.T("EDITOR_EMPTY_PORTS_NO_BUILD")</p>
         <button type="button" class="kmila-btn kmila-btn--accent kmila-btn--sm"
                 @onclick="() => OnBuildRequested.InvokeAsync()">
             <Icon Name="IconName.Tools" />
             <span>@Traductor.T("SIM_BUILD")</span>
         </button>
-    </div>
+    </KEmptyState>
 }
 else
 {
@@ -67,10 +66,9 @@ else
             <section class="ports-panel__testbench">
                 @if (tbFiles.Count == 0)
                 {
-                    <div class="kmila-dock__empty">
-                        <div class="kmila-dock__empty-icon"><Icon Name="IconName.FileEarmarkCode" /></div>
+                    <KEmptyState Icon="IconName.FileEarmarkCode">
                         <p>@Traductor.T("WORKBENCH_NO_TB_FILES")</p>
-                    </div>
+                    </KEmptyState>
                 }
                 else
                 {
@@ -95,10 +93,9 @@ else
         }
         else if (!hasInputs)
         {
-            <div class="kmila-dock__empty">
-                <div class="kmila-dock__empty-icon"><Icon Name="IconName.Plugin" /></div>
+            <KEmptyState Icon="IconName.Plugin">
                 <p>@Traductor.T("EDITOR_EMPTY_PORTS_NO_IN")</p>
-            </div>
+            </KEmptyState>
         }
         else
         {

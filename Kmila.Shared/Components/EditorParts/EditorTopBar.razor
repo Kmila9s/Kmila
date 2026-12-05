@@ -1,0 +1,208 @@
+@*
+    EditorTopBar (UI1; replaces the RunBar, the view tabs and the file bar): the editor's one bar.
+    Start: the drawer button of the design tree (phones), Projects › project name and the saved
+    state (a button that saves while there are changes). Middle: the canvas views (Circuit only
+    in Advanced). End: the simulation chip (Simple: FPGA · duration · clock, its settings in a
+    popover), the inspector's drawer button (Advanced, narrow screens), Simulate F5 (Stop while
+    this project's run is active) and ⋯ with the rest of the actions and the mode switch.
+*@
+@implements IDisposable
+@inject EditorUiState UiState
+@inject UiModeState Mode
+@inject SimulationControl SimControl
+@inject SimulationParameters Sim
+
+<header class="ed-top" data-testid="editor-topbar">
+    <div class="ed-top__start">
+        <button type="button" class="ed-icon-btn ed-top__drawer ed-top__drawer--tree" @onclick="() => UiState.SetTreeOpen(!UiState.TreeOpen)"
+                aria-expanded="@(UiState.TreeOpen ? "true" : "false")" aria-label="@Traductor.T("ED_TREE_SHOW")" title="@Traductor.T("ED_TREE_SHOW")"
+                data-testid="editor-tree-toggle">
+            <Icon Name="IconName.LayoutSidebar" />
+        </button>
+        <a href="/projects" class="ed-top__crumb">@Traductor.T("NAV_PROJECTS")</a>
+        <Icon Name="IconName.ChevronRight" Class="ed-top__sep" />
+        <h1 class="ed-top__proj" title="@ProjectName">@ProjectName</h1>
+        @if (Dirty)
+        {
+            <button type="button" class="ed-saved is-dirty" @onclick="() => OnSave.InvokeAsync()" data-testid="editor-save"
+                    aria-label="@Traductor.T("EDITOR_SAVE_FILE")" title="@Traductor.T("EDITOR_SAVE_FILE")">
+                <span class="ed-saved__dot" aria-hidden="true"></span>
+                <span class="ed-saved__txt">@Traductor.T("EDITOR_UNSAVED")</span>
+            </button>
+        }
+        else
+        {
+            <span class="ed-saved" data-testid="editor-saved"><Icon Name="IconName.Check2" /><span class="ed-saved__txt">@Traductor.T("ED_SAVED")</span></span>
+        }
+    </div>
+
+    <KSegmented TValue="EditorView" Class="ed-top__views" Label="@Traductor.T("EDITOR_VIEW_SWITCH")"
+                Options="ViewOptions" Value="UiState.View" ValueChanged="OnViewChanged" TestId="editor-views">
+        <Badge Context="view">
+            @if (StaleView == view)
+            {
+                <span class="ed-stale" title="@Traductor.T("EDITOR_SYNC_PENDING_HINT")" aria-label="@Traductor.T("EDITOR_SYNC_PENDING_HINT")"></span>
+            }
+        </Badge>
+    </KSegmented>
+
+    <div class="ed-top__end">
+        @if (!Mode.IsAdvanced)
+        {
+            <KPopover Class="k-pop--form ed-simpop" Label="@Traductor.T("ED_SIM_SETTINGS")" Placement="bottom-end" Sheet="true" @ref="_simPop">
+                <Trigger Context="pop">
+                    <KChip Icon="@(SimControl.NoFpga ? IconName.ExclamationTriangle : IconName.Cpu)" Warn="SimControl.NoFpga"
+                           Expanded="pop.IsOpen" Controls="@pop.Id" Label="@ChipLabel" OnClick="pop.Toggle" Class="ed-chip"
+                           TestId="editor-sim-chip">@FpgaText<span class="ed-chip__extra"> · @Duration · @ClockText</span></KChip>
+                </Trigger>
+                <ChildContent>
+                    <SimSettings OnPickFpga="PickFpgaFromChipAsync" OnAdvanced="CloseSimPopAsync" />
+                </ChildContent>
+            </KPopover>
+        }
+        else
+        {
+            <button type="button" class="ed-icon-btn ed-top__drawer ed-top__drawer--insp" @onclick="() => UiState.SetInspectorOpen(!UiState.InspectorOpen)"
+                    aria-expanded="@(UiState.InspectorOpen ? "true" : "false")" aria-label="@Traductor.T("ED_INSPECTOR_SHOW")" title="@Traductor.T("ED_INSPECTOR_SHOW")"
+                    data-testid="editor-inspector-toggle">
+                <Icon Name="IconName.LayoutSidebarReverse" />
+            </button>
+        }
+
+        @if (Sim.State == SimState.Building)
+        {
+            <button type="button" class="ed-run" disabled data-testid="editor-run">
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span class="ed-run__label">@Traductor.T("SIM_BUILDING")</span>
+            </button>
+        }
+        else if (RunningHere)
+        {
+            <button type="button" class="ed-run is-running" @onclick="SimControl.Stop" data-testid="editor-run">
+                <Icon Name="IconName.StopFill" />
+                <span class="ed-run__label">@Traductor.T("SIM_STOP")</span>
+            </button>
+        }
+        else
+        {
+            <button type="button" class="ed-run" @onclick="() => OnRun.InvokeAsync()" aria-keyshortcuts="F5" data-testid="editor-run">
+                <Icon Name="IconName.PlayFill" />
+                <span class="ed-run__label">@Traductor.T("ED_SIMULATE")</span>
+                <kbd class="ed-run__kbd">F5</kbd>
+            </button>
+        }
+
+        <KMenu Label="@Traductor.T("EDITOR_MORE_ACTIONS")" Placement="bottom-end" Class="ed-more">
+            <Trigger Context="pop">
+                <button type="button" class="ed-icon-btn" @onclick="pop.Toggle" data-testid="editor-more"
+                        aria-haspopup="menu" aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id"
+                        aria-label="@Traductor.T("EDITOR_MORE_ACTIONS")" title="@Traductor.T("EDITOR_MORE_ACTIONS")">
+                    <Icon Name="IconName.ThreeDots" />
+                </button>
+            </Trigger>
+            <ChildContent>
+                @if (Mode.IsAdvanced)
+                {
+                    <KMenuItem Icon="IconName.CheckSquare" Shortcut="Ctrl B" Disabled="@(Sim.State is SimState.Building or SimState.Running)"
+                               OnClick="() => OnCheck.InvokeAsync()" TestId="editor-more-check">@Traductor.T("ED_CHECK")</KMenuItem>
+                }
+                <KMenuItem Icon="IconName.Floppy2" Shortcut="Ctrl S" OnClick="() => OnSave.InvokeAsync()" TestId="editor-more-save">@Traductor.T("EDITOR_SAVE_FILE")</KMenuItem>
+                <KMenuItem Icon="IconName.FilePlus" Shortcut="Ctrl N" OnClick="() => OnNewFile.InvokeAsync()" TestId="editor-more-new">@Traductor.T("EDITOR_NEW_FILE")</KMenuItem>
+                <KMenuItem Icon="@(IsSplit ? IconName.Square : IconName.LayoutSplit)" Shortcut="Ctrl T" Disabled="@(!IsSplit && !CanSplit)"
+                           OnClick="() => OnToggleSplit.InvokeAsync()" TestId="editor-more-split">@Traductor.T(IsSplit ? "EDITOR_SPLIT_OFF" : "EDITOR_SPLIT_ON")</KMenuItem>
+                @if (Mode.IsAdvanced)
+                {
+                    <KMenuItem Icon="IconName.Git" OnClick="() => UiState.SetSourceControlOpen(true)" TestId="editor-more-vc">@Traductor.T("EDITOR_TAB_SOURCE_CONTROL")</KMenuItem>
+                }
+                <KMenuSeparator />
+                <KMenuItem Icon="IconName.Download" Disabled="@(!CanExportWaves)" Detail="@(CanExportWaves ? null : Traductor.T("ED_EXPORT_WAVES_EMPTY"))"
+                           OnClick="() => OnExportVcd.InvokeAsync()" TestId="editor-more-vcd">@Traductor.T("WAVEFORM_EXPORT_VCD")</KMenuItem>
+                <KMenuItem Icon="IconName.Image" Disabled="@(!CanExportWaves)"
+                           OnClick="() => OnExportImage.InvokeAsync()" TestId="editor-more-image">@Traductor.T("WAVEFORM_EXPORT_IMAGE")</KMenuItem>
+                <KMenuItem Icon="IconName.Keyboard" OnClick="() => OnShortcuts.InvokeAsync()" TestId="editor-more-keys">@Traductor.T("SHORTCUTS_TITLE")</KMenuItem>
+                <KMenuSeparator />
+                <KSwitch Icon="IconName.Sliders" Label="@Traductor.T("ED_MODE_ADVANCED")" Title="@Traductor.T("ED_MODE_ADVANCED_TIP")"
+                         Checked="Mode.IsAdvanced" CheckedChanged="SetAdvancedAsync" TestId="editor-mode-switch" />
+            </ChildContent>
+        </KMenu>
+    </div>
+</header>
+
+@code {
+    private KPopover? _simPop;
+
+    [Parameter] public string ProjectName { get; set; } = string.Empty;
+
+    /// <summary>The focused file has unsaved changes.</summary>
+    [Parameter] public bool Dirty { get; set; }
+
+    [Parameter] public bool IsSplit { get; set; }
+
+    /// <summary>The focused pane has two or more files (splitting moves one to a new pane).</summary>
+    [Parameter] public bool CanSplit { get; set; }
+
+    /// <summary>A view whose content waits for a manual sync (Manual editor sync mode).</summary>
+    [Parameter] public EditorView? StaleView { get; set; }
+
+    /// <summary>There is a waveform to export.</summary>
+    [Parameter] public bool CanExportWaves { get; set; }
+
+    [Parameter] public EventCallback<EditorView> OnViewChanged { get; set; }
+    [Parameter] public EventCallback OnRun { get; set; }
+    [Parameter] public EventCallback OnCheck { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnNewFile { get; set; }
+    [Parameter] public EventCallback OnToggleSplit { get; set; }
+    [Parameter] public EventCallback OnPickFpga { get; set; }
+    [Parameter] public EventCallback OnExportVcd { get; set; }
+    [Parameter] public EventCallback OnExportImage { get; set; }
+    [Parameter] public EventCallback OnShortcuts { get; set; }
+
+    /// <summary>The project open here (its run shows Stop).</summary>
+    [Parameter] public int ProjectId { get; set; }
+
+    private bool RunningHere => SimControl.IsActive && !SimControl.IsVisualRun && SimControl.RunningProjectId == ProjectId;
+
+    private string FpgaText => SimControl.NoFpga ? Traductor.T("RUNBAR_SELECT_FPGA_FIRST") : SelectedFPGA.FPGA.Model;
+    private string Duration => $"{Sim.Time} {SimSettings.UnitLabel(Sim.Scale)}";
+    private string ClockText => $"{Sim.GetEffectiveClockMhz(SelectedFPGA.FPGA?.Clocking?.GetDefaultSimClockMhz() ?? 50)} MHz";
+    private string ChipLabel => Traductor.T("ED_SIM_CHIP_FMT", FpgaText, Duration, ClockText);
+
+    private IReadOnlyList<KOption<EditorView>> ViewOptions => Mode.IsAdvanced
+        ? [Code, Blocks, new(EditorView.Circuit, Traductor.T("ED_VIEW_CIRCUIT"), null, "view-circuit"), Visual]
+        : [Code, Blocks, Visual];
+
+    private KOption<EditorView> Code => new(EditorView.Code, Traductor.T("EDITOR_VIEW_CODE"), null, "view-code");
+    private KOption<EditorView> Blocks => new(EditorView.Blocks, Traductor.T("EDITOR_VIEW_BLOCKS"), null, "view-blocks");
+    private KOption<EditorView> Visual => new(EditorView.Visual, Traductor.T("EDITOR_VIEW_VISUAL"), null, "view-visual");
+
+    protected override void OnInitialized()
+    {
+        UiState.Changed += OnChanged;
+        Mode.Changed += OnChanged;
+        Sim.OnChange += OnChanged;
+        SelectedFPGA.OnFPGAChange += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private Task SetAdvancedAsync(bool advanced) => Mode.SetAsync(advanced ? UiMode.Advanced : UiMode.Simple);
+
+    private Task CloseSimPopAsync() => _simPop?.Close() ?? Task.CompletedTask;
+
+    private async Task PickFpgaFromChipAsync()
+    {
+        await CloseSimPopAsync();
+        await OnPickFpga.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        UiState.Changed -= OnChanged;
+        Mode.Changed -= OnChanged;
+        Sim.OnChange -= OnChanged;
+        SelectedFPGA.OnFPGAChange -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

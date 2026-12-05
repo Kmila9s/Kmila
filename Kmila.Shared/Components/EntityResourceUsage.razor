@@ -116,6 +116,16 @@ else if (ResourceUsage != null)
     // The Editor re-renders often (live waveforms): estimate only when the design or the build's hierarchy changes.
     private object? _lastDesign, _lastHierarchy;
 
+    /// <summary>
+    /// The estimated resources of <paramref name="design"/>: with its port-mapped sub-components
+    /// when the build resolved the hierarchy (Aggregated), otherwise of the design alone. Throws
+    /// what synthesis throws; callers show the reason. The editor's design tree uses it too.
+    /// </summary>
+    public static (ResourceUsage Usage, bool Aggregated) Estimate(Interpreter.Ir.IrDesign design, Kmila.Frontend.DesignHierarchy? hierarchy) =>
+        hierarchy is not null
+            ? (hierarchy.HierarchicalOf(design), hierarchy.Aggregates(design))
+            : (ResourceEstimator.Estimate(Synthesizer.Synthesize(design), design), false);
+
     protected override void OnParametersSet()
     {
         if (ReferenceEquals(_lastDesign, Design) && ReferenceEquals(_lastHierarchy, Builder.Hierarchy)) return;
@@ -127,12 +137,7 @@ else if (ResourceUsage != null)
         if (Design is not { HasBody: true } design) return;
         try
         {
-            if (Builder.Hierarchy is { } hierarchy)
-            {
-                ResourceUsage = hierarchy.HierarchicalOf(design);
-                Aggregated = hierarchy.Aggregates(design);
-            }
-            else ResourceUsage = ResourceEstimator.Estimate(Synthesizer.Synthesize(design), design);
+            (ResourceUsage, Aggregated) = Estimate(design, Builder.Hierarchy);
         }
         catch (Exception ex)
         {

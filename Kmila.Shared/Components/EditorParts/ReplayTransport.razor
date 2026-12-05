@@ -1,0 +1,105 @@
+@*
+    ReplayTransport (UI1; replaces the editor's Replay view, StepReplayPanel): the step-by-step
+    controls of a finished run in the timeline's header: start, previous, play/pause, next and
+    the step's time. It drives ReplayState's post-hoc replay, whose step the code editor
+    (executing line), the schematic and the waveform cursor already follow. The first control
+    used enters the replay; ✕ leaves it. The Visual editor reuses it (UI1-E).
+*@
+@implements IDisposable
+@inject ReplayState Replay
+
+@if (HasSteps)
+{
+    <div class="ed-transport @Class" role="group" aria-label="@Traductor.T("ED_STEP_BY_STEP")" data-testid="replay-transport">
+        <button type="button" class="ed-icon-btn" @onclick="Restart" aria-label="@Traductor.T("CONCEPTS_PLAYER_RESTART")" title="@Traductor.T("CONCEPTS_PLAYER_RESTART")">
+            <Icon Name="IconName.SkipStart" />
+        </button>
+        <button type="button" class="ed-icon-btn" @onclick="Back" disabled="@(Replay.IsReplayActive && Replay.ReplayIndex <= 0)"
+                aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_BACK")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_BACK")">
+            <Icon Name="IconName.ChevronLeft" />
+        </button>
+        <button type="button" class="ed-icon-btn ed-icon-btn--play" @onclick="PlayPause" data-testid="replay-play"
+                aria-label="@Traductor.T(Playing ? "CONCEPTS_PLAYER_PAUSE" : "CONCEPTS_PLAYER_PLAY")"
+                title="@Traductor.T(Playing ? "CONCEPTS_PLAYER_PAUSE" : "CONCEPTS_PLAYER_PLAY")">
+            <Icon Name="@(Playing ? IconName.PauseFill : IconName.PlayFill)" />
+        </button>
+        <button type="button" class="ed-icon-btn" @onclick="Forward" disabled="@(Replay.IsReplayActive && Replay.ReplayIndex >= Replay.ReplayCount - 1)"
+                aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")">
+            <Icon Name="IconName.ChevronRight" />
+        </button>
+        <output class="ed-transport__time k-mono" aria-live="off">@StepTime</output>
+        @if (Replay.IsReplayActive)
+        {
+            <button type="button" class="ed-icon-btn" @onclick="Replay.ReplayExit"
+                    aria-label="@Traductor.T("COMMON_CLOSE")" title="@Traductor.T("COMMON_CLOSE")">
+                <Icon Name="IconName.XLg" />
+            </button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string? Class { get; set; }
+
+    private bool HasSteps => Replay.Current is { Steps.Count: > 0 };
+    private bool Playing => Replay.IsReplayActive && Replay.ReplayIsPlaying;
+
+    /// <summary>The simulated time of the current step (the first one before the replay starts).</summary>
+    private string StepTime
+    {
+        get
+        {
+            var steps = Replay.Current?.Steps;
+            if (steps is not { Count: > 0 }) return string.Empty;
+            var i = Replay.IsReplayActive ? Math.Clamp(Replay.ReplayIndex, 0, steps.Count - 1) : 0;
+            return WaveformData.FormatNs(steps[i].T);
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        Replay.OnChange += OnReplayChanged;
+        Replay.OnLiveChanged += OnReplayChanged;
+        Replay.OnLiveStepChanged += OnReplayChanged;
+        Traductor.StaticOnLangChanged += OnReplayChanged;
+    }
+
+    private void OnReplayChanged() => InvokeAsync(StateHasChanged);
+
+    /// <summary>Enters the replay on its first step; false when already in it.</summary>
+    private bool EnterIfNeeded()
+    {
+        if (Replay.IsReplayActive) return false;
+        Replay.ReplayEnter();
+        return true;
+    }
+
+    private void Restart()
+    {
+        if (!EnterIfNeeded()) Replay.ReplayRestart();
+    }
+
+    private void Back()
+    {
+        if (!EnterIfNeeded()) Replay.ReplayStepBack();
+    }
+
+    private void Forward()
+    {
+        if (!EnterIfNeeded()) Replay.ReplayStepForward();
+    }
+
+    private void PlayPause()
+    {
+        EnterIfNeeded();
+        Replay.ReplayPlayPause();
+    }
+
+    public void Dispose()
+    {
+        Replay.OnChange -= OnReplayChanged;
+        Replay.OnLiveChanged -= OnReplayChanged;
+        Replay.OnLiveStepChanged -= OnReplayChanged;
+        Traductor.StaticOnLangChanged -= OnReplayChanged;
+    }
+}

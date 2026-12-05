@@ -1,0 +1,227 @@
+@*
+    SimSettings (UI1; replaces the RunBar's FPGA chip, duration, clock, run target and Fast/Visual
+    toggle): the form of a simulation's settings. In Simple mode it is the popover of the top
+    bar's chip (FPGA, duration, clock, and the way to Advanced); in Advanced it is the
+    inspector's Simulation section, which adds what runs, the speed and the saved configurations.
+    The values live in SimulationParameters and SelectedFPGA as before; this form only edits them.
+*@
+@implements IDisposable
+@inject SimulationParameters Sim
+@inject UiModeState Mode
+
+@if (Summary)
+{
+    <dl class="ed-kv" data-testid="sim-summary">
+        <dt>FPGA</dt><dd>@(NoFpga ? Traductor.T("RUNBAR_SELECT_FPGA_FIRST") : SelectedFPGA.FPGA.Model)</dd>
+        <dt>@Traductor.T("SIM_DURATION")</dt><dd>@Sim.Time @UnitLabel(Sim.Scale)</dd>
+        <dt>@Traductor.T("RUNBAR_CLOCK_LABEL")</dt><dd>@ClockMhz MHz</dd>
+        @if (ShowRunTarget)
+        {
+            <dt>@Traductor.T("ED_RUNS_WHAT")</dt><dd>@(RunTargetValue == "entry" ? EntryPointFileName : (string.IsNullOrEmpty(ActiveFileName) ? "—" : ActiveFileName))</dd>
+        }
+        <dt>@Traductor.T("ED_SPEED")</dt><dd>@Traductor.T(Sim.FastMode ? "RUNBAR_MODE_FAST" : "RUNBAR_MODE_VISUAL")</dd>
+    </dl>
+}
+else
+{
+<div class="ed-form" data-testid="sim-settings">
+    <div class="ed-form__field">
+        <span class="ed-form__label">FPGA</span>
+        <button type="button" class="ed-form__pick @(NoFpga ? "is-missing" : "")"
+                @onclick="() => OnPickFpga.InvokeAsync()" data-testid="sim-settings-fpga"
+                aria-label="@Traductor.T(NoFpga ? "RUNBAR_FPGA_REQUIRED" : "RUNBAR_FPGA_CHANGE")">
+            <Icon Name="@(NoFpga ? IconName.ExclamationTriangle : IconName.Cpu)" />
+            <span>@(NoFpga ? Traductor.T("RUNBAR_SELECT_FPGA_FIRST") : SelectedFPGA.FPGA.Model)</span>
+            <Icon Name="IconName.ChevronRight" Class="ed-form__caret" />
+        </button>
+    </div>
+
+    <div class="ed-form__row">
+        <label class="ed-form__field">
+            <span class="ed-form__label">@Traductor.T("SIM_DURATION")</span>
+            <input type="number" min="1" step="1" inputmode="numeric" value="@Sim.Time" disabled="@Busy"
+                   @onchange="OnTimeChanged" data-testid="sim-settings-time" />
+        </label>
+        <label class="ed-form__field">
+            <span class="ed-form__label">@Traductor.T("ED_UNIT")</span>
+            <select value="@Sim.Scale.ToString()" disabled="@Busy" @onchange="OnScaleChanged"
+                    aria-label="@Traductor.T("SIM_SCALE")">
+                @foreach (var s in Scales)
+                {
+                    <option value="@s.ToString()">@UnitLabel(s)</option>
+                }
+            </select>
+        </label>
+    </div>
+
+    <div class="ed-form__row">
+        <label class="ed-form__field">
+            <span class="ed-form__label">@Traductor.T("RUNBAR_CLOCK_LABEL")</span>
+            <input type="number" min="1" step="1" inputmode="numeric" value="@ClockMhz" disabled="@(Busy || NoFpga)"
+                   @onchange="OnClockChanged" data-testid="sim-settings-clock"
+                   title="@Traductor.T(Sim.ClockIsCustom ? "RUNBAR_CLOCK_CUSTOM_TOOLTIP" : "RUNBAR_CLOCK_DEFAULT_TOOLTIP")" />
+        </label>
+        <div class="ed-form__field ed-form__unit">
+            <span class="ed-form__label">@Traductor.T("ED_UNIT")</span>
+            <span class="ed-form__static">MHz</span>
+        </div>
+    </div>
+    @if (Sim.ClockIsCustom)
+    {
+        <button type="button" class="ed-link" @onclick="ResetClock" disabled="@Busy">
+            <Icon Name="IconName.ArrowCounterclockwise" /> @Traductor.T("RUNBAR_CLOCK_RESET")
+        </button>
+    }
+
+    @if (Mode.IsAdvanced)
+    {
+        @if (ShowRunTarget)
+        {
+            <label class="ed-form__field">
+                <span class="ed-form__label">@Traductor.T("ED_RUNS_WHAT")</span>
+                <select value="@RunTargetValue" disabled="@Busy" @onchange="OnRunTargetChanged" data-testid="sim-settings-target">
+                    @if (HasEntryPoint)
+                    {
+                        <option value="entry">@($"{Traductor.T("RUNBAR_RUN_ENTRY_POINT")} · {EntryPointFileName}")</option>
+                    }
+                    <option value="active">@($"{Traductor.T("RUNBAR_RUN_ACTIVE_FILE")} · {(string.IsNullOrEmpty(ActiveFileName) ? "—" : ActiveFileName)}")</option>
+                    @if (!HasEntryPoint && SelectableFiles is { Count: > 0 })
+                    {
+                        <optgroup label="@Traductor.T("RUNBAR_RUN_ENTRY_CHOOSE")">
+                            @foreach (var f in SelectableFiles)
+                            {
+                                <option value="@("file:" + f.RelativePath)">@f.FileName</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </label>
+        }
+        <div class="ed-form__field">
+            <span class="ed-form__label">@Traductor.T("ED_SPEED")</span>
+            <KSegmented TValue="bool" AsRadio="true" Fill="true" Label="@Traductor.T("ED_SPEED")"
+                        Options="SpeedOptions" Value="Sim.FastMode" ValueChanged="OnSpeedChanged" TestId="sim-settings-speed" />
+            <p class="ed-hint">@Traductor.T(Sim.FastMode ? "RUNBAR_MODE_FAST_TIP" : "RUNBAR_MODE_VISUAL_TIP")</p>
+        </div>
+    }
+    else
+    {
+        <p class="ed-hint">@Traductor.T("ED_SIM_ADV_HINT")</p>
+        <button type="button" class="ed-link" @onclick="SwitchToAdvancedAsync" data-testid="sim-settings-advanced">
+            @Traductor.T("ED_SWITCH_ADVANCED")
+        </button>
+    }
+</div>
+}
+
+@code {
+    /// <summary>Shows the settings as a few lines (the Advanced inspector when not editing) instead of the form.</summary>
+    [Parameter] public bool Summary { get; set; }
+
+    /// <summary>Opens the FPGA picker (the editor's drawer).</summary>
+    [Parameter] public EventCallback OnPickFpga { get; set; }
+
+    /// <summary>The project's entry point, when one is set.</summary>
+    [Parameter] public string? EntryPointFileName { get; set; }
+
+    /// <summary>The file in the focused editor tab.</summary>
+    [Parameter] public string? ActiveFileName { get; set; }
+
+    /// <summary>What Run simulates by default in this project.</summary>
+    [Parameter] public RunTargetMode CurrentRunTarget { get; set; } = RunTargetMode.EntryPoint;
+
+    /// <summary>VHDL files that can become the entry point when none is set.</summary>
+    [Parameter] public IReadOnlyList<ProjectFile>? SelectableFiles { get; set; }
+
+    /// <summary>The user chose between the entry point and the active file.</summary>
+    [Parameter] public EventCallback<RunTargetMode> OnRunTargetSelected { get; set; }
+
+    /// <summary>The user made a file the entry point.</summary>
+    [Parameter] public EventCallback<ProjectFile> OnEntryPointChosen { get; set; }
+
+    /// <summary>Called after the Simple form switched the interface to Advanced (the popover closes).</summary>
+    [Parameter] public EventCallback OnAdvanced { get; set; }
+
+    /// <summary>The time units of a run, shortest first.</summary>
+    private static readonly TimeScale[] Scales = [TimeScale.NS, TimeScale.US, TimeScale.MS, TimeScale.S, TimeScale.M, TimeScale.H];
+
+    /// <summary>The unit as people write it (ns, µs, ms, s, min, h); the top bar's chip uses it too.</summary>
+    public static string UnitLabel(TimeScale s) => s switch
+    {
+        TimeScale.NS => "ns",
+        TimeScale.US => "µs",
+        TimeScale.MS => "ms",
+        TimeScale.S => "s",
+        TimeScale.M => "min",
+        TimeScale.H => "h",
+        _ => s.ToString(),
+    };
+
+    private bool NoFpga => SelectedFPGA.FPGA == null || string.IsNullOrEmpty(SelectedFPGA.FPGA.Model);
+    private bool Busy => Sim.State is SimState.Building or SimState.Running or SimState.Paused;
+    private int FpgaDefaultClockMhz => SelectedFPGA.FPGA?.Clocking?.GetDefaultSimClockMhz() ?? 50;
+    private int ClockMhz => Sim.GetEffectiveClockMhz(FpgaDefaultClockMhz);
+    private bool HasEntryPoint => !string.IsNullOrEmpty(EntryPointFileName);
+    private bool ShowRunTarget => HasEntryPoint || !string.IsNullOrEmpty(ActiveFileName) || SelectableFiles is { Count: > 0 };
+    private string RunTargetValue => HasEntryPoint && CurrentRunTarget == RunTargetMode.EntryPoint ? "entry" : "active";
+
+    private IReadOnlyList<KOption<bool>> SpeedOptions =>
+    [
+        new(false, Traductor.T("RUNBAR_MODE_VISUAL"), IconName.Activity, "speed-visual"),
+        new(true, Traductor.T("RUNBAR_MODE_FAST"), IconName.LightningCharge, "speed-fast"),
+    ];
+
+    protected override void OnInitialized()
+    {
+        Sim.OnChange += OnStateChanged;
+        SelectedFPGA.OnFPGAChange += OnStateChanged;
+        Mode.Changed += OnStateChanged;
+        Traductor.StaticOnLangChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnTimeChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var value) && value > 0) Sim.SetTime(value);
+    }
+
+    private void OnScaleChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<TimeScale>(e.Value?.ToString(), out var s)) Sim.SetScale(s);
+    }
+
+    private void OnClockChanged(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var v) || v <= 0) return;
+        Sim.SetClockOverride(v == FpgaDefaultClockMhz ? null : v, FpgaDefaultClockMhz);
+    }
+
+    private void ResetClock() => Sim.SetClockOverride(null, FpgaDefaultClockMhz);
+
+    private void OnSpeedChanged(bool fast) => Sim.SetFastMode(fast);
+
+    private async Task OnRunTargetChanged(ChangeEventArgs e)
+    {
+        var v = e.Value?.ToString() ?? string.Empty;
+        if (v == "entry") await OnRunTargetSelected.InvokeAsync(RunTargetMode.EntryPoint);
+        else if (v == "active") await OnRunTargetSelected.InvokeAsync(RunTargetMode.ActiveFile);
+        else if (v.StartsWith("file:", StringComparison.Ordinal)
+                 && SelectableFiles?.FirstOrDefault(f => f.RelativePath == v[5..]) is { } file)
+            await OnEntryPointChosen.InvokeAsync(file);
+    }
+
+    private async Task SwitchToAdvancedAsync()
+    {
+        await Mode.SetAsync(UiMode.Advanced);
+        await OnAdvanced.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        Sim.OnChange -= OnStateChanged;
+        SelectedFPGA.OnFPGAChange -= OnStateChanged;
+        Mode.Changed -= OnStateChanged;
+        Traductor.StaticOnLangChanged -= OnStateChanged;
+    }
+}

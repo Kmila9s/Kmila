@@ -8,6 +8,8 @@
      3) kmilaUi.theme — aplica el tema y pone Monaco en kmila-dark/kmila-light,
         temas construidos con los mismos tokens de tokens.css.
      4) kmilaUi.mode — data-mode="simple|advanced" en <html>.
+     4b) kmilaUi.matches — si una media query de CSS se cumple ahora (C# decide
+        con los mismos cortes que las hojas de estilo).
      5) kmilaUi.prefs — limpieza de claves retiradas.
      6) kmilaUi.code — el Monaco del Editor: clic en una señal, aviso en línea
         (zona de vista bajo la línea del problema) e ir a una línea.
@@ -346,6 +348,10 @@
         apply: function (mode) { document.documentElement.setAttribute("data-mode", mode === "advanced" ? "advanced" : "simple"); }
     };
 
+    // 4b) Media queries
+    /** Si la media query se cumple ahora: el código C# usa los mismos cortes que el CSS. */
+    ui.matches = function (query) { return !!(window.matchMedia && window.matchMedia(query).matches); };
+
     // ------------------------------------------------------------------
     // 5) Preferencias
     // ------------------------------------------------------------------
@@ -367,7 +373,10 @@
         });
     }
 
-    var zone = null; // { editor, id, node, line }
+    // The notice is a Monaco "zone widget": a view zone only reserves the room under the line
+    // (view zones sit under the text layer, which takes their clicks) and an overlay widget,
+    // above the text, holds the notice with its buttons at the zone's top.
+    var zone = null; // { editor, id, zone, node, widget, layoutSub, observer }
 
     function removeZone() {
         if (!zone) return;
@@ -375,7 +384,10 @@
         zone = null;
         try { z.editor.changeViewZones(function (acc) { acc.removeZone(z.id); }); }
         catch (e) { warn("quitar el aviso en línea", e); }
+        try { if (z.widget) z.editor.removeOverlayWidget(z.widget); }
+        catch (e) { warn("quitar el aviso en línea (capa)", e); }
         if (z.layoutSub) z.layoutSub.dispose();
+        if (z.observer) z.observer.disconnect();
     }
 
     /** La altura del aviso con el ancho de texto del editor (una medida del momento, no un tamaño fijo). */
@@ -387,7 +399,8 @@
         probe.style.visibility = "hidden";
         probe.style.inlineSize = Math.max(0, info.contentWidth - info.verticalScrollbarWidth) + "px";
         host.appendChild(probe);
-        var h = probe.getBoundingClientRect().height;
+        var cs = getComputedStyle(probe);
+        var h = probe.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
         probe.remove();
         return Math.ceil(h);
     }
@@ -468,10 +481,28 @@
             if (!editor || !editor.getModel()) return false;
             line = Math.max(1, Math.min(line, editor.getModel().getLineCount()));
             var node = diagNode(data, dotnet);
+            node.style.position = "absolute";
             var z = { editor: editor, node: node, line: line, id: null };
+            // Runtime measures of the editor (not fixed sizes): where its text starts and how wide it is.
+            function place(top) {
+                var info = editor.getLayoutInfo();
+                node.style.top = top + "px";
+                node.style.left = info.contentLeft + "px";
+                node.style.width = Math.max(0, info.contentWidth - info.verticalScrollbarWidth) + "px";
+            }
+            z.widget = {
+                getId: function () { return "kmila.inline-problem"; },
+                getDomNode: function () { return node; },
+                getPosition: function () { return null; }
+            };
+            // Monaco hides a zone's node (display: none) once it scrolls out of view; the notice follows.
+            var holder = document.createElement("div");
+            z.observer = new MutationObserver(function () { node.style.display = holder.style.display === "none" ? "none" : ""; });
+            z.observer.observe(holder, { attributes: true, attributeFilter: ["style"] });
             try {
+                editor.addOverlayWidget(z.widget);
                 editor.changeViewZones(function (acc) {
-                    z.zone = { afterLineNumber: line, heightInPx: measure(editor, node), domNode: node };
+                    z.zone = { afterLineNumber: line, heightInPx: measure(editor, node), domNode: holder, onDomNodeTop: place };
                     z.id = acc.addZone(z.zone);
                 });
                 z.layoutSub = editor.onDidLayoutChange(function () {
@@ -479,6 +510,9 @@
                     editor.changeViewZones(function (acc) { acc.layoutZone(z.id); });
                 });
                 zone = z;
+                // A notice under a line out of view would go unseen (on a phone the editor shows a few
+                // lines): bring its line to the middle, without moving the cursor.
+                editor.revealLineInCenterIfOutsideViewport(line);
                 return true;
             } catch (e) { warn("mostrar el aviso en línea", e); return false; }
         },
