@@ -264,9 +264,8 @@ public sealed class VisualRunCoordinator : IDisposable
     {
         try
         {
-            InitializeSignals();
             var engine = new DeltaCycleEngine();
-            engine.Initialize(_design);
+            engine.Initialize(_design, InitializeSignals());
             _engine = engine;
 
             // Phase 1 auto-clock: any IN port whose name reads as a clock
@@ -375,17 +374,23 @@ public sealed class VisualRunCoordinator : IDisposable
 
     // Inputs are driven by the widgets (a released switch drives '0'); every
     // other object starts under the initial-value policy, like a timed run.
-    private void InitializeSignals()
+    // Returns the run's seed.
+    private RunSeed InitializeSignals()
     {
         var widgetDriven = _design.Ports.Where(p => p.PortMode is IrPortMode.In or IrPortMode.InOut).ToList();
         string Released(IrSignal port) => port.Width > 1 ? new string('0', port.Width) : "0";
-        InitialValueSeeder.Seed(_design, InitialValues, widgetDriven, widgetDriven.Select(p => (p, Released(p), (IrPath?)null)));
+        var seed = new RunSeed(InitialValues)
+        {
+            Driven = widgetDriven,
+            Initials = [.. widgetDriven.Select(p => (p, Released(p), (IrPath?)null))],
+        };
 
         // Seed InputStateMap with current values for every input/inout port
         // so widgets that never write get a deterministic baseline.
         foreach (var port in widgetDriven)
             if (string.IsNullOrEmpty(Inputs.Get(port.Name)))
                 Inputs.Set(port.Name, Released(port));
+        return seed;
     }
 
     private void DrainInputsToPorts(DeltaCycleEngine engine)
