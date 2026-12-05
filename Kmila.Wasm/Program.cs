@@ -96,7 +96,6 @@ public static class Program
         builder.Services.AddSingleton<ProgramBuilder>();
         builder.Services.AddSingleton<SelectedFPGA>();
         builder.Services.AddScoped<ConfigurationService>();
-        builder.Services.AddScoped<SidebarState>();
         builder.Services.AddScoped<EditorDockState>();
         builder.Services.AddScoped<SignalCursorBus>();
         builder.Services.AddScoped<SimulationParameters>();

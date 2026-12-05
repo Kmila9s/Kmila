@@ -127,9 +127,6 @@ public sealed class Program
         // Configuration service for saving/loading simulation configurations
         builder.Services.AddScoped<ConfigurationService>();
 
-        // Shared UI state for the custom sidebar (collapse / mobile drawer)
-        builder.Services.AddScoped<SidebarState>();
-
         // Shared state for the Editor bottom dock (active tab + collapse)
         builder.Services.AddScoped<EditorDockState>();
 

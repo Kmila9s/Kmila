@@ -1,0 +1,268 @@
+/* ==========================================================================
+   shell.css (UI1 · «B · Estudio»): AppShell and AppRail.
+   Fluid sizes only (rule 29): rem, %, clamp(), dvh and env(); breakpoints in em.
+   Logical properties throughout, so Arabic (RTL) mirrors the rail by itself.
+   Layout: a rail column and the page. Below 48em the rail is a bottom bar;
+   with little height (landscape phones) it compacts.
+   ========================================================================== */
+
+.app-shell {
+    --bottom-bar-h: 3.5rem;
+    display: grid;
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+    min-block-size: 100dvh;
+    background: var(--canvas);
+    color: var(--text);
+}
+
+.app-shell__main {
+    min-inline-size: 0;
+    min-block-size: 100dvh;
+    display: flex;
+    flex-direction: column;
+}
+
+.app-shell__main > .content {
+    flex: 1 0 auto;
+    padding-inline: clamp(0.75rem, 0.4rem + 1.5vw, 1.5rem);
+    padding-block-end: env(safe-area-inset-bottom, 0);
+}
+
+@media (pointer: coarse) {
+    .app-shell__main > .content {
+        padding-block-end: max(env(safe-area-inset-bottom, 0px), 0.75rem);
+    }
+}
+
+.app-shell__boot {
+    display: grid;
+    place-items: center;
+    min-block-size: 100dvh;
+}
+
+/* ---------- Rail ---------- */
+.app-rail {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--z-sidebar);
+    block-size: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.125rem;
+    padding-block: 0.75rem 0.625rem;
+    background: var(--rail);
+    border-inline-end: 1px solid var(--line);
+    overflow: hidden auto;
+    scrollbar-width: none;
+    font-family: var(--font-ui);
+}
+
+.app-rail__mark {
+    display: grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    margin-block-end: 0.625rem;
+    border-radius: var(--radius);
+    flex: none;
+}
+.app-rail__mark:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.125rem; }
+
+/* The mark is a mask filled with the text color: one asset for both themes. */
+.app-rail__logo {
+    display: block;
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
+    background: var(--text);
+    -webkit-mask: url("../img/kmila-marca.svg") center / contain no-repeat;
+    mask: url("../img/kmila-marca.svg") center / contain no-repeat;
+}
+
+.app-rail__item {
+    inline-size: calc(var(--rail-w) - 0.25rem);
+    flex: none;
+    display: grid;
+    justify-items: center;
+    gap: 0.1875rem;
+    padding: 0.5rem 0 0.4375rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-3);
+    font: inherit;
+    font-size: var(--fs-ui-2xs);
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    hyphens: auto;          /* long labels («Einstellungen») break into two lines */
+    cursor: pointer;
+    transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.app-rail__item .bi { font-size: 1.125rem; line-height: 1; }
+.app-rail__item:hover { color: var(--text); background: var(--panel); }
+.app-rail__item.is-active { color: var(--text); background: var(--raised); }
+.app-rail__item:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: -0.125rem; }
+
+.app-rail__fill { flex: 1 1 auto; }
+
+.app-rail__avatar {
+    display: grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    margin-block-start: 0.375rem;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    background: var(--panel);
+    color: var(--text-2);
+    cursor: pointer;
+    flex: none;
+}
+.app-rail__avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.app-rail__avatar:hover { color: var(--text); border-color: var(--edge); }
+.app-rail__avatar:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.125rem; }
+
+@media (pointer: coarse) {
+    .app-rail__avatar { inline-size: var(--tap); block-size: var(--tap); }
+}
+
+/* ---------- Running simulation (rail indicator + its popover) ---------- */
+.app-rail__run { color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.app-rail__pulse {
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    margin-block: 0.25rem;
+    border-radius: 50%;
+    background: var(--ok);
+    animation: app-rail-pulse 1.6s var(--ease) infinite;
+}
+.app-rail__run.is-paused { color: var(--warn); }
+.app-rail__run.is-paused .app-rail__pulse { background: var(--warn); animation: none; }
+
+@keyframes app-rail-pulse {
+    0%   { box-shadow: 0 0 0 0 color-mix(in oklch, var(--ok) 55%, transparent); }
+    70%  { box-shadow: 0 0 0 0.5rem transparent; }
+    100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .app-rail__pulse { animation: none; }
+}
+
+.app-run__status,
+.app-run__project { margin: 0; }
+.app-run__project { font-size: var(--fs-ui-xs); overflow-wrap: anywhere; }
+.app-run__bar {
+    block-size: 0.375rem;
+    border-radius: var(--radius-pill);
+    background: var(--line);
+    overflow: hidden;
+}
+.app-run__fill {
+    block-size: 100%;
+    background: var(--accent);
+    transition: inline-size var(--dur) var(--ease);
+}
+.app-run__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* ---------- Phones: the rail becomes the bottom bar ---------- */
+@media (max-width: 47.99em) {
+    .app-shell { grid-template-columns: minmax(0, 1fr); }
+
+    .app-rail {
+        position: fixed;
+        inset-block: auto 0;
+        inset-inline: 0;
+        block-size: auto;
+        flex-direction: row;
+        justify-content: space-around;
+        gap: 0;
+        padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom, 0px));
+        border-inline-end: 0;
+        border-block-start: 1px solid var(--line);
+        overflow: visible;
+    }
+    .app-rail__mark,
+    .app-rail__fill,
+    .app-rail .app-rail__avatar { display: none; }
+    .app-rail__item {
+        flex: 1 1 0;
+        inline-size: auto;
+        min-inline-size: 0;
+        min-block-size: 3rem;
+        align-content: center;
+    }
+
+    .app-shell__main {
+        padding-block-end: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+/* ---------- Little height (landscape phones): compact rail ---------- */
+@media (min-width: 48em) and (max-height: 32.5em) {
+    .app-rail { gap: 0; padding-block: 0.25rem; }
+    .app-rail__mark,
+    .app-rail .app-rail__avatar { display: none; }
+    .app-rail__item { padding-block: 0.25rem; }
+}
+
+/* ---------- Skip link (hidden until focused) ---------- */
+.kmila-skip-link {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-start: 0.5rem;
+    z-index: calc(var(--z-toast) + 10);
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: var(--shadow-pop);
+    transform: translateY(-150%);
+    opacity: 0;
+    transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+}
+.kmila-skip-link:focus,
+.kmila-skip-link:focus-visible {
+    transform: none;
+    opacity: 1;
+    outline: 0.125rem solid var(--focus);
+    outline-offset: 0.125rem;
+}
+
+/* ---------- Unhandled-error bar (Blazor shows it with display: block) ---------- */
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: var(--z-toast);
+    box-sizing: border-box;
+    padding: 0.625rem 3rem 0.6875rem 1.25rem;
+    background: var(--pop);
+    color: var(--text);
+    border-block-start: 0.125rem solid var(--warn);
+    box-shadow: var(--shadow-pop);
+}
+#blazor-error-ui .reload { color: var(--accent-text); margin-inline-start: 0.5rem; }
+#blazor-error-ui .dismiss {
+    position: absolute;
+    inset-inline-end: 0.5rem;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    inline-size: var(--tap);
+    block-size: var(--tap);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+@media (max-width: 47.99em) {
+    #blazor-error-ui { inset-block-end: calc(var(--bottom-bar-h, 3.5rem) + env(safe-area-inset-bottom, 0px)); }
+}

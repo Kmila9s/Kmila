@@ -1,12 +1,17 @@
 @*
     KMenuItem (UI1): one action of a KMenu. It closes its menu, then runs OnClick.
+    Checked turns it into a radio item (language, theme); KeepOpen leaves the menu open
+    (an item that shows another list inside the same menu).
 *@
 <button type="button"
-        role="menuitem"
+        role="@(Checked is null ? "menuitem" : "menuitemradio")"
+        aria-checked="@(Checked is null ? null : (Checked.Value ? "true" : "false"))"
+        aria-haspopup="@(KeepOpen ? "true" : null)"
         class="k-menu__item @(Danger ? "is-danger" : "") @Class"
         disabled="@Disabled"
         data-testid="@TestId"
         aria-keyshortcuts="@Shortcut"
+        lang="@Lang"
         @onclick="ClickAsync">
     @if (Icon is not null)
     {
@@ -25,6 +30,14 @@
     {
         <kbd class="k-kbd">@Shortcut</kbd>
     }
+    @if (Checked == true)
+    {
+        <Icon Name="IconName.CheckLg" Class="k-menu__check" />
+    }
+    else if (KeepOpen)
+    {
+        <Icon Name="IconName.ChevronRight" Class="k-menu__more" />
+    }
 </button>
 
 @code {
@@ -37,13 +50,19 @@
     [Parameter] public string? Shortcut { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public bool Danger { get; set; }
+    /// <summary>Radio item: null is a plain item; true or false marks it as picked or not.</summary>
+    [Parameter] public bool? Checked { get; set; }
+    /// <summary>Leaves the menu open after the action (it shows another list in the same menu).</summary>
+    [Parameter] public bool KeepOpen { get; set; }
+    /// <summary>Language of the label when it differs from the page (a language's own name).</summary>
+    [Parameter] public string? Lang { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter] public string? TestId { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
 
     private async Task ClickAsync()
     {
-        if (Owner is not null) await Owner.Close();
+        if (Owner is not null && !KeepOpen) await Owner.Close();
         await OnClick.InvokeAsync();
     }
 }

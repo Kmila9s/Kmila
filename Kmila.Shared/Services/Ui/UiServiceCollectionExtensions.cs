@@ -14,7 +14,9 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<UserPreferences>();
         services.AddScoped<ThemeState>();
         services.AddScoped<UiModeState>();
-        services.AddScoped<SimulationRunner>();
+        services.AddScoped<SimulationControl>();
+        services.AddScoped<FpgaChoice>();
+        services.AddScoped<LanguageChoice>();
         return services;
     }
 }

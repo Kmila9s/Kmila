@@ -135,7 +135,7 @@
                 if (side === "bottom" && top + r.height > vh - m && a.top - r.height - gap >= m) top = a.top - r.height - gap;
                 if (side === "top" && top < m && a.bottom + gap + r.height <= vh - m) top = a.bottom + gap;
             } else {
-                top = a.top;
+                top = align === "end" ? a.bottom - r.height : a.top;
                 left = side === "right" ? a.right + gap : a.left - r.width - gap;
                 if (side === "right" && left + r.width > vw - m) left = a.left - r.width - gap;
                 if (side === "left" && left < m) left = a.right + gap;

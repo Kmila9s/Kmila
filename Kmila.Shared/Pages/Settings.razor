@@ -23,6 +23,7 @@
 @inject LibraryCompiler.Services.LibraryCompiler LibCompiler
 @inject Kmila.Shared.Services.ReplayState Replay
 @inject SelectedFPGA SelectedFPGA
+@inject Kmila.Shared.Services.Ui.FpgaChoice Fpgas
 @inject Microsoft.JSInterop.IJSRuntime JS
 @implements IDisposable
 
@@ -167,11 +168,8 @@
                 </div>
             </header>
             <div class="settings-card__body">
-                @* F-C-05 (2026-07-12): give the FPGA picker a Settings-level entry
-                   point. Previously the only trigger was inside the profile menu on
-                   the Editor page (3-hop nav). The Change button reuses the shared
-                   `kmilaOpenFpgaPicker` JS glue so the picker itself stays a single
-                   source of truth in ProfileMenu.razor. *@
+                @* F-C-05 (2026-07-12): the FPGA picker has a Settings-level entry point.
+                   UI1: «Change» opens the shared FpgaPicker (also in the Editor) in a popover. *@
                 <div class="settings-row" data-testid="settings-sim-fpga-row">
                     <div class="settings-row__label">
                         <strong>@Traductor.T("SETTINGS_SIM_FPGA_TITLE")</strong>
@@ -188,13 +186,23 @@
                                 @SelectedFPGA.FPGA.Model
                             }
                         </span>
-                        <button type="button"
-                                class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                data-testid="settings-sim-fpga-change"
-                                @onclick="ChangeFpgaAsync">
-                            <Icon Name="IconName.CpuFill" />
-                            <span>@Traductor.T("SETTINGS_SIM_FPGA_CHANGE")</span>
-                        </button>
+                        <KPopover Class="k-pop--form k-pop--fpga" Label="@Traductor.T("SETTINGS_SIM_FPGA_TITLE")"
+                                  Placement="bottom-end" Sheet="true">
+                            <Trigger>
+                                <button type="button"
+                                        class="kmila-btn kmila-btn--sm"
+                                        data-testid="settings-sim-fpga-change"
+                                        aria-haspopup="dialog"
+                                        aria-expanded="@(context.IsOpen ? "true" : "false")"
+                                        @onclick="context.Toggle">
+                                    <Icon Name="IconName.CpuFill" />
+                                    <span>@Traductor.T("SETTINGS_SIM_FPGA_CHANGE")</span>
+                                </button>
+                            </Trigger>
+                            <ChildContent>
+                                <FpgaPicker OnPicked="OnFpgaPicked" />
+                            </ChildContent>
+                        </KPopover>
                     </div>
                 </div>
 
@@ -602,6 +610,42 @@
                     <a href="/privacy" class="kmila-btn kmila-btn--primary">
                         <Icon Name="IconName.ShieldLock" />
                         <span>@Traductor.T("SETTINGS_PRIVACY_OPEN")</span>
+                    </a>
+                </div>
+            </div>
+        </article>
+
+        @* --- About (UI1): the version and the build moved here from the sidebar, and the
+               links to Logs, Privacy and Sources (their routes stay for direct links). *@
+        <article class="settings-card" id="about" data-testid="settings-about">
+            <header class="settings-card__head">
+                <span class="settings-card__icon settings-card__icon--accent">
+                    <Icon Name="IconName.InfoCircle" />
+                </span>
+                <div class="settings-card__head-text">
+                    <h2>@Traductor.T("ACCOUNT_ABOUT")</h2>
+                    <p class="settings-card__sub">@Traductor.T("SETTINGS_ABOUT_SUB")</p>
+                </div>
+            </header>
+            <div class="settings-card__body">
+                <p>
+                    <strong class="k-mono" data-testid="settings-about-version">@Traductor.T("APP_VERSION")</strong>
+                    @if (BuildInfo.HasStamp)
+                    {
+                        <br /><small class="k-muted k-mono">@string.Format(Traductor.T("BUILD_STAMP_FMT"),
+                            BuildInfo.BuildTimeDisplay.Length > 0 ? BuildInfo.BuildTimeDisplay : "—",
+                            BuildInfo.Commit.Length > 0 ? BuildInfo.Commit : "—")</small>
+                    }
+                </p>
+                <div class="settings-card__actions">
+                    <a href="/logs" class="kmila-btn kmila-btn--sm" data-testid="settings-about-logs">
+                        <Icon Name="IconName.JournalText" /><span>@Traductor.T("NAV_LOGS")</span>
+                    </a>
+                    <a href="/privacy" class="kmila-btn kmila-btn--sm">
+                        <Icon Name="IconName.ShieldLock" /><span>@Traductor.T("NAV_PRIVACY")</span>
+                    </a>
+                    <a href="/sources" class="kmila-btn kmila-btn--sm" data-testid="settings-about-sources">
+                        <Icon Name="IconName.JournalBookmarkFill" /><span>@Traductor.T("NAV_SOURCES")</span>
                     </a>
                 </div>
             </div>
@@ -1604,6 +1648,7 @@
         // almost certainly wrong and we don't want to buffer unbounded.
         using var src = file.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
         var saved = await UserAssets.ImportFpgaAsync(src, file.Name);
+        if (saved != null) await Fpgas.ReloadAsync();
         ToastService.Notify(saved != null
             ? Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_FPGA_IMPORTED"), ToastType.Success)
             : Message(Traductor.T("COMMON_ERROR"), Traductor.T("SETTINGS_IMPORT_FAILED"), ToastType.Danger));
@@ -1632,10 +1677,11 @@
         }
     }
 
-    private void DeleteFpga(string name)
+    private async Task DeleteFpga(string name)
     {
         if (UserAssets.DeleteFpga(name))
         {
+            await Fpgas.ReloadAsync();
             ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_FPGA_REMOVED"), ToastType.Info));
         }
     }
@@ -2061,17 +2107,9 @@
         }
     }
 
-    /// <summary>
-    /// Opens the shared FPGA picker (hosted inside ProfileMenu on the TopBar)
-    /// via the same JS glue the RunBar chip uses. Gives the picker a second,
-    /// discoverable entry point off the Settings page instead of forcing users
-    /// through the profile-menu 3-hop nav on Editor pages — audit F-C-05.
-    /// Silent fallback when the TopBar isn't rendered (e.g. minimal layouts).
-    /// </summary>
-    private async Task ChangeFpgaAsync()
-    {
-        await SafeJs.TryInvokeVoidAsync("kmilaOpenFpgaPicker");
-    }
+    /// <summary>A board was picked in the FPGA row's picker: re-render to show it.</summary>
+    private void OnFpgaPicked(Kmila.Shared.Services.Ui.FpgaOption picked) =>
+        Logger.LogInformation("[Settings] target FPGA set to {Name} ({Path})", picked.Name, picked.Path);
 
     public void Dispose()
     {

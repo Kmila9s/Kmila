@@ -9,9 +9,10 @@ namespace Kmila.Shared.Services.Ui;
 /// call this service. A signal run is driven through <see cref="ProgramBuilder"/>'s timer and
 /// <see cref="SimulationParameters"/>; a Visual run through its
 /// <see cref="VisualRunCoordinator"/> (found in <see cref="VisualRunRegistry"/>). It consumes
-/// those services without changing what they do.
+/// those services without changing what they do. (Not to be confused with the engine's
+/// <c>Interpreter.Services.SimulationRunner</c>, which runs the design.)
 /// </summary>
-public sealed class SimulationRunner(
+public sealed class SimulationControl(
     SimulationParameters sim,
     ProgramBuilder builder,
     ReplayState replay,

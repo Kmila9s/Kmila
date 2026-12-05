@@ -1,0 +1,143 @@
+@*
+    FpgaPicker (UI1): the one list to pick the target FPGA, with a search box and a
+    manufacturer filter. The Editor (simulation chip and inspector) and Settings embed it;
+    the board, its list and its persistence live in FpgaChoice. Replaces the picker that was
+    nested in ProfileMenu and opened through the kmilaOpenFpgaPicker DOM trick.
+*@
+@implements IDisposable
+@inject FpgaChoice Fpgas
+
+<div class="k-fpga @Class" data-testid="fpga-picker">
+    <label class="k-fpga__search">
+        <Icon Name="IconName.Search" />
+        <input type="search"
+               placeholder="@Traductor.T("FPGA_SEARCH")"
+               aria-label="@Traductor.T("FPGA_SEARCH")"
+               autocomplete="off"
+               @bind="_filter"
+               @bind:event="oninput"
+               data-testid="fpga-search" />
+    </label>
+
+    @if (Fpgas.Manufacturers.Count > 1)
+    {
+        <KSegmented TValue="string" Options="_makerOptions" Value="_maker" ValueChanged="v => _maker = v"
+                    Label="@Traductor.T("FPGA_MANUFACTURER")" AsRadio="true" Class="k-fpga__makers" />
+    }
+
+    @if (!_loaded)
+    {
+        <p class="k-fpga__status k-muted" role="status">@Traductor.T("COMMON_LOADING")</p>
+    }
+    else if (Fpgas.Options.Count == 0)
+    {
+        <KEmptyState Icon="IconName.Cpu" Title="@Traductor.T("FPGA_NONE_AVAILABLE")" Alert="true">
+            @string.Format(Traductor.T("FPGA_NONE_AVAILABLE_HINT"), UserFpgasPlace, Traductor.T("NAV_LOGS"))
+        </KEmptyState>
+    }
+    else
+    {
+        var shown = Filtered().ToList();
+        if (shown.Count == 0)
+        {
+            <KEmptyState Icon="IconName.Search">
+                @string.Format(Traductor.T("FPGA_NO_MATCH_FMT"), _filter.Trim())
+            </KEmptyState>
+        }
+        else
+        {
+            <div class="k-fpga__list" role="listbox" aria-label="@Traductor.T("RUNBAR_FPGA_LABEL")">
+                @foreach (var opt in shown)
+                {
+                    var picked = string.Equals(opt.Path, Fpgas.CurrentPath, StringComparison.OrdinalIgnoreCase);
+                    <button type="button"
+                            role="option"
+                            aria-selected="@(picked ? "true" : "false")"
+                            class="k-fpga__opt @(picked ? "is-picked" : "")"
+                            disabled="@_busy"
+                            data-testid="fpga-option"
+                            @onclick="() => PickAsync(opt)">
+                        <Icon Name="IconName.Cpu" />
+                        <span class="k-fpga__name">
+                            <span>@opt.Name</span>
+                            @if (opt.Family is not null || opt.Manufacturer is not null)
+                            {
+                                <span class="k-muted">@string.Join(" · ", new[] { opt.Manufacturer, opt.Family }.OfType<string>())</span>
+                            }
+                        </span>
+                        @if (picked) { <Icon Name="IconName.CheckLg" Class="k-fpga__check" /> }
+                    </button>
+                }
+            </div>
+        }
+    }
+
+    @if (_error is not null)
+    {
+        <p class="k-fpga__error" role="alert">@_error</p>
+    }
+</div>
+
+@code {
+    private string _filter = "";
+    private string _maker = "";
+    private bool _loaded;
+    private bool _busy;
+    private string? _error;
+    private IReadOnlyList<KOption<string>> _makerOptions = [];
+
+    /// <summary>The popover the picker sits in, if any: it closes after a pick.</summary>
+    [CascadingParameter] public KPopover? Owner { get; set; }
+
+    /// <summary>Raised after a board was picked.</summary>
+    [Parameter] public EventCallback<FpgaOption> OnPicked { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        SelectedFPGA.OnFPGAChange += OnBoardChanged;
+        await Fpgas.LoadAsync();
+        _makerOptions = [new("", Traductor.T("TOPBAR_FPGA_ALL")), .. Fpgas.Manufacturers.Select(m => new KOption<string>(m, m))];
+        _loaded = true;
+    }
+
+    /// <summary>Where the user imports boards: «Settings › Custom FPGA devices», in the UI's own words.</summary>
+    private string UserFpgasPlace => $"{Traductor.T("NAV_SETTINGS")} › {Traductor.T("SETTINGS_USER_FPGAS_TITLE")}";
+
+    private IEnumerable<FpgaOption> Filtered()
+    {
+        var q = _filter.Trim();
+        return Fpgas.Options.Where(o =>
+            (_maker.Length == 0 || string.Equals(o.Manufacturer, _maker, StringComparison.OrdinalIgnoreCase))
+            && (q.Length == 0
+                || o.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || (o.Family?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (o.Manufacturer?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)));
+    }
+
+    private async Task PickAsync(FpgaOption opt)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            if (!await Fpgas.PickAsync(opt.Path))
+            {
+                // The reader logged the cause; the user gets the board, the file and what to do.
+                _error = string.Format(Traductor.T("FPGA_PICK_FAILED_FMT"), opt.Name, opt.Path, UserFpgasPlace, Traductor.T("NAV_LOGS"));
+                return;
+            }
+            _filter = "";
+            if (Owner is not null) await Owner.Close();
+            await OnPicked.InvokeAsync(opt);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void OnBoardChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => SelectedFPGA.OnFPGAChange -= OnBoardChanged;
+}

@@ -1014,8 +1014,8 @@
                 return true;
             }
 
-            // 2) Any open <details> popover (ProfileMenu, FPGA picker,
-            //    file-menu burger, etc. — all use <details><summary>).
+            // 2) Any open <details> popover still in use (file-menu burger,
+            //    etc.); KPopover/KDrawer already closed in step 1.2.
             var openDetails = document.querySelector("details[open]");
             if (openDetails) {
                 openDetails.removeAttribute("open");
@@ -1096,16 +1096,16 @@
 
 
     // -------------------------------------------------------------------------
-    // Z13) Mirror `.kmila-shell[dir]` onto <html>[dir].
+    // Z13) Mirror `.app-shell[dir]` onto <html>[dir].
     //
-    // MainLayout.razor:41 writes `dir="rtl"` onto `.kmila-shell` when
+    // AppShell.razor writes `dir="rtl"` onto `.app-shell` when
     // Traductor.IsRtl is true (i.e. current language is Arabic). Bootstrap's
     // bundled JS however keys off `document.documentElement.dir` (see the
     // vendored `bootstrap.bundle.min.js` around `p=()=>"rtl"===document.documentElement.dir`)
     // — without a bridge, Bootstrap's own RTL branch NEVER activates: its
     // utility classes (.ms-*, .me-*, dropdown chevrons, popover placement,
     // form-control padding, close-button alignment) all stay LTR even when
-    // the Kmila descendants inside `.kmila-shell` correctly flip. Bubbling
+    // the Kmila descendants inside `.app-shell` correctly flip. Bubbling
     // the attribute one node up unlocks the vendored library's ~100 built-in
     // RTL adjustments at no CSS cost.
     //
@@ -1113,7 +1113,7 @@
     // `dir` attribute mutations. This survives Blazor's SSR → interactive
     // rehydration (the shell node gets replaced between phases, so a direct
     // observer attached to the SSR node would leak to a detached element).
-    // The callback checks target.matches(".kmila-shell") and short-circuits
+    // The callback checks target.matches(".app-shell") and short-circuits
     // otherwise. Idempotent: same-value writes are guarded.
     // -------------------------------------------------------------------------
     // F-083 (R9 2026-08-05, CDP-discovered): the SSR `<html lang="en">` in
@@ -1123,7 +1123,7 @@
     // key off `<html>[lang]` — being wrong on Arabic content is a real
     // accessibility regression. Piggyback on the existing dir mirror.
     var __kmilaMirrorShellDir = function () {
-        var shell = document.querySelector(".kmila-shell");
+        var shell = document.querySelector(".app-shell");
         if (!shell) return;
         var d = shell.getAttribute("dir") || "ltr";
         if (document.documentElement.getAttribute("dir") !== d) {
@@ -1142,7 +1142,7 @@
                 // mutations bubble as target=changed-element. Either can
                 // signal a shell dir/lang change (shell mounted OR shell's
                 // own attribute flipped), so we just re-query and mirror.
-                if (t && (t.classList && t.classList.contains("kmila-shell")
+                if (t && (t.classList && t.classList.contains("app-shell")
                           || muts[i].type === "childList")) {
                     __kmilaMirrorShellDir();
                     return;

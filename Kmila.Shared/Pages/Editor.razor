@@ -498,6 +498,10 @@
             </SourceControlContent>
         </EditorDock>
 
+        <KDrawer @bind-Open="_fpgaDrawerOpen" Side="end" Title="@Traductor.T("SETTINGS_SIM_FPGA_TITLE")" TestId="editor-fpga-drawer">
+            <FpgaPicker OnPicked="_ => _fpgaDrawerOpen = false" />
+        </KDrawer>
+
         @* ---------- Status bar (bottom of the editor page) ---------- *@
         <StatusBar HasUnsavedChanges="_hasUnsavedChanges"
                    FileName="@_openedFile?.FileName"
@@ -1726,13 +1730,15 @@
     /// Shows the create file modal asynchronously.
     /// </summary>
     /// <summary>
-    /// Opens the TopBar's FPGA picker via JS interop so the RunBar's clickable
-    /// chip can change the active board without forcing the user to navigate
-    /// to Settings. No-op if the TopBar isn't mounted (e.g. embedded preview).
+    /// The RunBar's FPGA chip opens the shared FpgaPicker in a side drawer, so the board can
+    /// change without leaving the editor (UI1-C; UI1-D moves it into the simulation chip).
     /// </summary>
-    private async Task OpenFpgaPickerAsync()
+    private bool _fpgaDrawerOpen;
+
+    private Task OpenFpgaPickerAsync()
     {
-        await SafeJs.TryInvokeVoidAsync("kmilaOpenFpgaPicker");
+        _fpgaDrawerOpen = true;
+        return Task.CompletedTask;
     }
 
     private Task ShowCreateFileModalAsync() => ShowCreateFileInAsync(string.Empty);

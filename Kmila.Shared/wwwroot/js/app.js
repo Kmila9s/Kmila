@@ -668,30 +668,6 @@ window.downloadFile = function (fileName, content) {
         return { x: x, y: y };
     };
 
-    /* Open the FPGA picker programmatically. Path of opens after the TopBar
-       refactor: ProfileMenu (outer <details>) → FPGA section (inner <details>).
-       The picker is now nested inside the consolidated profile dropdown, so
-       we have to expand both layers in order. Falls back to a bare picker
-       if no profile menu is present (older layouts / lessons preview). */
-    window.kmilaOpenFpgaPicker = function () {
-        // Open the profile menu first when present so the inner picker is
-        // actually in the rendered DOM tree (some browsers skip layout for
-        // closed details children, which would break our inner queries).
-        const profile = document.querySelector('details.kmila-profile-menu');
-        if (profile) profile.open = true;
-
-        // Inner FPGA details — prefer the inline variant inside the profile
-        // menu, then fall back to any standalone instance for older layouts.
-        const el = document.querySelector('details.kmila-profile-menu details.kmila-fpga-picker')
-                 || document.querySelector('details.kmila-fpga-picker');
-        if (!el) return false;
-        el.open = true;
-        try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
-        const search = el.querySelector('input.form-control');
-        if (search) try { search.focus(); } catch (_) {}
-        return true;
-    };
-
     window.kmilaGetTabDrag = function () {
         if (pendingDrop) {
             return { paneIdx: pendingDrop.srcPane, tabIdx: pendingDrop.srcTab };
