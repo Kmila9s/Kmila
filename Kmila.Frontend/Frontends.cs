@@ -14,6 +14,12 @@ public static class Frontends
         _byId.TryGetValue(language.Id, out var fe) ? fe
         : throw new NotSupportedException($"No front-end registered for {language.DisplayName}.");
 
+    /// <summary>The front-end of the language <paramref name="design"/> is written in (<see cref="Interpreter.Ir.IrDesign.Language"/>).</summary>
+    /// <exception cref="NotSupportedException">No front-end is registered for that language.</exception>
+    public static IHdlFrontend For(Interpreter.Ir.IrDesign design) =>
+        For(HdlLanguages.FromId(design.Language)
+            ?? throw new NotSupportedException($"design \"{design.Name}\" is written in \"{design.Language}\", a language Kmila has no front-end for"));
+
     /// <summary>The front-end for the language that owns <paramref name="path"/>.</summary>
     /// <exception cref="NotSupportedException">The file is not a supported HDL source.</exception>
     public static IHdlFrontend ForPath(string path) =>

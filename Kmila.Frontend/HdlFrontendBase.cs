@@ -45,6 +45,9 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// <inheritdoc />
     public virtual string? ResolveEntityName(IReadOnlyList<string> files, string entry) => entry;
 
+    /// <inheritdoc />
+    public abstract Interpreter.Ir.IrValue ParseValue(Interpreter.Ir.IrSignal signal, Interpreter.Ir.IrPath? part, string text);
+
     /// <summary>The diagnostic for a top unit the design does not have (language wording).</summary>
     protected virtual string MissingTopMessage(string entry) => $"cannot find top unit \"{entry}\"";
 

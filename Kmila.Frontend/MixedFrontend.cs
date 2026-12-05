@@ -73,6 +73,10 @@ internal sealed class MixedFrontend : IHdlFrontend
         Primary.SpecializeUnit(source, unit, generics, cancellationToken);
 
     /// <inheritdoc/>
+    public Interpreter.Ir.IrValue ParseValue(Interpreter.Ir.IrSignal signal, Interpreter.Ir.IrPath? part, string text) =>
+        Primary.ParseValue(signal, part, text);
+
+    /// <inheritdoc />
     public string? ElaborateSource(IReadOnlyList<string> files, string entry)
     {
         var owner = OwnerOf(files, entry);

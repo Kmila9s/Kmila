@@ -152,6 +152,21 @@ public sealed class VhdlFrontend : HdlFrontendBase
         return new ParsedUnit(source, parser.Entities, parser.Diagnostics, error);
     }
 
+    /// <summary>
+    /// A VHDL literal for a stimulus or an initial value: on a <c>std_logic</c> or logic-vector
+    /// port the quotes are dropped (<c>'1'</c>, <c>"0101"</c>), as the port's object reads them; any
+    /// other port, and a part of a port, keeps the text as written (what the engine wrote before
+    /// v3.2.5 D3, so a run takes the same value).
+    /// </summary>
+    public override Interpreter.Ir.IrValue ParseValue(Interpreter.Ir.IrSignal signal, Interpreter.Ir.IrPath? part, string text)
+    {
+        if (part is not null) return Interpreter.Ir.IrValues.Of(text, Interpreter.Ir.IrTypeKind.Unknown);
+        string literal = signal.Type is Interpreter.Ir.IrTypeKind.Logic or Interpreter.Ir.IrTypeKind.LogicVector
+            ? text.Replace("\"", "", StringComparison.Ordinal).Replace("'", "", StringComparison.Ordinal)
+            : text;
+        return Interpreter.Ir.IrValues.Of(literal, signal.Type, signal.EnumLiterals);
+    }
+
     protected override Interpreter.Ir.IrDesign Lower(Entity unit, ElaborationLineMap? lineMap) =>
         Interpreter.Ir.Vhdl.VhdlDesignAdapter.From(unit, lineMap);
 
