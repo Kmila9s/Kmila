@@ -32,6 +32,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
         try { GenericPackages.Collect(texts); }
         catch (ParserException ex) { log?.Invoke($"[generic] {ex.Message}"); }
         ScanIeee2008(texts, log);
+        // The design units of every file once (C13 notices; the elaboration reuses the same library).
+        IReadOnlyList<SkipDiagnostic> unitNotices = [];
+        try { unitNotices = SourceElaborator.DesignUnitNotices(sources); }
+        catch (ParserException ex) { log?.Invoke($"[units] {ex.Message}"); }
         foreach (var f in sources)
         {
             var name = Path.GetFileName(f);
@@ -40,11 +44,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
             int noticesFrom = SkipDiagnosticLog.Instance.Entries.Count;
             try { PackageSubtypeScanner.ScanFile(f); }
             catch (Exception ex) { log?.Invoke($"[subscan] {name}: {ex.Message}"); }
-            // The file's design units, for the notices of its binding indications (C13): the
-            // library the elaboration scans later reads them again outside any file's analysis.
-            try { SourceElaborator.AnalyzeDesignUnits(f, GenericPackages.Read(f)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ParserException) { log?.Invoke($"[units] {name}: {ex.Message}"); }
-            KeepScanNotices(f, noticesFrom, log);
+            KeepScanNotices(f, noticesFrom, unitNotices.Where(n => n.File == f), log);
             try
             {
                 string text = GenericPackages.Read(f);
@@ -87,10 +87,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
         }
     }
 
-    private void KeepScanNotices(string file, int from, Action<string>? log)
+    private void KeepScanNotices(string file, int from, IEnumerable<SkipDiagnostic> unitNotices, Action<string>? log)
     {
         var entries = SkipDiagnosticLog.Instance.Entries;
-        var conformance = Enumerable.Range(from, entries.Count - from).Select(i => entries[i])
+        var conformance = Enumerable.Range(from, entries.Count - from).Select(i => entries[i]).Concat(unitNotices)
             .Where(e => e.Severity is SkipSeverity.NonConforming or SkipSeverity.Broken).ToList();
         if (conformance.Count == 0) return;
         try { _scanNotices[File.ReadAllText(file)] = conformance; }
