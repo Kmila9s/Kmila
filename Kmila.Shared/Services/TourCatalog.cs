@@ -4,8 +4,8 @@
 // returned RouteTour's StorageKey hasn't been seen yet (per
 // localStorage.kmila.tutorialSeen.<id>), the engine fires the steps.
 //
-// Step definitions intentionally use stable CSS-class selectors that
-// already exist in the codebase (e.g. `.run-bar__fpga`, `.kmila-dock__tabs`,
+// Step definitions intentionally use stable selectors (CSS classes or data-testid) that
+// already exist in the codebase (e.g. `[data-testid='editor-run']`, `.ed-panes`,
 // `.projects-search`). The Topbar uses data-tour="…" markers because its
 // child components are wrapped in spans for that purpose. If a selector
 // breaks, the engine simply skips that step — the tour still finishes.
@@ -120,12 +120,13 @@ public static class TourCatalog
         new[]
         {
             new TourStep(null,                                 t("TUTORIAL_EDITOR_INTRO_TITLE"),   t("TUTORIAL_EDITOR_INTRO_BODY")),
-            new TourStep(".editor-workbench__view-tabs",       t("TUTORIAL_EDITOR_VIEWS_TITLE"),   t("TUTORIAL_EDITOR_VIEWS_BODY")),
-            new TourStep(".editor-workbench__body",            t("TUTORIAL_EDITOR_CODE_TITLE"),    t("TUTORIAL_EDITOR_CODE_BODY")),
-            new TourStep(".run-bar",                           t("TUTORIAL_EDITOR_RUNBAR_TITLE"),  t("TUTORIAL_EDITOR_RUNBAR_BODY")),
-            new TourStep(".run-bar__fpga",                     t("TUTORIAL_EDITOR_FPGA_TITLE"),    t("TUTORIAL_EDITOR_FPGA_BODY")),
-            new TourStep(".kmila-dock__tabs",                  t("TUTORIAL_EDITOR_DOCK_TITLE"),    t("TUTORIAL_EDITOR_DOCK_BODY")),
-            new TourStep(".kmila-dock__grabber",               t("TUTORIAL_EDITOR_GRABBER_TITLE"), t("TUTORIAL_EDITOR_GRABBER_BODY")),
+            new TourStep("[data-testid='editor-views']",          t("TUTORIAL_EDITOR_VIEWS_TITLE"), t("TUTORIAL_EDITOR_VIEWS_BODY")),
+            new TourStep(".ed-panes",                             t("TUTORIAL_EDITOR_CODE_TITLE"), t("TUTORIAL_EDITOR_CODE_BODY")),
+            new TourStep("[data-testid='editor-run']",            t("TUTORIAL_EDITOR_RUN_TITLE"), t("TUTORIAL_EDITOR_RUN_BODY")),
+            new TourStep("[data-testid='editor-sim-chip']",       t("TUTORIAL_EDITOR_SIM_TITLE"), t("TUTORIAL_EDITOR_SIM_BODY")),
+            new TourStep("[data-testid='inspector']",             t("TUTORIAL_EDITOR_INSPECTOR_TITLE"), t("TUTORIAL_EDITOR_INSPECTOR_BODY")),
+            new TourStep("[data-testid='timeline']",              t("TUTORIAL_EDITOR_TIMELINE_TITLE"), t("TUTORIAL_EDITOR_TIMELINE_BODY")),
+            new TourStep("[data-testid='editor-more']",           t("TUTORIAL_EDITOR_MENU_TITLE"), t("TUTORIAL_EDITOR_MENU_BODY")),
             new TourStep(null,                                 t("TUTORIAL_EDITOR_FINAL_TITLE"),   t("TUTORIAL_EDITOR_FINAL_BODY")),
         });
 
