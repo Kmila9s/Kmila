@@ -105,7 +105,11 @@ public sealed class EmbeddedApiForegroundService : Service
                 host.StopInternalAsync(System.Threading.CancellationToken.None).GetAwaiter().GetResult();
             }
         }
-        catch { /* best-effort */ }
+        catch (System.Exception ex)
+        {
+            // The process is going down anyway; the failed stop is reported.
+            System.Diagnostics.Trace.TraceWarning($"[EmbeddedApiService] the local API did not stop cleanly: {ex.Message}");
+        }
 
         if (OperatingSystem.IsAndroidVersionAtLeast(24))
         {

@@ -39,6 +39,12 @@ public static class GoldenHashes
         return map;
     }
 
+    /// <summary>The keys whose hash differs: changed, missing now, or not in the baseline (ordinal order).</summary>
+    public static IEnumerable<string> DifferingKeys(IReadOnlyDictionary<string, string> baseline, IReadOnlyDictionary<string, string> current) =>
+        baseline.Keys.Union(current.Keys)
+            .Where(k => !baseline.TryGetValue(k, out var a) || !current.TryGetValue(k, out var b) || a != b)
+            .Order(StringComparer.Ordinal);
+
     /// <summary>
     /// Differences between a baseline and the current hashes: a changed hash,
     /// a case missing now, or a case not in the baseline. Empty means identical.

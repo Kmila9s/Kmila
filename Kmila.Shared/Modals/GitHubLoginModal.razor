@@ -180,7 +180,7 @@
             _copied = true;
             StateHasChanged();
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "navigator.clipboard.writeText"))
         {
             // Clipboard API blocked — non-fatal, the code is visible.
         }

@@ -68,16 +68,22 @@ public class AppDelegate : MauiUIApplicationDelegate
                 });
             builder.InsertChildMenuAtStart(editGroup, UIMenuIdentifier.Edit.GetConstant());
         }
-        catch
+        catch (Exception ex)
         {
             // Menu APIs vary across OS versions — missing menu items are a minor
             // regression (the shortcut just won't fire), never a crash.
+            System.Diagnostics.Trace.TraceWarning($"[AppDelegate] the Edit menu shortcuts could not be installed: {ex.Message}");
         }
     }
 
     private static void TryRemove(IUIMenuBuilder builder, UIMenuIdentifier id)
     {
-        try { builder.RemoveMenu(id.GetConstant()); } catch { /* identifier not present on this OS */ }
+        try { builder.RemoveMenu(id.GetConstant()); }
+        catch (Exception ex)
+        {
+            // The identifier is not present on this OS: there is nothing to remove.
+            System.Diagnostics.Trace.TraceInformation($"[AppDelegate] menu {id} not removed: {ex.Message}");
+        }
     }
 
     /// <summary>Builds a ⌘-modified key command bound to <paramref name="action"/>.</summary>

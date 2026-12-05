@@ -113,16 +113,21 @@ public sealed class BrowserFsSync : IAsyncDisposable
 
     private async Task AutoLoopAsync()
     {
+        string? lastFailure = null;
         while (true)
         {
             try
             {
                 await Task.Delay(4000);
                 await FlushAsync();
+                lastFailure = null;
             }
-            catch
+            catch (Exception ex)
             {
-                // Keep the loop alive across transient flush failures.
+                // The loop stays alive and retries in 4 s; a repeated failure is logged once.
+                if (ex.Message != lastFailure)
+                    _log.LogWarning(ex, "[BrowserFs] persisting the virtual file system to IndexedDB failed (retrying every 4 s): {Reason}", ex.Message);
+                lastFailure = ex.Message;
             }
         }
     }
@@ -147,16 +152,22 @@ public sealed class BrowserFsSync : IAsyncDisposable
                 }
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // A racing write during enumeration just means we flush next tick.
+            // A racing write during enumeration: the signature differs next tick and the flush happens then.
+            System.Diagnostics.Trace.TraceInformation($"[BrowserFs] change scan interrupted, retried next tick: {ex.Message}");
         }
         return sig;
     }
 
     public async ValueTask DisposeAsync()
     {
-        try { await FlushAsync(force: true); } catch { /* ignore */ }
+        try { await FlushAsync(force: true); }
+        catch (Exception ex)
+        {
+            // The page is closing: the last edits since the previous flush may be lost; reported.
+            _log.LogWarning(ex, "[BrowserFs] the final flush at dispose failed: {Reason}", ex.Message);
+        }
         _selfRef?.Dispose();
     }
 

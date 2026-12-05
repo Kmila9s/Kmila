@@ -45,7 +45,11 @@ public static class BuildInfo
                 if (string.Equals(a.Key, key, StringComparison.Ordinal))
                     return a.Value?.Trim() ?? "";
         }
-        catch { /* reflection blocked — fall through */ }
+        catch (Exception ex)
+        {
+            // Reflection blocked (trimmed or sandboxed host): the build stamp shows as empty.
+            System.Diagnostics.Trace.TraceWarning($"[BuildInfo] the assembly metadata {key} could not be read: {ex.Message}");
+        }
         return "";
     }
 
@@ -57,7 +61,11 @@ public static class BuildInfo
             if (!string.IsNullOrEmpty(loc) && File.Exists(loc))
                 return File.GetLastWriteTime(loc);
         }
-        catch { /* single-file / WASM / sandboxed — no path */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // Single-file, WASM or sandboxed host: there is no assembly file to date.
+            System.Diagnostics.Trace.TraceWarning($"[BuildInfo] the assembly file date could not be read: {ex.Message}");
+        }
         return null;
     }
 }

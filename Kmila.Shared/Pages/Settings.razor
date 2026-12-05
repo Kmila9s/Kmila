@@ -12,6 +12,7 @@
 @using Kmila.Shared.Repositories
 @using Kmila.Shared.Models
 @inject IServiceProvider Services
+@inject Microsoft.Extensions.Logging.ILogger<Settings> Logger
 @inject UserAssetStore UserAssets
 @inject LessonProgressStore LearnProgress
 @inject ProjectBundleService Bundles
@@ -1227,7 +1228,7 @@
                 }
             }
         }
-        catch { /* JS not ready — stay OFF (safe default) */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* JS not ready — stay OFF (safe default) */ }
     }
 
     /// <summary>
@@ -1237,12 +1238,8 @@
     private async Task OnAdvancedModeChanged(ChangeEventArgs e)
     {
         _advancedMode = e.Value is bool b && b;
-        try
-        {
-            await JS.InvokeVoidAsync("localStorage.setItem",
+        await SafeJs.TryInvokeVoidAsync("localStorage.setItem",
                 "kmila-advanced-mode", _advancedMode ? "true" : "false");
-        }
-        catch { /* localStorage unavailable (private mode) — SQLite still holds it */ }
         await DbContext.SetSettingAsync(
             AppSettings.KEY_ADVANCED_MODE, _advancedMode ? "true" : "false");
         StateHasChanged();
@@ -1449,7 +1446,11 @@
             await Task.CompletedTask;
 #endif
         }
-        catch { /* best-effort */ }
+        catch (Exception ex)
+        {
+            // The token stays visible on the page to copy by hand.
+            Logger.LogWarning(ex, "[Settings] the local API token could not be copied to the clipboard: {Reason}", ex.Message);
+        }
     }
 
     /// <summary>
@@ -1467,7 +1468,11 @@
             await Task.CompletedTask;
 #endif
         }
-        catch { /* best-effort */ }
+        catch (Exception ex)
+        {
+            // The URL stays visible on the page to copy by hand.
+            Logger.LogWarning(ex, "[Settings] the local API URL {Url} could not be copied to the clipboard: {Reason}", url, ex.Message);
+        }
     }
 
     /// <summary>
@@ -1715,7 +1720,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_CLEAR_LIB_CACHE"), ex);
         }
     }
 
@@ -1758,7 +1763,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex, proj.Name);
         }
     }
 
@@ -1786,7 +1791,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_READ_IMPORT"), ex, e.File.Name);
         }
     }
 
@@ -1801,7 +1806,10 @@
                 && p.TryGetProperty("Name", out var n))
                 return n.GetString() ?? string.Empty;
         }
-        catch { /* fall through to empty */ }
+        catch (System.Text.Json.JsonException)
+        {
+            // Not JSON: the dialog opens without a suggested name; the import itself then reports the malformed bundle.
+        }
         return string.Empty;
     }
 
@@ -1859,7 +1867,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("SETTINGS_BUNDLE_IMPORT_FAILED"), ex);
         }
     }
 
@@ -1875,7 +1883,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_COPY_CLIPBOARD"), ex);
         }
     }
 
@@ -1890,7 +1898,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_OPEN_LINK"), ex);
         }
     }
 
@@ -1909,7 +1917,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_OPEN_LINK"), ex);
         }
     }
 
@@ -1951,7 +1959,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_SAVE_SETTING"), ex);
         }
     }
 
@@ -1966,7 +1974,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_SAVE_SETTING"), ex);
         }
     }
 
@@ -2023,7 +2031,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("SETTINGS_ACCOUNT_REPORT_FAILED"), ex);
         }
         finally
         {
@@ -2049,7 +2057,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_RESET_TUTORIALS"), ex);
         }
     }
 
@@ -2062,8 +2070,7 @@
     /// </summary>
     private async Task ChangeFpgaAsync()
     {
-        try { await JS.InvokeVoidAsync("kmilaOpenFpgaPicker"); }
-        catch { /* TopBar not present — the profile menu owns the picker */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaOpenFpgaPicker");
     }
 
     public void Dispose()

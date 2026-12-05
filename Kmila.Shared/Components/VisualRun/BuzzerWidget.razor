@@ -167,17 +167,13 @@
                 await JS.InvokeVoidAsync("kmilaAudio.stop", Comp.Id);
             }
         }
-        catch { /* JS not ready during prerender / SSR — retry next pass */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaAudio.setTone")) { /* JS not ready during prerender / SSR — retry next pass */ }
     }
 
     public async ValueTask DisposeAsync()
     {
         if (!_voiceAllocated) return;
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaAudio.dispose", Comp.Id);
-        }
-        catch { /* JS gone with the circuit; nothing to release */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaAudio.dispose", Comp.Id);
     }
 
     private async Task HandlePointerDown(Microsoft.AspNetCore.Components.Web.PointerEventArgs e)

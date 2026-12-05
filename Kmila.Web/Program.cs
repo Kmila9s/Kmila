@@ -201,46 +201,9 @@ public sealed class Program
                 var fileName = Path.GetFileName(path);
                 pathsToTry.Add(Path.Combine(userAssets.UserDictionariesDir, fileName));
 
-                // Development: Direct path to Kmila.Shared project (most reliable during development)
-                pathsToTry.Add(Path.Combine(env.ContentRootPath, "..", "Kmila.Shared", "wwwroot", path));
-
-                // Alternative: Relative to current directory
-                pathsToTry.Add(Path.Combine(Directory.GetCurrentDirectory(), "..", "Kmila.Shared", "wwwroot", path));
-
-                // Production: RCL static files at _content/Kmila.Shared/ (only if wwwroot exists)
-                if (!string.IsNullOrEmpty(env.WebRootPath) && Directory.Exists(env.WebRootPath))
-                {
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, "_content", "Kmila.Shared", path));
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, path));
-                }
-
-                logger.LogDebug("[Traductor-Web] Looking for: {Path}", path);
-                logger.LogDebug("[Traductor-Web] ContentRootPath: {Root}", env.ContentRootPath);
-                logger.LogDebug("[Traductor-Web] WebRootPath: {WebRoot}", env.WebRootPath ?? "(null)");
-
-                foreach (var fullPath in pathsToTry)
-                {
-                    try
-                    {
-                        var normalizedPath = Path.GetFullPath(fullPath);
-                        logger.LogDebug("[Traductor-Web] Checking: {Path}", normalizedPath);
-                        if (File.Exists(normalizedPath))
-                        {
-                            logger.LogInformation("[Traductor-Web] Found dictionary at: {Path}", normalizedPath);
-                            return File.OpenRead(normalizedPath);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogWarning(ex, "[Traductor-Web] Error checking path {Path}", fullPath);
-                    }
-                }
-
-                var triedPaths = string.Join("\n  - ", pathsToTry.Select(p => {
-                    try { return Path.GetFullPath(p); }
-                    catch { return p; }
-                }));
-                throw new FileNotFoundException($"Dictionary file not found. Tried:\n  - {triedPaths}");
+                // Then the shipped dictionaries (development checkout, then the published web root).
+                pathsToTry.AddRange(SharedContent.Candidates(env, path));
+                return SharedContent.OpenFirst(pathsToTry, path, "Dictionary file", logger);
             });
         });
 
@@ -255,26 +218,7 @@ public sealed class Program
             return new LessonCatalog(async path =>
             {
                 await Task.CompletedTask;
-                var pathsToTry = new List<string>
-                {
-                    Path.Combine(env.ContentRootPath, "..", "Kmila.Shared", "wwwroot", path),
-                    Path.Combine(Directory.GetCurrentDirectory(), "..", "Kmila.Shared", "wwwroot", path)
-                };
-                if (!string.IsNullOrEmpty(env.WebRootPath) && Directory.Exists(env.WebRootPath))
-                {
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, "_content", "Kmila.Shared", path));
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, path));
-                }
-                foreach (var candidate in pathsToTry)
-                {
-                    try
-                    {
-                        var normalized = Path.GetFullPath(candidate);
-                        if (File.Exists(normalized)) return File.OpenRead(normalized);
-                    }
-                    catch { /* try next */ }
-                }
-                throw new FileNotFoundException($"Lesson asset not found: {path}");
+                return SharedContent.Open(env, path, "Lesson asset", logger);
             }, logger);
         });
 
@@ -288,26 +232,7 @@ public sealed class Program
             return new SourceCatalogService(async path =>
             {
                 await Task.CompletedTask;
-                var pathsToTry = new List<string>
-                {
-                    Path.Combine(env.ContentRootPath, "..", "Kmila.Shared", "wwwroot", path),
-                    Path.Combine(Directory.GetCurrentDirectory(), "..", "Kmila.Shared", "wwwroot", path)
-                };
-                if (!string.IsNullOrEmpty(env.WebRootPath) && Directory.Exists(env.WebRootPath))
-                {
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, "_content", "Kmila.Shared", path));
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, path));
-                }
-                foreach (var candidate in pathsToTry)
-                {
-                    try
-                    {
-                        var normalized = Path.GetFullPath(candidate);
-                        if (File.Exists(normalized)) return File.OpenRead(normalized);
-                    }
-                    catch { /* try next */ }
-                }
-                throw new FileNotFoundException($"Source asset not found: {path}");
+                return SharedContent.Open(env, path, "Source asset", logger);
             }, logger);
         });
 
@@ -327,26 +252,7 @@ public sealed class Program
             return new ConceptCatalog(async path =>
             {
                 await Task.CompletedTask;
-                var pathsToTry = new List<string>
-                {
-                    Path.Combine(env.ContentRootPath, "..", "Kmila.Shared", "wwwroot", path),
-                    Path.Combine(Directory.GetCurrentDirectory(), "..", "Kmila.Shared", "wwwroot", path)
-                };
-                if (!string.IsNullOrEmpty(env.WebRootPath) && Directory.Exists(env.WebRootPath))
-                {
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, "_content", "Kmila.Shared", path));
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, path));
-                }
-                foreach (var candidate in pathsToTry)
-                {
-                    try
-                    {
-                        var normalized = Path.GetFullPath(candidate);
-                        if (File.Exists(normalized)) return File.OpenRead(normalized);
-                    }
-                    catch { /* try next */ }
-                }
-                throw new FileNotFoundException($"Concept asset not found: {path}");
+                return SharedContent.Open(env, path, "Concept asset", logger);
             }, logger);
         });
 
@@ -379,26 +285,7 @@ public sealed class Program
             return new Kmila.Shared.Services.Practice.PracticeCatalog(async path =>
             {
                 await Task.CompletedTask;
-                var pathsToTry = new List<string>
-                {
-                    Path.Combine(env.ContentRootPath, "..", "Kmila.Shared", "wwwroot", path),
-                    Path.Combine(Directory.GetCurrentDirectory(), "..", "Kmila.Shared", "wwwroot", path)
-                };
-                if (!string.IsNullOrEmpty(env.WebRootPath) && Directory.Exists(env.WebRootPath))
-                {
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, "_content", "Kmila.Shared", path));
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, path));
-                }
-                foreach (var candidate in pathsToTry)
-                {
-                    try
-                    {
-                        var normalized = Path.GetFullPath(candidate);
-                        if (File.Exists(normalized)) return File.OpenRead(normalized);
-                    }
-                    catch { /* try next */ }
-                }
-                throw new FileNotFoundException($"Practice asset not found: {path}");
+                return SharedContent.Open(env, path, "Practice asset", logger);
             }, logger);
         });
         builder.Services.AddSingleton<Kmila.Shared.Services.Practice.PracticeEvaluator>();
@@ -418,26 +305,7 @@ public sealed class Program
             Func<string, Task<Stream>> open = async path =>
             {
                 await Task.CompletedTask;
-                var pathsToTry = new List<string>
-                {
-                    Path.Combine(env.ContentRootPath, "..", "Kmila.Shared", "wwwroot", path),
-                    Path.Combine(Directory.GetCurrentDirectory(), "..", "Kmila.Shared", "wwwroot", path)
-                };
-                if (!string.IsNullOrEmpty(env.WebRootPath) && Directory.Exists(env.WebRootPath))
-                {
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, "_content", "Kmila.Shared", path));
-                    pathsToTry.Add(Path.Combine(env.WebRootPath, path));
-                }
-                foreach (var candidate in pathsToTry)
-                {
-                    try
-                    {
-                        var normalized = Path.GetFullPath(candidate);
-                        if (File.Exists(normalized)) return File.OpenRead(normalized);
-                    }
-                    catch { /* try next */ }
-                }
-                throw new FileNotFoundException($"Template asset not found: {path}");
+                return SharedContent.Open(env, path, "Template asset", logger);
             };
             return new ProjectTemplateService(
                 open,
@@ -475,11 +343,12 @@ public sealed class Program
         // Cross-platform file export — Web target delegates to the JS
         // anchor-tag download helpers (kmila-shared-head.js). MAUI targets
         // get a filesystem-writing implementation registered in MauiProgram.
-        builder.Services.AddScoped<IFileExportService, WebFileExportService>();
+        builder.Services.AddScoped<IFileExportService, BrowserFileExportService>();
 
         // Per-project editor session — open tabs, active index, split
         // state. Stored in browser localStorage keyed by project id.
         builder.Services.AddScoped<EditorSessionStore>();
+        builder.Services.AddScoped<SafeJs>();
 
         // GitHub Device-Flow OAuth + issue submission. Login is optional;
         // unconfigured Client ID leaves the in-app submit disabled but
@@ -571,11 +440,11 @@ public sealed class Program
             var userAssets = app.Services.GetRequiredService<UserAssetStore>();
             userAssets.OnChange += () => userAssets.SyncResolver(compiler.Resolver);
         }
-        catch
+        catch (Exception ex)
         {
-            // Subscription is best-effort. Settings UI also calls
-            // SyncResolver directly after each import / delete as a belt-
-            // and-braces fallback.
+            // Subscription is best-effort: the Settings UI also calls SyncResolver after each
+            // import / delete. Reported because it means a service is not registered.
+            app.Logger.LogWarning(ex, "[Startup] user libraries will not follow imports/deletes automatically: {Reason}", ex.Message);
         }
 
         // Redirect Console.Out into an ILogger so that Console.WriteLine calls

@@ -279,7 +279,11 @@ public class UserAssetStore : IDisposable
                 if (!string.IsNullOrWhiteSpace(s)) return s!;
             }
         }
-        catch { /* best-effort */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // The language is listed under its file name instead of its display name.
+            System.Diagnostics.Trace.TraceWarning($"[UserAssetStore] the display name of {path} could not be read: {ex.Message}");
+        }
         return fallback;
     }
 
@@ -451,8 +455,10 @@ public class UserAssetStore : IDisposable
         {
             return Frontends.ForPath(filePath).DeclaredLibraryUnits(File.ReadAllText(filePath));
         }
-        catch
+        catch (Exception ex)
         {
+            // Best effort: the listing shows no packages for this file; compiling it reports its real error.
+            System.Diagnostics.Trace.TraceWarning($"[UserAssetStore] the packages of {filePath} could not be listed: {ex.GetType().Name}: {ex.Message}");
             return Array.Empty<string>();
         }
     }
@@ -544,7 +550,12 @@ public class UserAssetStore : IDisposable
         if (!File.Exists(filePath)) return null;
         byte[] all;
         try { all = File.ReadAllBytes(filePath); }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            // Best effort: the caller treats null as "no package to ship"; the reason is logged.
+            System.Diagnostics.Trace.TraceWarning($"[UserAssetStore] {filePath} could not be read: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
 
         if (string.IsNullOrEmpty(packageName)) return all;
 
@@ -713,7 +724,11 @@ public class UserAssetStore : IDisposable
         foreach (var w in _watchers)
         {
             try { w.Dispose(); }
-            catch { /* swallow — disposing already-broken watchers shouldn't fail teardown */ }
+            catch (Exception ex)
+            {
+                // A broken watcher must not fail teardown; the others are still disposed.
+                _logger.LogWarning(ex, "[UserAssetStore] a file watcher could not be disposed: {Reason}", ex.Message);
+            }
         }
         _watchers.Clear();
         _watcherDebounce?.Dispose();

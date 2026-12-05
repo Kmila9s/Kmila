@@ -35,8 +35,20 @@ public sealed record FlowDecision(IReadOnlyList<FlowBranch> Branches) : FlowNode
 /// <summary>One alternative of a switch: its choices as written (<c>others</c>) and body.</summary>
 public sealed record FlowCase(string Label, bool IsOthers, IReadOnlyList<FlowNode> Body);
 
-/// <summary><c>case</c>: its selector as written and alternatives.</summary>
-public sealed record FlowSwitch(string Selector, IReadOnlyList<FlowCase> Cases) : FlowNode;
+/// <summary><c>case</c>: its selector as written (null when it cannot be read back) and alternatives.</summary>
+public sealed record FlowSwitch(string? Selector, IReadOnlyList<FlowCase> Cases) : FlowNode;
+
+/// <summary>Text helpers shared by the flow renderers.</summary>
+internal static class FlowText
+{
+    /// <summary><paramref name="s"/> on one line (runs of blanks as one space), cut to <paramref name="max"/> characters with an ellipsis.</summary>
+    public static string Truncate(string s, int max = 64)
+    {
+        if (string.IsNullOrEmpty(s)) return s;
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
+        return s.Length <= max ? s : s[..(max - 1)] + "…";
+    }
+}
 
 /// <summary>The kind of a loop.</summary>
 public enum FlowLoopKind

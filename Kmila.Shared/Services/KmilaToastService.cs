@@ -1,4 +1,5 @@
 using BlazorBootstrap;
+using Microsoft.Extensions.Logging;
 
 namespace Kmila.Shared.Services;
 
@@ -35,7 +36,7 @@ public sealed class KmilaToastItem
 /// continue to compile after a single `_Imports.razor` swap. The KmilaToastHost
 /// component subscribes to OnChange and re-renders the toast stack with the
 /// project's glass design.
-public sealed class KmilaToastService
+public sealed class KmilaToastService(ILogger<KmilaToastService> logger)
 {
     /// <summary>Raised whenever the toast collection changes, so hosts can re-render.</summary>
     public event Action? OnChange;
@@ -55,6 +56,20 @@ public sealed class KmilaToastService
     /// inline `new ToastMessage(...)` callers funnel through here unchanged.
     public void Notify(ToastMessage msg)
         => Show(MapLevel(msg.Type), msg.Message ?? string.Empty, msg.Title);
+
+    /// <summary>
+    /// Reports an operation that failed with an exception (rule 25): the toast's title says what
+    /// failed (<paramref name="operation"/>, already translated), its body names the object it
+    /// failed on and the reason, and the exception goes to the log with its stack trace.
+    /// </summary>
+    /// <param name="operation">What failed, as the user reads it ("Could not save the file").</param>
+    /// <param name="ex">The failure; its message is the reason shown.</param>
+    /// <param name="subject">The file, project, link… the operation worked on, when there is one.</param>
+    public void Failure(string operation, Exception ex, string? subject = null)
+    {
+        logger.LogError(ex, "[UI] {Operation} ({Subject}): {Reason}", operation, subject ?? "-", ex.Message);
+        Show(KmilaToastLevel.Danger, subject is null ? ex.Message : $"{subject}: {ex.Message}", operation, durationMs: 10000);
+    }
 
     /// <summary>Adds a toast with the given level and schedules its auto-dismiss.</summary>
     /// <param name="level">Severity level controlling styling.</param>

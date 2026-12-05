@@ -58,11 +58,13 @@ public partial class App : Application
                 _ = Task.Run(async () =>
                 {
                     try { await host.StopAsync(); }
-                    catch { /* best-effort */ }
+                    // Best-effort at exit: the process is closing anyway.
+                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[App] the local API did not stop cleanly at exit: {ex.Message}"); }
                 });
             }
         }
-        catch { /* best-effort teardown */ }
+        // Best-effort teardown.
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[App] the local API host could not be reached at exit: {ex.Message}"); }
 #endif
     }
 
@@ -98,10 +100,12 @@ public partial class App : Application
 
                     await host.StartAsync(port, lan, CancellationToken.None);
                 }
-                catch { /* best-effort restart */ }
+                // Best-effort restart: the Settings toggle retries.
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[App] the local API could not be restarted on resume: {ex.Message}"); }
             });
         }
-        catch { /* best-effort */ }
+        // Best-effort: the Settings toggle retries.
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[App] the local API restart on resume could not be scheduled: {ex.Message}"); }
     }
 #endif
 }

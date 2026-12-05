@@ -1190,14 +1190,12 @@
 
     private async Task ExportCanvasSvg()
     {
-        try { await JS.InvokeAsync<bool>("kmilaCanvasExportSvg", ".kviz-canvas", BuildCanvasFilename("svg")); }
-        catch { /* JS not ready — offer no-op; retry on next click */ }
+        await SafeJs.TryInvokeAsync<bool>("kmilaCanvasExportSvg", ".kviz-canvas", BuildCanvasFilename("svg"));
     }
 
     private async Task ExportCanvasPng()
     {
-        try { await JS.InvokeAsync<bool>("kmilaCanvasExportPng", ".kviz-canvas", BuildCanvasFilename("png")); }
-        catch { /* JS not ready — offer no-op; retry on next click */ }
+        await SafeJs.TryInvokeAsync<bool>("kmilaCanvasExportPng", ".kviz-canvas", BuildCanvasFilename("png"));
     }
 
     // §6 Item 2 (2026-07-26) — PDF export via vendored jspdf 2.5.2.
@@ -1205,8 +1203,7 @@
     // single-page PDF at native canvas dimensions.
     private async Task ExportCanvasPdf()
     {
-        try { await JS.InvokeAsync<bool>("kmilaCanvasExportPdf", ".kviz-canvas", BuildCanvasFilename("pdf")); }
-        catch { /* JS not ready — offer no-op; retry on next click */ }
+        await SafeJs.TryInvokeAsync<bool>("kmilaCanvasExportPdf", ".kviz-canvas", BuildCanvasFilename("pdf"));
     }
 
     // §6 Item 4 (2026-07-05) — zoom-to-fit uses the shared pan-zoom lib's
@@ -1234,8 +1231,7 @@
     private async Task ZoomToFit()
     {
         if (_panZoomId <= 0) return;
-        try { await JS.InvokeVoidAsync("kmilaPanZoomFit", _panZoomId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFit", _panZoomId);
     }
 
     private async Task FocusWidget(KvizComponent c)
@@ -1247,13 +1243,9 @@
         // widget comfortably inside the viewport.
         const int approxW = 220;
         const int approxH = 140;
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaPanZoomFocus", _panZoomId,
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFocus", _panZoomId,
                 c.Position.X, c.Position.Y, approxW, approxH,
                 new { padding = 60 });
-        }
-        catch { }
         _selectedId = c.Id;
     }
 
@@ -1317,7 +1309,7 @@
                 StateHasChanged();
             }
         }
-        catch { /* JS not ready — no-op; user can retry */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaCanvasRecordStart")) { /* JS not ready — no-op; user can retry */ }
     }
 
     private async Task StopRecording()
@@ -1325,39 +1317,33 @@
         if (_recState != RecState.Recording) return;
         _recState = RecState.Stopping;
         StateHasChanged();
-        try { await JS.InvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStop", _recSessionId); }
-        catch { }
-        finally
-        {
-            _recPoll?.Dispose();
-            _recPoll = null;
-            _recState = RecState.Idle;
-            _recSessionId = -1;
-            _recElapsedMs = 0;
-            await InvokeAsync(StateHasChanged);
-        }
+        await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStop", _recSessionId);
+        _recPoll?.Dispose();
+        _recPoll = null;
+        _recState = RecState.Idle;
+        _recSessionId = -1;
+        _recElapsedMs = 0;
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task PollRecordStatus()
     {
         if (_recState != RecState.Recording) return;
-        try
+        var s = await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStatus", _recSessionId);
+        // No status (the call failed, already logged): the next poll asks again.
+        if (s.ValueKind != System.Text.Json.JsonValueKind.Object) return;
+        if (s.TryGetProperty("elapsedMs", out var em)) _recElapsedMs = em.GetInt32();
+        if (s.TryGetProperty("capMs", out var cm)) _recCapMs = cm.GetInt32();
+        if (s.TryGetProperty("state", out var st) && st.GetString() == "idle")
         {
-            var s = await JS.InvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStatus", _recSessionId);
-            if (s.TryGetProperty("elapsedMs", out var em)) _recElapsedMs = em.GetInt32();
-            if (s.TryGetProperty("capMs", out var cm)) _recCapMs = cm.GetInt32();
-            if (s.TryGetProperty("state", out var st) && st.GetString() == "idle")
-            {
-                // JS-side hard-cap force-stopped us — resync UI.
-                _recPoll?.Dispose();
-                _recPoll = null;
-                _recState = RecState.Idle;
-                _recSessionId = -1;
-                _recElapsedMs = 0;
-            }
-            await InvokeAsync(StateHasChanged);
+            // JS-side hard-cap force-stopped us — resync UI.
+            _recPoll?.Dispose();
+            _recPoll = null;
+            _recState = RecState.Idle;
+            _recSessionId = -1;
+            _recElapsedMs = 0;
         }
-        catch { }
+        await InvokeAsync(StateHasChanged);
     }
 
     private static string FormatElapsed(int elapsedMs, int capMs)
@@ -1381,15 +1367,12 @@
     protected override async Task OnInitializedAsync()
     {
         Traductor.StaticOnLangChanged += OnLanguageChanged;
-        try
-        {
-            var raw = await DbContext.GetSettingAsync(AppSettings.KEY_VISUAL_RING_BUFFER);
-            if (int.TryParse(raw, out var rb) && rb >= 256 && rb <= 16384)
-                _settingsRingBuffer = rb;
-            _initialValues = Kmila.Shared.Services.StimulusOptions.ParsePolicyOrLrm(
-                await DbContext.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES));
-        }
-        catch { }
+        // GetSettingAsync logs a read failure and returns null: the defaults stay.
+        var raw = await DbContext.GetSettingAsync(AppSettings.KEY_VISUAL_RING_BUFFER);
+        if (int.TryParse(raw, out var rb) && rb >= 256 && rb <= 16384)
+            _settingsRingBuffer = rb;
+        _initialValues = Kmila.Shared.Services.StimulusOptions.ParsePolicyOrLrm(
+            await DbContext.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES));
     }
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
@@ -1412,7 +1395,7 @@
                     _autoPausedByTabHide = true;
                     // Hidden tab keeps the AudioContext alive, so silence the
                     // buzzers now instead of droning in the background.
-                    try { await JS.InvokeVoidAsync("kmilaAudio.stopAll"); } catch { }
+                    await SafeJs.TryInvokeVoidAsync("kmilaAudio.stopAll");
                 }
             }
             else if (_autoPausedByTabHide)
@@ -1526,7 +1509,7 @@
         {
             if (f.PortValues.TryGetValue(p.Name, out var v))
             {
-                try { p.Value = v; } catch { }
+                p.Value = v;
             }
         }
     }
@@ -1569,7 +1552,9 @@
             if (_kvizFile != null)
             {
                 var content = (await ProjectFilesRepo.ReadFileContentAsync(_kvizFile, _project)).Content;
-                _doc = KvizSerializer.Deserialize(content ?? "") ?? FreshDoc();
+                if (!KvizSerializer.TryRead(content ?? "", out var loaded, out var kvizError) && kvizError is not null)
+                    ToastService.Failure(Traductor.T("ERR_OP_READ_KVIZ"), kvizError, _kvizFile.FileName);
+                _doc = loaded ?? FreshDoc();
                 // Baseline against what's on disk before sanitize touches
                 // the doc — that way if Sanitize prunes stale bindings, the
                 // resulting in-memory state is legitimately dirty and the
@@ -1757,8 +1742,7 @@
         // needs a user-gestured resume() before iOS Safari + Android
         // WebView will actually play. Idempotent + safe on browsers
         // without WebAudio.
-        try { await JS.InvokeVoidAsync("kmilaAudio.unlock"); }
-        catch { /* JS not ready during prerender / no-audio browser */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaAudio.unlock");
         await ParseEntityAsync();
         if (_ir == null) return;
         _coord?.Dispose();
@@ -1832,13 +1816,10 @@
         coord.Stop();
         // Silence any buzzer immediately — the sim has halted, so no more
         // frames will arrive to switch tones off on their own.
-        try { await JS.InvokeVoidAsync("kmilaAudio.stopAll"); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaAudio.stopAll");
         StopRepaintTicker();
-        try
-        {
-            await Task.WhenAny(coord.WaitForStopAsync(), Task.Delay(2000));
-        }
-        catch { }
+        // WhenAny never throws: a stop that faults or takes longer than 2 s just ends the wait.
+        await Task.WhenAny(coord.WaitForStopAsync(), Task.Delay(2000));
         StateHasChanged();
     }
 
@@ -2898,7 +2879,7 @@
                     }
                 }
             }
-            catch { /* JS not ready — stay OFF (safe default) */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* JS not ready — stay OFF (safe default) */ }
         }
 
         if (!_panZoomAttached)
@@ -2924,40 +2905,33 @@
                     });
                 _panZoomAttached = _panZoomId > 0;
             }
-            catch { /* JS not ready during prerender / SSR — retry next pass */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaAttachPanZoom")) { /* JS not ready during prerender / SSR — retry next pass */ }
         }
 
         if (_pendingPanZoomInvalidate && _panZoomId > 0)
         {
             _pendingPanZoomInvalidate = false;
-            try { await JS.InvokeVoidAsync("kmilaPanZoomInvalidateBounds", _panZoomId); }
-            catch { /* JS not ready — the ResizeObserver on the wrap picks up the growth anyway */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaPanZoomInvalidateBounds", _panZoomId);
         }
 
         if (_pendingPropsScroll is not null)
         {
             var id = _pendingPropsScroll;
             _pendingPropsScroll = null;
-            try
-            {
-                await JS.InvokeVoidAsync("kmilaVisualEnsurePropsVisible", id);
-            }
-            catch { /* JS not ready during prerender / SSR paths */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaVisualEnsurePropsVisible", id);
         }
     }
 
     private async Task ZoomBy(double factor)
     {
         if (_panZoomId <= 0) return;
-        try { await JS.InvokeVoidAsync("kmilaPanZoomZoom", _panZoomId, factor); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomZoom", _panZoomId, factor);
     }
 
     private async Task ResetZoom()
     {
         if (_panZoomId <= 0) return;
-        try { await JS.InvokeVoidAsync("kmilaPanZoomReset", _panZoomId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
     }
 
     private async Task ToggleFullscreen()
@@ -2969,12 +2943,8 @@
         // rerun so the content doesn't leave gaps or slip off-viewport.
         if (_panZoomId > 0)
         {
-            try
-            {
-                await Task.Yield();  // let the class flip commit first
-                await JS.InvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
-            }
-            catch { }
+            await Task.Yield();  // let the class flip commit first
+            await SafeJs.TryInvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
         }
     }
 
@@ -3025,8 +2995,7 @@
         _coord?.Dispose();
         if (_panZoomId > 0)
         {
-            try { _ = JS.InvokeVoidAsync("kmilaDetachPanZoom", _panZoomId).AsTask(); }
-            catch { }
+            _ = SafeJs.TryInvokeVoidAsync("kmilaDetachPanZoom", _panZoomId);
             _panZoomId = -1;
             _panZoomAttached = false;
         }

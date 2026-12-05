@@ -60,6 +60,8 @@ public static class CaseSimulation
         TimeScale = spec.TimeScale,
         Duration = spec.DurationNs,
         SystemClockMhz = spec.SystemClockMhz,
+        // The cases compare with GHDL: run with its run-time checks (rule 26).
+        Strict = true,
     };
 
     /// <summary>

@@ -56,7 +56,11 @@ public sealed class SandboxProjectStore
     {
         if (!_projects.TryRemove(id, out var proj)) return false;
         try { if (Directory.Exists(proj.Path)) Directory.Delete(proj.Path, recursive: true); }
-        catch { /* best-effort cleanup; the API caller already considers this gone */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The API caller already considers the project gone; the reaper retries the folder later.
+            System.Diagnostics.Trace.TraceWarning($"[Sandbox] the folder of project {id} ({proj.Path}) could not be deleted: {ex.Message}");
+        }
         return true;
     }
 
@@ -105,7 +109,11 @@ public sealed class SandboxProjectStore
                 Directory.Delete(dir, recursive: true);
                 reaped++;
             }
-            catch { /* best-effort; skip on any IO issue */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Skipped this sweep; retried on the next one.
+                System.Diagnostics.Trace.TraceWarning($"[Sandbox] the stale folder {dir} could not be reaped: {ex.Message}");
+            }
         }
         return reaped;
     }

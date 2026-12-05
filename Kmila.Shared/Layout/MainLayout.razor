@@ -28,6 +28,7 @@
    is unused inside the component but the @inject side-effect is what
    we want — DI instantiates it once per circuit / app session. *@
 @inject AutoErrorReporter AutoErrorReporter
+@inject Microsoft.Extensions.Logging.ILogger<MainLayout> Logger
 @* Same pattern for the simulation coordinator: its constructor wires
    ProgramBuilder.OnProgressAdvanced + OnSimulationEnded into Sim, and
    that bridge has to stay live whether or not the Editor page is
@@ -115,13 +116,10 @@ else
         // first sim has a chance to fire. Default off — see ReplayState for
         // the memory rationale. The setting page mutates the same property +
         // re-persists; we only read here.
-        try
-        {
-            var raw = await DbContext.GetSettingAsync(AppSettings.KEY_LIVE_REPLAY_DURING_RUN);
-            Replay.LiveReplayDuringRun =
-                string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase);
-        }
-        catch { /* missing key / DB blip — keep the default-off behaviour */ }
+        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+        var raw = await DbContext.GetSettingAsync(AppSettings.KEY_LIVE_REPLAY_DURING_RUN);
+        Replay.LiveReplayDuringRun =
+            string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase);
 
         // Mark loading complete - this ensures children render after translations are ready
         // Without this, components would display keys like "HOME_FEATURE_PROTOTYPING" instead of translated text
@@ -157,17 +155,18 @@ else
         Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
         try { await TryFireTourForCurrentRouteAsync(); }
-        catch { /* tour is non-essential */ }
+        catch (Exception ex)
+        {
+            // The tour is optional: the page works without it.
+            Logger.LogWarning(ex, "[Tour] the tour for {Route} could not start: {Reason}", NavigationManager.Uri, ex.Message);
+        }
 
         // Occasional satisfaction-survey invite. Low per-navigation probability
         // on top of the component's own 24h rate-limit + dismiss/answered flags,
         // so it stays rare and never nags. Non-blocking corner card.
-        try
-        {
-            if (_satisfactionPrompt != null)
-                await _satisfactionPrompt.TryShowAsync(0.12);
-        }
-        catch { /* survey prompt is non-essential */ }
+        // TryShowAsync only reads and writes settings, which log their own failure and never throw.
+        if (_satisfactionPrompt != null)
+            await _satisfactionPrompt.TryShowAsync(0.12);
     }
 
     private SatisfactionPrompt? _satisfactionPrompt;
@@ -249,7 +248,7 @@ else
             await JS.InvokeVoidAsync("kmilaTutorial.startWhenReady",
                 stepsPayload, labels, options);
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaTutorial.hasSeen"))
         {
             // Tour engine not loaded, JS interop blocked, etc. Silent.
         }
@@ -260,8 +259,7 @@ else
     /// the JS engine owns; silent if storage is unavailable.</summary>
     private async Task MarkTourSeenAsync(string storageKey)
     {
-        try { await JS.InvokeVoidAsync("localStorage.setItem", storageKey, "1"); }
-        catch { /* storage blocked — the session-level fallback still de-dupes */ }
+        await SafeJs.TryInvokeVoidAsync("localStorage.setItem", storageKey, "1");
     }
 
 

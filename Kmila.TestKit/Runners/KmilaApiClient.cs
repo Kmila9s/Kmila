@@ -32,8 +32,8 @@ public sealed class KmilaApiClient : IDisposable
     {
         // A probe: «not reachable» is its answer (the caller names the URL it tried).
         try { return (await _http.GetAsync(_base + "/health", ct)).IsSuccessStatusCode; }
-        catch (HttpRequestException) { return false; }
-        catch (TaskCanceledException) { return false; }
+        catch (HttpRequestException) { /* the API is not reachable: reported as not ready */ return false; }
+        catch (TaskCanceledException) { /* no answer in time: reported as not ready */ return false; }
     }
 
     /// <summary>The host's live OpenAPI document (<c>/openapi/v1.json</c>), or null when it does not serve one.</summary>

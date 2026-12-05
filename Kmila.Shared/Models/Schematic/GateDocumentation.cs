@@ -201,6 +201,12 @@ public static class GateDocumentation
             "GATE_BUF_NOTE"
         ),
 
+        [CellKind.CONCAT] = new Entry(
+            "GATE_CONCAT_TITLE", "GATE_CONCAT_SUMMARY", "GATE_CONCAT_DESC",
+            null,
+            "y <= a & b;"
+        ),
+
         // ─── Storage / control ───────────────────────────────────
 
         [CellKind.MUX] = new Entry(

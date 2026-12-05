@@ -135,7 +135,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_CREATE_PROJECT"), ex, _project?.Name);
         }
         finally
         {

@@ -69,6 +69,13 @@ public interface IHdlFrontend
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The value <paramref name="text"/> (a stimulus or an initial value from the UI, the API or the
+    /// CLI, written in this language) for <paramref name="signal"/>, or for its <paramref name="part"/>
+    /// (v3.2.5 D3: text becomes a value only in the front-end; the engine takes values).
+    /// </summary>
+    IrValue ParseValue(IrSignal signal, IrPath? part, string text);
+
+    /// <summary>
     /// Flattens the hierarchy rooted at unit <paramref name="entry"/> of the design
     /// in <paramref name="files"/> (analysis order) into one source text, or null
     /// when the top's own file can be parsed as is (or the language has no elaborator).
@@ -144,6 +151,8 @@ public sealed class ParsedUnit
         if (LineMap is null) return;
         if (error?.SourceException is Parser.Models.ParserException parseError)
             _error = ExceptionDispatchInfo.Capture(LineMap.Relocate(parseError));
+        else if (error?.SourceException is Parser.Repositories.TokenStream.StreamerException streamError)
+            _error = ExceptionDispatchInfo.Capture(LineMap.Relocate(streamError));
         for (int i = 0; i < diagnostics.Count; i++) diagnostics[i] = LineMap.Relocate(diagnostics[i]);
     }
 

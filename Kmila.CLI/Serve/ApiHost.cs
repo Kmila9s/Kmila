@@ -50,8 +50,8 @@ public sealed class ApiHost
             {
                 HttpListenerContext ctx;
                 try { ctx = await listener.GetContextAsync().ConfigureAwait(false); }
-                catch (HttpListenerException) { break; }
-                catch (ObjectDisposedException) { break; }
+                catch (HttpListenerException) { /* the listener was stopped (Ctrl+C): the accept loop ends */ break; }
+                catch (ObjectDisposedException) { /* the listener was disposed: the accept loop ends */ break; }
 
                 _ = Task.Run(async () =>
                 {

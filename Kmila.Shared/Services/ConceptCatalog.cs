@@ -135,8 +135,13 @@ public class ConceptCatalog
             using var reader = new StreamReader(stream);
             return await reader.ReadToEndAsync();
         }
-        catch
+        catch (Exception ex) when (ContentFiles.IsMissing(ex))
         {
+            return null;   // absent (a translation falls back to English)
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[ConceptCatalog] {Path} exists but could not be read: {Reason}", path, ex.Message);
             return null;
         }
     }
@@ -172,8 +177,13 @@ public class ConceptCatalog
                     AllowTrailingCommas = true
                 });
         }
-        catch
+        catch (Exception ex) when (ContentFiles.IsMissing(ex))
         {
+            return null;   // absent (a translation falls back to English)
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[ConceptCatalog] {Path} exists but could not be read: {Reason}", path, ex.Message);
             return null;
         }
     }

@@ -201,13 +201,12 @@
         {
             _selfRef = DotNetObjectReference.Create(this);
             try { _bindToken = await JS.InvokeAsync<int>("kmilaLessonIndex.bind", _selfRef); }
-            catch { /* prerender / script not loaded — shortcut just won't work */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaLessonIndex.bind")) { /* prerender / script not loaded — shortcut just won't work */ }
         }
         if (_focusOnRender && _open)
         {
             _focusOnRender = false;
-            try { await JS.InvokeVoidAsync("kmilaLessonIndex.opened"); }
-            catch { /* fine */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaLessonIndex.opened");
         }
     }
 
@@ -215,8 +214,7 @@
     {
         if (_selfRef != null)
         {
-            try { await JS.InvokeVoidAsync("kmilaLessonIndex.unbind", _bindToken); }
-            catch { /* circuit gone — fine */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaLessonIndex.unbind", _bindToken);
             _selfRef.Dispose();
         }
     }

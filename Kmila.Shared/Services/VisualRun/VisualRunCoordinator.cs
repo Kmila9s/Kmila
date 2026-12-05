@@ -29,6 +29,8 @@ namespace Kmila.Shared.Services.VisualRun;
 public sealed class VisualRunCoordinator : IDisposable
 {
     private readonly IrDesign _design;
+    // Reads the widgets' values (text) for the design's ports (v3.2.5 D3).
+    private readonly Kmila.Frontend.IHdlFrontend _frontend;
 
     /// <summary>The file the design was read from, as run errors name it (<c>&lt;design&gt;.vhdl</c> when null).</summary>
     public string? SourceName { get; set; }
@@ -129,6 +131,7 @@ public sealed class VisualRunCoordinator : IDisposable
     public VisualRunCoordinator(IrDesign design, int ringCapacity = 2000, IEnumerable<string>? userDrivenPorts = null, Traductor? traductor = null)
     {
         _design = design ?? throw new ArgumentNullException(nameof(design));
+        _frontend = Kmila.Frontend.Frontends.For(design);
         _traductor = traductor;
         _ports = design.Ports;
         _portsByName = _ports.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
@@ -141,12 +144,12 @@ public sealed class VisualRunCoordinator : IDisposable
     /// <summary>Returns the current value of the named port, or an empty string if not found.</summary>
     /// <param name="portName">Name of the port to read.</param>
     /// <returns>The port's current value as a string, or empty if unknown.</returns>
-    public string LatestPortValue(string portName)
-    {
-        if (_engine is { } engine && _portsByName.TryGetValue(portName, out var port))
-            return engine.Read(port)?.ToString() ?? "";
-        return "";
-    }
+    public string LatestPortValue(string portName) =>
+        _latestPorts is { } latest && latest.TryGetValue(portName, out var value) ? value : "";
+
+    // The ports' values at the start and after each frame: what the UI thread reads, never the engine
+    // itself (the engine writes its store on the loop's thread; a whole snapshot is swapped in at once).
+    private volatile IReadOnlyDictionary<string, string>? _latestPorts;
 
     /// <summary>
     /// Phase 3++ slice-aware read. Accepts a binding string that may carry
@@ -264,10 +267,10 @@ public sealed class VisualRunCoordinator : IDisposable
     {
         try
         {
-            InitializeSignals();
             var engine = new DeltaCycleEngine();
-            engine.Initialize(_design);
+            engine.Initialize(_design, InitializeSignals());
             _engine = engine;
+            _latestPorts = PortValues(engine);
 
             // Phase 1 auto-clock: any IN port whose name reads as a clock
             // (clk / clock / aclk / pclk / clk_*) gets a square wave at
@@ -375,17 +378,23 @@ public sealed class VisualRunCoordinator : IDisposable
 
     // Inputs are driven by the widgets (a released switch drives '0'); every
     // other object starts under the initial-value policy, like a timed run.
-    private void InitializeSignals()
+    // Returns the run's seed.
+    private RunSeed InitializeSignals()
     {
         var widgetDriven = _design.Ports.Where(p => p.PortMode is IrPortMode.In or IrPortMode.InOut).ToList();
         string Released(IrSignal port) => port.Width > 1 ? new string('0', port.Width) : "0";
-        InitialValueSeeder.Seed(_design, InitialValues, widgetDriven, widgetDriven.Select(p => (p, Released(p), (IrPath?)null)));
+        var seed = new RunSeed(InitialValues)
+        {
+            Driven = widgetDriven,
+            Initials = [.. widgetDriven.Select(p => (p, _frontend.ParseValue(p, null, Released(p)), (IrPath?)null))],
+        };
 
         // Seed InputStateMap with current values for every input/inout port
         // so widgets that never write get a deterministic baseline.
         foreach (var port in widgetDriven)
             if (string.IsNullOrEmpty(Inputs.Get(port.Name)))
                 Inputs.Set(port.Name, Released(port));
+        return seed;
     }
 
     private void DrainInputsToPorts(DeltaCycleEngine engine)
@@ -432,10 +441,10 @@ public sealed class VisualRunCoordinator : IDisposable
             {
                 source = bounced;
             }
-            string current = engine.Read(port)?.ToString() ?? "";
+            string current = engine.Read(port).ToString();
             string normalized = NormalizeForPort(port, source);
             // A change is an event: the engine wakes the processes sensitive to the port.
-            if (current != normalized) engine.Deposit(port, normalized);
+            if (current != normalized) engine.Deposit(port, _frontend.ParseValue(port, null, normalized));
         }
 
         // Bounce on ports the user hasn't otherwise driven (no entry in
@@ -449,9 +458,9 @@ public sealed class VisualRunCoordinator : IDisposable
                     continue;
                 if (!_portsByName.TryGetValue(portName, out var port)) continue;
                 if (port.PortMode is not (IrPortMode.In or IrPortMode.InOut)) continue;
-                string current = engine.Read(port)?.ToString() ?? "";
+                string current = engine.Read(port).ToString();
                 string normalized = NormalizeForPort(port, bounced);
-                if (current != normalized) engine.Deposit(port, normalized);
+                if (current != normalized) engine.Deposit(port, _frontend.ParseValue(port, null, normalized));
             }
         }
     }
@@ -477,17 +486,30 @@ public sealed class VisualRunCoordinator : IDisposable
 
     private void SnapshotFrame(ulong tick)
     {
+        if (_engine is not { } engine) return;
+        var ports = PortValues(engine);
+        _latestPorts = ports;
+        Frames.Push(new VisualFrame(tick, ports));
+    }
+
+    /// <summary>Every port's value now, by name (on the engine's thread).</summary>
+    private Dictionary<string, string> PortValues(DeltaCycleEngine engine)
+    {
         var dict = new Dictionary<string, string>(_ports.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var p in _ports)
-            dict[p.Name] = _engine?.Read(p)?.ToString() ?? "";
-        Frames.Push(new VisualFrame(tick, dict));
+            dict[p.Name] = engine.Read(p).ToString();
+        return dict;
     }
 
     /// <summary>Stops the loop, waits briefly for it to finish, and releases engine resources.</summary>
     public void Dispose()
     {
-        try { Stop(); } catch { }
-        try { _loopTask?.Wait(500); } catch { }
+        // Disposal must not throw: a failure to stop or to join the loop is logged and the
+        // engine is released anyway.
+        try { Stop(); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[VisualRun] stopping the run while disposing failed: {ex.GetType().Name}: {ex.Message}"); }
+        try { _loopTask?.Wait(500); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"[VisualRun] the run loop ended with {ex.GetType().Name}: {ex.Message}"); }
         _cts?.Dispose();
         _engine?.Dispose();
     }

@@ -34,6 +34,24 @@ internal static class VhdlLibraryPreparer
     /// library the resolver doesn't know. The build halts deliberately: we
     /// can't guess what the missing library would have contributed.
     /// </exception>
+    /// <summary>
+    /// The <c>use L.…</c> clauses of <paramref name="source"/> whose library has no
+    /// <c>library L;</c> in the file (<c>std</c> and <c>work</c> are implicit): GHDL rejects
+    /// them («no declaration for "l"»); Kmila declares the library implicitly (rule 26).
+    /// Returns the library and the 1-based line of its first such <c>use</c>.
+    /// </summary>
+    public static IEnumerable<(string Library, int Line)> MissingLibraryClauses(string source)
+    {
+        string code = VhdlText.StripLineComments(source);
+        var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "STD", "WORK" };
+        foreach (Match m in LibraryDeclRe.Matches(code))
+            foreach (var raw in m.Groups[1].Value.Split(','))
+                declared.Add(raw.Trim());
+        foreach (Match m in UseClauseRe.Matches(code))
+            if (declared.Add(m.Groups[1].Value))
+                yield return (m.Groups[1].Value, 1 + code.AsSpan(0, m.Groups[1].Index).Count('\n'));
+    }
+
     public static async Task<IReadOnlyList<CompiledLibrary>?> PrepareAsync(
         LibraryCompiler.Services.LibraryCompiler? compiler, IEnumerable<string> sources, CancellationToken ct)
     {
@@ -81,19 +99,8 @@ internal static class VhdlLibraryPreparer
             }
         }
 
-        var missingLibraryDecl = useClauseLibraries
-            .Where(l => !declaredViaLibraryClause.Contains(l))
-            .OrderBy(l => l, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (missingLibraryDecl.Count > 0)
-        {
-            var first = missingLibraryDecl[0];
-            throw new InvalidOperationException(
-                $"`use {first}.…` is missing its `library {first};` declaration. " +
-                "Add the declaration before the `use` clause, or remove the " +
-                "`use` clause if it isn't needed.");
-        }
-
+        // A `use L.…` without `library L;` runs as if the clause were there (rule 26); each
+        // file's analysis reports it at the `use` line (MissingLibraryClauses).
         if (requestedPackages.Count == 0) return null;
 
         var unknown = requestedPackages

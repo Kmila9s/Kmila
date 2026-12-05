@@ -59,6 +59,7 @@ public static class PracticeOracle
                 TotalNs = totalNs,
                 SystemClockMhz = test.SystemClockMhz,
                 PortMoments = test.Inputs,
+                Strict = true,   // compared with GHDL (rule 26)
             });
             if (run.EngineError != null) return new OracleResult(test.Id, false, null, "kmila: " + run.EngineError);
 
@@ -83,7 +84,7 @@ public static class PracticeOracle
         }
         finally
         {
-            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { Directory.Delete(dir, recursive: true); } catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException) { /* a leftover temporary folder is harmless */ }
         }
     }
 }

@@ -83,8 +83,10 @@ public class KmilaConfiguration
             };
             return JsonSerializer.Deserialize<KmilaConfiguration>(json, options);
         }
-        catch
+        catch (JsonException ex)
         {
+            // An invalid kmila.json reads as "no configuration"; the reason is logged.
+            System.Diagnostics.Trace.TraceWarning($"[KmilaConfiguration] kmila.json is not valid (line {ex.LineNumber}): {ex.Message}");
             return null;
         }
     }

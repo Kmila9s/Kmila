@@ -293,63 +293,50 @@
     /// </summary>
     private async Task ReportEntryAsync(AppLogEntry entry)
     {
-        try
+        // IExternalLinkOpener logs a link it cannot open and never throws; building the report text cannot fail.
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Level: {entry.Level}");
+        sb.AppendLine($"Category: {entry.Category}");
+        sb.AppendLine($"Timestamp: {entry.Timestamp:O}");
+        sb.AppendLine($"Message: {entry.Message}");
+        if (!string.IsNullOrEmpty(entry.Exception))
         {
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"Level: {entry.Level}");
-            sb.AppendLine($"Category: {entry.Category}");
-            sb.AppendLine($"Timestamp: {entry.Timestamp:O}");
-            sb.AppendLine($"Message: {entry.Message}");
-            if (!string.IsNullOrEmpty(entry.Exception))
-            {
-                sb.AppendLine();
-                sb.AppendLine("Exception:");
-                sb.AppendLine(entry.Exception);
-            }
+            sb.AppendLine();
+            sb.AppendLine("Exception:");
+            sb.AppendLine(entry.Exception);
+        }
 
-            var body  = FeedbackHelper.BuildDiagnostics(Traductor.Lang ?? "en",
-                                                        logContext: sb.ToString());
-            var title = $"[{entry.Level}] {entry.Message}";
-            var url   = FeedbackHelper.BuildIssueUrl(title, body);
-            await Links.OpenAsync(url);
-        }
-        catch
-        {
-            // Ghost-failing a log-report button is better than a toast —
-            // if the browser blocked the popup the user will try again.
-        }
+        var body  = FeedbackHelper.BuildDiagnostics(Traductor.Lang ?? "en",
+                                                    logContext: sb.ToString());
+        var title = $"[{entry.Level}] {entry.Message}";
+        var url   = FeedbackHelper.BuildIssueUrl(title, body);
+        await Links.OpenAsync(url);
     }
 
     /// <summary>Per-entry variant that hands off to the Kmila website form
     /// instead of GitHub. Browser-only handoff — the app sends nothing.</summary>
     private async Task ReportEntryToKmilaAsync(AppLogEntry entry)
     {
-        try
+        // IExternalLinkOpener logs a link it cannot open and never throws; building the report text cannot fail.
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Level: {entry.Level}");
+        sb.AppendLine($"Category: {entry.Category}");
+        sb.AppendLine($"Timestamp: {entry.Timestamp:O}");
+        sb.AppendLine($"Message: {entry.Message}");
+        if (!string.IsNullOrEmpty(entry.Exception))
         {
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"Level: {entry.Level}");
-            sb.AppendLine($"Category: {entry.Category}");
-            sb.AppendLine($"Timestamp: {entry.Timestamp:O}");
-            sb.AppendLine($"Message: {entry.Message}");
-            if (!string.IsNullOrEmpty(entry.Exception))
-            {
-                sb.AppendLine();
-                sb.AppendLine("Exception:");
-                sb.AppendLine(entry.Exception);
-            }
+            sb.AppendLine();
+            sb.AppendLine("Exception:");
+            sb.AppendLine(entry.Exception);
+        }
 
-            var url = FeedbackHelper.BuildKmilaReportUrl(
-                Traductor.Lang ?? "en",
-                title: $"[{entry.Level}] {entry.Message}",
-                message: sb.ToString(),
-                category: string.IsNullOrEmpty(entry.Exception) ? null : "Crash",
-                appVersion: Traductor.T("APP_VERSION"));
-            await Links.OpenAsync(url);
-        }
-        catch
-        {
-            // Same ghost-fail policy as the GitHub report button.
-        }
+        var url = FeedbackHelper.BuildKmilaReportUrl(
+            Traductor.Lang ?? "en",
+            title: $"[{entry.Level}] {entry.Message}",
+            message: sb.ToString(),
+            category: string.IsNullOrEmpty(entry.Exception) ? null : "Crash",
+            appVersion: Traductor.T("APP_VERSION"));
+        await Links.OpenAsync(url);
     }
 
     private async Task ExportLogsAsync()

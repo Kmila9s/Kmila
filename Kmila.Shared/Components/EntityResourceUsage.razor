@@ -113,8 +113,14 @@ else if (ResourceUsage != null)
     /// <summary>True when the figures include the port-mapped sub-components (the whole subtree).</summary>
     private bool Aggregated;
 
+    // The Editor re-renders often (live waveforms): estimate only when the design or the build's hierarchy changes.
+    private object? _lastDesign, _lastHierarchy;
+
     protected override void OnParametersSet()
     {
+        if (ReferenceEquals(_lastDesign, Design) && ReferenceEquals(_lastHierarchy, Builder.Hierarchy)) return;
+        _lastDesign = Design;
+        _lastHierarchy = Builder.Hierarchy;
         ResourceUsage = null;
         _problem = null;
         Aggregated = false;

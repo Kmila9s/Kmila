@@ -173,7 +173,11 @@ public class SimulationCoordinator : IDisposable
                 var proj = await _projects.GetByAsync(projectId);
                 if (!string.IsNullOrWhiteSpace(proj?.Name)) projectName = proj!.Name!;
             }
-            catch { /* fall through with generic title */ }
+            catch (Exception ex)
+            {
+                // The run is titled "Kmila" instead of the project name.
+                _log.LogWarning(ex, "[SimulationCoordinator] project {ProjectId} could not be read for the run title: {Reason}", projectId, ex.Message);
+            }
 
             int signals = wave.Signals.Count;
             string bodyTemplate = _traductor.T("TOAST_SIM_COMPLETE_BODY_FMT");

@@ -47,7 +47,11 @@ public class SignalCursorBus
         foreach (var d in handlers.GetInvocationList())
         {
             try { ((Action)d).Invoke(); }
-            catch { /* one bad subscriber must not block the others */ }
+            catch (Exception ex)
+            {
+                // One bad subscriber must not block the others; it is reported with its handler.
+                System.Diagnostics.Trace.TraceWarning($"[SignalCursorBus] the cursor subscriber {d.Method.DeclaringType?.Name}.{d.Method.Name} failed: {ex}");
+            }
         }
     }
 

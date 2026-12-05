@@ -903,8 +903,7 @@ else
     /// preference — not the shared web DB (that file is one row for everyone).</summary>
     private async Task PersistRenderModeAsync()
     {
-        try { await JS.InvokeVoidAsync("localStorage.setItem", RenderModeStorageKey, _renderMode.ToString()); }
-        catch { /* prerender / storage blocked — the in-memory choice still applies */ }
+        await SafeJs.TryInvokeVoidAsync("localStorage.setItem", RenderModeStorageKey, _renderMode.ToString());
     }
 
     /// <summary>Restores the saved style on first interactive render. Returns
@@ -928,7 +927,7 @@ else
                 return true;
             }
         }
-        catch { /* prerender / storage blocked — keep the default style */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* prerender / storage blocked — keep the default style */ }
         return false;
     }
 
@@ -1030,8 +1029,7 @@ else
     private async Task ToggleAutoReplayAsync()
     {
         _autoReplay = !_autoReplay;
-        try { await JS.InvokeVoidAsync("localStorage.setItem", AutoReplayKey, _autoReplay ? "1" : "0"); }
-        catch { /* storage blocked — the toggle still works for this session */ }
+        await SafeJs.TryInvokeVoidAsync("localStorage.setItem", AutoReplayKey, _autoReplay ? "1" : "0");
     }
 
     private async Task OnReplaySpeedChanged(Microsoft.AspNetCore.Components.ChangeEventArgs e)
@@ -1041,9 +1039,8 @@ else
                 System.Globalization.CultureInfo.InvariantCulture, out var sp))
         {
             Replay.SetReplaySpeed(sp);
-            try { await JS.InvokeVoidAsync("localStorage.setItem", ReplaySpeedKey,
-                sp.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
-            catch { }
+            await SafeJs.TryInvokeVoidAsync("localStorage.setItem", ReplaySpeedKey,
+                sp.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 
@@ -1086,7 +1083,7 @@ else
             }
             StateHasChanged();
         }
-        catch { /* prerender / storage blocked — defaults are fine */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* prerender / storage blocked — defaults are fine */ }
     }
 
     // #3: per-render caches of which cells/wires are "executing" this delta,
@@ -1145,12 +1142,8 @@ else
             ? _focusContextNets.Select(id => _netById.TryGetValue(id, out var n) ? n.Name : "")
                 .Where(s => s.Length > 0).ToArray()
             : System.Array.Empty<string>();
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaSchematicActivity", ".schematic-svg",
+        await SafeJs.TryInvokeVoidAsync("kmilaSchematicActivity", ".schematic-svg",
                 _debugFocusActive, activeCells, activeNets, ctxCells, ctxNets);
-        }
-        catch { /* JS not ready / circuit gone */ }
     }
 
     private void RefreshActiveStepCache()
@@ -1265,8 +1258,7 @@ else
             if (_needsRefit && _panZoomId > 0)
             {
                 _needsRefit = false;
-                try { await JS.InvokeVoidAsync("kmilaPanZoomFit", _panZoomId); }
-                catch { /* JS not ready (prerender / sandbox) */ }
+                await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFit", _panZoomId);
             }
             return;
         }
@@ -1308,7 +1300,7 @@ else
                 _annInteropAttached = true;
             }
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaDetachPanZoom"))
         {
             // Prerender or sandboxed iframe — gestures simply unavailable until
             // the page is interactive again. Toolbar zoom keeps working.
@@ -1475,10 +1467,9 @@ else
 
     private async Task ClearLiveActivityJsAsync()
     {
-        try { await JS.InvokeVoidAsync("kmilaSchematicActivity", ".schematic-svg", false,
+        await SafeJs.TryInvokeVoidAsync("kmilaSchematicActivity", ".schematic-svg", false,
             System.Array.Empty<string>(), System.Array.Empty<string>(),
-            System.Array.Empty<string>(), System.Array.Empty<string>()); }
-        catch { }
+            System.Array.Empty<string>(), System.Array.Empty<string>());
     }
 
     /// <summary>
@@ -1548,7 +1539,7 @@ else
                 await JS.InvokeVoidAsync("kmilaPanZoomZoom", _panZoomId, factor);
                 return;
             }
-            catch { /* JS not ready (prerender / sandbox) — fall through */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaPanZoomZoom")) { /* JS not ready (prerender / sandbox) — fall through */ }
         }
         // No-JS fallback: scale the rendered SVG box directly.
         _zoom = Math.Clamp(_zoom * factor, 0.25, 4.0);
@@ -1565,8 +1556,7 @@ else
         // Reset the JS gesture state too so this is a real "back to default".
         if (_panZoomId > 0)
         {
-            try { await JS.InvokeVoidAsync("kmilaPanZoomReset", _panZoomId); }
-            catch { /* JS not ready (prerender / sandbox) — toolbar reset still applied */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
         }
         StateHasChanged();
     }
@@ -1893,7 +1883,7 @@ else
             var json = System.Text.Json.JsonSerializer.Serialize(_annotations);
             await JS.InvokeVoidAsync("localStorage.setItem", key, json);
         }
-        catch { /* prerender / storage blocked — the in-memory cards still apply */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.setItem")) { /* prerender / storage blocked — the in-memory cards still apply */ }
     }
 
     // Default spawn point: centre of the canvas, nudged per card so they fan out.
@@ -2065,13 +2055,15 @@ else
     /// around an internal net so the named entity port appears as a
     /// distinct wire in the diagram. They carry no logical work, so
     /// outside the Naive view (which is the educational/literal one)
-    /// we hide them and stitch the bypass wires below.
+    /// we hide them and stitch the bypass wires below. Only a one-input
+    /// BUF is a rename: a two-input one (a write into part of a value,
+    /// <c>Op=insert</c>) stays drawn, or its second input would be lost.
     /// </summary>
     private bool IsCellHidden(string cellId)
     {
         if (_mode == ViewMode.Naive) return false;
         if (!_cellById.TryGetValue(cellId, out var cell)) return false;
-        return cell.Kind == CellKind.BUF;
+        return cell.Kind == CellKind.BUF && cell.Inputs.Count == 1;
     }
 
     /// <summary>
@@ -2102,10 +2094,8 @@ else
         {
             if (cell.Kind != CellKind.BUF) continue;
             if (!IsCellHidden(cell.Id)) continue;
-            // BUF has exactly one D input and one Y output by
-            // construction — guard defensively anyway in case the
-            // synthesiser ever emits a malformed BUF.
-            if (cell.Inputs.Count == 0 || cell.Outputs.Count == 0) continue;
+            // A hidden BUF has exactly one input (IsCellHidden) and one output.
+            if (cell.Outputs.Count == 0) continue;
             var inNetId = cell.Inputs[0].NetId;
             var outNetId = cell.Outputs[0].NetId;
             var inWire = _layout.Wires.FirstOrDefault(w =>
@@ -2895,7 +2885,7 @@ else
         catch (Exception ex)
         {
             Logger.LogError(ex, "[SchematicViewer] Export download failed");
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex);
         }
     }
 
@@ -2969,12 +2959,12 @@ else
         if (_panZoomId > 0)
         {
             try { _ = JS.InvokeVoidAsync("kmilaDetachPanZoom", _panZoomId).AsTask(); }
-            catch { /* circuit gone */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaDetachPanZoom")) { /* circuit gone */ }
         }
         if (_annInteropAttached)
         {
             try { _ = JS.InvokeVoidAsync("kmilaDetachAnnotations", ".schematic-viewer__body").AsTask(); }
-            catch { /* circuit gone */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaDetachAnnotations")) { /* circuit gone */ }
         }
         _annDotNetRef?.Dispose();
     }

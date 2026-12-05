@@ -30,6 +30,8 @@ public static class StimulusBuilder
         string? sourceName = null)
     {
         ArgumentNullException.ThrowIfNull(design);
+        // Values arrive as text (UI, API, CLI): the design's front-end reads them (v3.2.5 D3).
+        var frontend = Kmila.Frontend.Frontends.For(design);
 
         // Stimuli and clock edges, in femtoseconds (exact: the engine has no tick to round to).
         var timedStimuli = new List<(long Fs, IrSignal Signal, string Value, IrPath? Part)>();
@@ -91,7 +93,7 @@ public static class StimulusBuilder
         ulong durationFs = Math.Max(1UL, (ulong)totalNs * (ulong)PhysicalTime.FsPerNs);
 
         var stimuli = timedStimuli
-            .Select(st => new StimulusEvent { AtFs = (ulong)Math.Max(0, st.Fs), Signal = st.Signal, Value = st.Value, Part = st.Part })
+            .Select(st => new StimulusEvent { AtFs = (ulong)Math.Max(0, st.Fs), Signal = st.Signal, Value = frontend.ParseValue(st.Signal, st.Part, st.Value), Part = st.Part })
             .OrderBy(st => st.AtFs)
             .ToList();
         var clocks = clockSpecs
@@ -104,7 +106,7 @@ public static class StimulusBuilder
         {
             if (design.ResolvePort(name) is not { } target)
                 throw new InvalidOperationException($"initial value for unknown port \"{name}\"");
-            portInitials.Add(new StimulusEvent { Signal = target.Port, Value = value, Part = target.Part });
+            portInitials.Add(new StimulusEvent { Signal = target.Port, Value = frontend.ParseValue(target.Port, target.Part, value), Part = target.Part });
         }
 
         return new SimulationConfig

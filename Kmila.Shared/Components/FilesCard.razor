@@ -711,7 +711,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_SET_ENTRY"), ex, file.FileName);
         }
     }
 
@@ -817,14 +817,14 @@
     private async Task OnFileDragStartAsync(int id)
     {
         _draggedFileId = id;
-        try { await JS.InvokeVoidAsync("kmilaSetFileDrag", id); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaSetFileDrag", id);
     }
 
     private async Task OnFileDragEndAsync()
     {
         _draggedFileId = null;
         _dragOverFolder = null;
-        try { await JS.InvokeVoidAsync("kmilaClearFileDrag"); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaClearFileDrag");
     }
 
     private void OnFolderDragOver(string path)
@@ -991,16 +991,12 @@
         // Prefer the JS-stored id — survives re-renders that may have nulled
         // the C# field. Fall back to the field if JS isn't available.
         int? id = _draggedFileId;
-        try
-        {
-            var jsId = await JS.InvokeAsync<int?>("kmilaGetFileDrag");
-            if (jsId.HasValue) id = jsId.Value;
-        }
-        catch { }
+        var jsId = await SafeJs.TryInvokeAsync<int?>("kmilaGetFileDrag");
+        if (jsId.HasValue) id = jsId.Value;
 
         _draggedFileId = null;
         _dragOverFolder = null;
-        try { await JS.InvokeVoidAsync("kmilaClearFileDrag"); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaClearFileDrag");
 
         if (id == null) return;
         var file = _projectFiles.FirstOrDefault(f => f.Id == id.Value);

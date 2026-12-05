@@ -196,7 +196,7 @@
         {
             if (_panZoomId > 0)
             {
-                try { await JS.InvokeVoidAsync("kmilaDetachPanZoom", _panZoomId); } catch { }
+                await SafeJs.TryInvokeVoidAsync("kmilaDetachPanZoom", _panZoomId);
                 _panZoomId = -1;
             }
             // Mermaid converts <pre> → <svg> asynchronously (and lazy-loads its
@@ -211,7 +211,7 @@
                 ".flow-diagram__body",
                 new { targetSelector = "svg", minScale = 0.2, maxScale = 6, fitOnAttach = true });
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaAttachFlowPanZoom"))
         {
             // Prerender or missing helper — zoom simply unavailable until the
             // next render / next toolbar click re-tries via EnsurePanZoomAsync.
@@ -234,14 +234,10 @@
         // block us through the _attaching guard. The user only clicks a toolbar
         // button once the diagram is on screen, so the <svg> exists and
         // kmilaAttachFlowPanZoom binds immediately.
-        try
-        {
-            var id = await JS.InvokeAsync<int>("kmilaAttachFlowPanZoom",
-                ".flow-diagram__body",
-                new { targetSelector = "svg", minScale = 0.2, maxScale = 6, fitOnAttach = true });
-            if (id > 0) _panZoomId = id;
-        }
-        catch { }
+        var id = await SafeJs.TryInvokeAsync<int>("kmilaAttachFlowPanZoom",
+            ".flow-diagram__body",
+            new { targetSelector = "svg", minScale = 0.2, maxScale = 6, fitOnAttach = true });
+        if (id > 0) _panZoomId = id;
         return _panZoomId > 0;
     }
 
@@ -249,21 +245,21 @@
     private async Task Zoom(double factor)
     {
         if (!await EnsurePanZoomAsync()) return;
-        try { await JS.InvokeVoidAsync("kmilaPanZoomZoom", _panZoomId, factor); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomZoom", _panZoomId, factor);
     }
 
     /// <summary>Toolbar reset — back to 1× at the origin.</summary>
     private async Task ResetZoomAsync()
     {
         if (!await EnsurePanZoomAsync()) return;
-        try { await JS.InvokeVoidAsync("kmilaPanZoomReset", _panZoomId); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
     }
 
     /// <summary>Toolbar fit — reframe the whole diagram inside the viewport.</summary>
     private async Task FitAsync()
     {
         if (!await EnsurePanZoomAsync()) return;
-        try { await JS.InvokeVoidAsync("kmilaPanZoomFit", _panZoomId); } catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFit", _panZoomId);
     }
 
     private void OnLangChanged() => InvokeAsync(StateHasChanged);
@@ -275,7 +271,7 @@
         {
             // Fire-and-forget — Dispose can't await, and the JS-side teardown
             // is synchronous from its own perspective (handle map cleanup).
-            try { _ = JS.InvokeVoidAsync("kmilaDetachPanZoom", _panZoomId); } catch { }
+            _ = SafeJs.TryInvokeVoidAsync("kmilaDetachPanZoom", _panZoomId);
             _panZoomId = -1;
         }
     }
@@ -310,7 +306,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex, fileName);
         }
     }
 
@@ -333,7 +329,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex, fileName);
         }
     }
 
@@ -393,7 +389,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex, fileName);
         }
     }
 
@@ -420,14 +416,11 @@
     /// </summary>
     private async Task KickMermaidAsync()
     {
-        try
-        {
-            // Two ticks: first to flush this render, second so the
-            // <pre.mermaid> is in the DOM before we ask mermaid to scan it.
-            await Task.Yield();
-            await JS.InvokeVoidAsync("kmilaMermaidRun");
-        }
-        catch { /* CDN blocked or mermaid not yet loaded — pre.mermaid stays as text */ }
+        // Two ticks: first to flush this render, second so the
+        // <pre.mermaid> is in the DOM before we ask mermaid to scan it.
+        await Task.Yield();
+        // CDN blocked or mermaid not loaded yet: pre.mermaid stays as text (SafeJs logs why).
+        await SafeJs.TryInvokeVoidAsync("kmilaMermaidRun");
     }
 
     /// <summary>

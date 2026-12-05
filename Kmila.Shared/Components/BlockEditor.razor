@@ -186,7 +186,7 @@
                 await JS.InvokeVoidAsync("kmilaBlocklyLoad", _workspaceId, InitialStateJson);
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaBlocklyInit"))
         {
             // JS not available (prerender, very early MAUI WebView boot).
             // The component re-renders once the JS interop is up; the next
@@ -203,22 +203,14 @@
     public async ValueTask<string?> SerializeAsync()
     {
         if (!_mounted) return null;
-        try
-        {
-            return await JS.InvokeAsync<string?>("kmilaBlocklySerialize", _workspaceId);
-        }
-        catch
-        {
-            return null;
-        }
+        return await SafeJs.TryInvokeAsync<string?>("kmilaBlocklySerialize", _workspaceId);
     }
 
     /// <summary>Clear all blocks (the page's "Reset" button calls this).</summary>
     public async ValueTask ClearAsync()
     {
         if (!_mounted) return;
-        try { await JS.InvokeVoidAsync("kmilaBlocklyClear", _workspaceId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocklyClear", _workspaceId);
     }
 
     // Phase G (2026-06-28) — floating toolbar bindings. Each method
@@ -228,20 +220,19 @@
     private async Task UndoAsync()
     {
         if (!_mounted) return;
-        try { await JS.InvokeVoidAsync("kmilaBlocksUndo", _workspaceId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocksUndo", _workspaceId);
     }
     private async Task RedoAsync()
     {
         if (!_mounted) return;
-        try { await JS.InvokeVoidAsync("kmilaBlocksRedo", _workspaceId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocksRedo", _workspaceId);
     }
     private async Task FitAsync()
     {
         if (!_mounted) return;
-        try { await JS.InvokeVoidAsync("kmilaBlocksFit", _workspaceId); _zoomPct = 100; StateHasChanged(); }
-        catch { }
+        if (!await SafeJs.TryInvokeVoidAsync("kmilaBlocksFit", _workspaceId)) return;
+        _zoomPct = 100;
+        StateHasChanged();
     }
 
     // #6 zoom — the floating toolbar's +/- buttons. Each JS call returns the
@@ -253,13 +244,10 @@
     private async Task ZoomAsync(double factor)
     {
         if (!_mounted) return;
-        try
-        {
-            var z = await JS.InvokeAsync<double>("kmilaBlocksZoom", _workspaceId, factor);
-            _zoomPct = (int)System.Math.Round(z * 100);
-            StateHasChanged();
-        }
-        catch { }
+        var z = await SafeJs.TryInvokeAsync<double?>("kmilaBlocksZoom", _workspaceId, factor);
+        if (z is null) return;
+        _zoomPct = (int)System.Math.Round(z.Value * 100);
+        StateHasChanged();
     }
 
     // Export-menu open state + in-flight guard. Blazor-controlled so the
@@ -313,14 +301,7 @@
     public async ValueTask<bool> LoadAsync(string stateJson)
     {
         if (!_mounted || string.IsNullOrWhiteSpace(stateJson)) return false;
-        try
-        {
-            return await JS.InvokeAsync<bool>("kmilaBlocklyLoad", _workspaceId, stateJson);
-        }
-        catch
-        {
-            return false;
-        }
+        return await SafeJs.TryInvokeAsync<bool>("kmilaBlocklyLoad", _workspaceId, stateJson);
     }
 
     /// <summary>
@@ -333,24 +314,16 @@
     public async ValueTask HighlightAsync(IEnumerable<string> blockIds, string cssClass)
     {
         if (!_mounted) return;
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaBlocksHighlight",
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocksHighlight",
                 _workspaceId, blockIds.ToArray(), cssClass);
-        }
-        catch { /* JS not ready — diagnostics will retry on next publish */ }
     }
 
     /// <summary>Remove all instances of <paramref name="cssClass"/> from this workspace.</summary>
     public async ValueTask ClearHighlightAsync(string cssClass)
     {
         if (!_mounted) return;
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaBlocksClearHighlight",
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocksClearHighlight",
                 _workspaceId, cssClass);
-        }
-        catch { }
     }
 
     /// <summary>
@@ -360,8 +333,7 @@
     public async ValueTask ResizeAsync()
     {
         if (!_mounted) return;
-        try { await JS.InvokeVoidAsync("kmilaBlocklyResize", _workspaceId); }
-        catch { }
+        await SafeJs.TryInvokeVoidAsync("kmilaBlocklyResize", _workspaceId);
     }
 
     /// <summary>
@@ -382,8 +354,7 @@
     {
         if (_mounted)
         {
-            try { await JS.InvokeVoidAsync("kmilaBlocklyDispose", _workspaceId); }
-            catch { /* page already unloading */ }
+            await SafeJs.TryInvokeVoidAsync("kmilaBlocklyDispose", _workspaceId);
         }
         _dotnetRef?.Dispose();
         _dotnetRef = null;

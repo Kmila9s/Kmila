@@ -39,119 +39,57 @@ public class ApplicationDbContext : SQLiteAsyncConnection
     /// </summary>
     public async Task InitDBAsync()
     {
-        // Create each table independently so a failure in one does not prevent others from being created
-        try
-        {
-            // Create the Projects table for storing project metadata
-            var result = await CreateTableAsync<Project>();
-        }
+        // Each table is created on its own, so a failure in one does not prevent the others.
+        // Create the Projects table for storing project metadata
+        await CreateTableLoggedAsync<Project>();
+        // Create the ProjectFiles table for storing file records per project
+        await CreateTableLoggedAsync<ProjectFile>();
+        // Create the AppSettings table for key-value application settings
+        await CreateTableLoggedAsync<AppSettings>();
+        // Simulation snapshots — one row per captured run so the Runs
+        // dock tab can list + replay past executions.
+        await CreateTableLoggedAsync<SimulationSnapshot>();
+        // Practice attempts — one row per Submit click. Holds the code
+        // snapshot, verdict, and timing telemetry so the export feature
+        // can build a per-user activity log.
+        await CreateTableLoggedAsync<PracticeAttempt>();
+        // Per-test result rows linked to a PracticeAttempt by AttemptId.
+        // Keeps first-mismatch detail so the verdict UI can re-render
+        // without re-running the simulation.
+        await CreateTableLoggedAsync<PracticeAttemptTestResult>();
+        // Aggregate progress — one row per exercise. Powers the catalog
+        // status chips and the nav-bar "n / N solved" badge.
+        await CreateTableLoggedAsync<PracticeProgress>();
+        // Practice hint reveals — one row per tiered hint level the student
+        // revealed, so we can tell they required help and surface it in the
+        // session export.
+        await CreateTableLoggedAsync<PracticeHintReveal>();
+        // User-authored samples — projects promoted to reusable gallery
+        // entries via "import as sample". Stored here (writable) alongside
+        // the built-in examples baked into the app.
+        await CreateTableLoggedAsync<UserSample>();
+        // Version control — per-project GitHub repo link (remote coords +
+        // last-synced head + auto-commit flag).
+        await CreateTableLoggedAsync<Models.VersionControl.VcProjectLink>();
+        // Version control — last-synced snapshot (one row per file) so
+        // status/diff work offline and push skips unchanged blobs.
+        await CreateTableLoggedAsync<Models.VersionControl.VcSnapshotFile>();
+    }
+
+    /// <summary>
+    /// Creates the table of <typeparamref name="T"/> if it does not exist; a failure is logged as an
+    /// error with the table and the exception (the app then runs without that table: its feature
+    /// reports its own failures), and the other tables are still created.
+    /// </summary>
+    private async Task CreateTableLoggedAsync<T>() where T : new()
+    {
+        try { await CreateTableAsync<T>(); }
         catch (Exception ex)
         {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // Create the ProjectFiles table for storing file records per project
-            var result = await CreateTableAsync<ProjectFile>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // Create the AppSettings table for key-value application settings
-            var result = await CreateTableAsync<AppSettings>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // Simulation snapshots — one row per captured run so the Runs
-            // dock tab can list + replay past executions.
-            var result = await CreateTableAsync<SimulationSnapshot>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // Practice attempts — one row per Submit click. Holds the code
-            // snapshot, verdict, and timing telemetry so the export feature
-            // can build a per-user activity log.
-            var result = await CreateTableAsync<PracticeAttempt>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // Per-test result rows linked to a PracticeAttempt by AttemptId.
-            // Keeps first-mismatch detail so the verdict UI can re-render
-            // without re-running the simulation.
-            var result = await CreateTableAsync<PracticeAttemptTestResult>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // Aggregate progress — one row per exercise. Powers the catalog
-            // status chips and the nav-bar "n / N solved" badge.
-            var result = await CreateTableAsync<PracticeProgress>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // Practice hint reveals — one row per tiered hint level the student
-            // revealed, so we can tell they required help and surface it in the
-            // session export.
-            var result = await CreateTableAsync<PracticeHintReveal>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // User-authored samples — projects promoted to reusable gallery
-            // entries via "import as sample". Stored here (writable) alongside
-            // the built-in examples baked into the app.
-            var result = await CreateTableAsync<UserSample>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // Version control — per-project GitHub repo link (remote coords +
-            // last-synced head + auto-commit flag).
-            var result = await CreateTableAsync<Models.VersionControl.VcProjectLink>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
-        }
-        try
-        {
-            // Version control — last-synced snapshot (one row per file) so
-            // status/diff work offline and push skips unchanged blobs.
-            var result = await CreateTableAsync<Models.VersionControl.VcSnapshotFile>();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogInformation(ex.Message);
+            _logger.LogError(ex, "[DB] the table {Table} could not be created: {Reason}", typeof(T).Name, ex.Message);
         }
     }
+
     /// <summary>
     /// Gets the queryable collection of projects.
     /// </summary>
@@ -199,7 +137,7 @@ public class ApplicationDbContext : SQLiteAsyncConnection
         }
         catch (Exception ex)
         {
-            _logger.LogError($"[DB] Error getting setting {key}: {ex.Message}");
+            _logger.LogError(ex, "[DB] the setting {Key} could not be read: {Reason}", key, ex.Message);
             return null;
         }
     }
@@ -238,7 +176,7 @@ public class ApplicationDbContext : SQLiteAsyncConnection
         }
         catch (Exception ex)
         {
-            _logger.LogError($"[DB] Error setting {key}: {ex.Message}");
+            _logger.LogError(ex, "[DB] the setting {Key} could not be saved: {Reason}", key, ex.Message);
         }
     }
 
@@ -259,7 +197,7 @@ public class ApplicationDbContext : SQLiteAsyncConnection
         }
         catch (Exception ex)
         {
-            _logger.LogError($"[DB] Error deleting setting {key}: {ex.Message}");
+            _logger.LogError(ex, "[DB] the setting {Key} could not be deleted: {Reason}", key, ex.Message);
         }
     }
 

@@ -875,12 +875,8 @@ else if (Data != null && Data.Signals.Count > 0)
         _radixOverride.Clear();
         _traceCache.Clear();
         _compareTraceCache.Clear();
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaWaveformSetRadix",
+        await SafeJs.TryInvokeVoidAsync("kmilaWaveformSetRadix",
                 _globalRadix?.ToString() ?? "");
-        }
-        catch { /* no JS (prerender) — the choice just isn't persisted */ }
     }
 
     private WaveformSignal? FindSignal(string name)
@@ -1020,7 +1016,7 @@ else if (Data != null && Data.Signals.Count > 0)
                     StateHasChanged();
                 }
             }
-            catch { /* no JS (prerender) — keep the default width */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaWaveformGetLabelWidth")) { /* no JS (prerender) — keep the default width */ }
 
             // Restore the saved global number base ("" = Auto / type-default).
             try
@@ -1035,7 +1031,7 @@ else if (Data != null && Data.Signals.Count > 0)
                     StateHasChanged();
                 }
             }
-            catch { /* no JS (prerender) — keep Auto */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaWaveformGetRadix")) { /* no JS (prerender) — keep Auto */ }
         }
 
         if (_hoverId <= 0)
@@ -1052,7 +1048,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 await JS.InvokeVoidAsync("kmilaWaveformInitResize",
                     ".waveform-viewer__body", _windowDotNetRef);
             }
-            catch { /* prerender / no JS — hover indicator just doesn't render */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaAttachWaveformHover")) { /* prerender / no JS — hover indicator just doesn't render */ }
         }
 
         // Attach the windowing observer on the first render after we have
@@ -1079,7 +1075,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 EnsureInitialZoom();
                 StateHasChanged();
             }
-            catch { /* JS not ready — observer will retry on next render */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaAttachWaveformWindow")) { /* JS not ready — observer will retry on next render */ }
         }
     }
 
@@ -1132,13 +1128,11 @@ else if (Data != null && Data.Signals.Count > 0)
         _zoomDebounce?.Dispose();
         if (_hoverId > 0)
         {
-            try { _ = JS.InvokeVoidAsync("kmilaDetachWaveformHover", _hoverId).AsTask(); }
-            catch { }
+            _ = SafeJs.TryInvokeVoidAsync("kmilaDetachWaveformHover", _hoverId);
         }
         if (_windowId > 0)
         {
-            try { _ = JS.InvokeVoidAsync("kmilaDetachWaveformWindow", _windowId).AsTask(); }
-            catch { }
+            _ = SafeJs.TryInvokeVoidAsync("kmilaDetachWaveformWindow", _windowId);
         }
         _windowDotNetRef?.Dispose();
     }
@@ -1406,12 +1400,8 @@ else if (Data != null && Data.Signals.Count > 0)
         _scrollLeftPx = newScroll;
 
         StateHasChanged();
-        try
-        {
-            await JS.InvokeVoidAsync(
+        await SafeJs.TryInvokeVoidAsync(
                 "kmilaWaveformScrollTo", ".waveform-viewer__body", (int)newScroll);
-        }
-        catch { /* prerender / no JS — DOM will sync on next observer fire */ }
     }
 
     /// <summary>
@@ -1444,18 +1434,14 @@ else if (Data != null && Data.Signals.Count > 0)
                 "kmilaWaveformGetViewport", ".waveform-viewer__body");
             if (w > 0) _viewportWidthPx = w;
         }
-        catch { /* prerender / no JS — fall through with whatever we have */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaWaveformGetViewport")) { /* prerender / no JS — fall through with whatever we have */ }
 
         int visiblePx = ComputeVisibleTrackPx();
         _pxPerNs = (double)visiblePx / Math.Max(1L, maxNs);
         _scrollLeftPx = 0;
         StateHasChanged();
-        try
-        {
-            await JS.InvokeVoidAsync(
+        await SafeJs.TryInvokeVoidAsync(
                 "kmilaWaveformScrollTo", ".waveform-viewer__body", 0);
-        }
-        catch { /* fine */ }
     }
 
     /// <summary>
@@ -2028,7 +2014,7 @@ else if (Data != null && Data.Signals.Count > 0)
         catch (Exception ex)
         {
             Logger.LogError(ex, "[WaveformViewer] Export failed");
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex);
         }
     }
 

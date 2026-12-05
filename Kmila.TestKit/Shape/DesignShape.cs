@@ -63,11 +63,23 @@ public static class DesignShape
     /// Kmila's register bits for <paramref name="entity"/> with everything it instantiates
     /// (what <c>ghdl synth</c> counts for the same top): the oracle side of <c>ffcheck</c>.
     /// </summary>
-    public static int FlipFlops(Entity entity, DesignResult design)
+    public static int FlipFlops(Entity entity, DesignResult design) => Hierarchical(entity, design).FlipFlops;
+
+    /// <summary>
+    /// Kmila's 4-input LUTs for <paramref name="entity"/> with everything it instantiates (what yosys
+    /// maps for the same top, <c>SB_LUT4</c>): the Kmila side of <c>lutcheck</c> (v3.2.5 G).
+    /// </summary>
+    public static int Luts(Entity entity, DesignResult design) => Hierarchical(entity, design).LUTs;
+
+    private static ResourceUsage Hierarchical(Entity entity, DesignResult design)
     {
         var ir = design.Unit!.IrOf(entity);
-        return DesignHierarchy.Of(Frontends.For(design.Language), design.Unit).HierarchicalOf(ir).FlipFlops;
+        var hierarchy = Hierarchies.GetValue(design, d => DesignHierarchy.Of(Frontends.For(d.Language), d.Unit!));
+        return hierarchy.HierarchicalOf(ir);
     }
+
+    // One hierarchy per loaded design: the entities of a file share their children's syntheses.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DesignResult, DesignHierarchy> Hierarchies = new();
 
     private static string Format(ResourceUsage r) =>
         string.Create(CultureInfo.InvariantCulture,

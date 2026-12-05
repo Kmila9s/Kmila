@@ -288,8 +288,7 @@
         _codeDirty = false;
         // Pipe fenced code blocks in the brief (and the live code panel) through
         // Monaco's tokenizer so VHDL renders with the same colors as the Editor.
-        try { await JS.InvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown"); }
-        catch { /* monaco not loaded — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown");
     }
 
     private async Task ReloadAsync()
@@ -360,7 +359,7 @@
             var code = await JS.InvokeAsync<string?>("kmilaExecSim.code", _payload!.World, json, _lang) ?? string.Empty;
             if (code != _code) { _code = code; _codeDirty = true; }
         }
-        catch { /* interpreter unavailable — no panel */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaExecSim.code")) { /* interpreter unavailable — no panel */ }
     }
 
     /// <summary>
@@ -369,13 +368,8 @@
     /// </summary>
     private async Task<bool> RunInterpreterAsync(string? workspaceJson)
     {
-        string? raw;
-        try
-        {
-            var goal = _payload!.Goal.ValueKind == System.Text.Json.JsonValueKind.Undefined ? "{}" : _payload.Goal.GetRawText();
-            raw = await JS.InvokeAsync<string?>("kmilaExecSim.run", _payload.World, goal, workspaceJson ?? "{}", _lang);
-        }
-        catch { return false; }
+        var goal = _payload!.Goal.ValueKind == System.Text.Json.JsonValueKind.Undefined ? "{}" : _payload.Goal.GetRawText();
+        var raw = await SafeJs.TryInvokeAsync<string?>("kmilaExecSim.run", _payload.World, goal, workspaceJson ?? "{}", _lang);
         if (string.IsNullOrEmpty(raw)) return false;
 
         var sim = System.Text.Json.JsonSerializer.Deserialize<ExerciseSimResult>(raw, SimJson);
@@ -384,7 +378,7 @@
 
         if (sim.Ok)
         {
-            try { _bestStars = await JS.InvokeAsync<int>("kmilaExecSim.stars", _exercise!.Id, sim.Stars); } catch { }
+            _bestStars = await SafeJs.TryInvokeAsync<int?>("kmilaExecSim.stars", _exercise!.Id, sim.Stars) ?? _bestStars;
             if (_exercise != null && !_completed)
             {
                 await Progress.MarkCompletedAsync("exercises", _exercise.Id);
@@ -396,7 +390,7 @@
         // Restaurant world: replay the schedule in the figure.
         if (sim.Plan.ValueKind == System.Text.Json.JsonValueKind.Object)
         {
-            try { await JS.InvokeVoidAsync("kmilaExecSim.showPlan", sim.Plan); } catch { }
+            await SafeJs.TryInvokeVoidAsync("kmilaExecSim.showPlan", sim.Plan);
         }
         return true;
     }

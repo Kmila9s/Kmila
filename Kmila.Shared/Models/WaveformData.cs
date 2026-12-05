@@ -120,8 +120,10 @@ public class WaveformData
                     : payload.TotalTicks * (ulong)(payload.TickFs > 0 ? payload.TickFs : Math.Max(1, payload.TimescaleNs) * PhysicalTime.FsPerNs),
             };
         }
-        catch
+        catch (System.Text.Json.JsonException ex)
         {
+            // A stored run that is not valid JSON reads as "no waveform"; the reason is logged.
+            System.Diagnostics.Trace.TraceWarning($"[WaveformData] a stored waveform is not valid JSON (line {ex.LineNumber}): {ex.Message}");
             return null;
         }
     }
@@ -367,7 +369,7 @@ public class WaveformData
     /// of each recorded value (the whole value, or a record field).
     /// </summary>
     private static WaveformSignal BuildSignal(WaveRow row, string portType,
-        List<(SimTime Time, object Value, int SourceLine)> rawHistory)
+        List<(SimTime Time, IrValue Value, int SourceLine)> rawHistory)
     {
         // One forward pass over the raw history with the live builder's rules
         // (same-tick deltas keep the last value and its source line; an
@@ -509,17 +511,10 @@ public class WaveformData
         }
 
         // std_logic_vector: convert binary string to integer for charting
-        if (str.All(c => c == '0' || c == '1'))
+        // A vector of more than 64 bits has no chart value (Convert.ToInt64 reads at most 64 binary digits).
+        if (str.Length <= 64 && str.All(c => c == '0' || c == '1'))
         {
-            try
-            {
-                long longVal = Convert.ToInt64(str, 2);
-                return longVal;
-            }
-            catch
-            {
-                return null;
-            }
+            return Convert.ToInt64(str, 2);
         }
 
         // Fallback: attempt direct integer parse for non-binary string representations
@@ -548,17 +543,12 @@ public class WaveformData
         // For vectors, convert binary string to zero-padded hexadecimal
         if (str.All(c => c == '0' || c == '1'))
         {
-            try
-            {
-                long longVal = Convert.ToInt64(str, 2);
-                // Calculate the number of hex digits needed to represent the full bit width
-                int hexDigits = (bitWidth + 3) / 4;
-                return $"0x{longVal:X}".PadLeft(hexDigits + 2);
-            }
-            catch
-            {
-                return str;
-            }
+            // A vector of more than 64 bits is shown in binary (Convert.ToInt64 reads at most 64 binary digits).
+            if (str.Length > 64) return str;
+            long longVal = Convert.ToInt64(str, 2);
+            // Calculate the number of hex digits needed to represent the full bit width
+            int hexDigits = (bitWidth + 3) / 4;
+            return $"0x{longVal:X}".PadLeft(hexDigits + 2);
         }
 
         return str;

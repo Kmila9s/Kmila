@@ -136,7 +136,7 @@
             var csv = string.Join(",", _openGroups.Select(g => g.ToString()));
             await JS.InvokeVoidAsync("localStorage.setItem", "kmila-visual-palette-groups", csv);
         }
-        catch { /* localStorage disabled — non-fatal, state resets next load. */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.setItem")) { /* localStorage disabled — non-fatal, state resets next load. */ }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -157,6 +157,6 @@
                 StateHasChanged();
             }
         }
-        catch { /* First-mount JS interop can throw during prerender — safe to ignore. */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* First-mount JS interop can throw during prerender — safe to ignore. */ }
     }
 }

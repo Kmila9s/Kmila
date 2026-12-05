@@ -400,7 +400,12 @@ public class ProgramBuilder : IDisposable
             LastRunStopReason = reason;
             Console.WriteLine($"[Sim.Watchdog] stopping run: {reason} " +
                 $"(heapMB={GC.GetTotalMemory(false) / (1024 * 1024)} traceBytes={trace?.BytesWritten ?? 0})");
-            try { OnRunWatchdogStopped?.Invoke(reason); } catch { /* UI listener must not block the stop */ }
+            try { OnRunWatchdogStopped?.Invoke(reason); }
+            catch (Exception listenerEx)
+            {
+                // A UI listener must not block the stop; it is reported and the run still stops.
+                Console.WriteLine($"[Sim.Watchdog] a stop listener failed: {listenerEx.GetType().Name}: {listenerEx.Message}");
+            }
             runner.Stop();
         });
 
@@ -478,10 +483,11 @@ public class ProgramBuilder : IDisposable
                 if (h != null && h.TotalSamples > 0)
                     OnSimulationProgressUpdate?.Invoke(h);
             }
-            catch
+            catch (Exception ex)
             {
-                // A throwing subscriber must not kill the timer thread —
-                // swallow and keep ticking. The next interval will retry.
+                // A throwing subscriber must not kill the timer thread: it is logged
+                // and the timer keeps ticking (the next interval retries).
+                System.Diagnostics.Trace.TraceWarning($"[ProgramBuilder] a progress update failed: {ex.GetType().Name}: {ex.Message}");
             }
             finally
             {

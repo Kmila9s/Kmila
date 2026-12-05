@@ -4,6 +4,7 @@
 @using Kmila.Shared.Repositories
 @using Microsoft.Extensions.DependencyInjection
 @inject LessonCatalog Catalog
+@inject Microsoft.Extensions.Logging.ILogger<LessonView> Logger
 @inject SourceCatalogService SourceCatalog
 @inject LessonProgressStore Progress
 @inject Projects Projects
@@ -307,13 +308,11 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (string.IsNullOrEmpty(_body)) return;
-        try { await JS.InvokeVoidAsync("kmilaMermaidRun"); }
-        catch { /* not available during prerender / WebView boot — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaMermaidRun");
         // Pipe fenced code blocks through Monaco's tokenizer so VHDL snippets
         // in the body look identical to the Editor. Idempotent — skips blocks
         // already colorized for the current theme. See lesson-code.js.
-        try { await JS.InvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown"); }
-        catch { /* monaco not loaded yet (prerender) — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown");
     }
 
     private async Task ReloadAsync()
@@ -496,7 +495,11 @@
                         }
                     }
                 }
-                catch { /* non-fatal — project + file are already in place */ }
+                catch (Exception ex)
+                {
+                    // The project and its file are already in place; only the sample stimulus is missing.
+                    Logger.LogWarning(ex, "[Lesson] the sample configuration of lesson {Lesson} could not be created: {Reason}", _lesson.Id, ex.Message);
+                }
             }
 
             // Mark the lesson complete on open so progress reflects "student
@@ -507,7 +510,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_OPEN_SAMPLE"), ex);
         }
         finally
         {

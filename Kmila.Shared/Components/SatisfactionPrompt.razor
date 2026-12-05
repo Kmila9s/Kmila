@@ -72,33 +72,27 @@
     public async Task TryShowAsync(double probability)
     {
         if (_visible) return;
-        try
-        {
-            var dismissed = await DbContext.GetSettingAsync(AppSettings.KEY_SATISFACTION_DISMISSED);
-            if (string.Equals(dismissed, "true", StringComparison.OrdinalIgnoreCase)) return;
+        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+        var dismissed = await DbContext.GetSettingAsync(AppSettings.KEY_SATISFACTION_DISMISSED);
+        if (string.Equals(dismissed, "true", StringComparison.OrdinalIgnoreCase)) return;
 
-            var lastRaw = await DbContext.GetSettingAsync(AppSettings.KEY_SATISFACTION_LAST_SHOWN);
-            if (DateTime.TryParse(lastRaw, null,
-                    System.Globalization.DateTimeStyles.RoundtripKind, out var last)
-                && DateTime.UtcNow - last < MinInterval)
-                return;
+        var lastRaw = await DbContext.GetSettingAsync(AppSettings.KEY_SATISFACTION_LAST_SHOWN);
+        if (DateTime.TryParse(lastRaw, null,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var last)
+            && DateTime.UtcNow - last < MinInterval)
+            return;
 
 #pragma warning disable CA5394 // Random is non-security here: sampling which sessions see the prompt
-            if (Random.Shared.NextDouble() > probability) return;
+        if (Random.Shared.NextDouble() > probability) return;
 #pragma warning restore CA5394
 
-            var answered = await DbContext.GetSettingAsync(AppSettings.KEY_SATISFACTION_ANSWERED);
-            _answered = string.Equals(answered, "true", StringComparison.OrdinalIgnoreCase);
+        var answered = await DbContext.GetSettingAsync(AppSettings.KEY_SATISFACTION_ANSWERED);
+        _answered = string.Equals(answered, "true", StringComparison.OrdinalIgnoreCase);
 
-            await DbContext.SetSettingAsync(AppSettings.KEY_SATISFACTION_LAST_SHOWN,
-                DateTime.UtcNow.ToString("O"));
-            _visible = true;
-            await InvokeAsync(StateHasChanged);
-        }
-        catch
-        {
-            // Never let the survey prompt interfere with navigation.
-        }
+        await DbContext.SetSettingAsync(AppSettings.KEY_SATISFACTION_LAST_SHOWN,
+            DateTime.UtcNow.ToString("O"));
+        _visible = true;
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task AnswerAsync(string url)
@@ -111,14 +105,14 @@
 
     private async Task MarkAnsweredAsync()
     {
-        try { await DbContext.SetSettingAsync(AppSettings.KEY_SATISFACTION_ANSWERED, "true"); } catch { }
+        await DbContext.SetSettingAsync(AppSettings.KEY_SATISFACTION_ANSWERED, "true");
         _visible = false;
         StateHasChanged();
     }
 
     private async Task DismissForeverAsync()
     {
-        try { await DbContext.SetSettingAsync(AppSettings.KEY_SATISFACTION_DISMISSED, "true"); } catch { }
+        await DbContext.SetSettingAsync(AppSettings.KEY_SATISFACTION_DISMISSED, "true");
         _visible = false;
         StateHasChanged();
     }

@@ -265,18 +265,28 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
         }
     }
 
+    /// <summary>Runs one teardown step; a failure is logged and the remaining steps still run.</summary>
+    private void TeardownStep(string what, Action step)
+    {
+        try { step(); }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "[EmbeddedApiHost] teardown: could not {Step}: {Reason}", what, ex.Message);
+        }
+    }
+
     private async Task TeardownAsyncLocked()
     {
-        try { _loopCts?.Cancel(); } catch { }
-        try { _listener?.Stop(); }  catch { }
-        try { _listener?.Close(); } catch { }
+        TeardownStep("cancel the accept loop", () => _loopCts?.Cancel());
+        TeardownStep("stop the HTTP listener", () => _listener?.Stop());
+        TeardownStep("close the HTTP listener", () => _listener?.Close());
         _listener = null;
-        try { _tcp?.Stop(); } catch { }
-        try { _tcp?.Dispose(); } catch { }
+        TeardownStep("stop the TCP listener", () => _tcp?.Stop());
+        TeardownStep("dispose the TCP listener", () => _tcp?.Dispose());
         _tcp = null;
         _running = false;
 
-        try { _janitor?.Stop(); } catch { }
+        TeardownStep("stop the sandbox janitor", () => _janitor?.Stop());
         _janitor = null;
 
         if (_loopTask != null)
@@ -297,7 +307,12 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        try { await StopAsync(); } catch { /* best-effort */ }
+        try { await StopAsync(); }
+        catch (Exception ex)
+        {
+            // Disposing anyway: the listener may stay bound until the process exits.
+            _log.LogWarning(ex, "[EmbeddedApiHost] stopping the local API at dispose failed: {Reason}", ex.Message);
+        }
         _gate.Dispose();
     }
 
@@ -313,8 +328,8 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
             {
                 ctx = await listener.GetContextAsync().ConfigureAwait(false);
             }
-            catch (HttpListenerException) { break; }
-            catch (ObjectDisposedException) { break; }
+            catch (HttpListenerException) { /* the host was stopped: the loop ends */ break; }
+            catch (ObjectDisposedException) { /* the host was disposed: the loop ends */ break; }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 _log.LogDebug(ex, "[EmbeddedApiHost] Accept failed.");
@@ -337,11 +352,20 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
                             Detail = ex.Message,
                         })));
                     }
-                    catch { /* connection already gone */ }
+                    catch (Exception writeEx) when (writeEx is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+                    {
+                        // The client already closed the connection: there is no one to send the 500 to.
+                        _log.LogDebug(writeEx, "[EmbeddedApiHost] the 500 response could not be sent: {Reason}", writeEx.Message);
+                    }
                 }
                 finally
                 {
-                    try { ctx.Response.Close(); } catch { /* already closed */ }
+                    try { ctx.Response.Close(); }
+                    catch (Exception closeEx) when (closeEx is HttpListenerException or ObjectDisposedException)
+                    {
+                        // Already closed by the client.
+                        _log.LogDebug(closeEx, "[EmbeddedApiHost] response already closed: {Reason}", closeEx.Message);
+                    }
                 }
             });
         }
@@ -497,8 +521,15 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
             await stream.CopyToAsync(ms).ConfigureAwait(false);
             return ms.ToArray();
         }
-        catch
+        catch (FileNotFoundException)
         {
+            // Not packaged in this build: the route is simply not offered.
+            return null;
+        }
+        catch (Exception ex)
+        {
+            // Any platform error (Android raises its own types): the route is not offered, and reported.
+            System.Diagnostics.Trace.TraceWarning($"[EmbeddedApiHost] the packaged file {logicalPath} could not be read; its route is not offered: {ex.Message}");
             return null;
         }
     }
@@ -558,8 +589,8 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
         {
             TcpClient client;
             try { client = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false); }
-            catch (OperationCanceledException) { break; }
-            catch (ObjectDisposedException)    { break; }
+            catch (OperationCanceledException) { /* the host was stopped: the loop ends */ break; }
+            catch (ObjectDisposedException)    { /* the host was disposed: the loop ends */ break; }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 _log.LogDebug(ex, "[EmbeddedApiHost] (iOS) Accept failed.");
@@ -884,7 +915,11 @@ public sealed class EmbeddedApiHost : ILocalApiHost, IAsyncDisposable
                 }
             }
         }
-        catch { /* best-effort */ }
+        catch (System.Net.NetworkInformation.NetworkInformationException ex)
+        {
+            // The interfaces cannot be listed here: the API advertises 0.0.0.0.
+            System.Diagnostics.Trace.TraceWarning($"[EmbeddedApiHost] the LAN address could not be found: {ex.Message}");
+        }
         return "0.0.0.0";
     }
 
@@ -933,7 +968,8 @@ internal sealed class SandboxJanitorTimer
 
     public void Stop()
     {
-        try { _cts?.Cancel(); } catch { }
+        // Cancel cannot throw here: the source is disposed only after it (and only on this path).
+        _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
     }

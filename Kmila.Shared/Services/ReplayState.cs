@@ -506,7 +506,7 @@ public class ReplayState
             // _liveValues is only consumed by the accumulation snapshot;
             // skip updating it when nobody will read it.
             if (accumulate)
-                _liveValues[name] = args.Values.GetValueOrDefault(sig)?.ToString() ?? "U";
+                _liveValues[name] = args.Values.TryGetValue(sig, out var live) && live.Kind != Interpreter.Ir.IrValueKind.None ? live.ToString() : "U";
 
             if (lineSet != null)
             {

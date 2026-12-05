@@ -58,7 +58,7 @@ public static class FitCommand
         files.AddRange(extras);
         var hierarchy = Kmila.Frontend.DesignHierarchy.Load(files);
         foreach (var d in hierarchy.Diagnostics)
-            Console.Error.WriteLine($"kmila fit: warning: {d.File ?? top}:{d.Line}: {d.Message}");
+            Console.Error.WriteLine($"kmila fit: {d.Format(top)}");
         Interpreter.Synthesis.ResourceUsage res;
         try { res = hierarchy.HierarchicalOf(loaded.TopDesign); }
         catch (Exception ex)

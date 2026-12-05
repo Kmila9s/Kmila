@@ -82,6 +82,7 @@ public sealed class HeadlessSimulator
             PortMoments    = MaterializePortMoments(request.PortMoments),
             WallTimeoutMs  = wallMs,
             Stimulus       = StimulusOptionsOf(request),
+            Strict         = request.Strict,
         });
     }
 
@@ -115,7 +116,7 @@ public sealed class HeadlessSimulator
         bool phaseTrace = Environment.GetEnvironmentVariable("KMILA_SIM_PHASE_TRACE") == "1";
         void Phase(string tag)
         {
-            if (phaseTrace) Console.Error.WriteLine($"[kmila-phase t={sw.ElapsedMilliseconds}ms] {tag}");
+            if (phaseTrace) Console.Error.WriteLine($"[kmila-phase t={sw.ElapsedMilliseconds}ms bytes={GC.GetTotalAllocatedBytes(precise: true)}] {tag}");
         }
 
         // F-G-08 pass 4 (2026-07-17): the wall-timeout CTS covers load +
@@ -146,6 +147,10 @@ public sealed class HeadlessSimulator
         log.AddRange(design.Log);
         Phase("load-end");
         design.ThrowIfFailed();
+        // Rule 26: forms GHDL rejects that this run executes anyway, shown with the run (never blocking it).
+        var notices = design.Unit?.Diagnostics.Where(d => d.GhdlRejects).ToList() ?? [];
+        string noticeFile = Path.GetFileName(design.SourcePath ?? "design");
+        foreach (var notice in notices) log.Add($"[ghdl-rejects] {notice.Format(noticeFile)}");
 
         if (design.Entities.Count == 0)
             throw new InvalidOperationException("Parser produced no entities.");
@@ -160,6 +165,7 @@ public sealed class HeadlessSimulator
             systemClockMhz: systemClockMhz,
             options: options.Stimulus,
             sourceName: design.SourcePath);
+        config.Strict = options.Strict;
         Phase("stimulus-end");
 
         log.Add($"[sim] entity={top.Name} ports={top.Ports.Count} durationFs={config.DurationFs} stimuli={config.Stimuli.Count} clocks={config.Clocks.Count}");
@@ -199,6 +205,7 @@ public sealed class HeadlessSimulator
             DurationMs = sw.ElapsedMilliseconds,
             Log        = log,
             EngineError = runner.Error,
+            Notices    = notices,
         };
     }
 
@@ -260,11 +267,16 @@ public sealed class HeadlessRunOptions
     public StimulusOptions? Stimulus { get; init; }
     /// <summary>Wall-clock budget for load + simulation, or null for none.</summary>
     public int? WallTimeoutMs { get; init; }
+    /// <summary>Run with GHDL's run-time checks (rule 26; <see cref="Interpreter.Models.SimulationConfig.Strict"/>).</summary>
+    public bool Strict { get; init; }
 }
 
 /// <summary>Output of <see cref="HeadlessSimulator.RunProjectAsync"/>.</summary>
 public sealed class HeadlessRunResult
 {
+    /// <summary>The forms GHDL rejects that the run executed anyway, with how (rule 26; warnings, never blocking).</summary>
+    public IReadOnlyList<Parser.Models.Diagnostic> Notices { get; init; } = [];
+
     /// <summary>The design that ran (the configuration's).</summary>
     public Interpreter.Ir.IrDesign Design => Config.Design;
     public required SignalHistory History { get; init; }

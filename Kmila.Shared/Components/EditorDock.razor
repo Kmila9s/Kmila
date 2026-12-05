@@ -183,12 +183,11 @@
         }
         catch (Exception ex)
         {
-            // Previously a silent `catch {}` swallowed a missing/stale
+            // Previously a silent empty catch swallowed a missing/stale
             // kmilaDockDragStart, so the grabber highlighted on hover but
             // never resized. Surface it to the console so a cache/JS failure
             // is diagnosable instead of invisible.
-            try { await JS.InvokeVoidAsync("console.error", "kmilaDockDragStart failed", ex.Message); }
-            catch { /* console unavailable — nothing more we can do */ }
+            await SafeJs.TryInvokeVoidAsync("console.error", "kmilaDockDragStart failed", ex.Message);
         }
     }
 
@@ -208,8 +207,7 @@
         try { await JS.InvokeVoidAsync("kmilaBroadcastEditorResize"); }
         catch (Exception ex)
         {
-            try { await JS.InvokeVoidAsync("console.error", "kmilaBroadcastEditorResize failed", ex.Message); }
-            catch { /* console unavailable — nothing more we can do */ }
+            await SafeJs.TryInvokeVoidAsync("console.error", "kmilaBroadcastEditorResize failed", ex.Message);
         }
     }
 
@@ -245,7 +243,7 @@
                 StateHasChanged();
             }
         }
-        catch
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem"))
         {
             // localStorage may be blocked (private mode, sandboxed iframe) —
             // fall back to the in-memory default silently.
@@ -257,18 +255,15 @@
         // Hydrate) so the accent indicator and dock body re-render to the
         // pref tab. Used by automation harnesses to drive the editor onto
         // a specific view via SQLite-seed without simulating dock-tab taps.
-        try
+        // The settings read logs its own failure; PersistAsync goes through SafeJs.
+        var savedDefault = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
+        if (!string.IsNullOrWhiteSpace(savedDefault) &&
+            Enum.TryParse<EditorTab>(savedDefault, ignoreCase: true, out var pref))
         {
-            var savedDefault = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
-            if (!string.IsNullOrWhiteSpace(savedDefault) &&
-                Enum.TryParse<EditorTab>(savedDefault, ignoreCase: true, out var pref))
-            {
-                DockState.SetActive(pref);
-                await PersistAsync();
-                StateHasChanged();
-            }
+            DockState.SetActive(pref);
+            await PersistAsync();
+            StateHasChanged();
         }
-        catch { /* DB unavailable — fall back to in-memory default */ }
     }
 
     private async Task PersistAsync()
@@ -279,7 +274,7 @@
             await JS.InvokeVoidAsync("localStorage.setItem", COLLAPSED_KEY, DockState.IsCollapsed ? "true" : "false");
             await JS.InvokeVoidAsync("localStorage.setItem", HEIGHT_KEY, DockState.Height.ToString());
         }
-        catch { /* see OnAfterRenderAsync */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.setItem")) { /* see OnAfterRenderAsync */ }
     }
 
     private async Task ToggleCollapsedAsync()
@@ -289,8 +284,7 @@
         // Monaco's ResizeObserver misses the layout flip when the shell's
         // padding-bottom recomputes via `--dock-h`; poke every editor
         // + fire a synthetic resize for any component that listens.
-        try { await JS.InvokeVoidAsync("kmilaBroadcastEditorResize"); }
-        catch { /* JS missing — no-op */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaBroadcastEditorResize");
     }
 
     // On phones the dock defaults to a peek state with the panel hidden, so
@@ -301,11 +295,7 @@
     {
         var wasActive = DockState.Active == id && !DockState.IsCollapsed;
         DockState.SetActive(id);
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaDockToggleForTab", wasActive);
-        }
-        catch { /* JS missing — no-op */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaDockToggleForTab", wasActive);
     }
 
     private void OnStateChanged()

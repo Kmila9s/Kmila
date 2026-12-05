@@ -146,6 +146,19 @@
                                 }
                             </div>
                         }
+                        @if (_verdict.Notices is { Count: > 0 } notices)
+                        {
+                            @* Rule 26: forms GHDL rejects that ran anyway; the attempt is graded by behaviour. *@
+                            <div class="practice-verdict__notices">
+                                <strong>@Traductor.T("PRACTICE_GHDL_NOTICES")</strong>
+                                <ul>
+                                    @foreach (var notice in notices)
+                                    {
+                                        <li><code>@notice</code></li>
+                                    }
+                                </ul>
+                            </div>
+                        }
                         <ul class="practice-verdict__tests">
                             @{ int idx = 0; }
                             @foreach (var r in _verdict.TestResults)
@@ -461,8 +474,7 @@
         // Pipe fenced code blocks in the exercise statement through Monaco's
         // tokenizer so any VHDL snippet inside renders identically to the
         // Editor below. Idempotent — already-colorized blocks are skipped.
-        try { await JS.InvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown"); }
-        catch { /* monaco not loaded yet — fine */ }
+        await SafeJs.TryInvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown");
     }
 
     protected override async Task OnParametersSetAsync()
@@ -488,7 +500,7 @@
         if (_monacoReady && _monaco != null && _exercise != null && _seededExerciseId != _exercise.Id)
         {
             try { await _monaco.SetValue(ResolveStarter()); }
-            catch { /* tolerate transient init races on rapid nav */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "_monaco.SetValue")) { /* tolerate transient init races on rapid nav */ }
             _seededExerciseId = _exercise.Id;
 
             // Modality may have changed (e.g. FromZero → FillGap) — refresh
@@ -512,8 +524,7 @@
         // buffer. Re-seed here once we have both Monaco and the exercise.
         if (_exercise != null && _monaco != null)
         {
-            try { await _monaco.SetValue(ResolveStarter()); }
-            catch { }
+            await SafeJs.TryAsync("Monaco.SetValue", () => _monaco.SetValue(ResolveStarter()));
         }
         _seededExerciseId = _exercise?.Id;
 
@@ -522,7 +533,7 @@
             var bsTheme = await JS.InvokeAsync<string?>("document.documentElement.getAttribute", "data-bs-theme");
             await BlazorMonaco.Editor.Global.SetTheme(JS, bsTheme == "dark" ? "vs-dark" : "vs");
         }
-        catch { /* prerender / hybrid boot — fine */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "document.documentElement.getAttribute")) { /* prerender / hybrid boot — fine */ }
 
         await ApplyOrClearLockAsync();
     }
@@ -542,7 +553,7 @@
             else
                 await JS.InvokeVoidAsync("kmilaPracticeClearLock");
         }
-        catch { /* JS not available during prerender — handler self-binds on next render */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaPracticeApplyLock")) { /* JS not available during prerender — handler self-binds on next render */ }
     }
 
     private StandaloneEditorConstructionOptions EditorOptions(StandaloneCodeEditor editor) =>
@@ -615,8 +626,8 @@
             // user still sees the result, the failure surfaces in /logs.
             if (_verdict != null)
             {
-                try { await Attempts.SaveAttemptAsync(_verdict, code); }
-                catch { /* logged inside the store */ }
+                // PracticeAttemptStore logs a failed write and never throws.
+                await Attempts.SaveAttemptAsync(_verdict, code);
                 await ReloadHistoryAsync();
             }
 
@@ -654,8 +665,8 @@
 
         var next = _hintRevealed + 1;
         _hintRevealed = next;
-        try { await Attempts.LogHintRevealAsync(_exercise.Id, next, FailedAttempts, forced); }
-        catch { /* logged inside the store — never block the reveal */ }
+        // PracticeAttemptStore logs a failed write and never throws.
+        await Attempts.LogHintRevealAsync(_exercise.Id, next, FailedAttempts, forced);
         StateHasChanged();
     }
 
@@ -675,7 +686,7 @@
             await _monaco.SetValue(a.CodeSnapshot ?? string.Empty);
             await ApplyOrClearLockAsync();
         }
-        catch { /* tolerate transient Monaco state issues */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "_monaco.SetValue")) { /* tolerate transient Monaco state issues */ }
     }
 
     private async Task ResetCodeAsync()
@@ -829,7 +840,7 @@
         }
         catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), ex.Message, ToastType.Danger));
+            ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex);
         }
     }
 

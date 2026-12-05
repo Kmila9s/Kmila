@@ -40,7 +40,7 @@ public class EditorSessionStore
             if (string.IsNullOrWhiteSpace(json)) return null;
             return System.Text.Json.JsonSerializer.Deserialize<EditorSession>(json);
         }
-        catch (Exception ex) when (IsTransientJsInteropFailure(ex))
+        catch (Exception ex) when (SafeJs.IsTransient(ex))
         {
             // Either static prerender (JS interop unavailable) or the
             // circuit was already torn down (e.g. page navigation /
@@ -67,7 +67,7 @@ public class EditorSessionStore
             var json = System.Text.Json.JsonSerializer.Serialize(session);
             await _js.InvokeVoidAsync("localStorage.setItem", Key(projectId), json);
         }
-        catch (Exception ex) when (IsTransientJsInteropFailure(ex))
+        catch (Exception ex) when (SafeJs.IsTransient(ex))
         {
             // Prerender pass or circuit torn down — see LoadAsync comment.
         }
@@ -83,22 +83,10 @@ public class EditorSessionStore
     {
         if (projectId <= 0) return;
         try { await _js.InvokeVoidAsync("localStorage.removeItem", Key(projectId)); }
-        catch (Exception ex) when (IsTransientJsInteropFailure(ex)) { /* prerender or teardown */ }
+        catch (Exception ex) when (SafeJs.IsTransient(ex)) { /* prerender or teardown */ }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "[EditorSessionStore] Clear failed for project {Id}", projectId);
         }
     }
-
-    /// <summary>
-    /// Recognises the two JS-interop failure modes that aren't real
-    /// errors: static prerender (no JS available) and circuit
-    /// disconnect (server-side Blazor losing its client). Both can
-    /// fire while a save is mid-flight after the user navigates away
-    /// and would otherwise spam the log on every session change.
-    /// </summary>
-    private static bool IsTransientJsInteropFailure(Exception ex)
-        => ex is InvalidOperationException
-        || ex is JSDisconnectedException
-        || ex is TaskCanceledException;
 }

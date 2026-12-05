@@ -16,6 +16,7 @@
 *@
 
 @implements IDisposable
+@inject Microsoft.Extensions.Logging.ILogger<GateAnimator> Logger
 
 <div class="kmila-gate-player" @onkeydown="OnKeyDown" tabindex="0">
     <div class="kmila-gate-player__stage">
@@ -895,7 +896,8 @@
         _playCts = null;
         _playing = false;
         if (cts == null) return;
-        try { cts.Cancel(); } catch { }
+        // The source is still undisposed here and only Task.Delay is registered on it: Cancel cannot throw.
+        cts.Cancel();
         cts.Dispose();
     }
 
@@ -947,7 +949,7 @@
             {
                 var delay = Math.Max(120, (int)(BaseStepMs / Math.Max(0.1, _speed)));
                 try { await Task.Delay(delay, token); }
-                catch (TaskCanceledException) { return; }
+                catch (TaskCanceledException) { /* paused: the playback loop ends */ return; }
                 if (token.IsCancellationRequested) return;
 
                 SnapshotValues();
@@ -967,9 +969,13 @@
                 }
             }
         }
-        catch
+        catch (ObjectDisposedException)
         {
-            // Tolerated — playback aborted mid-frame (component disposed).
+            // The component was disposed mid-play: there is nothing left to update.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "[GateAnimator] playback stopped at step {Step}: {Reason}", _currentIndex, ex.Message);
         }
     }
 

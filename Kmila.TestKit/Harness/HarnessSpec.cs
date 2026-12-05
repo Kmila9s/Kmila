@@ -37,8 +37,8 @@ public sealed record HarnessSpec(
             config.Design.Ports.Select(p => new HarnessPort(p.Name, Math.Max(1, p.Width),
                 p.Type == IrTypeKind.LogicVector || p.Width > 1)).ToList(),
             config.Clocks.Select(c => new HarnessClock(c.Signal.Name, c.HalfPeriodFs, c.InitialHigh)).ToList(),
-            config.Stimuli.Select(s => new HarnessEvent(s.AtFs, s.Signal.Name, s.Value)).ToList(),
-            config.PortInitials.ToDictionary(s => s.Signal.Name, s => s.Value, StringComparer.OrdinalIgnoreCase),
+            config.Stimuli.Select(s => new HarnessEvent(s.AtFs, s.Signal.Name, s.Value.ToString())).ToList(),
+            config.PortInitials.ToDictionary(s => s.Signal.Name, s => s.Value.ToString(), StringComparer.OrdinalIgnoreCase),
             config.DurationFs);
     }
 }
