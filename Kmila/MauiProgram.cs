@@ -103,9 +103,6 @@ public static class MauiProgram
         // Configuration service for saving/loading simulation configurations
         builder.Services.AddSingleton<ConfigurationService>();
 
-        // Shared state for the Editor bottom dock (active tab + collapse)
-        builder.Services.AddSingleton<EditorDockState>();
-
         // Cross-component cursor bus tying the schematic's Debug mode to
         // the waveform viewer (cursor tick + selected net).
         builder.Services.AddSingleton<SignalCursorBus>();

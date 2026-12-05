@@ -5,6 +5,7 @@
 @inject SimulationParameters Sim
 @inject BuildLog Log
 @inject EditorDockState DockState
+@inject SimulationControl SimControl
 @inject Kmila.Shared.Services.RecentProjectsTracker Recent
 @inject Kmila.Shared.Services.SimulationSnapshotStore Snapshots
 @inject Kmila.Shared.Services.EditorSessionStore Sessions
@@ -1775,20 +1776,6 @@
         };
         await _multiUseModal.ShowAsync<CreateFileModal>(Traductor.T("EDITOR_CREATE_FILE_MODAL_TITLE"), parameters: parameters);
     }
-    /// <summary>
-    /// Internal build routine. Returns whether the build succeeded so callers
-    /// (e.g. <see cref="OnRunRequested"/>) can decide whether to continue into
-    /// a simulation. Updates <c>Sim.State</c>, appends to the log, and
-    /// focuses the appropriate dock tab.
-    /// </summary>
-    /// <summary>
-    /// The file that is currently compiled (last successful build). Since Build
-    /// validates the active tab and Run may target a different entry-point, Run
-    /// compares the resolved run target against this to decide whether the
-    /// in-memory build still matches what it is about to simulate.
-    /// </summary>
-    private ProjectFile? _lastBuiltFile;
-
     /// <summary>Entry-point file name for the Run-target picker label (null when
     /// the project has no designated entry point). Display only.</summary>
     private string? _entryPointName;
@@ -1934,24 +1921,17 @@
         return _openedFile;
     }
 
+    /// <summary>
+    /// The editor's part of a build: checks there is something to build, previews Markdown,
+    /// saves the active tab, then lets <see cref="SimulationControl.BuildAsync"/> compile and
+    /// publishes the result to Monaco, the entities and the Flow view.
+    /// </summary>
     private async Task<bool> RunBuildAsync(ProjectFile? buildTarget)
     {
         if (_openedFile == null && _projectFiles.Count == 0)
         {
             Log.Warn(Traductor.T("SIM_LOG_NO_ENTRY"));
             ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), Traductor.T("SIM_LOG_NO_ENTRY"), ToastType.Warning));
-            return false;
-        }
-
-        // FPGA is mandatory — resource validation and the target-specific
-        // primitives downstream assume one is selected. Refuse to build
-        // otherwise and point the user at the TopBar picker.
-        if (SelectedFPGA?.FPGA == null || string.IsNullOrEmpty(SelectedFPGA.FPGA.Model))
-        {
-            Log.Warn(Traductor.T("RUNBAR_FPGA_REQUIRED"));
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                Traductor.T("RUNBAR_FPGA_REQUIRED"), ToastType.Warning));
-            DockState.SetActive(EditorTab.Output);
             return false;
         }
 
@@ -1987,77 +1967,33 @@
         // empty state during the new build+run instead of the previous run's
         // trace misleadingly hanging around.
         _waveformData = null;
-
-        Sim.SetState(SimState.Building);
-        Log.Info($"{Traductor.T("SIM_LOG_BUILDING")}: {buildTarget.FileName}");
         StateHasChanged();
 
         try
         {
-            var ok = await Builder.BuildAsync(buildTarget);
-            // Push the parser's structured diagnostics into Monaco so the
-            // student sees squiggles + hover messages pointing at the
-            // offending lines. Includes errors (from exceptions) and
-            // warnings from the post-parse lint pass.
+            var ok = await SimControl.BuildAsync(buildTarget);
+            // The parser's diagnostics become Monaco squiggles (and block highlights).
             await PublishDiagnosticsAsync();
-
             if (ok)
             {
-                // Remember which file is actually compiled right now. Because
-                // Build validates the active tab while Run may target a different
-                // entry-point, "BuiltOk" alone no longer guarantees the run
-                // target is the built design — OnRunRequested compares against
-                // this to decide whether a rebuild is needed.
-                _lastBuiltFile = buildTarget;
-                Sim.SetState(SimState.BuiltOk);
-                Log.Success(Traductor.T("SIM_LOG_BUILD_OK"));
                 // Refresh the entity-scope viewer against the fresh parse.
                 RecomputeScopedEntities();
                 DockState.SetActive(EditorTab.Entities);
             }
             else
             {
-                Sim.SetState(SimState.BuildError);
-                Log.Error(Traductor.T("SIM_LOG_BUILD_FAILED"));
                 DockState.SetActive(EditorTab.Output);
             }
             return ok;
         }
-        catch (Exception ex)
-        {
-            // Push an error diagnostic to Monaco for every build failure —
-            // without it a student staring at a broken file sees nothing in
-            // the gutter. FromAnyException places parser errors on the
-            // offending name (the tokenizer's column is a token index, see
-            // [[project_monaco_error_markers_missing]]) and keeps the position
-            // of any other positioned failure.
-            try
-            {
-                Builder.Design?.Diagnostics.Add(global::Parser.Models.Diagnostic.FromAnyException(
-                    ex, Builder.Design?.SourceText, "BUILD-FAILED"));
-                await PublishDiagnosticsAsync();
-            }
-            catch (Exception diagEx)
-            {
-                // The build failure itself is already in the Output log; only its diagnostic entry is lost.
-                Logger.LogWarning(diagEx, "[Editor] the build failure could not be added to the diagnostics: {Reason}", diagEx.Message);
-            }
-            Sim.SetState(SimState.BuildError);
-            Log.Error($"{Traductor.T("SIM_LOG_BUILD_FAILED")}: {ex.Message}");
-            DockState.SetActive(EditorTab.Output);
-            return false;
-        }
         finally
         {
-            // Refresh the Flow dock tab so the Mermaid flowchart reflects the
-            // most recently parsed AST (or clears when Build wiped it). Wrapped
-            // because reflection-based AST walking is fault-tolerant but the
-            // JS interop call could still fail in edge cases (CDN blocked).
+            // Refresh the Flow view so the flowchart reflects the latest parse (or clears).
             try { if (_flowDiagram != null) await _flowDiagram.RefreshAsync(); }
             catch (Exception ex)
             {
-                // The Flow tab keeps its previous diagram; the build result itself is unaffected.
-                Logger.LogWarning(ex, "[Editor] the Flow tab could not be refreshed after the build: {Reason}", ex.Message);
+                // The Flow view keeps its previous diagram; the build result itself is unaffected.
+                Logger.LogWarning(ex, "[Editor] the Flow view could not be refreshed after the build: {Reason}", ex.Message);
             }
             StateHasChanged();
         }
@@ -2198,219 +2134,34 @@
     /// </summary>
     private async Task OnRunRequested()
     {
-        // Workbench mode: the testbench path re-parses + elaborates the design
-        // on its own, so skip the single-file DUT build gate below. Require a
-        // testbench to be selected first.
-        var workbenchRun = Sim.StimulusMode == StimulusSource.Testbench;
-        if (workbenchRun && string.IsNullOrWhiteSpace(Sim.TestbenchFile))
+        // Stimulus choice, its persistence and the files on disk (testbench mode needs a file).
+        if (!await SimControl.PrepareRunAsync(_project, _projectId, _projectFiles)) return;
+
+        // The testbench path re-parses and elaborates the design on its own, so it skips the
+        // build gate; otherwise Run builds its target (entry point or active tab) when needed.
+        if (!SimControl.UsesTestbench)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                Traductor.T("WORKBENCH_NO_SELECTION"), ToastType.Danger));
-            return;
-        }
-
-        // Persist the per-project Workbench selection so it's restored next
-        // time the project opens. Best-effort — never blocks a run.
-        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
-        if (workbenchRun)
-            await DbContext.SetProjectTestbenchAsync(_projectId, Sim.TestbenchFile!);
-        else
-            await DbContext.ClearProjectTestbenchAsync(_projectId);
-
-        // Ensure every design file is physically on the FS before we simulate.
-        // The testbench/elaboration paths read the sources from disk; on the
-        // WASM head the FS can lag the DB (see MaterializeToDiskAsync), which
-        // would silently drop structural sub-entities and zero the waveform.
-        // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
-        if (_project != null)
-            await ProjectFiles.MaterializeToDiskAsync(_project, _projectFiles);
-
-        if (!workbenchRun)
-        {
-            // Run targets the project's chosen file — entry-point by default, or
-            // the active tab when the project is set to ActiveFile mode. Build
-            // (above) always validates the active tab; Run may compile a
-            // different top. Resolve once and reuse across the rebuild branches.
             var runTarget = await ResolveRunTargetAsync();
-
-            // Blocks-mode Run always rebuilds: the user edited blocks since
-            // the last build but Sim.State may still say BuiltOk because
-            // Monaco's content hasn't changed yet. Sync to Monaco then force
-            // a fresh build before running.
-            if (_editorCardTab == EditorCardTab.Blocks)
-            {
-                await SyncBlocksToCodeAsync();
-                var rebuilt = await RunBuildAsync(runTarget);
-                if (!rebuilt) return;
-            }
-            // Auto-build when stale, OR when the current build is of a different
-            // file than the run target (e.g. the user just hit Build on a
-            // sub-component tab, then Run with the project set to entry-point).
-            else if (Sim.State != SimState.BuiltOk && Sim.State != SimState.Complete && Sim.State != SimState.BuildError)
-            {
-                var ok = await RunBuildAsync(runTarget);
-                if (!ok) return;
-            }
-            else if (Sim.State == SimState.BuildError)
-            {
-                // Try building once more — maybe the user fixed the code since
-                var ok = await RunBuildAsync(runTarget);
-                if (!ok) return;
-            }
-            else if (runTarget != null && !ReferenceEquals(runTarget, _lastBuiltFile)
-                     && (_lastBuiltFile == null
-                         || !string.Equals(runTarget.RelativePath, _lastBuiltFile.RelativePath, StringComparison.Ordinal)))
-            {
-                // State is BuiltOk/Complete but for a different file — rebuild the
-                // actual run target so we don't simulate the wrong design.
-                var ok = await RunBuildAsync(runTarget);
-                if (!ok) return;
-            }
+            // Blocks-mode Run always rebuilds: the blocks may have changed while the build
+            // state still says built, because Monaco's content has not changed yet.
+            var fromBlocks = _editorCardTab == EditorCardTab.Blocks;
+            if (fromBlocks) await SyncBlocksToCodeAsync();
+            if ((fromBlocks || SimControl.NeedsBuild(runTarget)) && !await RunBuildAsync(runTarget)) return;
         }
 
-        var ports = Sim.GetPortMomentsForRun();
-        var durationNs = Sim.GetDurationNs();
-
-        // Clear stale waveform data from the previous run. RunBuildAsync
-        // already does this when a build is needed, but the no-rebuild
-        // path (Sim.State was BuiltOk / Complete) used to skip the reset
-        // and the WaveformViewer kept showing the prior trace. The bug
-        // surfaced most clearly when re-running with breakpoints: the
-        // engine pauses early so few new transitions land, MergeFrom's
-        // same-state skip / same-tick collapse suppress them against the
-        // old transitions list, and the user sees "the last waveform".
+        // A re-run with breakpoints pauses early; without clearing, the old trace would linger.
         _waveformData = null;
         _liveMergeSuspended = false;
-
-        Sim.SetState(SimState.Running);
-        Sim.SetProgress(0);
-        Sim.BeginRun(_projectId);
-        Log.Info($"{Traductor.T("SIM_LOG_STARTING")} · {Sim.Time} {Sim.Scale}");
         DockState.SetActive(EditorTab.Waveforms);
         StateHasChanged();
 
-        // Task.Run detaches the sim from the Blazor circuit. If the user
-        // navigates away from /editor/{id} mid-run, the work keeps going
-        // because ProgramBuilder + SimulationParameters are singleton /
-        // scoped-to-circuit; returning to the project re-attaches via the
-        // OnSimulation* events on mount.
-        // Resolve effective clock: per-project override wins, otherwise
-        // fall back to the selected FPGA's default (or a safe 50 MHz).
-        var fpgaDefault = SelectedFPGA?.FPGA?.Clocking?.GetDefaultSimClockMhz() ?? 50;
-        var effectiveClockMhz = Sim.GetEffectiveClockMhz(fpgaDefault);
-
-        var initialValues = StimulusOptions.ParsePolicyOrLrm(await DbContext.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES));
-        if (initialValues == Interpreter.Models.InitialValuePolicy.Didactic)
-            Log.Info(Traductor.T("SIM_LOG_DIDACTIC_INITIAL_VALUES"));
-
-        // Say which clock the run drives (the clock-named port, proposed by name);
-        // in Workbench mode the testbench supplies its own clock.
-        if (workbenchRun)
-            Log.Info(Traductor.T("SIM_LOG_WORKBENCH_RUNNING_FMT", Sim.TestbenchFile));
-        else if (Builder?.Design?.Ir is { } top && Kmila.Shared.Services.ClockPortPolicy.Suggest(top) is { } clk)
-            Log.Info(Traductor.T("SIM_LOG_AUTOCLOCK_DRIVING_FMT", clk.Name, effectiveClockMhz));
-
-        // Workbench mode: drive the design from a VHDL testbench instead of the
-        // port-moment timeline. The testbench supplies its own clock/reset, so
-        // the port-moment `ports` list is intentionally not passed.
-        var useTestbench = Sim.StimulusMode == StimulusSource.Testbench
-                        && !string.IsNullOrWhiteSpace(Sim.TestbenchFile);
-        var testbenchFile = Sim.TestbenchFile;
-        var projectBasePath = _project?.BasePath;
-
-        // Single-threaded WASM: the sim loop runs on the browser's only thread,
-        // so the page can't repaint until it finishes. Give the browser one
-        // frame to paint the "demo is busy" notice (CSS spinner keeps animating
-        // on the compositor even while the JS thread is blocked) before we start.
-        if (OperatingSystem.IsBrowser())
-        {
-            StateHasChanged();
-            await Task.Delay(50);
-        }
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                if (useTestbench)
-                {
-                    await Builder!.RunTestbenchAsync(
-                        projectBasePath ?? string.Empty,
-                        testbenchFile!,
-                        durationNs,
-                        systemClockMhz: effectiveClockMhz,
-                        fastRun: Sim.FastMode);
-                }
-                else
-                {
-                    await Builder!.RunSimulationAsync(ports, durationNs,
-                        systemClockMhz: effectiveClockMhz,
-                        fastRun: Sim.FastMode,
-                        initialValues: initialValues);
-                }
-            }
-            catch (Exception ex)
-            {
-                // Log the whole exception (stack + inner) so bare NREs don't
-                // surface as a useless "Object reference not set" toast.
-                Logger.LogError(ex, "[Editor] Simulation failed");
-                // The user reads where and why (an analysis error as `kmila check` writes it); the
-                // stack stays in the application log above, not in the Output panel.
-                var detail = Parser.Models.Diagnostic.Describe(ex, Builder?.Design?.SourcePath ?? "design");
-                await InvokeAsync(() =>
-                {
-                    Sim.SetState(SimState.BuildError);
-                    Sim.EndRun();
-                    Log.Error($"{Traductor.T("SIM_LOG_ERROR")}: {detail}");
-                    DockState.SetActive(EditorTab.Output);
-                    ToastService.Notify(Message(Traductor.T("SIM_LOG_ERROR"), detail, ToastType.Danger));
-                    StateHasChanged();
-                });
-            }
-        });
+        await SimControl.StartAsync(_projectId, _project?.BasePath);
     }
 
-    private void OnPauseSimulation()
-    {
-        Builder.PauseTimer();
-        // Set Sim.State BEFORE LivePause so the OnLiveChanged handler
-        // running synchronously from LivePause sees the new state and
-        // doesn't duplicate the SetState+Log work itself.
-        Sim.SetState(SimState.Paused);
-        // Also pause the engine so the StepReplayPanel/SchematicViewer
-        // controls reflect the same state and Step Forward becomes usable.
-        // No-op when the engine isn't attached or is already paused.
-        if (Replay.IsLiveActive && !Replay.IsLivePaused)
-        {
-            Replay.LivePause();
-        }
-        Log.Info(Traductor.T("SIM_LOG_PAUSED"));
-        StateHasChanged();
-    }
+    private void OnPauseSimulation() => SimControl.Pause();
+    private void OnContinueSimulation() => SimControl.Resume();
+    private void OnStopSimulation() => SimControl.Stop();
 
-    private void OnContinueSimulation()
-    {
-        // A breakpoint pause first goes through the replay state, so the run goes on
-        // with its breakpoints muted ("Resume = run to the end"); ContinueTimer then
-        // resumes the runner (and an engine still paused).
-        if (Replay.IsLivePaused)
-        {
-            Replay.LiveResume();
-        }
-        Builder.ContinueTimer();
-        Sim.SetState(SimState.Running);
-        Log.Info(Traductor.T("SIM_LOG_RESUMED"));
-        StateHasChanged();
-    }
-
-    private void OnStopSimulation()
-    {
-        Builder.StopTimer();
-        Sim.SetState(SimState.Complete);
-        Sim.SetProgress(0);
-        Log.Warn(Traductor.T("SIM_LOG_STOPPED"));
-        StateHasChanged();
-    }
     /// <summary>
     /// Handles the save file event.
     /// </summary>

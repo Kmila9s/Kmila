@@ -127,9 +127,6 @@ public sealed class Program
         // Configuration service for saving/loading simulation configurations
         builder.Services.AddScoped<ConfigurationService>();
 
-        // Shared state for the Editor bottom dock (active tab + collapse)
-        builder.Services.AddScoped<EditorDockState>();
-
         // Cross-component cursor bus tying the schematic's Debug mode to
         // the waveform viewer (cursor tick + selected net).
         builder.Services.AddScoped<SignalCursorBus>();

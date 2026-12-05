@@ -326,8 +326,15 @@
     document.addEventListener(
         "keydown",
         function (e) {
-            if ((!e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey) return;
             if (document.documentElement.getAttribute("data-route") !== "editor") return;
+            // F5 simulates (UI1, B · Estudio), the same command as ⌘/Ctrl+Enter.
+            if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.kmilaRunEditorCommand("run");
+                return;
+            }
+            if ((!e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey) return;
             var cmd = KMILA_EDITOR_KEYS[e.code];
             if (!cmd) return;
             e.preventDefault();

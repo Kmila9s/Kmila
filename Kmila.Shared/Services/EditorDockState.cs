@@ -1,32 +1,6 @@
-namespace Kmila.Shared.Services;
+using Kmila.Shared.Services.Ui;
 
-/// <summary>
-/// The eight tabs in the Editor's bottom dock. Ordering mirrors the user-facing
-/// left-to-right tab strip: Entities (parsed design) · Schematic · Flow · Ports
-/// (inputs) · Waveforms (outputs) · Runs · Files · Output (build/run log).
-/// </summary>
-public enum EditorTab
-{
-    /// <summary>Parsed design entities.</summary>
-    Entities,
-    /// <summary>Logic schematic view.</summary>
-    Schematic,
-    /// <summary>Flow view.</summary>
-    Flow,
-    /// <summary>Input ports.</summary>
-    Ports,
-    /// <summary>Output waveforms.</summary>
-    Waveforms,
-    /// <summary>Captured simulation runs.</summary>
-    Runs,
-    /// <summary>Project files.</summary>
-    Files,
-    /// <summary>Build/run output log.</summary>
-    Output,
-    // Appended so older persisted values (0-7) still parse.
-    /// <summary>Source-control panel.</summary>
-    SourceControl
-}
+namespace Kmila.Shared.Services;
 
 /// <summary>
 /// Shared state for the Editor's bottom dock — active tab + collapse flag.

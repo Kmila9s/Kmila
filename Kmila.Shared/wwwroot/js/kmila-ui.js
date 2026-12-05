@@ -9,6 +9,8 @@
         temas construidos con los mismos tokens de tokens.css.
      4) kmilaUi.mode — data-mode="simple|advanced" en <html>.
      5) kmilaUi.prefs — limpieza de claves retiradas.
+     6) kmilaUi.code — el Monaco del Editor: clic en una señal, aviso en línea
+        (zona de vista bajo la línea del problema) e ir a una línea.
    Las medidas que calcula este archivo son del momento (posición de un
    popover); ningún tamaño de la interfaz se fija aquí (regla 29).
    ============================================================================ */
@@ -36,12 +38,26 @@
     }
 
     ui.overlays = {
-        /** Registra una capa abierta. opts: { trap: bool (cajón), focusFirst: bool, restoreFocus: bool }. */
+        /**
+         * Registra una capa abierta. opts: { trap: bool (cajón), focusFirst: bool, restoreFocus: bool,
+         * inlineFrom: "48em" }. Con inlineFrom, la capa es una columna desde ese ancho: si ya lo es,
+         * no se abre (devuelve false), y si la pantalla llega a ese ancho con la capa abierta, se cierra.
+         */
         open: function (id, el, anchor, dotnet, opts) {
             opts = opts || {};
             ui.overlays.forget(id);
+            var inline = null;
+            if (opts.inlineFrom) {
+                inline = window.matchMedia("(min-width: " + opts.inlineFrom + ")");
+                if (inline.matches) return false;
+            }
             var layer = { id: id, el: el, anchor: anchor || null, dotnet: dotnet, trap: !!opts.trap,
                 restore: opts.restoreFocus !== false ? (document.activeElement || anchor) : null };
+            if (inline) {
+                layer.unwatch = function () { inline.removeEventListener("change", onWide); };
+                var onWide = function () { if (inline.matches) requestClose(layer, "inline"); };
+                inline.addEventListener("change", onWide);
+            }
             stack.push(layer);
             if (opts.focusFirst && el) {
                 requestAnimationFrame(function () {
@@ -49,12 +65,14 @@
                     if (f) { try { f.focus({ preventScroll: true }); } catch (e) { warn("foco inicial de " + id, e); } }
                 });
             }
+            return true;
         },
         /** Quita la capa de la pila y devuelve el foco a donde estaba. */
         close: function (id) {
             for (var i = stack.length - 1; i >= 0; i--) {
                 if (stack[i].id === id) {
                     var layer = stack.splice(i, 1)[0];
+                    if (layer.unwatch) layer.unwatch();
                     var r = layer.restore;
                     if (r && r.isConnected && typeof r.focus === "function") {
                         try { r.focus({ preventScroll: true }); } catch (e) { warn("devolver el foco de " + id, e); }
@@ -66,7 +84,11 @@
         },
         /** Quita la capa sin mover el foco (el componente se desmontó). */
         forget: function (id) {
-            for (var i = stack.length - 1; i >= 0; i--) if (stack[i].id === id) stack.splice(i, 1);
+            for (var i = stack.length - 1; i >= 0; i--) {
+                if (stack[i].id !== id) continue;
+                if (stack[i].unwatch) stack[i].unwatch();
+                stack.splice(i, 1);
+            }
         },
         /** Cierra la capa de arriba (Esc, Atrás). Devuelve true si había una. */
         closeTop: function (reason) { return requestClose(topLayer(), reason || "back"); },
@@ -162,6 +184,18 @@
         if (!sheet) ui.place(el, anchorBox(anchor), placement);
         el.removeAttribute("data-placing");
         if (el.getAttribute("role") === "menu") menuKeys(el);
+    };
+
+    /** Igual que placeAndShow, pero junto a un punto de la pantalla (la ficha de una señal tocada en el código). */
+    ui.placeAtPointAndShow = function (el, x, y, placement) {
+        if (!el) return;
+        var point = {
+            getBoundingClientRect: function () { return { left: x, right: x, top: y, bottom: y, width: 0, height: 0 }; },
+            closest: function () { return document.documentElement; }
+        };
+        var sheet = el.classList.contains("k-pop--sheet") && window.matchMedia("(max-width: 47.99em)").matches;
+        if (!sheet) ui.place(el, point, placement);
+        el.removeAttribute("data-placing");
     };
 
     /** Flechas, Inicio y Fin recorren los elementos de un menú. */
@@ -319,6 +353,147 @@
         removeRetired: function (keys) {
             try { (keys || []).forEach(function (k) { localStorage.removeItem(k); }); }
             catch (e) { warn("borrar claves retiradas", e); }
+        }
+    };
+
+    // ------------------------------------------------------------------
+    // 6) Monaco del Editor (.editor-monaco)
+    // ------------------------------------------------------------------
+    function editorMonacos() {
+        if (!window.monaco || !window.monaco.editor) return [];
+        return window.monaco.editor.getEditors().filter(function (e) {
+            var dom = e.getDomNode && e.getDomNode();
+            return dom && dom.isConnected && dom.closest && dom.closest(".editor-monaco");
+        });
+    }
+
+    var zone = null; // { editor, id, node, line }
+
+    function removeZone() {
+        if (!zone) return;
+        var z = zone;
+        zone = null;
+        try { z.editor.changeViewZones(function (acc) { acc.removeZone(z.id); }); }
+        catch (e) { warn("quitar el aviso en línea", e); }
+        if (z.layoutSub) z.layoutSub.dispose();
+    }
+
+    /** La altura del aviso con el ancho de texto del editor (una medida del momento, no un tamaño fijo). */
+    function measure(editor, node) {
+        var host = editor.getDomNode();
+        var info = editor.getLayoutInfo();
+        var probe = node.cloneNode(true);
+        probe.style.position = "absolute";
+        probe.style.visibility = "hidden";
+        probe.style.inlineSize = Math.max(0, info.contentWidth - info.verticalScrollbarWidth) + "px";
+        host.appendChild(probe);
+        var h = probe.getBoundingClientRect().height;
+        probe.remove();
+        return Math.ceil(h);
+    }
+
+    function diagNode(data, dotnet) {
+        var node = document.createElement("div");
+        node.className = "ed-diag ed-diag--" + (data.error ? "error" : "warning");
+        node.setAttribute("role", "group");
+        node.setAttribute("aria-label", data.label || "");
+        node.setAttribute("data-testid", "inline-diagnostic");
+        var head = document.createElement("div");
+        head.className = "ed-diag__head";
+        var icon = document.createElement("i");
+        icon.className = "bi " + (data.error ? "bi-x-octagon" : "bi-exclamation-triangle") + " ed-diag__icon";
+        icon.setAttribute("aria-hidden", "true");
+        var what = document.createElement("strong");
+        what.className = "ed-diag__what";
+        what.textContent = data.what || "";
+        var where = document.createElement("span");
+        where.className = "ed-diag__where";
+        where.textContent = data.where || "";
+        head.appendChild(icon); head.appendChild(what); head.appendChild(where);
+        node.appendChild(head);
+        if (data.why) {
+            var p = document.createElement("p");
+            p.className = "ed-diag__why";
+            p.textContent = data.why;
+            node.appendChild(p);
+        }
+        var actions = document.createElement("div");
+        actions.className = "ed-diag__actions";
+        (data.actions || []).forEach(function (a) {
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "kmila-btn kmila-btn--sm" + (a.primary ? " kmila-btn--accent" : " kmila-btn--ghost");
+            b.textContent = a.label;
+            b.setAttribute("data-testid", "inline-diagnostic-" + a.id);
+            b.addEventListener("mousedown", function (e) { e.stopPropagation(); });
+            b.addEventListener("click", function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                dotnet.invokeMethodAsync("OnProblemAction", a.id).catch(function (err) { warn("acción del aviso " + a.id, err); });
+            });
+            actions.appendChild(b);
+        });
+        node.appendChild(actions);
+        return node;
+    }
+
+    ui.code = {
+        /**
+         * Avisa a .NET (OnCodeWord) de cada clic en el texto del código: la palabra tocada (o null),
+         * su línea y el punto de la pantalla. Un solo manejador por editor.
+         */
+        attach: function (dotnet) {
+            editorMonacos().forEach(function (editor) {
+                if (editor._kmilaCodeClicks) editor._kmilaCodeClicks.dispose();
+                editor._kmilaCodeClicks = editor.onMouseUp(function (e) {
+                    if (!e || !e.target || e.target.type !== 6 /* CONTENT_TEXT */) return;
+                    var pos = e.target.position, model = editor.getModel();
+                    if (!pos || !model) return;
+                    var sel = editor.getSelection();
+                    if (sel && !sel.isEmpty()) return; // seleccionar texto no es tocar una señal
+                    var w = model.getWordAtPosition(pos);
+                    var ev = e.event && e.event.browserEvent;
+                    dotnet.invokeMethodAsync("OnCodeWord", w ? w.word : null, pos.lineNumber,
+                        ev ? ev.clientX : 0, ev ? ev.clientY : 0).catch(function (err) { warn("clic en el código", err); });
+                });
+            });
+        },
+        /**
+         * Muestra el aviso de un problema bajo su línea en el Monaco del archivo `file` (una zona de
+         * vista). data: { what, where, why, error, label, actions: [{ id, label, primary }] }.
+         */
+        showProblem: function (line, data, dotnet) {
+            removeZone();
+            var editor = editorMonacos().find(function (e) { return e.hasTextFocus() || e.hasWidgetFocus(); }) || editorMonacos()[0];
+            if (!editor || !editor.getModel()) return false;
+            line = Math.max(1, Math.min(line, editor.getModel().getLineCount()));
+            var node = diagNode(data, dotnet);
+            var z = { editor: editor, node: node, line: line, id: null };
+            try {
+                editor.changeViewZones(function (acc) {
+                    z.zone = { afterLineNumber: line, heightInPx: measure(editor, node), domNode: node };
+                    z.id = acc.addZone(z.zone);
+                });
+                z.layoutSub = editor.onDidLayoutChange(function () {
+                    z.zone.heightInPx = measure(editor, node);
+                    editor.changeViewZones(function (acc) { acc.layoutZone(z.id); });
+                });
+                zone = z;
+                return true;
+            } catch (e) { warn("mostrar el aviso en línea", e); return false; }
+        },
+        clearProblem: removeZone,
+        /** Lleva el cursor a la línea, la centra y la resalta un momento. */
+        revealLine: function (line) {
+            var editor = editorMonacos()[0];
+            if (!editor || !editor.getModel()) return false;
+            line = Math.max(1, Math.min(line, editor.getModel().getLineCount()));
+            editor.revealLineInCenter(line);
+            editor.setPosition({ lineNumber: line, column: 1 });
+            editor.focus();
+            var ids = editor.deltaDecorations([], [{ range: new window.monaco.Range(line, 1, line, 1), options: { isWholeLine: true, className: "ed-goto" } }]);
+            setTimeout(function () { try { editor.deltaDecorations(ids, []); } catch (e) { warn("quitar el resaltado de la línea", e); } }, 1600);
+            return true;
         }
     };
 })();

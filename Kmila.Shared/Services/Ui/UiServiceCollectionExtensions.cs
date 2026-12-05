@@ -14,7 +14,12 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<UserPreferences>();
         services.AddScoped<ThemeState>();
         services.AddScoped<UiModeState>();
+        services.AddScoped<ProblemsList>();
         services.AddScoped<SimulationControl>();
+        services.AddScoped<EditorSelection>();
+        services.AddScoped<EditorUiState>();
+        // The old bottom dock, until the timeline replaces it in this same stage (UI1-D).
+        services.AddScoped<EditorDockState>();
         services.AddScoped<FpgaChoice>();
         services.AddScoped<LanguageChoice>();
         return services;

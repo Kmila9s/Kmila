@@ -71,14 +71,24 @@
     [JSInvokable]
     public Task CloseFromJs(string reason) => InvokeAsync(CloseAsync);
 
+    /// <summary>The width from which the drawer is a column (InlineFrom), as a media query length.</summary>
+    private string? InlineWidth => InlineFrom switch { "md" => "48em", "lg" => "64em", _ => null };
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (Open && !_registered)
         {
-            _registered = true;
             _self ??= DotNetObjectReference.Create(this);
-            await Js.TryInvokeVoidAsync("kmilaUi.overlays.open", Id, _el, null, _self,
-                new { trap = true, focusFirst = true });
+            var opened = await Js.TryInvokeAsync<bool>("kmilaUi.overlays.open", Id, _el, null, _self,
+                new { trap = true, focusFirst = true, inlineFrom = InlineWidth });
+            _registered = opened;
+            // At this width the drawer is a column: there is nothing to open, so the request is undone.
+            if (!opened && InlineWidth is not null)
+            {
+                Open = false;
+                await OpenChanged.InvokeAsync(false);
+                StateHasChanged();
+            }
         }
         else if (!Open && _registered)
         {

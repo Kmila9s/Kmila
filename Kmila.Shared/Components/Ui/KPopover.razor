@@ -4,6 +4,8 @@
     inside the screen by kmilaUi.place. Esc, a click outside and Android Back close it through
     the single layer stack of kmila-ui.js (kmilaUi.overlays). KMenu builds on it.
     Sheet = true turns it into a bottom sheet on phones (signal card, settings).
+    OpenAt(x, y) opens it next to a point of the screen instead of the trigger (the card of a
+    signal clicked in the code, where the anchor is a word inside Monaco).
 *@
 @implements IAsyncDisposable
 @inject SafeJs Js
@@ -29,6 +31,7 @@
     private ElementReference _panel;
     private DotNetObjectReference<KPopover>? _self;
     private bool _placePending;
+    private (double X, double Y)? _point;
 
     /// <summary>The trigger; call <see cref="Toggle"/> from it and bind <c>aria-expanded</c> to <see cref="IsOpen"/>.</summary>
     [Parameter] public RenderFragment<KPopover>? Trigger { get; set; }
@@ -68,10 +71,22 @@
     public async Task Open()
     {
         if (IsOpen) return;
+        _point = null;
         IsOpen = true;
         _placePending = true;
         StateHasChanged();
         await OpenChanged.InvokeAsync(true);
+    }
+
+    /// <summary>Opens (or moves) the panel next to the screen point (<paramref name="x"/>, <paramref name="y"/>).</summary>
+    public async Task OpenAt(double x, double y)
+    {
+        _point = (x, y);
+        var wasOpen = IsOpen;
+        IsOpen = true;
+        _placePending = true;
+        StateHasChanged();
+        if (!wasOpen) await OpenChanged.InvokeAsync(true);
     }
 
     public async Task Close()
@@ -94,7 +109,10 @@
         _self ??= DotNetObjectReference.Create(this);
         await Js.TryInvokeVoidAsync("kmilaUi.overlays.open", Id, _panel, _anchor, _self,
             new { focusFirst = FocusFirst });
-        await Js.TryInvokeVoidAsync("kmilaUi.placeAndShow", _panel, _anchor, Placement);
+        if (_point is { } p)
+            await Js.TryInvokeVoidAsync("kmilaUi.placeAtPointAndShow", _panel, p.X, p.Y, Placement);
+        else
+            await Js.TryInvokeVoidAsync("kmilaUi.placeAndShow", _panel, _anchor, Placement);
     }
 
     public async ValueTask DisposeAsync()

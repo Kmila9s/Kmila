@@ -1,13 +1,18 @@
+using BlazorBootstrap;
+using Kmila.Shared.Data;
+using Kmila.Shared.Models;
+using Kmila.Shared.Repositories;
 using Kmila.Shared.Services.VisualRun;
+using Microsoft.Extensions.Logging;
 
 namespace Kmila.Shared.Services.Ui;
 
 /// <summary>
-/// The one place the interface controls a running simulation (UI1). Before UI1 the same
-/// pause, resume and stop logic was copied in the sidebar (NavMenu), the editor and the Visual
-/// editor; now the editor's toolbar, the rail's running indicator, Home and the timeline all
-/// call this service. A signal run is driven through <see cref="ProgramBuilder"/>'s timer and
-/// <see cref="SimulationParameters"/>; a Visual run through its
+/// The one place the interface builds, starts and controls a simulation (UI1). Before UI1 the
+/// same logic lived inside the editor page, and pause, resume and stop were copied in the sidebar
+/// (NavMenu) and the Visual editor; now the editor's toolbar, the rail's running indicator, Home,
+/// the Visual editor and the timeline all call this service. A signal run is driven through
+/// <see cref="ProgramBuilder"/> and <see cref="SimulationParameters"/>; a Visual run through its
 /// <see cref="VisualRunCoordinator"/> (found in <see cref="VisualRunRegistry"/>). It consumes
 /// those services without changing what they do. (Not to be confused with the engine's
 /// <c>Interpreter.Services.SimulationRunner</c>, which runs the design.)
@@ -18,7 +23,13 @@ public sealed class SimulationControl(
     ReplayState replay,
     VisualRunRegistry visualRuns,
     BuildLog log,
-    Traductor t)
+    Traductor t,
+    SelectedFPGA fpga,
+    ApplicationDbContext db,
+    ProjectFiles projectFiles,
+    ProblemsList problems,
+    KmilaToastService toasts,
+    ILogger<SimulationControl> logger)
 {
     /// <summary>The project whose simulation is running or paused, if any.</summary>
     public int? RunningProjectId => sim.RunningProjectId;
@@ -35,6 +46,175 @@ public sealed class SimulationControl(
 
     /// <summary>Progress of a signal run, 0–100 (a Visual run has no end).</summary>
     public double Progress => sim.Progress;
+
+    /// <summary>No target FPGA is chosen: build and run are blocked until one is.</summary>
+    public bool NoFpga => fpga.FPGA == null || string.IsNullOrEmpty(fpga.FPGA.Model);
+
+    /// <summary>The stimuli come from a VHDL testbench rather than the port timeline.</summary>
+    public bool UsesTestbench => sim.StimulusMode == StimulusSource.Testbench;
+
+    /// <summary>The file compiled by the last successful build.</summary>
+    public ProjectFile? LastBuiltFile { get; private set; }
+
+    /// <summary>
+    /// A run failed to start or the engine threw (raised off the UI thread). The argument is the
+    /// message the user reads; it is already in the build log and in a toast.
+    /// </summary>
+    public event Action<string>? RunFailed;
+
+    /// <summary>
+    /// Compiles <paramref name="target"/> and refreshes <see cref="ProblemsList"/>. Refuses
+    /// without a target FPGA (resource validation and the target's primitives need one) and
+    /// says so in the log and a toast. A failure that throws is added to the diagnostics with
+    /// its position, so the problems list and the editor's markers show it.
+    /// </summary>
+    public async Task<bool> BuildAsync(ProjectFile target)
+    {
+        if (NoFpga)
+        {
+            log.Warn(t.T("RUNBAR_FPGA_REQUIRED"));
+            toasts.Notify(ToastMessages.Message(t.T("COMMON_ERROR"), t.T("RUNBAR_FPGA_REQUIRED"), ToastType.Warning));
+            return false;
+        }
+
+        sim.SetState(SimState.Building);
+        log.Info($"{t.T("SIM_LOG_BUILDING")}: {target.FileName}");
+        try
+        {
+            var ok = await builder.BuildAsync(target);
+            problems.Refresh();
+            if (ok)
+            {
+                // Build checks the active tab while Run may target the entry point, so "built"
+                // alone no longer says which design is compiled; NeedsBuild compares against this.
+                LastBuiltFile = target;
+                sim.SetState(SimState.BuiltOk);
+                log.Success(t.T("SIM_LOG_BUILD_OK"));
+            }
+            else
+            {
+                sim.SetState(SimState.BuildError);
+                log.Error(t.T("SIM_LOG_BUILD_FAILED"));
+            }
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            // FromAnyException places a parser error on the offending name and keeps the
+            // position of any other positioned failure, so the student sees where it is.
+            try
+            {
+                builder.Design?.Diagnostics.Add(Parser.Models.Diagnostic.FromAnyException(
+                    ex, builder.Design?.SourceText, "BUILD-FAILED"));
+            }
+            catch (Exception diagEx)
+            {
+                // The build failure itself goes to the log below; only its diagnostic entry is lost.
+                logger.LogWarning(diagEx, "[SimulationControl] the build failure could not be added to the diagnostics: {Reason}", diagEx.Message);
+            }
+            problems.Refresh();
+            sim.SetState(SimState.BuildError);
+            log.Error($"{t.T("SIM_LOG_BUILD_FAILED")}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="target"/> must be compiled before running: nothing is built yet,
+    /// the last build failed (the code may be fixed now), or the built design is another file.
+    /// </summary>
+    public bool NeedsBuild(ProjectFile? target)
+    {
+        if (sim.State is not (SimState.BuiltOk or SimState.Complete)) return true;
+        return target != null && !ReferenceEquals(target, LastBuiltFile)
+            && (LastBuiltFile == null
+                || !string.Equals(target.RelativePath, LastBuiltFile.RelativePath, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Checks and records the stimulus choice, then writes every design file to disk: the
+    /// testbench and elaboration paths read the sources from disk, and on the WASM head the
+    /// disk can lag the database. False (with a toast) when the testbench mode has no file.
+    /// </summary>
+    public async Task<bool> PrepareRunAsync(Project? project, int projectId, IEnumerable<ProjectFile> files)
+    {
+        if (UsesTestbench && string.IsNullOrWhiteSpace(sim.TestbenchFile))
+        {
+            toasts.Notify(ToastMessages.Message(t.T("COMMON_ERROR"), t.T("WORKBENCH_NO_SELECTION"), ToastType.Danger));
+            return false;
+        }
+
+        // The per-project testbench choice is restored the next time the project opens.
+        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
+        if (UsesTestbench) await db.SetProjectTestbenchAsync(projectId, sim.TestbenchFile!);
+        else await db.ClearProjectTestbenchAsync(projectId);
+
+        // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
+        if (project != null) await projectFiles.MaterializeToDiskAsync(project, files);
+        return true;
+    }
+
+    /// <summary>
+    /// Starts a signal run of the built design for <paramref name="projectId"/> on a worker
+    /// thread, so it goes on if the user leaves the editor (returning re-attaches through the
+    /// builder's events). Uses the port timeline, or the testbench in testbench mode.
+    /// </summary>
+    public async Task StartAsync(int projectId, string? projectBasePath)
+    {
+        var ports = sim.GetPortMomentsForRun();
+        var durationNs = sim.GetDurationNs();
+
+        sim.SetState(SimState.Running);
+        sim.SetProgress(0);
+        sim.BeginRun(projectId);
+        log.Info($"{t.T("SIM_LOG_STARTING")} · {sim.Time} {sim.Scale}");
+
+        // The project's clock override wins, otherwise the board's default (or a safe 50 MHz).
+        var fpgaDefault = fpga.FPGA?.Clocking?.GetDefaultSimClockMhz() ?? 50;
+        var clockMhz = sim.GetEffectiveClockMhz(fpgaDefault);
+
+        var initialValues = StimulusOptions.ParsePolicyOrLrm(await db.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES));
+        if (initialValues == Interpreter.Models.InitialValuePolicy.Didactic)
+            log.Info(t.T("SIM_LOG_DIDACTIC_INITIAL_VALUES"));
+
+        // Say which clock the run drives (the clock-named port); a testbench drives its own.
+        var useTestbench = UsesTestbench && !string.IsNullOrWhiteSpace(sim.TestbenchFile);
+        var testbenchFile = sim.TestbenchFile;
+        if (useTestbench)
+            log.Info(t.T("SIM_LOG_WORKBENCH_RUNNING_FMT", testbenchFile));
+        else if (builder.Design?.Ir is { } top && ClockPortPolicy.Suggest(top) is { } clk)
+            log.Info(t.T("SIM_LOG_AUTOCLOCK_DRIVING_FMT", clk.Name, clockMhz));
+
+        // Single-threaded WASM: the loop runs on the browser's only thread, so give it one frame
+        // to paint the "busy" notice (its CSS spinner keeps turning on the compositor).
+        if (OperatingSystem.IsBrowser()) await Task.Delay(50);
+
+        var fast = sim.FastMode;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (useTestbench)
+                    await builder.RunTestbenchAsync(projectBasePath ?? string.Empty, testbenchFile!, durationNs,
+                        systemClockMhz: clockMhz, fastRun: fast);
+                else
+                    await builder.RunSimulationAsync(ports, durationNs,
+                        systemClockMhz: clockMhz, fastRun: fast, initialValues: initialValues);
+            }
+            catch (Exception ex)
+            {
+                // The whole exception (stack and inner) goes to the application log; the user
+                // reads where and why, as `kmila check` writes an analysis error.
+                logger.LogError(ex, "[SimulationControl] the simulation of project {Project} failed", projectId);
+                var detail = Parser.Models.Diagnostic.Describe(ex, builder.Design?.SourcePath ?? "design");
+                sim.SetState(SimState.BuildError);
+                sim.EndRun();
+                log.Error($"{t.T("SIM_LOG_ERROR")}: {detail}");
+                toasts.Notify(ToastMessages.Message(t.T("SIM_LOG_ERROR"), detail, ToastType.Danger));
+                RunFailed?.Invoke(detail);
+            }
+        });
+    }
 
     /// <summary>Pauses the active simulation; the live step replay pauses with it.</summary>
     public void Pause()
