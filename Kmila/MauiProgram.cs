@@ -282,6 +282,8 @@ public static class MauiProgram
         // Stored in localStorage (browser/WebView) keyed by project id.
         builder.Services.AddScoped<EditorSessionStore>();
         builder.Services.AddScoped<SafeJs>();
+        // UI1: preferences, theme and Simple/Advanced mode, the same in the three hosts.
+        Kmila.Shared.Services.Ui.UiServiceCollectionExtensions.AddKmilaUi(builder.Services);
 
         // GitHub Device-Flow OAuth + issue submission. Login is optional;
         // the auth state propagates via the service's OnChange event so

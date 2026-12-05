@@ -1,0 +1,49 @@
+@*
+    KMenuItem (UI1): one action of a KMenu. It closes its menu, then runs OnClick.
+*@
+<button type="button"
+        role="menuitem"
+        class="k-menu__item @(Danger ? "is-danger" : "") @Class"
+        disabled="@Disabled"
+        data-testid="@TestId"
+        aria-keyshortcuts="@Shortcut"
+        @onclick="ClickAsync">
+    @if (Icon is not null)
+    {
+        <Icon Name="Icon.Value" />
+    }
+    else
+    {
+        <span class="bi" aria-hidden="true"></span>
+    }
+    <span>@ChildContent</span>
+    @if (!string.IsNullOrEmpty(Detail))
+    {
+        <span class="k-muted">@Detail</span>
+    }
+    @if (!string.IsNullOrEmpty(Shortcut))
+    {
+        <kbd class="k-kbd">@Shortcut</kbd>
+    }
+</button>
+
+@code {
+    [CascadingParameter] public KPopover? Owner { get; set; }
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Secondary text at the end of the row (current value).</summary>
+    [Parameter] public string? Detail { get; set; }
+    /// <summary>Keyboard shortcut shown at the end (also aria-keyshortcuts).</summary>
+    [Parameter] public string? Shortcut { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Danger { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+
+    private async Task ClickAsync()
+    {
+        if (Owner is not null) await Owner.Close();
+        await OnClick.InvokeAsync();
+    }
+}

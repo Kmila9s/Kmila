@@ -1,0 +1,41 @@
+@*
+    KHint (UI1): an inline hint that teaches in place and, once dismissed, stays dismissed on
+    this device (UserPreferences). Replaces the route tours that opened a modal over the content.
+*@
+@using Kmila.Shared.Services.Ui
+@inject UserPreferences Prefs
+
+@if (_visible)
+{
+    <div class="k-hint @Class" role="note" data-testid="@("hint-" + Id)">
+        <Icon Name="Icon" />
+        <div class="k-hint__body">@ChildContent</div>
+        <button type="button" class="kmila-btn-icon kmila-btn-icon--sm" @onclick="DismissAsync"
+                aria-label="@Traductor.T("HINT_DISMISS")" title="@Traductor.T("HINT_DISMISS")">
+            <Icon Name="IconName.XLg" />
+        </button>
+    </div>
+}
+
+@code {
+    private bool _visible;
+
+    /// <summary>Stable id; the dismissal is stored under it.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public IconName Icon { get; set; } = IconName.Lightbulb;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _visible = await Prefs.GetAsync(PrefKey.Hint(Id)) != "1";
+        if (_visible) StateHasChanged();
+    }
+
+    private async Task DismissAsync()
+    {
+        _visible = false;
+        await Prefs.SetAsync(PrefKey.Hint(Id), "1");
+    }
+}

@@ -176,6 +176,8 @@ public static class Program
         builder.Services.AddScoped<EditorSessionStore>();
 
         builder.Services.AddScoped<SafeJs>();
+        // UI1: preferences, theme and Simple/Advanced mode, the same in the three hosts.
+        Kmila.Shared.Services.Ui.UiServiceCollectionExtensions.AddKmilaUi(builder.Services);
         builder.Services.AddScoped<GitHubAuth>();
         builder.Services.AddScoped<Kmila.Shared.Services.VersionControl.GitHubRemote>();
         builder.Services.AddScoped<Kmila.Shared.Services.VersionControl.IProjectVersionControl,

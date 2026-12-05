@@ -349,6 +349,8 @@ public sealed class Program
         // state. Stored in browser localStorage keyed by project id.
         builder.Services.AddScoped<EditorSessionStore>();
         builder.Services.AddScoped<SafeJs>();
+        // UI1: preferences, theme and Simple/Advanced mode, the same in the three hosts.
+        Kmila.Shared.Services.Ui.UiServiceCollectionExtensions.AddKmilaUi(builder.Services);
 
         // GitHub Device-Flow OAuth + issue submission. Login is optional;
         // unconfigured Client ID leaves the in-app submit disabled but

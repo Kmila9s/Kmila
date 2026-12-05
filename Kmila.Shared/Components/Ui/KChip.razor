@@ -1,0 +1,26 @@
+@*
+    KChip (UI1): a compact button that summarises a setting and opens it (the simulation chip).
+*@
+<button type="button"
+        class="k-chip @(Warn ? "is-warn" : "") @Class"
+        aria-haspopup="@(HasPopup ? "dialog" : null)"
+        aria-expanded="@(HasPopup ? (Expanded ? "true" : "false") : null)"
+        aria-label="@Label"
+        data-testid="@TestId"
+        @onclick="OnClick">
+    @if (Icon is not null) { <Icon Name="Icon.Value" Class="k-chip__ico" /> }
+    <span class="k-chip__txt">@ChildContent</span>
+    @if (HasPopup) { <Icon Name="IconName.ChevronDown" Class="k-chip__caret" /> }
+</button>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public bool HasPopup { get; set; } = true;
+    [Parameter] public bool Expanded { get; set; }
+    [Parameter] public bool Warn { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+}

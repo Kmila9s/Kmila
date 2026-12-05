@@ -37,12 +37,23 @@
         }
     };
     try {
-        var t = localStorage.getItem("kmila-theme") || "auto";
+        // UI1: «B · Estudio» was designed dark, so a device with no stored choice starts dark.
+        var t = localStorage.getItem("kmila-theme") || "dark";
         document.documentElement.setAttribute(
             "data-bs-theme",
             window.kmilaResolveTheme(t)
         );
-    } catch (_) { /* localStorage may be unavailable in some embeds */ }
+        // UI1: interface mode before first paint (.adv-only / .simple-only). Everyone starts in
+        // Simple; UiModeState (C#) owns the value after the app starts.
+        document.documentElement.setAttribute(
+            "data-mode",
+            localStorage.getItem("kmila-ui-mode") === "advanced" ? "advanced" : "simple"
+        );
+    } catch (_) {
+        // localStorage may be unavailable in some embeds: dark + Simple, the defaults.
+        document.documentElement.setAttribute("data-bs-theme", "dark");
+        document.documentElement.setAttribute("data-mode", "simple");
+    }
 
 
     // -------------------------------------------------------------------------
@@ -983,6 +994,10 @@
             // 1) Modal (visible OVER fullscreen viewer or standalone).
             var modal = _kmilaVisibleModal();
             if (modal && _kmilaCloseModal(modal)) return true;
+
+            // 1.2) UI1 layers (KPopover, KMenu, KDrawer): the top one closes through
+            //      its own component so Blazor state stays in sync (kmila-ui.js).
+            if (window.kmilaUi && window.kmilaUi.overlays && window.kmilaUi.overlays.closeTop("back")) return true;
 
             // 1.5) Fullscreen SchematicViewer / FlowDiagramViewer (Z10).
             //      Click the same toggle button the user's own toolbar

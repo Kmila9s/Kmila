@@ -1,0 +1,63 @@
+@*
+    KSegmented (UI1): the one row of mutually exclusive choices: the editor's views, the
+    timeline's tabs, units and stimuli. Tabs (role tablist) or Radio (role radiogroup);
+    Variant Pill (filled) or Underline (tab strip). Left/Right arrows move the choice.
+*@
+@typeparam TValue
+
+<div class="k-seg @(Variant == KSegVariant.Underline ? "k-seg--underline" : "") @(Fill ? "k-seg--fill" : "") @Class"
+     role="@(AsRadio ? "radiogroup" : "tablist")"
+     aria-label="@Label"
+     data-testid="@TestId"
+     @onkeydown="OnKeyDown">
+    @foreach (var opt in Options)
+    {
+        var selected = EqualityComparer<TValue>.Default.Equals(opt.Value, Value);
+        <button type="button"
+                class="k-seg__opt"
+                role="@(AsRadio ? "radio" : "tab")"
+                aria-selected="@(AsRadio ? null : (selected ? "true" : "false"))"
+                aria-checked="@(AsRadio ? (selected ? "true" : "false") : null)"
+                tabindex="@(selected ? 0 : -1)"
+                data-testid="@opt.TestId"
+                @onclick="() => SelectAsync(opt.Value)">
+            @if (opt.Icon is not null) { <Icon Name="opt.Icon.Value" /> }
+            <span>@opt.Label</span>
+            @if (Badge is not null) { @Badge(opt.Value) }
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<KOption<TValue>> Options { get; set; } = [];
+    [Parameter] public TValue? Value { get; set; }
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public KSegVariant Variant { get; set; } = KSegVariant.Pill;
+    /// <summary>Radio semantics (units, stimuli) instead of tabs (views).</summary>
+    [Parameter] public bool AsRadio { get; set; }
+    /// <summary>Options share the row width equally.</summary>
+    [Parameter] public bool Fill { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    /// <summary>Optional trailing content per option (a count badge).</summary>
+    [Parameter] public RenderFragment<TValue>? Badge { get; set; }
+
+    private Task SelectAsync(TValue v) =>
+        EqualityComparer<TValue>.Default.Equals(v, Value) ? Task.CompletedTask : ValueChanged.InvokeAsync(v);
+
+    private Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (Options.Count == 0) return Task.CompletedTask;
+        var i = Options.ToList().FindIndex(o => EqualityComparer<TValue>.Default.Equals(o.Value, Value));
+        var next = e.Key switch
+        {
+            "ArrowRight" or "ArrowDown" => (i + 1) % Options.Count,
+            "ArrowLeft" or "ArrowUp" => (i - 1 + Options.Count) % Options.Count,
+            "Home" => 0,
+            "End" => Options.Count - 1,
+            _ => -1,
+        };
+        return next < 0 ? Task.CompletedTask : SelectAsync(Options[next].Value);
+    }
+}

@@ -1,0 +1,52 @@
+namespace Kmila.Shared.Services.Ui;
+
+/// <summary>
+/// The name of one user preference kept on this device (UI1). Every preference of the UI goes
+/// through a typed key so a misspelt string never creates a second copy of the same setting.
+/// </summary>
+public sealed record PrefKey(string Name)
+{
+    /// <summary>Theme choice: <c>dark</c>, <c>light</c> or <c>auto</c> (read before first paint by kmila-shared-head.js).</summary>
+    public static readonly PrefKey Theme = new("kmila-theme");
+
+    /// <summary>Interface mode: <c>simple</c> or <c>advanced</c> (read before first paint by kmila-shared-head.js).</summary>
+    public static readonly PrefKey Mode = new("kmila-ui-mode");
+
+    /// <summary>Whether the editor's timeline is folded.</summary>
+    public static readonly PrefKey TimelineFolded = new("kmila-tl-folded");
+
+    /// <summary>A dismissed inline hint (<see cref="Components.Ui.KHint"/>) by its id.</summary>
+    public static PrefKey Hint(string id) => new("kmila-hint." + id);
+
+    /// <summary>
+    /// Keys of the interface that UI1 retired (the old advanced-mode switch and the bottom dock).
+    /// They are removed on each start so nothing reads a stale value.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Retired =
+    [
+        "kmila-advanced-mode",
+        "kmila-dock-snap", "kmila-dock-tab", "kmila-dock-height", "kmila-dock-collapsed",
+    ];
+}
+
+/// <summary>
+/// The only way the UI reads and writes its preferences on this device (localStorage). In
+/// Kmila.Web the SQLite database is shared by every user of the server, so per-user interface
+/// state never goes there. JS failures are logged by <see cref="SafeJs"/> (rule 25): a
+/// preference that cannot be read falls back to its default, and one that cannot be written
+/// lasts until the page is reloaded.
+/// </summary>
+public sealed class UserPreferences(SafeJs js)
+{
+    /// <summary>The stored value, or null when it was never set or storage is unavailable.</summary>
+    public Task<string?> GetAsync(PrefKey key) => js.TryInvokeAsync<string?>("localStorage.getItem", key.Name);
+
+    /// <summary>Stores <paramref name="value"/> under <paramref name="key"/>.</summary>
+    public Task SetAsync(PrefKey key, string value) => js.TryInvokeVoidAsync("localStorage.setItem", key.Name, value);
+
+    /// <summary>Removes <paramref name="key"/>.</summary>
+    public Task RemoveAsync(PrefKey key) => js.TryInvokeVoidAsync("localStorage.removeItem", key.Name);
+
+    /// <summary>Removes the keys of retired interface (<see cref="PrefKey.Retired"/>).</summary>
+    public Task RemoveRetiredAsync() => js.TryInvokeVoidAsync("kmilaUi.prefs.removeRetired", PrefKey.Retired);
+}

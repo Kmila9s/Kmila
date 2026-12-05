@@ -12,6 +12,11 @@
      unrelated hues without approval.
    - Semantic colors (success/warn/error) follow Tailwind's slate-neutral
      palette to keep hierarchy calm and professional.
+   - v2 (UI1, 2026-12-04): semantic tokens of «B · Estudio» (--rail, --canvas,
+     --panel, --raised, --pop, --line*, --edge, --text*, --accent*, --ok/--warn/
+     --err, --tk-*, --wv-*) in both themes, fluid scales and --tap. New and
+     migrated CSS uses only these; the older names stay for pages not yet
+     migrated. Sizes follow rule 29 (no px: rem/%/fr/clamp/cqi).
    ============================================================================ */
 
 :root,
@@ -71,17 +76,54 @@
     --border-focus: var(--kmila-accent);
 
     /* ----- Elevation (shadows) ----- */
-    --shadow-1: 0 1px 2px 0 rgba(15, 23, 42, 0.04), 0 1px 3px 0 rgba(15, 23, 42, 0.06);
-    --shadow-2: 0 2px 4px -1px rgba(15, 23, 42, 0.06), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
-    --shadow-3: 0 4px 8px -2px rgba(15, 23, 42, 0.08), 0 12px 24px -4px rgba(15, 23, 42, 0.12);
-    --shadow-focus: 0 0 0 3px rgba(60, 130, 246, 0.25);
+    --shadow-1: 0 1px 0.125rem 0 rgba(15, 23, 42, 0.04), 0 1px 0.1875rem 0 rgba(15, 23, 42, 0.06);
+    --shadow-2: 0 0.125rem 0.25rem -1px rgba(15, 23, 42, 0.06), 0 0.25rem 0.75rem -0.125rem rgba(15, 23, 42, 0.08);
+    --shadow-3: 0 0.25rem 0.5rem -0.125rem rgba(15, 23, 42, 0.08), 0 0.75rem 1.5rem -0.25rem rgba(15, 23, 42, 0.12);
+    --shadow-focus: 0 0 0 0.1875rem rgba(60, 130, 246, 0.25);
 
     /* ----- Signal / waveform colors (data viz) ----- */
-    --signal-clock: #10b981;
-    --signal-input: var(--kmila-accent);
-    --signal-output: #f59e0b;
-    --signal-vector: #8b5cf6;
+    --signal-clock: var(--wv-clk);
+    --signal-input: var(--wv-in);
+    --signal-output: var(--wv-out);
+    --signal-vector: var(--wv-int);
     --signal-bus: var(--slate-500);
+
+    /* ----- B · Estudio, tema claro (UI1, derivado de los tokens claros) -----
+       Mismos nombres semánticos que el tema oscuro: superficies de lo más
+       hondo a lo más alto, líneas, texto en tres niveles, acento y señales.
+       Todo par de texto ≥4.5:1 y todo gráfico ≥3:1 (Tests/ui/contrast.mjs). */
+    --rail: oklch(0.955 0.008 255);
+    --canvas: oklch(0.993 0.003 255);
+    --panel: oklch(0.975 0.006 255);
+    --raised: oklch(0.935 0.012 255);
+    --pop: oklch(0.995 0.002 255);           /* popovers y menús */
+    --line: oklch(0.905 0.012 255);
+    --line-strong: oklch(0.855 0.016 255);
+    --edge: oklch(0.585 0.030 257);           /* borde de controles (≥3:1) */
+    --text: oklch(0.210 0.035 265);           /* #0f172a */
+    --text-2: oklch(0.370 0.035 260);         /* #334155 */
+    --text-3: oklch(0.470 0.030 257);
+    --accent-ink: oklch(0.183 0.031 263);     /* texto sobre el acento (#0b1220) */
+    --accent-text: #2563eb;                   /* acento como texto (≥4.5:1 sobre blanco) */
+    --ok: #047857;
+    --warn: #92400e;                          /* ≥4.5:1 también sobre --warn-bg */
+    --warn-bg: oklch(0.837 0.164 84 / 0.16);
+    --err: #b91c1c;
+    --err-bg: oklch(0.637 0.237 25 / 0.10);
+    --focus: #2563eb;
+    --scrim: oklch(0.21 0.035 265 / 0.35);
+    --shadow-pop: 0 0.625rem 1.875rem oklch(0.21 0.035 265 / 0.16);
+    --tk-kw: oklch(0.46 0.180 262);
+    --tk-type: oklch(0.46 0.090 195);
+    --tk-str: oklch(0.47 0.120 45);
+    --tk-num: oklch(0.46 0.120 150);
+    --tk-fn: oklch(0.46 0.150 305);
+    --tk-com: oklch(0.52 0.030 257);
+    --wv-in: #3c82f6;
+    --wv-out: #c2620a;
+    --wv-int: #7c4fe0;
+    --wv-clk: #059669;
+    --wave-grid: oklch(0.21 0.035 265 / 0.07);
 }
 
 
@@ -129,17 +171,51 @@
     --border-strong: rgba(148, 163, 184, 0.4);
     --border-focus: var(--kmila-accent);
 
-    --shadow-1: 0 1px 2px 0 rgba(0, 0, 0, 0.3), 0 1px 3px 0 rgba(0, 0, 0, 0.2);
-    --shadow-2: 0 2px 4px -1px rgba(0, 0, 0, 0.35), 0 4px 12px -2px rgba(0, 0, 0, 0.35);
-    --shadow-3: 0 4px 8px -2px rgba(0, 0, 0, 0.4), 0 12px 24px -4px rgba(0, 0, 0, 0.45);
-    --shadow-focus: 0 0 0 3px rgba(96, 165, 250, 0.35);
-    --shadow-sticky: 2px 0 4px -2px rgba(0, 0, 0, 0.30);
+    --shadow-1: 0 1px 0.125rem 0 rgba(0, 0, 0, 0.3), 0 1px 0.1875rem 0 rgba(0, 0, 0, 0.2);
+    --shadow-2: 0 0.125rem 0.25rem -1px rgba(0, 0, 0, 0.35), 0 0.25rem 0.75rem -0.125rem rgba(0, 0, 0, 0.35);
+    --shadow-3: 0 0.25rem 0.5rem -0.125rem rgba(0, 0, 0, 0.4), 0 0.75rem 1.5rem -0.25rem rgba(0, 0, 0, 0.45);
+    --shadow-focus: 0 0 0 0.1875rem rgba(96, 165, 250, 0.35);
+    --shadow-sticky: 0.125rem 0 0.25rem -0.125rem rgba(0, 0, 0, 0.30);
 
-    --signal-clock: #34d399;
-    --signal-input: #60a5fa;
-    --signal-output: #fbbf24;
-    --signal-vector: #a78bfa;
+    --signal-clock: var(--wv-clk);
+    --signal-input: var(--wv-in);
+    --signal-output: var(--wv-out);
+    --signal-vector: var(--wv-int);
     --signal-bus: var(--slate-400);
+
+    /* ----- B · Estudio, tema oscuro (UI1): el azul marino original de Kmila ----- */
+    --rail: oklch(0.165 0.028 263);
+    --canvas: oklch(0.183 0.031 263);        /* #0b1220: código y línea de tiempo */
+    --panel: oklch(0.220 0.042 265);         /* #111a2e: árbol, inspector, barras */
+    --raised: oklch(0.262 0.045 265);        /* hover, fila seleccionada */
+    --pop: oklch(0.262 0.045 265);           /* popovers y menús */
+    --line: oklch(0.300 0.040 262);
+    --line-strong: oklch(0.372 0.039 257);   /* #334155 */
+    --edge: oklch(0.554 0.041 257);          /* #64748b: borde de controles (≥3:1) */
+    --text: oklch(0.929 0.013 256);          /* #e2e8f0 */
+    --text-2: oklch(0.800 0.025 257);
+    --text-3: oklch(0.711 0.035 257);        /* #94a3b8 */
+    --accent-ink: oklch(0.183 0.031 263);    /* #0b1220 */
+    --accent-text: var(--kmila-accent);
+    --ok: oklch(0.773 0.153 163);            /* #34d399 */
+    --warn: oklch(0.837 0.164 84);           /* #fbbf24 */
+    --warn-bg: oklch(0.837 0.164 84 / 0.12);
+    --err: oklch(0.711 0.166 22);            /* #f87171 */
+    --err-bg: oklch(0.711 0.166 22 / 0.12);
+    --focus: oklch(0.809 0.096 252);
+    --scrim: oklch(0.12 0.03 263 / 0.55);
+    --shadow-pop: 0 0.625rem 1.875rem oklch(0.08 0.02 263 / 0.6);
+    --tk-kw: oklch(0.76 0.11 262);
+    --tk-type: oklch(0.80 0.09 190);
+    --tk-str: oklch(0.80 0.09 45);
+    --tk-num: oklch(0.80 0.11 150);
+    --tk-fn: oklch(0.78 0.10 305);
+    --tk-com: oklch(0.64 0.03 257);
+    --wv-in: oklch(0.714 0.143 255);         /* #60a5fa */
+    --wv-out: oklch(0.837 0.164 84);         /* #fbbf24 */
+    --wv-int: oklch(0.709 0.159 294);        /* #a78bfa */
+    --wv-clk: oklch(0.773 0.153 163);        /* #34d399 */
+    --wave-grid: oklch(0.93 0.013 256 / 0.07);
 }
 
 
@@ -166,7 +242,7 @@
     --radius-md: 0.5rem;    /* cards */
     --radius-lg: 0.75rem;   /* modals, large cards */
     --radius-xl: 1rem;      /* feature panels */
-    --radius-pill: 999px;
+    --radius-pill: 62.5rem;
 
     /* ----- User text size (5-step scale) -----
        Multiplier applied to `html { font-size }` so all rem-based --fs-*
@@ -176,8 +252,10 @@
     --user-text-scale: 1;
 
     /* ----- Typography ----- */
-    --font-sans: 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', 'Noto Sans', sans-serif;
+    --font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --font-ui: var(--font-sans);
+    --font-code: var(--font-mono);
 
     /* Fluid type scale — scales smoothly between 360px and 1440px viewports */
     --fs-2xs:  clamp(0.66rem, 0.64rem + 0.1vw, 0.72rem);
@@ -218,7 +296,7 @@
     --accent-soft: var(--kmila-accent-soft);
 
     /* Sticky shadow for waveform/table labels (soft cue, not a band) */
-    --shadow-sticky: 2px 0 4px -2px rgba(15, 23, 42, 0.10);
+    --shadow-sticky: 0.125rem 0 0.25rem -0.125rem rgba(15, 23, 42, 0.10);
 
     /* ----- Z-index scale ----- */
     --z-base: 1;
@@ -231,12 +309,46 @@
     --z-toast: 1080;
 
     /* ----- Layout primitives ----- */
-    --sidebar-width: 260px;
-    --topbar-height: 3.5rem;
-    --content-max: 1440px;
+    --sidebar-width: var(--rail-w);
+    --topbar-height: var(--bar-h);
+    --content-max: 90rem;
 
     /* ----- Accessibility ----- */
-    --tap-target: 44px;
+    --tap: 2.75rem;                 /* mínimo táctil (44 px a 16 px/rem), regla 29 */
+    --tap-target: var(--tap);
+
+    /* ----- B · Estudio: escalas fluidas (UI1, regla 29: sin px) -----
+       Texto de interfaz denso como un IDE; crece con la escala de letra del
+       usuario porque todo está en rem. */
+    --fs-ui-2xs: 0.6875rem;         /* 11 */
+    --fs-ui-xs: 0.75rem;            /* 12 */
+    --fs-ui: 0.8125rem;             /* 13: cuerpo de la interfaz */
+    --fs-ui-md: 0.875rem;           /* 14 */
+    --fs-ui-lg: 1rem;
+    --fs-ui-xl: clamp(1.125rem, 1rem + 0.4vw, 1.3rem);
+    --fs-ui-2xl: clamp(1.35rem, 1.1rem + 1vw, 1.9rem);
+    --fs-code: 0.84375rem;          /* 13.5 */
+    --sp-1: 0.25rem;
+    --sp-2: 0.5rem;
+    --sp-3: 0.75rem;
+    --sp-4: 1rem;
+    --sp-5: 1.5rem;
+    --sp-6: 2rem;
+    --gap-tight: clamp(0.25rem, 0.2rem + 0.2vw, 0.375rem);
+    --gap: clamp(0.5rem, 0.4rem + 0.3vw, 0.75rem);
+    --gap-loose: clamp(0.75rem, 0.6rem + 0.6vw, 1.25rem);
+    --ctl-h: 1.875rem;              /* alto de controles con puntero fino */
+    --bar-h: 2.875rem;              /* barra superior */
+    --rail-w: clamp(3.5rem, 3.1rem + 0.8vw, 4rem);
+    --tree-w: clamp(10.5rem, 6rem + 9vw, 15.25rem);
+    --insp-w: clamp(15rem, 10rem + 8vw, 18.75rem);
+    --drawer-w: min(22rem, 90vw);
+    --read-w: 70ch;                 /* columna de lectura (65–75 caracteres) */
+    --radius: 0.3125rem;
+    --radius-s: 0.1875rem;
+    --radius-pop: 0.4375rem;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --dur: 180ms;
 
     /* ----- Visual Runtime widgets (--kviz-*) -----
        Physical-hardware analogs (LED, button, switch, 7-segment, etc.) keep
@@ -278,6 +390,7 @@
         --duration-fast: 0ms;
         --duration-base: 0ms;
         --duration-slow: 0ms;
+        --dur: 0ms;
     }
 
     *, *::before, *::after {
