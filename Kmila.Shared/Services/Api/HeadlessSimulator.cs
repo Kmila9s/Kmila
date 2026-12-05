@@ -116,7 +116,7 @@ public sealed class HeadlessSimulator
         bool phaseTrace = Environment.GetEnvironmentVariable("KMILA_SIM_PHASE_TRACE") == "1";
         void Phase(string tag)
         {
-            if (phaseTrace) Console.Error.WriteLine($"[kmila-phase t={sw.ElapsedMilliseconds}ms] {tag}");
+            if (phaseTrace) Console.Error.WriteLine($"[kmila-phase t={sw.ElapsedMilliseconds}ms bytes={GC.GetTotalAllocatedBytes(precise: true)}] {tag}");
         }
 
         // F-G-08 pass 4 (2026-07-17): the wall-timeout CTS covers load +
