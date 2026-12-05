@@ -144,7 +144,7 @@ public sealed class VisualRunCoordinator : IDisposable
     public string LatestPortValue(string portName)
     {
         if (_engine is { } engine && _portsByName.TryGetValue(portName, out var port))
-            return engine.Read(port)?.ToString() ?? "";
+            return engine.Read(port).ToString();
         return "";
     }
 
@@ -437,7 +437,7 @@ public sealed class VisualRunCoordinator : IDisposable
             {
                 source = bounced;
             }
-            string current = engine.Read(port)?.ToString() ?? "";
+            string current = engine.Read(port).ToString();
             string normalized = NormalizeForPort(port, source);
             // A change is an event: the engine wakes the processes sensitive to the port.
             if (current != normalized) engine.Deposit(port, normalized);
@@ -454,7 +454,7 @@ public sealed class VisualRunCoordinator : IDisposable
                     continue;
                 if (!_portsByName.TryGetValue(portName, out var port)) continue;
                 if (port.PortMode is not (IrPortMode.In or IrPortMode.InOut)) continue;
-                string current = engine.Read(port)?.ToString() ?? "";
+                string current = engine.Read(port).ToString();
                 string normalized = NormalizeForPort(port, bounced);
                 if (current != normalized) engine.Deposit(port, normalized);
             }
@@ -484,7 +484,7 @@ public sealed class VisualRunCoordinator : IDisposable
     {
         var dict = new Dictionary<string, string>(_ports.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var p in _ports)
-            dict[p.Name] = _engine?.Read(p)?.ToString() ?? "";
+            dict[p.Name] = _engine?.Read(p).ToString() ?? "";
         Frames.Push(new VisualFrame(tick, dict));
     }
 

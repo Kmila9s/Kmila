@@ -369,7 +369,7 @@ public class WaveformData
     /// of each recorded value (the whole value, or a record field).
     /// </summary>
     private static WaveformSignal BuildSignal(WaveRow row, string portType,
-        List<(SimTime Time, object Value, int SourceLine)> rawHistory)
+        List<(SimTime Time, IrValue Value, int SourceLine)> rawHistory)
     {
         // One forward pass over the raw history with the live builder's rules
         // (same-tick deltas keep the last value and its source line; an

@@ -61,7 +61,7 @@ public sealed class TraceSession : IDisposable
     // Writer-thread state.
     private readonly Dictionary<IrSignal, SignalState> _signals = new();
 
-    private readonly record struct Batch(IrSignal? Signal, (SimTime Time, object Value, int SourceLine)[]? Samples);
+    private readonly record struct Batch(IrSignal? Signal, (SimTime Time, IrValue Value, int SourceLine)[]? Samples);
 
     private sealed class SignalState
     {
@@ -115,7 +115,7 @@ public sealed class TraceSession : IDisposable
     }
 
     // Called on the sim thread under the history lock: enqueue only.
-    private void OnEvicting(IrSignal signal, IReadOnlyList<(SimTime Time, object Value, int SourceLine)> samples)
+    private void OnEvicting(IrSignal signal, IReadOnlyList<(SimTime Time, IrValue Value, int SourceLine)> samples)
     {
         if (_truncated || _disposed) return;
         if (!_spilled)
@@ -123,7 +123,7 @@ public sealed class TraceSession : IDisposable
             _spilled = true;
             _writer = Task.Run(WriterLoopAsync);
         }
-        var copy = samples as (SimTime, object, int)[] ?? samples.ToArray();
+        var copy = samples as (SimTime, IrValue, int)[] ?? samples.ToArray();
         long pending = Interlocked.Add(ref _pendingSamples, copy.Length);
         _queue.Writer.TryWrite(new Batch(signal, copy));
 
@@ -155,7 +155,7 @@ public sealed class TraceSession : IDisposable
             {
                 var tail = history.GetSignalHistoryDetailed(sig);
                 if (tail.Count == 0) continue;
-                var arr = new (SimTime, object, int)[tail.Count];
+                var arr = new (SimTime, IrValue, int)[tail.Count];
                 for (int i = 0; i < tail.Count; i++)
                     arr[i] = (tail[i].Time, tail[i].Value, tail[i].SourceLine);
                 Interlocked.Add(ref _pendingSamples, arr.Length);
