@@ -29,6 +29,8 @@ internal static class CliError
                 break;
             case IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or FormatException:
                 Console.Error.WriteLine($"{prefix}: {ex.Message}");
+                // Where it came from, for a report (the message is the user's; the trace is the log's).
+                if (Environment.GetEnvironmentVariable("KMILA_VERBOSE") == "1") Console.Error.WriteLine(ex.StackTrace);
                 break;
             default:
                 Console.Error.WriteLine($"{prefix}: internal error: {ex.GetType().Name}: {ex.Message}");

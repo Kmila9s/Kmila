@@ -69,16 +69,22 @@ public sealed class VhdlFrontend : HdlFrontendBase
     {
         var used = texts.SelectMany(t => UseIeeeRe.Matches(VhdlText.StripLineComments(t)).Select(m => m.Groups[1].Value))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var package in LibraryCompiler.Services.Ieee2008Sources.Packages.Where(used.Contains))
-            foreach (var (file, text) in LibraryCompiler.Services.Ieee2008Sources.Texts(package))
+        // Each file once (math_real is needed by several), in the order the packages need them.
+        var sources = LibraryCompiler.Services.Ieee2008Sources.Packages.Where(used.Contains)
+            .SelectMany(LibraryCompiler.Services.Ieee2008Sources.Texts).DistinctBy(s => s.File).ToList();
+        // fixed_pkg and float_pkg are instances of generic packages (C24b).
+        try { GenericPackages.Collect(sources.Select(s => s.Text)); }
+        catch (ParserException ex) { log?.Invoke($"[ieee2008] {ex.Message}"); }
+        foreach (var (file, source) in sources)
+        {
+            try
             {
-                try
-                {
-                    PackageSubtypeScanner.ScanText(text, file);
-                    PackageRegistry.Instance.RegisterDeclaredNamesFromSource(text);
-                }
-                catch (ParserException ex) { log?.Invoke($"[ieee2008] {file}: {ex.Message}"); }
+                string text = GenericPackages.Expand(source);
+                PackageSubtypeScanner.ScanText(text, file);
+                PackageRegistry.Instance.RegisterDeclaredNamesFromSource(text);
             }
+            catch (ParserException ex) { log?.Invoke($"[ieee2008] {file}: {ex.Message}"); }
+        }
     }
 
     private void KeepScanNotices(string file, int from, Action<string>? log)
