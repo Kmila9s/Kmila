@@ -21,6 +21,12 @@ public class ProjectBundleService
     /// </summary>
     public const int SchemaVersion = 2;
 
+    /// <summary>
+    /// Largest package that import reads (256 MB), and so the size export warns about: recorded runs
+    /// keep whole waveforms, and a long counter run already makes a package of ~70 MB.
+    /// </summary>
+    public const long MaxPackageBytes = 256L * 1024 * 1024;
+
     private readonly ApplicationDbContext _db;
     private readonly Projects _projects;
     private readonly ProjectFiles _files;
@@ -111,20 +117,23 @@ public class ProjectBundleService
     /// <summary>
     /// Parses a JSON bundle and creates a fresh project with its files,
     /// configs and snapshots. Never overwrites an existing project with the
-    /// same name — appends "(imported)" / "(imported N)" instead. Returns
-    /// the new project or null on parse failure.
+    /// same name — appends "(imported)" / "(imported N)" instead. The result
+    /// carries the new project, or why there is none (rule 25): a file that is
+    /// not JSON (with its line and position), JSON without a project, or a
+    /// project the database refused. Files that could not be written are listed.
     /// </summary>
-    public async Task<Project?> ImportAsync(string json, string basePath)
+    public async Task<BundleImportResult> ImportAsync(string json, string basePath)
     {
+        var (bundle, problem) = Parse(json);
+        if (bundle?.Project == null)
+        {
+            _logger.LogWarning("[ProjectBundle] Not a Kmila package: {Failure} at line {Line}, position {Position}: {Detail}",
+                problem!.Failure, problem.Line, problem.Position, problem.Detail);
+            return problem;
+        }
+
         try
         {
-            var bundle = JsonSerializer.Deserialize<Bundle>(json);
-            if (bundle?.Project == null || string.IsNullOrWhiteSpace(bundle.Project.Name))
-            {
-                _logger.LogWarning("[ProjectBundle] Import payload missing project block");
-                return null;
-            }
-
             // Resolve a unique name
             var existingNames = (await _projects.GetListAsync() ?? new())
                 .Select(p => p.Name.ToLowerInvariant())
@@ -141,18 +150,26 @@ public class ProjectBundleService
                 BasePath = Path.Combine(basePath, "Projects", folder)
             };
 
-            if (!await _projects.CreateAsync(project)) return null;
+            if (!await _projects.CreateAsync(project))
+                return BundleImportResult.Failed(BundleImportFailure.ProjectNotCreated, _projects.LastError);
 
+            var skipped = new List<string>();
             foreach (var fileRec in bundle.Files ?? new())
             {
                 if (string.IsNullOrWhiteSpace(fileRec.FileName)) continue;
-                await _files.CreateAsync(new ProjectFile
+                var created = await _files.CreateAsync(new ProjectFile
                 {
                     Project = project,
                     FileName = fileRec.FileName,
                     DirectoryPath = fileRec.DirectoryPath ?? string.Empty,
                     Content = fileRec.Content ?? string.Empty
                 });
+                if (!created)
+                {
+                    var where = string.IsNullOrEmpty(fileRec.DirectoryPath) ? fileRec.FileName : $"{fileRec.DirectoryPath}/{fileRec.FileName}";
+                    skipped.Add($"{where}: {_files.LastError}");
+                    _logger.LogWarning("[ProjectBundle] {Project}: file {File} was not imported: {Reason}", name, where, _files.LastError);
+                }
             }
 
             foreach (var cfg in bundle.Configurations ?? new())
@@ -164,19 +181,64 @@ public class ProjectBundleService
             foreach (var sr in bundle.Snapshots ?? new())
             {
                 var wd = WaveformData.FromJson(sr.WaveformJson);
-                if (wd == null) continue;
+                if (wd == null)
+                {
+                    _logger.LogWarning("[ProjectBundle] {Project}: run \"{Label}\" skipped, its waveform is not readable", name, sr.Label);
+                    continue;
+                }
                 await _snapshots.CaptureAsync(
                     project.Id, wd, sr.Time, sr.Scale, sr.FpgaModel,
                     label: sr.Label);
             }
 
-            return project;
+            return new BundleImportResult(project, BundleImportFailure.None, null, 0, 0, skipped);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "[ProjectBundle] Import failed");
-            return null;
+            _logger.LogError(ex, "[ProjectBundle] Import of \"{Name}\" failed", bundle.Project.Name);
+            return BundleImportResult.Failed(BundleImportFailure.Error, ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Reads the package's project name without importing anything, so the import dialog can
+    /// suggest it. When the file is not a Kmila package, the result says why (as
+    /// <see cref="ImportAsync"/> would) and the name is null.
+    /// </summary>
+    public static (string? Name, BundleImportResult? Problem) Peek(string json)
+    {
+        var (bundle, problem) = Parse(json);
+        return (bundle?.Project?.Name, problem);
+    }
+
+    /// <summary>
+    /// The parser's reason without its own «| LineNumber: n | BytePositionInLine: m» tail, which
+    /// counts from 0 and would contradict the line and position shown (counted from 1).
+    /// </summary>
+    private static string ParserReason(string message)
+    {
+        var tail = message.IndexOf(" | LineNumber:", StringComparison.Ordinal);
+        return (tail > 0 ? message[..tail] : message).TrimEnd('.', ' ');
+    }
+
+    /// <summary>The one parser of a package: the bundle with its project, or the reason there is none.</summary>
+    private static (Bundle? Bundle, BundleImportResult? Problem) Parse(string json)
+    {
+        Bundle? bundle;
+        try
+        {
+            bundle = JsonSerializer.Deserialize<Bundle>(json);
+        }
+        catch (JsonException ex)
+        {
+            // JsonException counts lines and bytes from 0; people count from 1.
+            var line = (ex.LineNumber ?? 0) + 1;
+            var position = (ex.BytePositionInLine ?? 0) + 1;
+            return (null, BundleImportResult.Failed(BundleImportFailure.NotJson, ParserReason(ex.Message), line, position));
+        }
+        if (bundle?.Project == null || string.IsNullOrWhiteSpace(bundle.Project.Name))
+            return (null, BundleImportResult.Failed(BundleImportFailure.NoProject));
+        return (bundle, null);
     }
 
     private static string SanitizeFolder(string s)
@@ -188,6 +250,50 @@ public class ProjectBundleService
     }
 
     // ---- DTOs ----
+
+    /// <summary>Why <see cref="ImportAsync"/> created no project.</summary>
+    public enum BundleImportFailure
+    {
+        /// <summary>The project was created.</summary>
+        None,
+        /// <summary>The file is not JSON; <see cref="BundleImportResult.Line"/> and <see cref="BundleImportResult.Position"/> say where it breaks.</summary>
+        NotJson,
+        /// <summary>The JSON has no <c>Project</c> block with a <c>Name</c>: it is not a Kmila package.</summary>
+        NoProject,
+        /// <summary>The database refused the new project; the detail is its reason.</summary>
+        ProjectNotCreated,
+        /// <summary>Something else failed while writing the project; the detail is the exception's message (the trace is in the log).</summary>
+        Error
+    }
+
+    /// <summary>
+    /// Outcome of <see cref="ImportAsync"/>: the new project, or the failure with its detail.
+    /// </summary>
+    /// <param name="Project">The new project; null when the import failed.</param>
+    /// <param name="Failure">Why there is no project, or <see cref="BundleImportFailure.None"/>.</param>
+    /// <param name="Detail">The reason given by the parser, the database or the exception.</param>
+    /// <param name="Line">For <see cref="BundleImportFailure.NotJson"/>: the line where the JSON breaks, from 1.</param>
+    /// <param name="Position">For <see cref="BundleImportFailure.NotJson"/>: the position in that line, from 1.</param>
+    /// <param name="SkippedFiles">Files of an imported project that could not be written, each with its reason.</param>
+    public sealed record BundleImportResult(Project? Project, BundleImportFailure Failure, string? Detail,
+        long Line, long Position, IReadOnlyList<string> SkippedFiles)
+    {
+        internal static BundleImportResult Failed(BundleImportFailure failure, string? detail = null, long line = 0, long position = 0) =>
+            new(null, failure, detail, line, position, Array.Empty<string>());
+
+        /// <summary>
+        /// The failure in the person's words (rule 25): what is wrong with the file, where, and what to
+        /// do. Empty when the project was created.
+        /// </summary>
+        public string Describe(Traductor t) => Failure switch
+        {
+            BundleImportFailure.None => string.Empty,
+            BundleImportFailure.NotJson => t.T("BUNDLE_ERR_NOT_JSON_FMT", Line, Position, Detail ?? string.Empty),
+            BundleImportFailure.NoProject => t.T("BUNDLE_ERR_NO_PROJECT"),
+            BundleImportFailure.ProjectNotCreated => t.T("BUNDLE_ERR_NOT_CREATED_FMT", Detail ?? string.Empty),
+            _ => t.T("BUNDLE_ERR_FAILED_FMT", Detail ?? string.Empty),
+        };
+    }
 
     /// <summary>Top-level bundle JSON shape.</summary>
     public class Bundle

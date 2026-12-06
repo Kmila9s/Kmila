@@ -1,0 +1,132 @@
+@*
+    ProjectDetails (UI1-D3): the body of the editor's «Project details» drawer. The name and the
+    description can be edited; the creation date, the number of files and the folder are shown.
+    Saving keeps the folder (BasePath): renaming a project never moves its files.
+*@
+<form class="project-form project-details" @onsubmit="SaveAsync" @onsubmit:preventDefault data-testid="project-details">
+    <div class="project-form__field">
+        <label for="@_nameId" class="project-form__label">
+            @Traductor.T("PROJECT_NAME_LABEL")
+            <span class="project-form__required" aria-hidden="true">*</span>
+        </label>
+        <input id="@_nameId" type="text" class="form-control" autocomplete="off" required
+               aria-invalid="@(NameMissing ? "true" : null)" aria-describedby="@(NameMissing ? _nameId + "-err" : null)"
+               placeholder="@Traductor.T("PROJECT_NAME_PLACEHOLDER")" data-testid="project-details-name"
+               @bind="_name" @bind:event="oninput" />
+        @if (NameMissing)
+        {
+            <small id="@(_nameId)-err" class="project-form__validation" role="alert">@Traductor.T("PROJECT_DETAILS_NAME_REQUIRED")</small>
+        }
+    </div>
+
+    <div class="project-form__field">
+        <label for="@_descId" class="project-form__label">
+            @Traductor.T("PROJECT_DESCRIPTION_LABEL")
+            <span class="project-form__optional">@Traductor.T("COMMON_OPTIONAL")</span>
+        </label>
+        <textarea id="@_descId" class="form-control" rows="3" data-testid="project-details-description"
+                  placeholder="@Traductor.T("PROJECT_DESCRIPTION_PLACEHOLDER")"
+                  @bind="_description" @bind:event="oninput"></textarea>
+    </div>
+
+    <dl class="project-details__facts">
+        <div>
+            <dt>@Traductor.T("PROJECT_DETAILS_CREATED")</dt>
+            <dd>@Project.CreationTime.ToString("g", Traductor.Culture)</dd>
+        </div>
+        <div>
+            <dt>@Traductor.T("PROJECT_DETAILS_FILES")</dt>
+            <dd>@FileCount</dd>
+        </div>
+        <div>
+            <dt>@Traductor.T("PROJECT_DETAILS_FOLDER")</dt>
+            <dd class="project-details__path" dir="ltr">@Project.BasePath</dd>
+        </div>
+    </dl>
+
+    @if (_error is not null)
+    {
+        <p class="bundle-import__error" role="alert" data-testid="project-details-error">
+            <Icon Name="IconName.ExclamationTriangle" />
+            <span><strong>@Traductor.T("PROJECT_DETAILS_SAVE_FAILED")</strong> @_error</span>
+        </p>
+    }
+
+    <div class="project-form__actions">
+        <button type="submit" class="kmila-btn kmila-btn--accent" disabled="@(_saving || !Changed || NameMissing)"
+                data-testid="project-details-save">
+            <Icon Name="IconName.CheckLg" />
+            <span>@Traductor.T("COMMON_SAVE")</span>
+        </button>
+    </div>
+</form>
+
+@code {
+    /// <summary>The open project; its name and description are updated in place after a save.</summary>
+    [Parameter, EditorRequired] public Project Project { get; set; } = null!;
+
+    /// <summary>How many files the project has.</summary>
+    [Parameter] public int FileCount { get; set; }
+
+    /// <summary>Raised after the new name and description were saved.</summary>
+    [Parameter] public EventCallback<Project> OnSaved { get; set; }
+
+    private static int _seq;
+    private readonly int _uid = Interlocked.Increment(ref _seq);
+    private string _nameId => $"project-details-name-{_uid}";
+    private string _descId => $"project-details-desc-{_uid}";
+    private int _loadedFor = -1;
+    private string _name = string.Empty;
+    private string _description = string.Empty;
+    private string? _error;
+    private bool _saving;
+
+    private bool NameMissing => string.IsNullOrWhiteSpace(_name);
+
+    private bool Changed => _name.Trim() != Project.Name || _description.Trim() != (Project.Description ?? string.Empty);
+
+    protected override void OnParametersSet()
+    {
+        // Load the fields when the drawer shows another project; keep what is being typed otherwise.
+        if (_loadedFor == Project.Id) return;
+        _loadedFor = Project.Id;
+        _name = Project.Name;
+        _description = Project.Description ?? string.Empty;
+        _error = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (NameMissing || !Changed || _saving) return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            var updated = new Project
+            {
+                Id = Project.Id,
+                Name = _name.Trim(),
+                Description = _description.Trim(),
+                BasePath = Project.BasePath,
+                CreationTime = Project.CreationTime,
+            };
+            if (!await Projects.UpdateAsync(updated))
+            {
+                _error = Projects.LastError;
+                return;
+            }
+            Project.Name = updated.Name;
+            Project.Description = updated.Description;
+            ToastService.Success(Traductor.T("PROJECT_DETAILS_SAVED_FMT", updated.Name), Traductor.T("COMMON_MESSAGE"));
+            await OnSaved.InvokeAsync(Project);
+        }
+        catch (Exception ex)
+        {
+            ToastService.Failure(Traductor.T("PROJECT_DETAILS_SAVE_FAILED"), ex, Project.Name);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

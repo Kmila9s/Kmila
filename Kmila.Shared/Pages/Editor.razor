@@ -10,6 +10,7 @@
 @inject ProblemsList Problems
 @inject ThemeState Theme
 @inject SimulationConfigurations Configs
+@inject ProjectBundleExport BundleExport
 @inject SimulationControl SimControl
 @inject Kmila.Shared.Services.RecentProjectsTracker Recent
 @inject Kmila.Shared.Services.SimulationSnapshotStore Snapshots
@@ -35,7 +36,9 @@
                   OnViewChanged="SwitchViewAsync" OnRun="OnRunRequested" OnCheck="OnBuildRequested"
                   OnSave="OnSaveFile" OnNewFile="ShowCreateFileModalAsync" OnToggleSplit="ToggleSplitAsync"
                   OnPickFpga="OpenFpgaPickerAsync" OnExportVcd="ExportVcdAsync" OnExportImage="ExportImageAsync"
-                  OnShortcuts="() => _shortcutsOpen = true" />
+                  OnShortcuts="() => _shortcutsOpen = true"
+                  OnProjectDetails="() => _detailsOpen = true" OnExportProject="ExportProjectAsync"
+                  OnImportProject="() => _importOpen = true" />
 
     <div class="ed-main">
         <DesignTree Designs="ScopedDesigns" Top="@BuiltDesign?.Ir" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
@@ -233,6 +236,19 @@
         <ShortcutsList />
     </KDrawer>
 
+    <KDrawer @bind-Open="_detailsOpen" Side="end" Title="@Traductor.T("PROJECT_DETAILS_TITLE")" TestId="editor-details-drawer">
+        <div class="ed-drawer-pad">
+            <ProjectDetails Project="_project" FileCount="_projectFiles.Count" OnSaved="_ => StateHasChanged()" />
+        </div>
+    </KDrawer>
+
+    <KDrawer @bind-Open="_importOpen" Side="end" Title="@Traductor.T("ED_IMPORT_PROJECT")" TestId="editor-import-drawer">
+        <div class="ed-drawer-pad">
+            <p class="k-muted ed-drawer-pad__lead">@Traductor.T("ED_IMPORT_PROJECT_HINT")</p>
+            <ProjectBundleImport TestId="editor-import" ShowTitle="false" OnImported="OnProjectImportedAsync" />
+        </div>
+    </KDrawer>
+
     <KDrawer Open="UiState.SourceControlOpen" OpenChanged="UiState.SetSourceControlOpen" Side="end"
              Title="@Traductor.T("EDITOR_TAB_SOURCE_CONTROL")" TestId="editor-vc-drawer">
         <Kmila.Shared.Components.VersionControl.SourceControlPanel ProjectId="@_projectId" />
@@ -277,6 +293,8 @@
     private WaveformViewer? _waveViewer;
     private SignalCard? _signalCard;
     private bool _shortcutsOpen;
+    private bool _detailsOpen;
+    private bool _importOpen;
     private Modal _multiUseModal = new();
     private Modal _multiUseLargeModal = new();
     /// <summary>
@@ -1857,6 +1875,32 @@
     }
 
     /// <summary>
+    /// ⋯ › Export project. The package is built from what is saved, so the focused file is saved
+    /// first (the same save as Ctrl S) when it has changes; other open files with changes are named
+    /// in a warning, because their saved version is the one that goes into the package.
+    /// </summary>
+    private async Task ExportProjectAsync()
+    {
+        if (_hasUnsavedChanges) await OnSaveFile();
+        var unsaved = _panes.SelectMany(p => p.Tabs)
+            .Where(t => t.HasUnsavedChanges && t.File is not null)
+            .Select(t => t.File!.FileName)
+            .Distinct()
+            .ToList();
+        if (unsaved.Count > 0)
+            ToastService.Warning(string.Join(", ", unsaved), Traductor.T("ED_EXPORT_PROJECT_UNSAVED_FMT", unsaved.Count), durationMs: 10000);
+        await BundleExport.ExportAsync(_project);
+    }
+
+    /// <summary>A package imported from ⋯ › Import project opens in the editor.</summary>
+    private Task OnProjectImportedAsync(Project project)
+    {
+        _importOpen = false;
+        NavigationManager.NavigateTo($"/editor/{project.Id}");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
     /// (Re)arms the auto-commit debounce. Fires ~2.5s after the last save so a
     /// burst of saves batches into one commit. The engine no-ops unless the
     /// project has auto-commit enabled and is signed in, so this is cheap when off.
@@ -3067,9 +3111,7 @@ end architecture behavioral;",
     {
         try
         {
-            var stem = string.IsNullOrWhiteSpace(_project?.Name) ? "waveform" : _project!.Name;
-            var safeStem = new string(stem.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_').ToArray());
-            var fileName = $"{safeStem}.vcd";
+            var fileName = ExportFileName.Safe(_project?.Name, "waveform") + ".vcd";
 
             // application/octet-stream prevents Android MediaStore from
             // appending ".txt" to the saved filename — with text/plain the
@@ -3077,18 +3119,9 @@ end architecture behavioral;",
             // toast and the third-party VCD viewer both expect.
             var result = await Export.SaveTextAsync(Kmila.Shared.Services.Export.ExportCategory.Vcd,
                                                     fileName, "application/octet-stream", vcdContent);
-            if (result.Saved)
-            {
-                var body = result.Path != null
-                    ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path)
-                    : string.Format(Traductor.T("EDITOR_VCD_EXPORT_BODY"), vcdContent.Length);
-                ToastService.Notify(Message(Traductor.T("EDITOR_VCD_EXPORT_TITLE"), body, ToastType.Success));
-            }
-            else
-            {
-                ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                    result.Error ?? Traductor.T("EDITOR_VCD_EXPORT_FAILED"), ToastType.Danger));
-            }
+            ToastService.Exported(Traductor, result,
+                string.Format(Traductor.T("EDITOR_VCD_EXPORT_BODY"), vcdContent.Length),
+                Traductor.T("EDITOR_VCD_EXPORT_FAILED"), Traductor.T("EDITOR_VCD_EXPORT_TITLE"));
         }
         catch (Exception ex)
         {

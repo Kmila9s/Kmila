@@ -15,8 +15,7 @@
 @inject Microsoft.Extensions.Logging.ILogger<Settings> Logger
 @inject UserAssetStore UserAssets
 @inject LessonProgressStore LearnProgress
-@inject ProjectBundleService Bundles
-@inject UserSampleService UserSamples
+@inject ProjectBundleExport BundleExport
 @inject Projects ProjectsRepo
 @inject GitHubAuth GitHubAuth
 @inject Kmila.Shared.Services.IExternalLinkOpener Links
@@ -514,7 +513,7 @@
         </article>
 
         @* --- Project bundle export / import --- *@
-        <article class="settings-card">
+        <article class="settings-card" id="bundles">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.BoxArrowUpRight" />
@@ -542,12 +541,7 @@
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SETTINGS_BUNDLE_EXPORT")</span>
                     </button>
-                    <label class="kmila-btn kmila-btn--accent settings-import-btn"
-                           data-testid="settings-bundle-import">
-                        <Icon Name="IconName.FileEarmarkPlus" />
-                        <span>@Traductor.T("SETTINGS_BUNDLE_IMPORT")</span>
-                        <InputFile OnChange="OnBundleImportAsync" accept=".kmila,.json" class="d-none" />
-                    </label>
+                    <ProjectBundleImport TestId="settings-bundle-import" OnImported="OnBundleImportedAsync" />
                 </div>
             </div>
         </article>
@@ -1073,7 +1067,6 @@
 
 <ConfirmDialog @ref="_confirmDialog" />
 <Modal @ref="_accountLoginModal" Title="@Traductor.T("TOPBAR_SIGN_IN_GITHUB")" Size="ModalSize.Large" />
-<Modal @ref="_importModeModal" Title="@Traductor.T("IMPORT_MODE_TITLE")" />
 
 @* Library source viewer — opened from the "View" button on each
    imported library row. Plain <pre> rendering keeps the VHDL source
@@ -1097,11 +1090,6 @@
     private List<string> _userLibs  = new();
     private int _learnCompleted;
     private ConfirmDialog _confirmDialog = default!;
-    private Modal _importModeModal = new();
-    // Bundle JSON held between reading the imported file and the user's
-    // raw-vs-sample choice in the import-mode modal.
-    private string? _pendingImportJson;
-    private string _pendingImportName = string.Empty;
 
     /// <summary>
     /// Current LibraryCompiler build-policy mode. Loaded from AppSettings,
@@ -1584,7 +1572,7 @@
         var result = await Export.SaveTextAsync(ExportCategory.Settings,
             "fpga-template.json", "application/json",
             UserAssetStore.BuildFpgaTemplate());
-        NotifyExport(result);
+        ToastService.Exported(Traductor, result, Traductor.T("SETTINGS_TEMPLATE_DOWNLOADED"));
     }
 
     private async Task DownloadLanguageTemplate()
@@ -1592,7 +1580,7 @@
         var result = await Export.SaveTextAsync(ExportCategory.Languages,
             "language-template.json", "application/json",
             UserAssetStore.BuildLanguageTemplate());
-        NotifyExport(result);
+        ToastService.Exported(Traductor, result, Traductor.T("SETTINGS_TEMPLATE_DOWNLOADED"));
     }
 
     /// <summary>
@@ -1632,21 +1620,7 @@
 
         var result = await Export.SaveTextAsync(ExportCategory.Languages,
             $"language-{Traductor.Lang}.json", "application/json", json);
-        NotifyExport(result);
-    }
-
-    private void NotifyExport(FileExportResult result)
-    {
-        if (result.Saved)
-        {
-            var msg = result.Path != null ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path) : Traductor.T("SETTINGS_TEMPLATE_DOWNLOADED");
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Success));
-        }
-        else
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                result.Error ?? Traductor.T("COMMON_ERROR"), ToastType.Danger));
-        }
+        ToastService.Exported(Traductor, result, Traductor.T("SETTINGS_TEMPLATE_DOWNLOADED"));
     }
 
     private async Task OnFpgaImportAsync(InputFileChangeEventArgs e)
@@ -1807,123 +1781,13 @@
     private async Task ExportBundleAsync()
     {
         var proj = _projects.FirstOrDefault(p => p.Id == _exportProjectId);
-        if (proj == null) return;
-        try
-        {
-            var json = await Bundles.ExportAsync(proj);
-            var safeName = proj.Name.Replace(' ', '_');
-            var result = await Export.SaveTextAsync(ExportCategory.Projects,
-                $"{safeName}.kmila", "application/json", json);
-            NotifyExport(result);
-        }
-        catch (Exception ex)
-        {
-            ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex, proj.Name);
-        }
+        if (proj != null) await BundleExport.ExportAsync(proj);
     }
 
-    /// <summary>Reads the chosen bundle file, then opens the import-mode modal
-    /// so the user picks a raw project import or a promote-to-sample save.</summary>
-    private async Task OnBundleImportAsync(InputFileChangeEventArgs e)
+    private async Task OnBundleImportedAsync(Project project)
     {
-        var file = e.File;
-        if (file == null) return;
-        try
-        {
-            using var stream = file.OpenReadStream(maxAllowedSize: 50 * 1024 * 1024);
-            using var reader = new StreamReader(stream);
-            _pendingImportJson = await reader.ReadToEndAsync();
-            _pendingImportName = TryReadBundleName(_pendingImportJson);
-
-            var parameters = new Dictionary<string, object>
-            {
-                { "DefaultTitle", _pendingImportName },
-                { "OnConfirm", EventCallback.Factory.Create<ImportModeResult>(this, OnImportModeConfirmedAsync) },
-                { "OnCancel",  EventCallback.Factory.Create(this, OnImportModeCancelledAsync) }
-            };
-            await _importModeModal.ShowAsync<ImportModeModal>(
-                Traductor.T("IMPORT_MODE_TITLE"), null, parameters);
-        }
-        catch (Exception ex)
-        {
-            ToastService.Failure(Traductor.T("ERR_OP_READ_IMPORT"), ex, e.File.Name);
-        }
-    }
-
-    /// <summary>Best-effort peek at the bundle's project name to prefill the
-    /// sample title. Returns empty string on any parse issue.</summary>
-    private static string TryReadBundleName(string json)
-    {
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("Project", out var p)
-                && p.TryGetProperty("Name", out var n))
-                return n.GetString() ?? string.Empty;
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            // Not JSON: the dialog opens without a suggested name; the import itself then reports the malformed bundle.
-        }
-        return string.Empty;
-    }
-
-    /// <summary>Base path for imports — mirrors the Projects page resolution.</summary>
-    private static string ResolveImportBasePath()
-    {
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-        return Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
-#else
-        return OperatingSystem.IsBrowser()
-            ? "/kmila"
-            : Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "KmilaData");
-#endif
-    }
-
-    private async Task OnImportModeCancelledAsync()
-    {
-        _pendingImportJson = null;
-        await _importModeModal.HideAsync();
-    }
-
-    /// <summary>Applies the user's choice: raw import creates a project; sample
-    /// stores the bundle + metadata in the user-sample gallery store.</summary>
-    private async Task OnImportModeConfirmedAsync(ImportModeResult result)
-    {
-        var json = _pendingImportJson;
-        _pendingImportJson = null;
-        await _importModeModal.HideAsync();
-        if (string.IsNullOrWhiteSpace(json)) return;
-
-        try
-        {
-            if (result.AsSample)
-            {
-                var sample = await UserSamples.AddAsync(
-                    string.IsNullOrWhiteSpace(result.Title) ? _pendingImportName : result.Title,
-                    result.Icon, result.Description, json);
-                ToastService.Notify(sample != null
-                    ? Message(Traductor.T("COMMON_MESSAGE"),
-                        string.Format(Traductor.T("SETTINGS_BUNDLE_SAVED_SAMPLE"), sample.Title), ToastType.Success)
-                    : Message(Traductor.T("COMMON_ERROR"),
-                        Traductor.T("SETTINGS_BUNDLE_IMPORT_FAILED"), ToastType.Danger));
-                return;
-            }
-
-            var project = await Bundles.ImportAsync(json, ResolveImportBasePath());
-            ToastService.Notify(project != null
-                ? Message(Traductor.T("COMMON_MESSAGE"),
-                    string.Format(Traductor.T("SETTINGS_BUNDLE_IMPORTED"), project.Name), ToastType.Success)
-                : Message(Traductor.T("COMMON_ERROR"),
-                    Traductor.T("SETTINGS_BUNDLE_IMPORT_FAILED"), ToastType.Danger));
-
-            _projects = (await ProjectsRepo.GetListAsync()) ?? new();
-            StateHasChanged();
-        }
-        catch (Exception ex)
-        {
-            ToastService.Failure(Traductor.T("SETTINGS_BUNDLE_IMPORT_FAILED"), ex);
-        }
+        _projects = (await ProjectsRepo.GetListAsync()) ?? new();
+        StateHasChanged();
     }
 
     /// <summary>Tier 1: copy diagnostics to clipboard. Offline, no auth.</summary>

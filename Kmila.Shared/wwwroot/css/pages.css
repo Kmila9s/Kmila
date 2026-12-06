@@ -4651,6 +4651,50 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     margin: 0;
 }
 .settings-import-btn .d-none { display: none !important; }
+.settings-import-btn.is-busy { opacity: .6; pointer-events: none; }
+
+/* ProjectBundleImport (UI1-D3): the pick button, then the import choice in place (Settings card,
+   editor drawer). While choosing it takes a whole row of an actions strip. */
+.bundle-import { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.bundle-import.is-choosing { flex-basis: 100%; }
+.bundle-import > .settings-import-btn { align-self: flex-start; }
+.bundle-import__choose {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+}
+.bundle-import__title { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.bundle-import__file {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--fs-sm);
+    overflow-wrap: anywhere;
+}
+.bundle-import__error {
+    margin: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    color: var(--err);
+    font-size: var(--fs-sm);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.bundle-import__error > .bi { flex-shrink: 0; margin-top: .15em; }
+
+/* ProjectDetails (UI1-D3): the editor's «Project details» drawer. */
+.project-details__facts { display: grid; gap: var(--space-2); margin: 0; }
+.project-details__facts > div { display: grid; gap: .125rem; }
+.project-details__facts dt { font-size: var(--fs-xs); font-weight: 500; color: var(--text-muted); }
+.project-details__facts dd { margin: 0; color: var(--text); }
+.project-details__path { font-family: var(--font-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 
 .settings-list {
     list-style: none;

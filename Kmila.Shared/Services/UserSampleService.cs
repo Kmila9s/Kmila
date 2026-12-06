@@ -107,7 +107,11 @@ public class UserSampleService
             await _db.InitDBAsync();
             var row = await _db.UserSamples.Where(s => s.Id == id).FirstOrDefaultAsync();
             if (row == null || string.IsNullOrWhiteSpace(row.BundleJson)) return null;
-            return await _bundles.ImportAsync(row.BundleJson, basePath);
+            var imported = await _bundles.ImportAsync(row.BundleJson, basePath);
+            if (imported.Project == null)
+                _logger.LogError("[UserSamples] Sample {Id} \"{Title}\" could not become a project: {Failure} {Detail}",
+                    id, row.Title, imported.Failure, imported.Detail);
+            return imported.Project;
         }
         catch (Exception ex)
         {

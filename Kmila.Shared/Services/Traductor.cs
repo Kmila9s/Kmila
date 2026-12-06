@@ -74,6 +74,38 @@ public class Traductor : IDisposable
     public IReadOnlyDictionary<string, string> CurrentEntries => _languageKeys;
 
     /// <summary>
+    /// The culture of the current language, for dates and numbers shown in the interface
+    /// (Kmila's codes «ch» and «jp» are Chinese and Japanese).
+    /// </summary>
+    public System.Globalization.CultureInfo Culture
+    {
+        get
+        {
+            var name = _lang switch
+            {
+                "es" => "es-MX",
+                "fr" => "fr-FR",
+                "de" => "de-DE",
+                "ch" => "zh-CN",
+                "jp" => "ja-JP",
+                "ar" => "ar",
+                _ => "en-US",
+            };
+            try
+            {
+                return System.Globalization.CultureInfo.GetCultureInfo(name);
+            }
+            catch (System.Globalization.CultureNotFoundException ex)
+            {
+                // Best effort: WebAssembly loads only the ICU data of the browser's region, so another
+                // culture can be missing there. Dates then use the invariant format; the reason is logged.
+                _logger.LogWarning(ex, "[Traductor] culture {Culture} for language {Lang} is not available: {Reason}", name, _lang, ex.Message);
+                return System.Globalization.CultureInfo.InvariantCulture;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets whether the current language is right-to-left (RTL).
     /// </summary>
     public bool IsRtl => _lang == "ar";

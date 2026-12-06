@@ -4,7 +4,8 @@
     state (a button that saves while there are changes). Middle: the canvas views (Circuit only
     in Advanced). End: the simulation chip (Simple: FPGA · duration · clock, its settings in a
     popover), the inspector's drawer button (Advanced, narrow screens), Simulate F5 (Stop while
-    this project's run is active) and ⋯ with the rest of the actions and the mode switch.
+    this project's run is active) and ⋯ with the rest of the actions (also the project: details,
+    export and import of its .kmila package) and the mode switch.
 *@
 @implements IDisposable
 @inject EditorUiState UiState
@@ -119,6 +120,11 @@
                            OnClick="() => OnExportVcd.InvokeAsync()" TestId="editor-more-vcd">@Traductor.T("WAVEFORM_EXPORT_VCD")</KMenuItem>
                 <KMenuItem Icon="IconName.Image" Disabled="@(!CanExportWaves)"
                            OnClick="() => OnExportImage.InvokeAsync()" TestId="editor-more-image">@Traductor.T("WAVEFORM_EXPORT_IMAGE")</KMenuItem>
+                <KMenuSeparator />
+                <KMenuItem Icon="IconName.InfoCircle" OnClick="() => OnProjectDetails.InvokeAsync()" TestId="editor-more-details">@Traductor.T("ED_PROJECT_DETAILS")</KMenuItem>
+                <KMenuItem Icon="IconName.BoxArrowUp" Detail=".kmila" OnClick="() => OnExportProject.InvokeAsync()" TestId="editor-more-export-project">@Traductor.T("ED_EXPORT_PROJECT")</KMenuItem>
+                <KMenuItem Icon="IconName.BoxArrowInDown" OnClick="() => OnImportProject.InvokeAsync()" TestId="editor-more-import-project">@Traductor.T("ED_IMPORT_PROJECT")</KMenuItem>
+                <KMenuSeparator />
                 <KMenuItem Icon="IconName.Keyboard" OnClick="() => OnShortcuts.InvokeAsync()" TestId="editor-more-keys">@Traductor.T("SHORTCUTS_TITLE")</KMenuItem>
                 <KMenuSeparator />
                 <KSwitch Icon="IconName.Sliders" Label="@Traductor.T("ED_MODE_ADVANCED")" Title="@Traductor.T("ED_MODE_ADVANCED_TIP")"
@@ -157,6 +163,12 @@
     [Parameter] public EventCallback OnExportVcd { get; set; }
     [Parameter] public EventCallback OnExportImage { get; set; }
     [Parameter] public EventCallback OnShortcuts { get; set; }
+    /// <summary>⋯ › Project details: the drawer that renames the project.</summary>
+    [Parameter] public EventCallback OnProjectDetails { get; set; }
+    /// <summary>⋯ › Export project: the whole project as a .kmila package.</summary>
+    [Parameter] public EventCallback OnExportProject { get; set; }
+    /// <summary>⋯ › Import project: the drawer that imports a .kmila package.</summary>
+    [Parameter] public EventCallback OnImportProject { get; set; }
 
     /// <summary>The project open here (its run shows Stop).</summary>
     [Parameter] public int ProjectId { get; set; }

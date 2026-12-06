@@ -22,6 +22,7 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<SimulationConfigurations>();
         services.AddScoped<FpgaChoice>();
         services.AddScoped<LanguageChoice>();
+        services.AddScoped<Export.ProjectBundleExport>();
         return services;
     }
 }
