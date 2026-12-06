@@ -207,7 +207,7 @@ public sealed class VisualRunCoordinator : IDisposable
     /// Write-side fan-in (Ring 5): store a per-slice contribution for a
     /// packed input port. Called via <see cref="WriteInput"/> when a binding
     /// string like "cols_in[0]" is resolved. Contributions are re-composed
-    /// each drain via <see cref="SliceHelper.Compose"/> — disjoint slices
+    /// each drain via <see cref="SliceHelper.Compose(int, IEnumerable{KeyValuePair{BitSlice, string}}, Interpreter.Ir.IrRange?)"/> — disjoint slices
     /// from different widgets pack correctly; undriven bits default to '0'.
     /// </summary>
     public void SetSlicedInput(string binding, string value)
