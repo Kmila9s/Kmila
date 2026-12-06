@@ -622,8 +622,9 @@
             </div>
         </article>
 
-        @* --- About (UI1): the version and the build moved here from the sidebar, and the
-               links to Logs, Privacy and Sources (their routes stay for direct links). *@
+        @* --- About (UI1): the version and the build moved here from the sidebar, the links to
+               Logs, Privacy and Sources (their routes stay for direct links) and, since UI1-F,
+               what Kmila is and does (Inicio's former marketing) with its repository and site. *@
         <article class="settings-card" id="about" data-testid="settings-about">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
@@ -644,7 +645,30 @@
                             BuildInfo.Commit.Length > 0 ? BuildInfo.Commit : "—")</small>
                     }
                 </p>
+                <p class="settings-about__lede">@Traductor.T("HOME_SUBTITLE")</p>
+                <details class="settings-about__more" data-testid="settings-about-more">
+                    <summary>@Traductor.T("SETTINGS_ABOUT_MORE")</summary>
+                    <p>@Traductor.T("HOME_OVERVIEW_P1")</p>
+                    <p>@Traductor.T("HOME_OVERVIEW_P2")</p>
+                    <h3 class="settings-about__sub">@Traductor.T("HOME_FEATURES_TITLE")</h3>
+                    <ul class="settings-about__features" role="list">
+                        @foreach (var (icon, title) in AboutFeatures)
+                        {
+                            <li>
+                                <Icon Name="@icon" />
+                                <strong>@Traductor.T(title)</strong>
+                                <span>@Traductor.T(title + "_DESC")</span>
+                            </li>
+                        }
+                    </ul>
+                </details>
                 <div class="settings-card__actions">
+                    <a href="https://github.com/Kmila9s" target="_blank" rel="noopener noreferrer" class="kmila-btn kmila-btn--sm" data-testid="settings-about-github">
+                        <Icon Name="IconName.Github" /><span>@Traductor.T("HOME_GITHUB_LINK")</span>
+                    </a>
+                    <a href="https://kmila.com.mx" target="_blank" rel="noopener noreferrer" class="kmila-btn kmila-btn--sm" data-testid="settings-about-web">
+                        <Icon Name="IconName.Globe" /><span>@Traductor.T("HOME_WEBPAGE_LINK")</span>
+                    </a>
                     <a href="/logs" class="kmila-btn kmila-btn--sm" data-testid="settings-about-logs">
                         <Icon Name="IconName.JournalText" /><span>@Traductor.T("NAV_LOGS")</span>
                     </a>
@@ -1088,6 +1112,17 @@
     // present only on the WASM demo. Resolved via the already-injected
     // IServiceProvider so an unregistered service returns null (no throw).
     private IDemoCapabilities? _demo => Services.GetService(typeof(IDemoCapabilities)) as IDemoCapabilities;
+
+    /// <summary>What Kmila does (Acerca de): each feature's glyph and its title key; its text is the key + «_DESC».</summary>
+    private static readonly (IconName Icon, string Title)[] AboutFeatures =
+    [
+        (IconName.GraphUp, "HOME_FEATURE_VISUALIZATION"),
+        (IconName.Laptop, "HOME_FEATURE_CROSSPLATFORM"),
+        (IconName.CloudSlash, "HOME_FEATURE_OFFLINE"),
+        (IconName.Clipboard2Check, "HOME_FEATURE_PRELAB"),
+        (IconName.UniversalAccessCircle, "HOME_FEATURE_ACCESSIBILITY"),
+        (IconName.Lightning, "HOME_FEATURE_PROTOTYPING"),
+    ];
 
     private List<string> _userFpgas = new();
     private List<string> _userLangs = new();
