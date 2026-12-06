@@ -62,28 +62,28 @@ Kmila-9s is a free, open-source, multiplatform academic platform focused on the 
 
 ### Key Features
 
-*   **Dynamic Variable Visualization:** Observe the states of signals, ports, and internal variables at any time via the Waveforms dock tab.
-*   **Visual Runtime Mode (canvas-driven interactive sim):** A fourth editor view-tab alongside **Code · Blocks · Step replay · Visual**. Drop LEDs, Buttons, Switches, LED arrays, Steppers, and 7-segment displays onto a virtual breadboard and wire each pin to a design port (with optional bit-slice syntax like `count[3]` or `bus[7:4]`). Hit Run — the canvas runs infinite-time alongside the simulator, with a runbar exposing speed slider, custom ms/tick override, Pause/Continue, scrub-slider over the frame ring, and tick breakpoints. Optional contact-bounce simulation on Buttons + wire-visualization overlay. Designs persist as a `.kviz` JSON sidecar next to the `.vhd`. See `Documentacion/VISUAL_MODE.md` for the widget contract + `HANDOFF_visual_runtime_2026-06-24.md` for design history.
+*   **Dynamic Variable Visualization:** Observe the states of signals, ports, and internal variables at any time in the editor's timeline (waves) and, for one signal, in the inspector or the signal card (value at the cursor, type, the processes that read it).
+*   **Visual Runtime Mode (canvas-driven interactive sim):** A fourth editor view alongside **Code · Blocks · Circuit (Advanced)**. Drop LEDs, Buttons, Switches, LED arrays, Steppers, and 7-segment displays onto a virtual breadboard and wire each pin to a design port (with optional bit-slice syntax like `count[3]` or `bus[7:4]`). Hit Run — the canvas runs infinite-time alongside the simulator, with the shared transport (Pause/Continue, step, scrub over the frame ring), speed, custom ms/tick override and tick breakpoints; the widget's wiring and settings live in the Visual inspector. Optional contact-bounce simulation on Buttons + wire-visualization overlay. Designs persist as a `.kviz` JSON sidecar next to the `.vhd`. See `Documentacion/VISUAL_MODE.md` for the widget contract + `HANDOFF_visual_runtime_2026-06-24.md` for design history.
 *   **VHDL IDE with Monaco intelligence:** Hover for rich documentation on keywords/types/IEEE functions, Ctrl+click to jump to signal / port / entity declarations in the current file, Shift+F12 for references, auto-complete covering the full VHDL keyword set + user declarations + ten ready-to-insert snippets (entity, clocked process, counter, shift register…). Minimap with smart auto-hide on narrow viewports. All keyword docs translate with the UI language.
-*   **Single-surface workbench:** The Editor page is a workbench — Monaco at the top with **four view-tabs** (Code · Blocks · Step replay · Visual), a **Run bar** for build/run/pause/stop with full state machine, a **bottom dock** with tabs (Entities · Schematic · Flow · Ports · Waveforms · Runs · Files · Output · **Source Control**), and a **status bar** showing file info + resource % + sim state. No simulation modal; everything is one scroll.
-*   **Workbench testbench mode (VHDL stimulus):** The Ports dock tab offers a per-run choice of stimulus source — the classic **port-moment timeline** (auto-clock + per-port value events) or a **VHDL testbench**. Testbench mode picks a `*_tb.vhd` file, elaborates it over the design (reusing the interpreter's `SourceElaborator`/headless path), drives the design from the testbench's own clock/reset, and surfaces `report` output in the Output dock tab. Both modes coexist; the selection persists per project.
-*   **Per-project source control (GitHub-backed):** A **Source Control** dock tab links each project to a GitHub repository and provides a VSCode-like flow — changes list (added/modified/deleted vs. a local snapshot), per-file unified diffs, commit → push, pull (fast-forward), history, and an opt-in per-project auto-commit-on-save. Built as our own version-control logic in pure C# over GitHub's Git Data API (no native git / no external libs); the token stays inside `GitHubAuth`. Requested OAuth scope is configurable (`public_repo` → `repo` for private repos) from Settings. Works on the MAUI and Blazor-Server heads; hidden in the WASM demo (GitHub is CORS-blocked there).
-*   **Schematic dock tab:** A new dock tab renders the synthesised netlist for the selected entity (`SchematicViewer.razor`, backed by `Interpreter.Synthesis.Synthesizer` and the `LayeredLayout` placement pass). Lets students cross-reference behavioural VHDL against its inferred structural form.
-*   **Runs history dock tab:** The **Runs** tab lists past simulation runs persisted via `SimulationSnapshotStore`, so students can compare results between code edits without re-running every time.
+*   **Single-surface workbench («B · Estudio», UI1):** One bar (views, simulation chip, Simulate F5, the ⋯ menu), the design tree at the start, the canvas with four views (Code · Blocks · Circuit in Advanced · Visual), the inspector at the end (Advanced) and the timeline underneath (waves; in Advanced also problems, output, saved runs and the step-by-step transport). **Simple** keeps what a student needs; **Advanced** shows the whole studio. Side panels become drawers on small screens.
+*   **Workbench testbench mode (VHDL stimulus):** The inspector's Stimuli section (Advanced) offers a per-run choice of stimulus source — the classic **port-moment timeline** (auto-clock + per-port value events) or a **VHDL testbench**. Testbench mode picks a `*_tb.vhd` file, elaborates it over the design (reusing the interpreter's `SourceElaborator`/headless path), drives the design from the testbench's own clock/reset, and surfaces `report` output in the timeline's Output tab. Both modes coexist; the selection persists per project.
+*   **Per-project source control (GitHub-backed):** The **Version control** drawer (editor ⋯ menu) links each project to a GitHub repository and provides a VSCode-like flow — changes list (added/modified/deleted vs. a local snapshot), per-file unified diffs, commit → push, pull (fast-forward), history, and an opt-in per-project auto-commit-on-save. Built as our own version-control logic in pure C# over GitHub's Git Data API (no native git / no external libs); the token stays inside `GitHubAuth`. Requested OAuth scope is configurable (`public_repo` → `repo` for private repos) from Settings. Works on the MAUI and Blazor-Server heads; hidden in the WASM demo (GitHub is CORS-blocked there).
+*   **Circuit view (Advanced):** Renders the synthesised netlist of the selected entity (`SchematicViewer.razor`, backed by `Interpreter.Synthesis.Synthesizer` and the `LayeredLayout` placement pass) or its control flow (`FlowDiagramViewer.razor`). Lets students cross-reference behavioural VHDL against its inferred structural form.
+*   **Saved runs:** The timeline's runs picker (Advanced) lists past simulation runs persisted via `SimulationSnapshotStore`, so students can reopen or compare results between code edits without re-running every time.
 *   **Lesson mode:** Two pages — `Learn.razor` (catalog) and `LessonView.razor` (per-lesson reader) — render the bundled lessons sourced from `LessonCatalog`, with progress saved by `LessonProgressStore`. The catalog has a **grouping toggle** — "By difficulty" (Beginner → Expert tracks) or **"By asignatura"** (the ESCOM ISC-2020 subjects — Matemáticas Discretas · Fundamentos de Diseño Digital · Diseño de Sistemas Digitales · Arquitectura de Computadoras · Sistemas en Chip — each split into *Unidad* sub-tracks via the `Curriculum` service); the difficulty filter + level chips hide in asignatura mode.
 *   **Data Sources (citations / bibliography):** Every lesson cites where its content comes from. A per-lesson **"Fuentes"** block (`SourcesList` component) at the foot of `LessonView` lists that lesson's sources, and a global **`/sources`** page (`Sources.razor`) renders the whole app bibliography (the in-app analogue of the thesis's *Referencias*). Sources live in `wwwroot/Data/sources.json` and are resolved by `SourceCatalogService`; lessons reference them by citation key (`Lesson.Sources`, mirroring `\cite{}`). Books/standards link to **Google Books**, online sources to their canonical URL, and ESCOM-syllabus "preferred" reading is badged. Reachable from the **Fuentes** sidebar entry.
 *   **Concepts track:** An interactive concepts curriculum (`Concepts.razor` catalog, `ConceptView.razor` reader, `ConceptExerciseView.razor` block-exercise runner) sourced from `ConceptCatalog` and the `wwwroot/Concepts/` bundle (7-language content + block exercises), with progress in `ConceptProgressStore`. Lessons embed interactive **anatomy figures** (`wwwroot/anatomia/`, iframes) that follow the lesson's `ExecutionPlayer` step by step. Block exercises run through an **interpreter** (`wwwroot/js/kmila-exec-sim.js`): any arrangement of blocks executes in the exercise's world and is replayed in the `ExecutionPlayer` with a verdict, 0–3 stars, progressive hints and the generated VHDL beside the blocks.
 *   **Practice mode (auto-graded exercises):** `Practice.razor` (catalog) + `PracticeView.razor` (workspace) present exercises in three modalities — **m1 from-zero**, **m2 fix-a-bug**, **m3 fill-a-gap** — sourced from `PracticeCatalog` and the `wwwroot/Practice/` bundle. The in-process grader (`Services/Practice/PracticeEvaluator`) builds the candidate VHDL, runs it against reference test cases, and returns a verdict (BuildError > RuntimeError > WrongAnswer > Solved); attempts persist through `PracticeAttemptStore` and a whole session can be exported (`PracticeSessionExportService`). Note the sibling `PracticeValidator` tool is a *separate* offline authoring/validation utility — the shipping grader is in-process.
 *   **Block Editor with VHDL round-trip:** `BlockEditor.razor` (backed by the in-house `wwwroot/js/kmila-blocks.js` DOM engine, not Blockly) offers a Blocks view-tab in the editor. `VhdlBlockBuilder` parses VHDL → blocks and `VhdlBlockEmitter` emits blocks → VHDL, so students can move between text and blocks losslessly.
-*   **Step Replay & Runs:** After each run, `ReplayBuilder` converts `WaveformData` into an `ExecutionTimeline`; `StepReplayPanel.razor` renders a scrubber over it, while `RunsPanel.razor` (Runs dock tab) lists past runs saved by `SimulationSnapshotStore` for re-run / compare / replay.
+*   **Step-by-step replay & runs:** After each run, `ReplayBuilder` converts `WaveformData` into an `ExecutionTimeline`; the timeline's transport (`ReplayTransport`) steps through it while the code (executing line), the schematic and the waveform cursor follow. `RunsPanel.razor` lists past runs saved by `SimulationSnapshotStore` for reopen / compare / replay.
 *   **Schematic, Flow & Waveform viewers + exporters:** `SchematicViewer.razor` (synthesised netlist, via `Interpreter.Synthesis`), `FlowDiagramViewer.razor` (control-flow, via `PlantUmlFlowEmitter`), and `WaveformViewer.razor`, each with matching exporters — `SchematicExporter`, `WaveformExporter` — surfaced through `ExportSchematicModal` / `ExportWaveformModal`. `FsmAnimator` / `GateAnimator` animate FSM and gate-level behaviour.
 *   **Local headless-simulation API (`/api/v1`) + Swagger:** A local HTTP surface (`Services/Api/`, endpoints `/health`, `/projects`, `/projects/{id}/files`, `/simulate`) lets external tooling drive builds + simulations without the UI. On Web it's mapped in `Kmila.Web/Program.cs` (Minimal API + .NET 10 `AddOpenApi`); on MAUI native heads it's served by an in-process `System.Net.HttpListener` host (`Kmila/Services/EmbeddedApiHost.cs`) sharing the same handler bodies (`SimulationApiHandlers.cs`). A vendored Swagger UI lives under `wwwroot/api-docs/` reading the committed `wwwroot/openapi/v1.json`; `/api-docs` redirects to it.
-*   **FPGA Resource Validation:** Pick a target device in the TopBar chip (searchable across 34 devices — AMD/Xilinx Spartan-6 and Artix-7, Intel/Altera Cyclone IV E, and Lattice iCE40 HX / iCE40 UltraPlus / ECP5; full JSON catalogue under `App/Kmila/Devices/`). Resource chip in the status bar stays green → amber → red as the design grows relative to the selected device. Clickable to jump to the Entities tab.
-*   **Configurations on the fly:** Save / load named simulation setups (FPGA + time + port moments) from a TopBar pill — round-trip through SQLite, no file management needed.
-*   **Examples gallery + your own samples:** "Examples" button on the Projects page opens a card grid of pre-wired built-ins — **Demo Board** (every visual widget at once), **Contador 0–9** and **Contador 0–9999** (real counters with clock dividers + 7-seg multiplexing, raw `.kviz` pin wiring, each shipping a ready testbench), **Counter Clock** (00 → 99), **Traffic Light FSM**, **8-bit Shift Register**, and more. One click creates the project + drops you onto the Visual tab already wired. You can also **import a project as a sample**: importing a `.kmila` bundle offers "raw import" vs. "save as sample" (title/icon/description), and saved user samples appear in the same gallery (stored in the `UserSample` table).
+*   **FPGA Resource Validation:** Pick a target device from the simulation chip (Simple), the inspector (Advanced) or Settings (`FpgaPicker`, searchable across 34 devices — AMD/Xilinx Spartan-6 and Artix-7, Intel/Altera Cyclone IV E, and Lattice iCE40 HX / iCE40 UltraPlus / ECP5; full JSON catalogue under `App/Kmila/Devices/`). The design tree's foot (Advanced) shows how much of the device the built top uses.
+*   **Configurations on the fly:** Save / load named simulation setups (FPGA + time + port moments) from the inspector's Simulation section (Advanced) — round-trip through SQLite, no file management needed.
+*   **Examples gallery + your own samples:** «Open an example» on Inicio and Proyectos opens a drawer of pre-wired built-ins — **Demo Board** (every visual widget at once), **Contador 0–9** and **Contador 0–9999** (real counters with clock dividers + 7-seg multiplexing, raw `.kviz` pin wiring, each shipping a ready testbench), **Counter Clock** (00 → 99), **Traffic Light FSM**, **8-bit Shift Register**, and more. One click creates the project + drops you onto the Visual tab already wired. You can also **import a project as a sample**: importing a `.kmila` bundle offers "raw import" vs. "save as sample" (title/icon/description), and saved user samples appear in the same gallery (stored in the `UserSample` table).
 *   **Feedback links (no telemetry):** A "Report to Kmila servers" button (Settings + per-error rows in Logs) opens the website bug-report form (`kmila.com.mx/bug-report`) pre-filled with diagnostics, and an occasional satisfaction prompt links to `/satisfaction`. Both are browser hand-offs — the app never POSTs anything itself, preserving the offline stance (the existing GitHub-issue path stays too).
 *   **In-app Logs viewer:** Every `ILogger<T>` write in the app lands in the `/logs` page with filtering, auto-scroll, pause, and level gating. Useful on mobile / MAUI where there's no console to watch.
-*   **Guided welcome tour (onboarding):** First-time visitors get a spotlight + floating-card walkthrough of each view the first time they open it — a one-time "Welcome" card on any entry route, then a per-view tour for Home, Projects, Editor, Visual, Learn (+ lesson), Concepts (+ concept / block-exercise), Practice (+ challenge), Settings, Logs and Privacy. Skipping one view keeps the rest; there's an explicit "Don't show tours again" opt-out and a **Settings → Replay tours** reset. Self-contained engine (`wwwroot/js/kmila-tutorial.js`, no libraries), steps in `Services/TourCatalog.cs`, fired from `MainLayout`; "seen" state lives in `localStorage` (per-browser/per-WebView, not the shared server DB). See `Documentacion/WELCOME_TOUR.md`.
+*   **Hints that teach in place (onboarding):** Inicio teaches three first steps, empty states say what is missing and what to do, and short hints (`KHint`) sit where they matter (Learn, a lesson, Práctica, a concept exercise, the editor's shortcuts on touch). A dismissed hint stays dismissed on that device; **Settings › Hints › Show again** brings them back. The route tours (`TourCatalog`, `kmila-tutorial.js`) were retired in UI1.
 *   **Cross-Platform:** Built with .NET 10 and MAUI. Installs on **Windows, macOS, Android, iOS, and iPadOS**. A Blazor Server web version covers **Linux**.
 *   **Multilingual Support:** Full i18n across 7 languages — English, Spanish, French, German, Chinese, Japanese, Arabic (with RTL flipping of layouts, borders and chevrons). VHDL keyword docs translate too (EN + ES currently full; FR / DE / CH / JP / AR fall back to English until translated). Preferences persist via SQLite + `localStorage`.
 *   **Standalone and Offline:** The application runs locally without requiring a web service or internet connection.
@@ -418,16 +418,16 @@ graph TD
             projects_view_page["Projects View Page<br>App/Kmila/Kmila.Shared/Pages/ProjectsView.razor"]
             home_page["Home Page<br>App/Kmila/Kmila.Shared/Pages/Home.razor"]
             create_file_modal["Create File Modal<br>App/Kmila/Kmila.Shared/Modals/CreateFileModal.razor"]
-            project_details_modal["Project Details Modal<br>App/Kmila/Kmila.Shared/Modals/ProjectDetailsModal.razor"]
-            nav_menu["NavMenu<br>App/Kmila/Kmila.Shared/Layout/NavMenu.razor"]
-            main_layout["MainLayout<br>App/Kmila/Kmila.Shared/Layout/MainLayout.razor"]
+            new_project_gallery["New Project Gallery<br>App/Kmila/Kmila.Shared/Components/NewProjectGallery.razor"]
+            app_rail["AppRail<br>App/Kmila/Kmila.Shared/Layout/AppRail.razor"]
+            app_shell["AppShell<br>App/Kmila/Kmila.Shared/Layout/AppShell.razor"]
             %% Edges at this level (grouped by source)
             editor_page["Editor Page<br>App/Kmila/Kmila.Shared/Pages/Editor.razor"] -->|"Uses"| program_builder_service["ProgramBuilder Service<br>App/Kmila/Kmila.Shared/Services/ProgramBuilder.cs"]
             editor_page["Editor Page<br>App/Kmila/Kmila.Shared/Pages/Editor.razor"] -->|"Uses"| projects_repo["Projects Repository<br>App/Kmila/Kmila.Shared/Repositories/Projects.cs"]
             editor_page["Editor Page<br>App/Kmila/Kmila.Shared/Pages/Editor.razor"] -->|"Uses"| project_files_repo["ProjectFiles Repository<br>App/Kmila/Kmila.Shared/Repositories/ProjectFiles.cs"]
             editor_page["Editor Page<br>App/Kmila/Kmila.Shared/Pages/Editor.razor"] -->|"Opens"| create_file_modal["Create File Modal<br>App/Kmila/Kmila.Shared/Modals/CreateFileModal.razor"]
             projects_view_page["Projects View Page<br>App/Kmila/Kmila.Shared/Pages/ProjectsView.razor"] -->|"Uses"| projects_repo["Projects Repository<br>App/Kmila/Kmila.Shared/Repositories/Projects.cs"]
-            projects_view_page["Projects View Page<br>App/Kmila/Kmila.Shared/Pages/ProjectsView.razor"] -->|"Opens"| project_details_modal["Project Details Modal<br>App/Kmila/Kmila.Shared/Modals/ProjectDetailsModal.razor"]
+            projects_view_page["Projects View Page<br>App/Kmila/Kmila.Shared/Pages/ProjectsView.razor"] -->|"Opens"| new_project_gallery["New Project Gallery<br>App/Kmila/Kmila.Shared/Components/NewProjectGallery.razor"]
             program_builder_service["ProgramBuilder Service<br>App/Kmila/Kmila.Shared/Services/ProgramBuilder.cs"] -->|"Uses"| vhdl_parser["VHDL Parser Module<br>App/Kmila/Kmila.Shared/Services/ProgramBuilder.cs"]
             program_builder_service["ProgramBuilder Service<br>App/Kmila/Kmila.Shared/Services/ProgramBuilder.cs"] -->|"Uses"| vhdl_interpreter["VHDL Interpreter Module<br>App/Kmila/Kmila.Shared/Services/ProgramBuilder.cs"]
             program_builder_service["ProgramBuilder Service<br>App/Kmila/Kmila.Shared/Services/ProgramBuilder.cs"] -->|"Uses"| debugger_module["Debugger Module<br>App/Kmila/Kmila.Shared/Services/ProgramBuilder.cs"]
@@ -445,13 +445,13 @@ graph TD
         maui_main_page["MainPage<br>App/Kmila/Kmila/MainPage.xaml.cs"] -->|"Hosts"| editor_page["Editor Page<br>App/Kmila/Kmila.Shared/Pages/Editor.razor"]
         maui_main_page["MainPage<br>App/Kmila/Kmila/MainPage.xaml.cs"] -->|"Hosts"| projects_view_page["Projects View Page<br>App/Kmila/Kmila.Shared/Pages/ProjectsView.razor"]
         maui_main_page["MainPage<br>App/Kmila/Kmila/MainPage.xaml.cs"] -->|"Hosts"| home_page["Home Page<br>App/Kmila/Kmila.Shared/Pages/Home.razor"]
-        maui_main_page["MainPage<br>App/Kmila/Kmila/MainPage.xaml.cs"] -->|"Hosts"| nav_menu["NavMenu<br>App/Kmila/Kmila.Shared/Layout/NavMenu.razor"]
-        maui_main_page["MainPage<br>App/Kmila/Kmila/MainPage.xaml.cs"] -->|"Hosts"| main_layout["MainLayout<br>App/Kmila/Kmila.Shared/Layout/MainLayout.razor"]
+        maui_main_page["MainPage<br>App/Kmila/Kmila/MainPage.xaml.cs"] -->|"Hosts"| app_rail["AppRail<br>App/Kmila/Kmila.Shared/Layout/AppRail.razor"]
+        maui_main_page["MainPage<br>App/Kmila/Kmila/MainPage.xaml.cs"] -->|"Hosts"| app_shell["AppShell<br>App/Kmila/Kmila.Shared/Layout/AppShell.razor"]
         web_app_root["App.razor<br>App/Kmila/Kmila.Web/Components/App.razor"] -->|"Hosts"| editor_page["Editor Page<br>App/Kmila/Kmila.Shared/Pages/Editor.razor"]
         web_app_root["App.razor<br>App/Kmila/Kmila.Web/Components/App.razor"] -->|"Hosts"| projects_view_page["Projects View Page<br>App/Kmila/Kmila.Shared/Pages/ProjectsView.razor"]
         web_app_root["App.razor<br>App/Kmila/Kmila.Web/Components/App.razor"] -->|"Hosts"| home_page["Home Page<br>App/Kmila/Kmila.Shared/Pages/Home.razor"]
-        web_app_root["App.razor<br>App/Kmila/Kmila.Web/Components/App.razor"] -->|"Hosts"| nav_menu["NavMenu<br>App/Kmila/Kmila.Shared/Layout/NavMenu.razor"]
-        web_app_root["App.razor<br>App/Kmila/Kmila.Web/Components/App.razor"] -->|"Hosts"| main_layout["MainLayout<br>App/Kmila/Kmila.Shared/Layout/MainLayout.razor"]
+        web_app_root["App.razor<br>App/Kmila/Kmila.Web/Components/App.razor"] -->|"Hosts"| app_rail["AppRail<br>App/Kmila/Kmila.Shared/Layout/AppRail.razor"]
+        web_app_root["App.razor<br>App/Kmila/Kmila.Web/Components/App.razor"] -->|"Hosts"| app_shell["AppShell<br>App/Kmila/Kmila.Shared/Layout/AppShell.razor"]
     end
     %% Edges at this level (grouped by source)
     user["Student/User<br>[External]"] -->|"Interacts with"| maui_main_page["MainPage<br>App/Kmila/Kmila/MainPage.xaml.cs"]
@@ -544,93 +544,59 @@ The `Kmila.Shared` project contains the core logic, UI components, and data mode
 
 ### 10.1 Views and UI Components
 
-> **Note — April 2026 redesign.** The UI went through a design-system rewrite: token-driven CSS (`wwwroot/css/tokens.css` + `pages.css`), first-class dark mode, custom sidebar & topbar replacing Blazor Bootstrap's `Sidebar2`, a bento-grid Projects page, a workbench-style Editor with run-bar + dock + status-bar, and a full set of new Settings / Logs pages. The former `SimulationParametersModal`, `ButtonCollapse`, `FPGATabContent`, `ConfigTabContent`, `RunTabContent`, `BuildProgressDisplay`, `PortMomentExtraInputs`, and `EnhancedRangeSlider` were removed — their responsibilities live in the new components below.
+> **Note — UI1 «B · Estudio» (December 2026).** The UI was rebuilt around one rail, one bar per page and a global **Simple / Advanced** mode (`UiModeState`). The editor is a single bar (`EditorTopBar`), a design tree at the start, the canvas with four views (Code · Blocks · Circuit in Advanced · Visual), an inspector at the end (Advanced) and a timeline band underneath (waves; in Advanced also problems, output and saved runs). Side panels are `KDrawer`s that become plain columns on wide screens. Removed with UI1: `MainLayout`, `NavMenu`, `TopBar`, `Breadcrumbs`, `ConfigurationsPill`, `StatusBar`, `ProfileMenu`, `RunBar`, `EditorDock`, `StepReplayPanel`, `EntityView`, `EntityResourceUsage`, `ResourceMetricBox`, `ConfigurationModal`, `ProjectDetailsModal`, `TemplateGalleryModal`, `VisualWiringModal`, the route tours (`TourCatalog`, `kmila-tutorial.js`) and the `<details>` theme/language pickers. Plan and change log: `Documentacion/handoffs/planes/PLAN_2026-12-04_ui1_migracion_b_estudio.md`.
+
+All sizes are fluid (rem / % / `clamp` / container queries; a guard, `Tests/ui/fixed_sizes.mjs`, fails if px grow), every screen works at 390, 768, 1024 and 1440 wide and in landscape, and touch targets are at least 44 px on coarse pointers. The markup uses no `<article>`: `blazor.bootstrap.css` pads every `<article>` with `!important`.
 
 #### Pages
-*   **Home.razor** — Landing page: hero band with logo lockup + primary CTA, overview copy, features bento grid (six cards with size variation), closing CTA panel.
-*   **ProjectsView.razor** — Project list as responsive card grid (auto-fill at 280px track). Header with live search, count pill, primary **Create new** CTA, ghost **Try a sample** CTA, and **Examples** gallery button that opens a modal showing the pre-wired catalog (Demo Board · Counter Clock · Traffic Light FSM · 8-bit Shift Register). Each catalog entry creates the project with its `.kviz` sidecar and jumps straight onto the Visual tab. Empty / no-match states. Per-project hover reveal of Open + Delete kebab (Rename inline). `/projects/create` route auto-opens the create modal.
-*   **Editor.razor** — Workbench: Monaco at top with **four view-tabs** (Code · Blocks · Step replay · Visual — the 4th is the visual-runtime canvas, see `Components/VisualRun/`), **RunBar** (build / run state machine + time + scale + FPGA chip), **EditorDock** (7 tabs: Entities · Schematic · Ports · Waveforms · Runs · Files · Output), **StatusBar**. Handles per-project reload via `OnParametersSetAsync`, marshals `ProgramBuilder` events into `SimulationParameters` + `BuildLog`, auto-switches the active dock tab on build/run transitions. The Visual view-tab is lazy-mounted on first visit (`_visualVisited` latch) — it parses + holds a `VisualRunCoordinator`, so it's heavier than the other tabs. Subscribes to `Traductor.StaticOnLangChanged` (2026-07-19) so the four view-tab labels + the sibling inline `Traductor.T(...)` strings owned directly by this page (unsaved-hint, empty states, Ln/Col abbreviations, split toggle, MD preview/source labels, waveform empty state, `PageTitle`) retranslate immediately on language change — before this the tab labels stayed frozen because none of them were routed through a self-subscribing child component.
-*   **Visual.razor** — Thin route wrapper for `/visual/{ProjectId}` direct URL access. Renders `<VisualPanel EmbeddedMode="false">` with a full header (back-button + project title) — same component the Editor's Visual view-tab uses with `EmbeddedMode="true"` to suppress the header. Useful for share-links + Playwright tests.
-*   **Learn.razor** — Lesson catalog. Reads from `LessonCatalog`, paints lesson cards with progress badges sourced from `LessonProgressStore`. Entry point for the in-app teaching path that complements the interactive editor. Offers a **"Group by"** toggle — *Difficulty* (level tracks) or *Asignatura* (ESCOM subjects → *Unidad* sub-tracks, via the `Curriculum` service); the level filter chips + per-card level chip render only in difficulty mode.
-*   **LessonView.razor** — Per-lesson reader. Renders Markdown content via `MarkdownRenderer`, marks completion in `LessonProgressStore`, and links back to a sample editor session when a lesson has an associated VHDL exercise. Shows asignatura/Unidad chips and, when the lesson has citation keys (`Lesson.Sources`), a **"Fuentes"** block (`SourcesList`) resolving them against `SourceCatalogService`.
-*   **Sources.razor** — Global **Data Sources** page (`/sources`). Renders the whole `sources.json` bibliography via `SourcesList` as an IEEE-style numbered list, with an *All / Bibliografía del plan* (preferred-only) filter. The in-app analogue of the thesis's *Referencias*; linked from the **Fuentes** nav entry.
-*   **Concepts.razor** — Concepts-track catalog. Reads from `ConceptCatalog` (`wwwroot/Concepts/` bundle, 7 languages) and paints concept cards with progress from `ConceptProgressStore`.
-*   **ConceptView.razor** — Per-concept reader with theory content and links into the block-based exercises.
-*   **ConceptExerciseView.razor** — Block-exercise runner for a concept. Hosts the block editor; on **Run** it sends the workspace to the interpreter (`kmilaExecSim.run(world, …)` in `wwwroot/js/kmila-exec-sim.js`) and shows the verdict, stars, the next hint after a failed run and the resulting timeline in `ExecutionPlayer`. A live panel shows the blocks as VHDL (or a program listing). Restaurant-world exercises also embed the `exec-restaurant` figure and replay the student's schedule in it (`kmilaExecSim.showPlan`). Falls back to the pre-baked `BlockProgram` catalog when the interpreter is unavailable.
-*   **Practice.razor** — Practice catalog. Lists auto-graded exercises from `PracticeCatalog` (`wwwroot/Practice/` bundle) grouped by the m1-from-zero / m2-fix-bug / m3-fill-gap modalities, with per-exercise attempt status from `PracticeAttemptStore`.
-*   **PracticeView.razor** — Practice workspace. Monaco (or starter/gap scaffold) + Submit; on submit calls the in-process `PracticeEvaluator`, shows the verdict and per-test mismatches, and offers a session export (`PracticeSessionExportService` via `ExportPracticeSessionModal`).
-*   **Privacy.razor** — Static privacy-policy page linked from the profile menu / footer.
-*   **Settings.razor** — Skeleton preference surface with four token-styled cards (Appearance, Editor, Simulation, Diagnostics). Diagnostics card links to the Logs viewer.
-*   **Logs.razor** — Live viewer over `AppLogStore`. Search (message + category), level filter (All / Info+ / Warning+ / Error+), auto-scroll, pause, clear. Renders up to 500 recent entries out of a 2000-entry ring buffer.
-
-#### Components
-*   **Breadcrumbs.razor** — Live breadcrumb trail rendered inside the TopBar. Walks `NavigationManager.Uri` for `/`, `/projects`, `/projects/create`, `/editor/{id}`; for editor routes, looks up the project name. Re-renders on `LocationChanged` + `StaticOnLangChanged`. Truncates to last 2 crumbs under 641 px.
-*   **ConfigurationsPill.razor** — TopBar dropdown for named simulation configs. Pill trigger shows current name with a warning-dot when `SimulationParameters.IsDirty`. Popover lists saved configs with checkmark on the active one and a hover-reveal delete; actions include Save changes, inline Save as, and deleting by name. All round-trips through `ConfigurationService`.
-*   **EditorDock.razor** — Bottom dock on the Editor page. Tab strip with seven slots (Entities · Schematic · Ports · Waveforms · Runs · Files · Output) rendered via named `RenderFragment` parameters and driven by `EditorTab` enum entries. Collapse toggle at the far end, per-tab count pills (Entities, Files, Runs) or ready dots (Waveforms, Output). Active tab + collapsed state + dock height persisted via `EditorDockState` service + `localStorage`. **Independent of `EditorCardTab`** — the dock lives below the Editor's 4-tab view-switcher (Code / Blocks / Step replay / Visual) and stays active regardless of which view-tab is selected at the top.
-*   **EditorTabStrip.razor** — Standalone strip extracted from the dock so the same tab UI can render outside the Editor page when needed (e.g. landing previews of the workbench layout).
-*   **EnhancedRangeSlider.razor** — Token-styled dual-thumb range slider component used by the time / scale controls and the schematic zoom UI; handles touch + keyboard parity.
-*   **RunsPanel.razor** — Content for the **Runs** dock tab. Lists past simulation snapshots saved through `SimulationSnapshotStore`, exposes "Re-run", "Compare", and "Delete" affordances per row. Loads purely by `ProjectId` (no `Sim.State` gate), so saved runs are browsable even while a live sim is in flight; opening one mid-run suspends the live waveform merge (`Editor._liveMergeSuspended`) and a "Return to live run" banner restores the live view.
-*   **SchematicViewer.razor** (+ `Schematic/` sub-components) — Renders the layered netlist returned by `LayeredLayout.Layout(Netlist)` as an SVG schematic. Supports per-net highlighting on hover, port-pin labelling, and synchronised cursor selection through `SignalCursorBus` (so clicking a wire highlights the matching trace in `WaveformViewer`). **Debug mode step-through (2026-05-27):** while a live sim runs, Debug mode flips `ReplayState.TrackActiveLines` on and subscribes to `OnLiveStepChanged`; the gate whose `Cell.SourceLine` matches the latest delta's `LiveActiveLines` pulses (`is-active-step`) and the changed-signal wires glow. A Pause/Resume/Step control bar drives the engine via `Replay.Live*`; set breakpoints from the editor gutter/Replay tab to stop on a line (incl. `if`/`when` condition lines, see #5).
-*   **EntityResourceUsage.razor** — FPGA resource estimate for an entity. Bento grid of `ResourceMetricBox` cards (FF / LUT / DSP / BRAM / I/O / Clock Domains) with a tokenized info note about estimation accuracy.
-*   **EntityView.razor** — Parsed-entity panel. VHDL-syntax-flavored title (`entity <name> is`), port-count chips, compact signal list replacing the former BB Grid. `Current Value` column appears only once the simulation has run.
-*   **FilesCard.razor** — Project files list (no BB Grid). Row-per-file: tinted icon tile → mono filename → type chip → inline ghost **Open** → kebab menu with **Rename** (inline edit) + **Delete** (with confirm dialog). Active row gets a left-edge accent bar.
-*   **FPGASimpleView.razor** — Compact FPGA-info widget (unchanged).
-*   **KmilaThemeSwitcher.razor** — Custom theme dropdown (`<details>` popover). Light / Dark / Auto, with `auto` resolving via `matchMedia`. Persists to `localStorage['kmila-theme']` so the inline `<head>` boot script avoids flash-of-wrong-theme on reload. Mirrors choice into SQLite for future native surfaces.
-*   **LanguageChanger.razor** — Rebuilt `<details>` popover matching the FPGA/theme picker pattern. Flags via mono code badges. Pushes the new code into `localStorage` and `window.kmilaCurrentDocsLang` so the Monaco VHDL hover / completion providers translate instantly.
-*   **OutputPanel.razor** — Output dock-tab content. Reads from `BuildLog`. Colored rows (info/success/warning/danger) with timestamp, icon, mono message. ARIA live-region so screen readers announce new errors.
-*   **PortMomentInput.razor** — Per-IN-port timeline editor. Rebuilt with no off-canvas drawer and no base/extras split: a single flat moments list with a read-only SVG timeline strip above and inline editable rows (time · scale · value · ×) below. Per-datatype value validation with char-whitelisting, maxlength, and a "N/M" counter for vectors. Clock mode replaces the list with a dashed-border info strip.
-*   **PortsPanel.razor** — Content for the **Ports** dock tab. Groups `PortMomentInput` instances by entity, sources time / scale / running from `SimulationParameters`, writes port moments back into the service. Dual empty states ("Build first" or "No input ports").
-*   **ResourceMetricBox.razor** — Tokenized metric card. Icon chip + mono number + unit + accuracy pill. Variant driven by a semantic (`primary` / `success` / `warning` / `danger` / `info` / `neutral`) that maps to token colors for both light and dark themes.
-*   **ResourceProgressBar.razor** — Slim pill-shaped progress bar with four color tiers (success 0–59 %, info 60–79, warning 80–99, danger 100+). Danger tier uses a pulsing diagonal-stripe fill for visual urgency without being obnoxious.
-*   **RunBar.razor** — Horizontal strip between Monaco and the dock. FPGA reference chip · time number input + scale select · secondary **Build** · primary **Run** with state machine (Idle → Building… → Pause/Stop → Resume → Run again) · overflow menu (Save · New file). Progress line animates under the bar while running.
-*   **StatusBar.razor** — Thin bottom bar. File info (unsaved dot · mono filename · Ln/Col · language chip) on the left; build status chip + resource % of selected FPGA + sim status chip on the right. Build/resource chips are clickable and jump to the matching dock tab.
-*   **BlockEditor.razor** — Blocks view-tab surface driven by the in-house `wwwroot/js/kmila-blocks.js` DOM engine (Blockly was retired 2026-05-28). Round-trips with `VhdlBlockBuilder` (VHDL → blocks) and `VhdlBlockEmitter` (blocks → VHDL) so text and blocks stay in sync.
-*   **ExecutionPlayer.razor** — Step-through animation player over an `ExecutionTimeline`. Reused across the Concepts exercises, opt-in Learn lessons, and (as `StepReplayPanel`) the editor's Step Replay tab. Once the student uses a transport control, every step is also mirrored to the page's lesson figures via `kmilaFigureStep(index)` (`app.js`); live-follow mode never drives figures.
-*   **StepReplayPanel.razor** — Step Replay editor view-tab. Subscribes to `ReplayState`, renders the `ExecutionPlayer` over the `ReplayBuilder` output, and owns the breakpoint list + live step-through controls.
-*   **RunsPanel.razor** — Runs dock-tab content: lists snapshots from `SimulationSnapshotStore` with re-run / compare / replay / delete affordances (see §10.2).
-*   **FlowDiagramViewer.razor** — Renders a control-flow diagram for the selected entity via `PlantUmlFlowEmitter`; shares the pan-zoom + `SignalCursorBus` cursor sync used by the schematic.
-*   **FsmAnimator.razor** — Animates a finite-state-machine view (`FsmAnimation` model) — highlights the active state and transitions as a live sim advances.
-*   **GateAnimator.razor** — Animates gate-level activity (`GateAnimation` model) over the synthesised netlist, pulsing gates as their inputs change.
-*   **QuizletPanel.razor** — Inline quiz widget used by the Concepts / Learn tracks to check understanding between content sections.
-*   **SourcesList.razor** (+ `.razor.css`) — Shared bibliography renderer. Given a list of `SourceEntry`, draws an IEEE-style numbered list (title + muted author/publisher/edition/year/access-date meta, a type chip, and a "Recomendada" badge for ESCOM-preferred sources). Used by both `LessonView`'s per-lesson "Fuentes" block and the global `Sources` page. Book/standard/report titles link to Google Books; online sources link to their URL.
-*   **KmilaTooltip.razor** — Shared CSS-only hover/focus tooltip wrapper (RTL-aware, self-retranslating on `Traductor.StaticOnLangChanged`) used app-wide on icon buttons.
-*   **KmilaToastHost.razor** / **KmilaToastService** — App-level toast host + service for transient success/error notifications.
-*   **KmilaTextSizeSwitcher.razor** — Text-size (accessibility) picker, sibling to the theme + language switchers.
-*   **ProfileMenu.razor** — TopBar profile popover (GitHub sign-in via `GitHubLoginModal` / `GitHubAuth`, links to Privacy).
-*   **WaveformViewer.razor** — Inline-SVG digital waveform renderer. Each signal renders a step-function trace (std_logic) or diamond/value-label trace (vectors) into its own `<svg>` strip; the time ruler is a shared sticky-bottom row. **Native overflow scroll** on both axes (pan-zoom intentionally NOT attached here — the body is row-structured, not free-form like Schematic/Flow). Toolbar gives **Zoom-In / Zoom-Out / Reset** with `× 2` steps and a `[200, 2 400 000] px` range; **Reset = fit-to-width** via `kmilaWaveformFitWidth`. **Click any signal label** to hide that row; restored via a chip-bar above the body (hidden set also filters VCD + SVG + PNG exports). Sticky chrome: label column pinned left with a depth-shadow; ruler pinned bottom. JS-side **hover cursor** (`kmilaAttachWaveformHover`) draws a vertical guide + time chip following the mouse so the student can read off any transition's exact time without projecting down to the ruler. Supports a separate **compare mode** when given a list of `SimulationSnapshot`s — N traces overlaid per signal with palette colors. Full architectural narrative + diagrams in [`Documentacion/CHANGELOG_waveform_overhaul_2026-05-22.md`](../../../Documentacion/CHANGELOG_waveform_overhaul_2026-05-22.md) and the WaveformViewer section in [`Documentacion/ARCHITECTURE.md`](../../../Documentacion/ARCHITECTURE.md).
-
-#### Components — Visual Runtime (`Components/VisualRun/`)
-*   **VisualPanel.razor** — The visual-runtime canvas as a self-contained component. Mounted by `Visual.razor` (full-page) and by `Editor.razor` (4th view-tab, `EmbeddedMode="true"`). Owns the toolbar (add widget · wire · save · run/stop · settings), runbar (speed slider 0.5×/1×/10×/Free + custom ms-per-tick input + Pause/Continue + scrub slider + tick-breakpoint chips), properties pane (per-widget config including button bounce checkbox + a **trash button** beside the close × for in-place widget removal — 2026-07-19), wire-overlay SVG (dashed lines from each widget pin to a port-name chip at the canvas edge), and the `KMILA_VISUAL_RING_BUFFER` setting read. Canvas dimensions are managed by `RecomputeCanvasBounds` (grow-AND-shrink with 2-step hysteresis — 2026-07-19 replacement for the older grow-only `EnsureCanvasFitsWidgets`); shrinking releases pixels no longer occupied by any widget so the pan-clamp cannot lock reachable content off-screen on phones. Parameters: `ProjectId`, `EmbeddedMode` (true suppresses the page-header bar so the Editor's breadcrumb + view-tab strip stand in).
-*   **WidgetPalette.razor** — Collapsible-category widget picker on the left rail (or the top horizontal strip on phones). Widgets grouped into **Inputs** (button · switch · multi-switch · keypad-matrix), **LEDs** (led · led-array · matrix-3x3 · matrix-3x3-rgb), **Displays** (seven-seg · seven-seg-bank · lcd-hd44780), and **Actuators** (buzzer-piezo · stepper); each group's open state persists to `localStorage['kmila-visual-palette-groups']` as a comma-joined enum-name list. Inputs + LEDs open by default. Emits `OnSelected(type)` on click and HTML5 `OnDragStart(type)` / `OnDragEnd()` so `VisualPanel.OnCanvasDrop` can spawn the widget at the drop point.
-*   **VisualCanvas.razor** — Drag-and-position grid that renders the widget list out of `KvizDoc.Components` and surfaces selection + drag-move + delete events back to its parent. Wraps each widget in a `.kviz-cell` with `@onpointerdown`; the canvas itself takes pointer-move/up for drag math. Drag is **scale-aware** (2026-07-19): on pointerdown the current CSS `transform: scale()` factor is captured via `window.kmilaGetTransformScale(".visual-page__canvas-wrap")` and later pointer deltas are divided by it, so widgets track the finger 1:1 even at non-1× zoom.
-*   **LedWidget.razor** — Single LED bound to one `std_logic` port. ON / OFF / `'Z'` / `'X'` palettes; flat or glow render mode per config.
-*   **ButtonWidget.razor** — Momentary push button. Press = drive `'1'`, release = drive `'0'` (or whichever values the config maps). When `config.bounce: true`, press / release enqueue 6 ticks of alternating chatter through `VisualRunCoordinator.EnqueueBounce(port, values)` — drained one value per tick so slowing the speed slider reveals each cycle.
-*   **SwitchWidget.razor** — Latching toggle. Click flips between two values, the canvas redraws the lever, and the bound port holds the new value until the next click.
-*   **LedArrayWidget.razor** — N-bit row of LEDs bound to a `std_logic_vector` port (or per-bit via the bit-slice UI). Per-bit ON / OFF readout based on `LatestSlicedValue`.
-*   **StepperWidget.razor** — 4-coil unipolar stepper graphic with rotor. Bound to four single-bit pins (`phaseA / phaseB / Ān / B̄n`); decodes the energized coils into rotor angle.
-*   **SevenSegmentWidget.razor** — 7-segment digit. **Raw mode**: 8 single-bit pins (a..g + dp), each lit by its own port value. **Decoded mode**: a single 4-bit `value` pin driven through `HexPatterns[]` lookup (digits 0–F).
-*   **Additional widgets** — the full palette (see `Services/VisualRun/KvizWidgetCatalog.cs`) also ships **MultiSwitchWidget** (bank of latching switches), **KeypadWidget** (matrix keypad), **LedMatrixWidget** / **RgbMatrixWidget** (3×3 mono / RGB LED matrices), **SevenSegmentBankWidget** (multi-digit 7-seg bank), **LcdWidget** (HD44780 character LCD), and **BuzzerWidget** (piezo buzzer). Each binds to design ports through the same slice-aware wiring path as the widgets above.
-
-#### Components — Visual Wiring
-*   **VisualWiringModal.razor** — Wiring overlay. Direction-filtered dropdowns (only IN-ports for input widgets, only OUT-ports for output widgets); per-widget pin set adapts to widget type (e.g., 7-seg mode-dependent). Multi-bit ports expand into per-bit options via `IsMultiBitPin` + `CompatibleOptions(pin)` — selecting `bus[3]` writes `name[3]` into the binding.
+*   **Home.razor** — Inicio. First use teaches three steps and the ways in; afterwards Simple shows «Continue» (the last project with its last run in miniature, `WavePreview`, and the last lesson, `LearnContinue`) plus recent projects, and Advanced a keyboard launcher (`kmilaUi.listbox`) with a ports preview. «Open an example» opens `ExamplesGallery` in a drawer.
+*   **ProjectsView.razor** — Proyectos. One list, the last opened first (`ProjectOrder`), with relative dates (`RelativeDate`), live search, and per-row ⋯ menu (Open · Details · Export · Remove). The bar offers Import (`ProjectBundleImport`), «Open an example» and «New project» (`NewProjectGallery` in a drawer; `/projects/create` opens it).
+*   **Editor.razor** — The workbench: `EditorTopBar`, `DesignTree` (with `FilesCard`), the canvas (Monaco panes with `EditorTabStrip`, `BlockEditor`, `CircuitView`, `VisualPanel`), `EditorInspector` (Advanced) and `EditorTimeline`. Marshals `ProgramBuilder` events into `SimulationParameters`, `BuildLog` and `ProblemsList`; the session (open tabs, view, selection) lives in `EditorUiState` / `EditorSelection`. Drawers: FPGA (`FpgaPicker`), project details (`ProjectDetails`), import, keyboard shortcuts (`ShortcutsList`), version control.
+*   **Visual.razor** — Thin route wrapper for `/visual/{ProjectId}` (share links, tests): `VisualPanel` with its own bar.
+*   **Learn.razor** — Aprender. A step map built from the manifest's `requires` (advice, never a lock), the asignatura view (ESCOM subjects, `Curriculum`), the concept tracks (`#pistas`), search across lessons, progress (`ProgressMeter`) and «Continue» (`LearnContinue`). `/concepts` redirects here.
+*   **LessonView.razor** / **ConceptView.razor** — One lesson or concept inside `LessonFrame` (bar, reading mode, index, footer with «Mark as done», previous / next). Lessons with a sample add «Try it» (`LessonTryPanel`) beside the text.
+*   **ConceptExerciseView.razor** — Block exercise runner: the block editor, Run through the interpreter (`kmilaExecSim.run`), verdict, stars, the next hint and the timeline in `ExecutionPlayer`.
+*   **Practice.razor** / **PracticeView.razor** — Práctica: the catalog (search, difficulty and modality filters, progress) and the exercise (statement, Monaco, Submit to `PracticeEvaluator`, verdict and history, session export).
+*   **Settings.razor** — Ajustes in cards: appearance (theme, language, text size, wave style, reading mode, hints), mode, editor, simulation (target FPGA), packages (export / import), privacy, logs and about.
+*   **Logs.razor** — Live viewer over `AppLogStore`: search, level, follow, pause, clear.
+*   **Privacy.razor**, **Sources.razor** — Privacy policy; the bibliography (`SourcesList`) with the preferred-only filter.
 
 #### Layout
-*   **MainLayout.razor** — Shell: mounts `NavMenu` + `TopBar` + content article. Applies `.content--wide` when the current route is `/editor/…` so the workbench fills the full viewport (ordinary pages keep the 1440 px reading cap). Subscribes to `NavigationManager.LocationChanged` so the class flips immediately on navigation.
-*   **NavMenu.razor** — Custom-built sidebar (no BB `Sidebar2`). Logo lockup + version chip, then sections: **Project** (Projects / Create), **Learning** (Learn · Practice · Concepts · **Fuentes** — the Data Sources / bibliography page at `/sources`), **Recent projects** (live list with counts, auto-refreshes on `Projects.OnListChanged`), and **System** (Settings · Logs · Privacy). Learn/Practice/Concepts carry done/total progress badges. Collapsible to an icons-only rail on desktop; off-canvas drawer on mobile via `SidebarState` service.
-*   **TopBar.razor** — Hamburger (mobile) · breadcrumbs · Configurations pill · FPGA picker · language · theme. All `<details>` popovers auto-close on outside-click / Escape via a global handler in the inline `<head>` script.
+*   **AppShell.razor** — The frame of every page: `AppRail` plus the page (`main.app-shell__main`, the one scroller). Keeps `dir`/`lang` for Arabic, waits for the translations before rendering children, hosts the toasts and the satisfaction prompt, and removes retired preferences at start (`UserPreferences.RemoveRetiredAsync`).
+*   **AppRail.razor** — The one navigation: Inicio, Proyectos, Aprender, Práctica, then Ajustes and the account. Below 48em it becomes the bottom bar; it shows a run indicator while a simulation runs or is paused.
+*   **AccountMenu.razor** — The avatar's menu: GitHub sign-in / sign-out, language, theme and «About Kmila».
 
-#### Modals
-*   **ConfigurationModal.razor** — Kept as the "Manage configs" power surface — reachable from future "Manage…" entry on the Configurations pill. Handles save / load / delete / export / import of `.k-config` files.
-*   **CreateFileModal.razor** — Create-file form.
-*   **MarkdownModal.razor** — Markdown preview triggered when **Build** runs against a `.md` file.
-*   **ProjectDetailsModal.razor** — Create-project form. Cleaner labeled inputs with a live sanitised-folder-name preview (the disk path that will hold the project).
-*   **FileDetailsModal.razor** — File-details / rename surface for a project file.
-*   **TemplateGalleryModal.razor** — Project-template gallery (`ProjectTemplateService` + `wwwroot/Templates/`: academic · counter · empty · fsm · library). Creating from a template scaffolds the project files.
-*   **ExportSchematicModal.razor** — Export the current schematic (SVG/PNG) via `SchematicExporter`.
-*   **ExportWaveformModal.razor** — Export the current waveform (SVG / PNG / VCD) via `WaveformExporter`.
-*   **ExportPracticeSessionModal.razor** — Export a graded practice session via `PracticeSessionExportService`.
-*   **GitHubLoginModal.razor** — GitHub sign-in dialog backed by `GitHubAuth` (used by the feedback path + profile menu).
-*   **VisualWiringModal.razor** — Widget-to-port wiring overlay for the Visual runtime (detailed under *Components — Visual Wiring* above; the file lives in `Modals/`).
+#### Primitives (`Components/Ui/`, styles in `wwwroot/css/ui.css`)
+*   **KPageBar** — The bar at the top of every page outside the editor: back link, title, actions.
+*   **KDrawer** — Side drawer or bottom sheet with scrim, trapped focus, Esc and Android Back; with `InlineFrom` the same element is a column from that width up. Stays mounted while closed (`visibility: hidden`); «open» is `.is-open`.
+*   **KPopover** / **KMenu** / **KMenuItem** / **KMenuSeparator** — The one popover (placed by `kmilaUi.place`, closed through the single layer stack `kmilaUi.overlays`) and the menu built on it.
+*   **KSegmented**, **KSwitch**, **KChip** — Mutually exclusive choices (tabs or radios), on/off switches, and the compact chip that opens a setting.
+*   **KEmptyState** — What is missing, why, and what to do.
+*   **KHint** — An inline hint that stays dismissed on the device (`kmila-hint.<id>`); Ajustes › Sugerencias shows them again.
+*   **FpgaPicker**, **LanguageMenuItems** — The target-FPGA list (search, manufacturer filter; `FpgaChoice`) and the language items (`LanguageChoice`).
+
+#### Editor parts (`Components/EditorParts/`)
+*   **EditorTopBar** — Tree drawer button (phones), Projects › name, saved state (a button while there are changes), the views, the simulation chip (Simple) or inspector toggle (Advanced), Simulate / Stop (F5) and the ⋯ menu (new file, save, check, split, export image / VCD / project, import, details, version control, shortcuts).
+*   **DesignTree** — Files; in Advanced also the design outline (entities with ports, signals, processes; the entity scope) and the resources the built top uses of the target FPGA.
+*   **EditorInspector** — What is selected: the simulation (`SimSettings`, `SavedConfigurations`), the stimuli (`PortsPanel` / `PortMomentInput`), step-by-step settings (`BreakpointsPanel`); a signal (`SignalSummary`); a problem (what, where, how to fix).
+*   **EditorTimeline** — Idle line, run progress with pause/resume, or the replay transport (`ReplayTransport` → `TransportBar`); waves (`WaveformViewer`); in Advanced also problems (`ProblemsList`), output (`OutputPanel`) and the saved-runs picker (`RunsPanel`).
+*   **CircuitView** — Schematic (`SchematicViewer`) or control flow (`FlowDiagramViewer`) of the current scope, in an `ErrorBoundary`.
+*   **SignalCard** (Simple) — The signal tapped in the code or the waves, beside it (a bottom sheet on phones).
+*   **ProjectDetails**, **ShortcutsList** — Drawer bodies.
+
+#### Other components
+*   **ExamplesGallery** (built-in `ExampleCatalog` and saved examples) and **NewProjectGallery** (templates, `ProjectTemplateService`, `ProjectCreation` with the reason and the files not written).
+*   **ProjectBundleImport** — Import a `.kmila` package (as a project or a sample), shared by Settings, Proyectos and the editor.
+*   **LearnCard**, **LearnContinue**, **ProgressMeter**, **LessonFrame**, **LessonIndex** (the lesson index in a `KDrawer`; I opens it), **LessonTryPanel**, **ReadingModeSwitch** — The Learn and lesson pieces.
+*   **WaveformViewer** — Inline-SVG waveforms (geometry in `WaveTraceGeometry`, shared with the exporter and `WavePreview`), Kmila or Classic style (`WaveStylePicker` / `WaveStyleState`), zoom, hover cursor, hidden rows, compare mode.
+*   **BlockEditor**, **ExecutionPlayer**, **FsmAnimator**, **GateAnimator**, **QuizletPanel**, **SourcesList**, **KmilaTooltip**, **KmilaToastHost**, **KmilaThemeSwitcher**, **KmilaTextSizeSwitcher**, **LanguageChanger**, **SatisfactionPrompt** — Unchanged in role; the switchers are `KSegmented` / `KMenu` now.
+
+#### Components — Visual Runtime (`Components/VisualRun/`)
+*   **VisualPanel** — The visual-runtime canvas (in the editor's Visual view and on `/visual/{id}`): palette (`WidgetPalette`, with search; a column from 75em, a drawer below), canvas (`VisualCanvas`), inspector (`VisualInspector` with `WidgetWiring` and `WidgetSettings`; a column from 64em), the transport (`TransportBar`) and autosave with a visible state and Retry. The widget types live in one place, `KvizWidgetKinds`.
+*   **Widgets** — Button, Switch, MultiSwitch, Keypad, Led, LedArray, LedMatrix, RgbMatrix, DotMatrixDisplay, SevenSegment, SevenSegmentBank, Lcd, Buzzer and Stepper, each bound to design ports through the same slice-aware wiring.
+
+#### Modals (BlazorBootstrap)
+*   **CreateFileModal**, **FileDetailsModal**, **MarkdownModal**, **ImportModeModal** (import a package as a project or a sample, shown in place), **ExportSchematicModal**, **ExportWaveformModal**, **ExportPracticeSessionModal**, **GitHubLoginModal**.
 
 ```mermaid
 classDiagram
@@ -734,7 +700,7 @@ classDiagram
 *   **ProjectBundleService.cs** — Export/import of full project bundles (project + files + active configuration) for sharing assignments between students or handing in homework.
 *   **UserAssetStore.cs** — Filesystem abstraction for user-supplied assets (custom VHDL packages, lesson attachments, exported waveforms). Centralises path resolution across MAUI / Web hosts.
 *   **WaveformExporter.cs** — Static helper that renders a `WaveformData` to a standalone SVG string (`BuildSvg`) and paginates a long time range into fixed-span pages (`PaginateRange`) for multi-page exports. **VCD** output is built directly inside `WaveformViewer.BuildVcd` (closer to the per-signal hide filter); **PNG** is the SVG rasterised through the shared `kmilaSvgToPngBase64` canvas helper. All three honour the per-signal hide set ([`CHANGELOG_waveform_overhaul_2026-05-22.md`](../../../Documentacion/CHANGELOG_waveform_overhaul_2026-05-22.md) §1).
-*   **SimulationSnapshotStore.cs** — Persists past simulation runs (signals, ports, time bounds) so the Runs dock tab can show history and the Compare action can diff them.
+*   **SimulationSnapshotStore.cs** — Persists past simulation runs (signals, ports, time bounds) so the timeline's runs picker can show history and the Compare action can diff them.
 *   **StimulusBuilder.cs** — Translates the editor's port-moments timeline into the `List<StimulusEvent>` shape that `Interpreter.Models.SimulationConfig` expects, including expansion of clock-mode ports into auto-toggling `ClockConfig`s.
 *   **SignalCursorBus.cs** — Cross-component event bus for "selected signal" + "cursor at time T" so `WaveformViewer`, `SchematicViewer`, and `PortsPanel` stay synchronised on hover/click without component-to-component wiring.
 *   **MarkdownRenderer.cs** — Markdown → HTML rendering for `LessonView` and `MarkdownModal`. Sanitised; respects the active language so code-fence labels translate.
@@ -746,15 +712,14 @@ classDiagram
 *   **FeedbackHelper.cs** — Glue for the user-feedback flow: opens GitHub issue templates pre-filled with environment + recent log lines from `AppLogStore`.
 *   **GitHubAuth.cs** — Optional sign-in helper for the feedback path; used to attach an authenticated identity to issue submissions when the user opts in.
 *   **ConsoleToLoggerWriter.cs** — Redirects raw `Console.Out` writes (used by older parser/interpreter paths) into `ILogger<T>` so they end up in the Logs page alongside structured logs.
-*   **ReplayBuilder.cs / ReplayState.cs** — `ReplayBuilder` converts a completed `WaveformData` into an `ExecutionTimeline` (≤200 frames, cursor-cached evaluation) for the Step Replay tab. `ReplayState` (scoped) holds the current timeline, the line-breakpoint set, and the live `DeltaCycleEngine` attach/detach + per-delta active-line bookkeeping that drives live step-through in the schematic + editor gutter.
+*   **ReplayBuilder.cs / ReplayState.cs** — `ReplayBuilder` converts a completed `WaveformData` into an `ExecutionTimeline` (≤200 frames, cursor-cached evaluation) for the timeline's step-by-step transport. `ReplayState` (scoped) holds the current timeline, the line-breakpoint set, and the live `DeltaCycleEngine` attach/detach + per-delta active-line bookkeeping that drives live step-through in the schematic + editor gutter.
 *   **SimulationCoordinator.cs / TimelineRunner.cs** — `SimulationCoordinator` centralises build+run orchestration shared across surfaces (editor, practice grader); `TimelineRunner` advances a design over a timeline of stimulus for the animation/replay paths.
 *   **SchematicExporter.cs / SchematicSimplifier.cs** — `SchematicExporter` renders the synthesised `Netlist` to standalone SVG/PNG (used by `ExportSchematicModal`). `SchematicSimplifier` collapses/cleans the netlist (`Interpreter.Synthesis`) before layout so the schematic reads clearly.
 *   **PlantUmlFlowEmitter.cs** — Emits a control-flow diagram description for `FlowDiagramViewer`.
 *   **ConceptCatalog.cs / ConceptProgressStore.cs** — In-memory catalog of bundled concepts (read from `wwwroot/Concepts/`, 7 languages) + per-user completion flags (SQLite via prefixed `AppSettings` keys). Consumed by `Concepts` / `ConceptView` / `ConceptExerciseView`.
 *   **VhdlBlockBuilder.cs / VhdlBlockEmitter.cs / BlockProgram.cs** — The block-editor round-trip: `VhdlBlockBuilder` parses VHDL into the block model, `VhdlBlockEmitter` emits VHDL back from blocks, `BlockProgram` fingerprints a workspace and matches it against the pre-baked exercise catalogs (byte-equivalent to the old Blockly workspace JSON) — since 2026-11-15 only the fallback path; exercises with a `world` run through `wwwroot/js/kmila-exec-sim.js`.
-*   **ProjectTemplateService.cs** — Backs `TemplateGalleryModal`; scaffolds a new project from a `wwwroot/Templates/` template (academic · counter · empty · fsm · library).
-*   **TourCatalog.cs** — Catalog of in-app guided tours / onboarding steps.
-*   **GitHubAuth.cs** — GitHub sign-in helper (device/OAuth flow) backing `GitHubLoginModal`, `ProfileMenu`, and the feedback path.
+*   **ProjectTemplateService.cs** — Backs `NewProjectGallery` («New project»); scaffolds a new project from a `wwwroot/Templates/` template (academic · counter · empty · fsm · library) and returns a `ProjectCreation` (the project, or why not; the files not written; a library not registered).
+*   **GitHubAuth.cs** — GitHub sign-in helper (device/OAuth flow) backing `GitHubLoginModal`, `AccountMenu`, and the feedback path.
 *   **LibraryCompilerFactory.cs** — Constructs + configures the `LibraryCompiler` (IEEE + user libraries, hash-keyed cache) for the current host, resolving user-library paths through `UserAssetStore`.
 *   **FileSystemBlobStore.cs** — Filesystem blob storage abstraction (compiled-library cache, exported artifacts) shared across MAUI / Web hosts.
 *   **KmilaToastService.cs** — Transient toast notifications surfaced through `KmilaToastHost`.
@@ -782,18 +747,17 @@ classDiagram
 *   **KvizDoc.cs / KvizSerializer.cs** — Schema v1 JSON sidecar (`*.kviz`) sitting next to the matching `.vhd`. Holds the widget list (id · type · position · port bindings · config). The Projects gallery seeds these for the 4 catalog examples.
 *   **VisualSpeed.cs** — Speed enum (Half / Normal / Fast / Free) + `FromSliderIndex(int)` / `ToSliderIndex()` mapping. `CustomTickDelayMs` on the coordinator overrides this when non-null.
 *   **SliceHelper.cs** — Binding-string parser. `Parse("bus[7:0]") → (portName: "bus", BitSlice(7, 0))`. `Extract(fullValue, slice)` returns the substring of a `std_logic_vector` after MSB-first indexing. Used everywhere a widget reads a multi-bit port.
-*   **KvizWidgetCatalog.cs** — Metadata for every placeable widget type (pin set, default config, palette group). The `WidgetPalette` + `VisualWiringModal` read it to know each widget's pins and direction constraints.
+*   **KvizWidgetCatalog.cs** — Metadata for every placeable widget type (pin set, default config, palette group). The `WidgetPalette` + `WidgetWiring` read it to know each widget's pins and direction constraints.
 
 **UI state services (shared across components — avoid component → component wiring):**
-*   **SidebarState.cs** — Drives the custom sidebar: `IsCollapsed` (desktop rail mode) + `IsMobileOpen` (off-canvas drawer). TopBar hamburger toggles the drawer, sidebar subscribes for re-render.
-*   **EditorDockState.cs** — Active tab (`EditorTab` enum) + collapsed flag. Persisted to `localStorage` by `EditorDock`. Other components (Editor, RunBar) call `SetActive` to auto-focus the right tab on build/run transitions.
-*   **SimulationParameters.cs** — The Run-bar state machine in service form. Fields: `Time`, `Scale`, `State` (`SimState` enum: Idle / Building / BuiltOk / BuildError / Running / Paused / Complete), `Progress`, `PortMoments`, `LoadedName`, `IsDirty`. Any mutation of time / scale / port moments flips `IsDirty` so the Configurations pill shows its yellow marker. `GetPortMomentsForRun()` returns port moments minus empty-value rows (kept in-buffer for the UI but dropped before being handed to `ProgramBuilder`).
-*   **BuildLog.cs** — Bounded in-memory log for the **Output** dock tab. Entries carry a `BuildLogLevel` (Info / Success / Warn / Error) — named distinctly from `Microsoft.Extensions.Logging.LogLevel` to avoid clashing with the broader in-app logger below.
+*   **`Services/Ui/` (UI1)** — The interface services, registered the same way in the three hosts (`UiServiceCollectionExtensions`): `UserPreferences` (typed keys `PrefKey`, retired keys removed at start, hints), `ThemeState`, `UiModeState` (Simple / Advanced), `WaveStyleState`, `ReadingModeState`, `LanguageChoice`, `FpgaChoice`, `EditorUiState` (view, tree / inspector open, timeline tab and fold), `EditorSelection`, `ProblemsList` (the last build's problems, written as `kmila check` and GHDL write them), `SimulationControl` (the one place that builds, starts, pauses and stops a run), `SimulationConfigurations`, plus the helpers `ProjectOrder` and `RelativeDate`.
+*   **SimulationParameters.cs** — The simulation's settings and state machine in service form. Fields: `Time`, `Scale`, `State` (`SimState` enum: Idle / Building / BuiltOk / BuildError / Running / Paused / Complete), `Progress`, `PortMoments`, `LoadedName`, `IsDirty`. Any mutation of time / scale / port moments flips `IsDirty` so the loaded configuration shows as modified. `GetPortMomentsForRun()` returns port moments minus empty-value rows (kept in-buffer for the UI but dropped before being handed to `ProgramBuilder`).
+*   **BuildLog.cs** — Bounded in-memory log for the timeline's **Output** tab. Entries carry a `BuildLogLevel` (Info / Success / Warn / Error) — named distinctly from `Microsoft.Extensions.Logging.LogLevel` to avoid clashing with the broader in-app logger below.
 *   **AppLogStore.cs** — Thread-safe ring buffer of `AppLogEntry` (timestamp + `LogLevel` + category + message + exception). Backs the `/logs` page. Max 2000 entries, trims oldest when full.
 *   **InMemoryLoggerProvider.cs** — Registers as an `ILoggerProvider` in both Web and MAUI startup. Every `ILogger<T>` write anywhere in the app fans out to Console + `AppLogStore` so diagnostics show up in the in-app Logs viewer without requiring a terminal (critical for mobile builds).
 
 #### Repositories
-*   **Projects.cs** — CRUD on projects. Fires `OnListChanged` after every successful Create / Remove / Update so the sidebar & Projects page stay in sync without polling.
+*   **Projects.cs** — CRUD on projects. Fires `OnListChanged` after every successful Create / Remove / Update so Inicio and Proyectos stay in sync without polling.
 *   **ProjectFiles.cs** — CRUD on files. Implements real `RemoveAsync` (deletes DB row + disk file) and `RenameAsync` (disk rename + DB update, duplicate-name refused).
 *   **JSONFileReader.cs** — Reads FPGA device specs from JSON. Two constructors — one for ASP.NET Core (IWebHostEnvironment), one for MAUI (package-open delegate). Optional `ILogger<JSONFileReader>` injection.
 
@@ -825,29 +789,33 @@ classDiagram
 ```mermaid
 graph TD
     subgraph "UI Layer"
+        AppShell[AppShell.razor]
+        AppRail[AppRail.razor]
         Home[Home.razor]
         ProjectsView[ProjectsView.razor]
         Editor[Editor.razor]
         Settings[Settings.razor]
         Logs[Logs.razor]
-        RunBar[RunBar.razor]
-        EditorDock[EditorDock.razor]
-        StatusBar[StatusBar.razor]
-        TopBar[TopBar.razor]
-        NavMenu[NavMenu.razor]
+        TopBarE[EditorTopBar]
+        Tree[DesignTree]
+        Inspector[EditorInspector]
+        Timeline[EditorTimeline]
     end
 
     subgraph "UI State Services"
         SimState[SimulationParameters]
-        DockState[EditorDockState]
-        SidebarState[SidebarState]
+        SimControl[SimulationControl]
+        UiState[EditorUiState]
+        Mode[UiModeState]
+        Problems[ProblemsList]
+        Prefs[UserPreferences]
         BuildLog[BuildLog]
         AppLog[AppLogStore]
     end
 
     subgraph "Business Services"
         ProgramBuilder[ProgramBuilder]
-        ConfigService[ConfigurationService]
+        ConfigService[SimulationConfigurations]
         Traductor[Traductor i18n]
     end
 
@@ -864,33 +832,30 @@ graph TD
     end
 
     subgraph "External"
-        DebuggerParser[Debugger.Parser]
-        TimeMachine[TimeMachine]
         Interpreter[Interpreter]
         InMemLog[InMemoryLoggerProvider]
     end
 
-    NavMenu --> SidebarState
-    TopBar  --> SidebarState
-    TopBar  --> ConfigService
+    AppShell --> AppRail
+    AppShell --> Mode
+    AppRail  --> SimControl
 
-    Editor --> RunBar
-    Editor --> EditorDock
-    Editor --> StatusBar
-    Editor --> ProgramBuilder
-    Editor --> SimState
-    Editor --> BuildLog
-    Editor --> DockState
+    Editor --> TopBarE
+    Editor --> Tree
+    Editor --> Inspector
+    Editor --> Timeline
+    Editor --> UiState
+    TopBarE   --> SimControl
+    Inspector --> SimState
+    Inspector --> ConfigService
+    Timeline  --> Problems
+    Timeline  --> BuildLog
+    SimControl --> ProgramBuilder
+    SimControl --> SimState
 
-    RunBar     --> SimState
-    StatusBar  --> SimState
-    StatusBar  --> DockState
-    EditorDock --> DockState
-
-    ProgramBuilder --> DebuggerParser
-    ProgramBuilder --> TimeMachine
     ProgramBuilder --> Interpreter
 
+    Mode  --> Prefs
     ProjectsView  --> ProjectsRepo
     ProjectsRepo  --> AppDbContext
     ProjectFilesRepo --> AppDbContext
@@ -913,85 +878,75 @@ New files added in the v1.27.0 batch (all in `Kmila.Shared` unless noted):
 *   **GitHubAuth.cs** (extended) — `internal SendApiAsync` authed-request seam + dynamic OAuth scope (`GetPrivateScopeAsync`/`SetPrivateScopeAsync`, `public_repo` ↔ `repo`).
 *   **Services/UserSampleService.cs + Models/UserSample.cs + Modals/ImportModeModal.razor + Models/ImportModeResult.cs** — import-as-sample: the mode chooser (raw project vs. gallery sample) and the writable user-sample store surfaced in the Examples gallery (`ProjectsView`).
 *   **Pages/ProjectsView.Counters.cs** — the two built-in counter samples (`contador_9`, `contador_9999`): VHDL + raw `.kviz` wiring + testbench, injected via `ExampleDef.ExtraFiles`.
-*   **Components/SatisfactionPrompt.razor** — the occasional survey invite (mounted in `MainLayout`); links out to `/satisfaction`; flags persisted in `AppSettings`.
+*   **Components/SatisfactionPrompt.razor** — the occasional survey invite (mounted in `AppShell`); links out to `/satisfaction`; flags persisted in `AppSettings`.
 *   **FeedbackHelper.cs** (extended) — `BuildKmilaReportUrl` (real `kmila.com.mx/bug-report` contract), `SatisfactionUrl`, `DownloadUrl` (all language-aware).
 *   **ProgramBuilder.cs** (extended) — `RunTestbenchAsync` + `OnReport` for Workbench mode (reuses `SourceElaborator`/`HeadlessSimulator`; the port-moment path is unchanged).
 
 ### 10.3 Component Interactions
 
-The core Build → Run loop after the April 2026 redesign. `RunBar` owns the user-facing button state; `Editor` is the orchestrator; `SimulationParameters` and `EditorDockState` are the shared state that makes it all reactive without prop-drilling.
+The core Build → Run loop since UI1. `EditorTopBar` (Simulate, F5) and the rail's run indicator only ask; `Editor` decides what runs (the Visual view, the testbench or the design with its port moments); `SimulationControl` is the one place that builds, starts, pauses and stops, and `SimulationParameters`, `ProblemsList`, `BuildLog` and `EditorUiState` are the shared state every part re-renders from.
 
 ```mermaid
 sequenceDiagram
     participant User
-    participant RunBar
+    participant Bar as EditorTopBar
     participant Editor
+    participant Ctl as SimulationControl
     participant Sim as SimulationParameters
-    participant Dock as EditorDockState
-    participant BL as BuildLog
+    participant PL as ProblemsList
+    participant UI as EditorUiState
     participant PB as ProgramBuilder
-    participant Parser
-    participant TimeMachine
 
-    User->>RunBar: Click ▶ Run (state is Idle)
-    RunBar->>Editor: OnRunClicked
-    Editor->>Editor: RunBuildAsync (auto-build since not BuiltOk)
-    Editor->>Sim: SetState(Building)
-    Editor->>BL: Info("Building ...")
-    Editor->>PB: Build(file)
-    PB->>Parser: ParseFile
-    alt Parse OK
-        Parser-->>PB: Entities
-        Editor->>Sim: SetState(BuiltOk)
-        Editor->>BL: Success("Build succeeded")
-        Editor->>Dock: SetActive(Entities)
-
-        Editor->>Sim: SetState(Running)
-        Editor->>BL: Info("Simulation starting ...")
-        Editor->>Dock: SetActive(Waveforms)
-        Editor-->>PB: RunSimulationAsync(ports, duration)
-        loop every tick
-            PB-->>Editor: OnProgressAdvanced(percent)
-            Editor->>Sim: SetProgress(percent)
+    User->>Bar: Simulate (F5)
+    Bar->>Editor: OnRun
+    alt no target FPGA
+        Editor->>User: toast «needs an FPGA» + opens the FPGA drawer
+    else
+        Editor->>Ctl: PrepareRunAsync(project, files)
+        Editor->>Ctl: NeedsBuild(target)?
+        opt needs a build
+            Editor->>Ctl: BuildAsync(target)
+            Ctl->>Sim: SetState(Building)
+            Ctl->>PB: BuildAsync(target)
+            Ctl->>PL: Refresh()
+            alt build OK
+                Ctl->>Sim: SetState(BuiltOk)
+            else build failed
+                Ctl->>Sim: SetState(BuildError)
+                Note over PL,UI: The timeline's problems chip and the Problems tab<br/>show each error with file:line:col (Advanced).
+            end
         end
-        TimeMachine-->>PB: OnSimulationEnded
-        PB-->>Editor: OnSimulationCompleted(history)
-        Editor->>Sim: SetState(Complete)
-        Editor->>BL: Success("Simulation completed")
-    else Parse failed
-        Editor->>Sim: SetState(BuildError)
-        Editor->>BL: Error("Build failed ...")
-        Editor->>Dock: SetActive(Output)
+        Editor->>UI: ShowTab(Waves)
+        Editor->>Ctl: StartAsync(projectId, basePath)
+        Ctl->>Sim: SetState(Running)
+        loop while running
+            PB-->>Sim: progress
+        end
+        PB-->>Editor: completed (waveform)
+        Ctl->>Sim: SetState(Complete)
     end
 
-    Note over RunBar,Sim: RunBar re-renders off Sim.State → button morphs<br/>through Run → Building… → Pause → Resume → Run again.
-    Note over Dock: Dock auto-focuses the correct tab per transition<br/>(Entities on BuildOk, Waveforms on Run, Output on errors).
+    Note over Bar,Sim: The bar re-renders off Sim.State: Simulate → Building… → Stop → Simulate.
 ```
 
-A simpler view of pause / stop:
+Pause, resume and stop go through the same service from the timeline's header or the rail:
 
 ```mermaid
 sequenceDiagram
     participant User
-    participant RunBar
-    participant Editor
+    participant TL as EditorTimeline / AppRail
+    participant Ctl as SimulationControl
     participant Sim as SimulationParameters
-    participant PB as ProgramBuilder
 
-    User->>RunBar: Click ⏸ Pause (state is Running)
-    RunBar->>Editor: OnPauseClicked
-    Editor->>PB: PauseTimer
-    Editor->>Sim: SetState(Paused)
-
-    User->>RunBar: Click ▶ Resume
-    RunBar->>Editor: OnResumeClicked
-    Editor->>PB: ContinueTimer
-    Editor->>Sim: SetState(Running)
-
-    User->>RunBar: Click ■ Stop
-    RunBar->>Editor: OnStopClicked
-    Editor->>PB: StopTimer
-    Editor->>Sim: SetState(Complete)
+    User->>TL: Pause
+    TL->>Ctl: Pause()
+    Ctl->>Sim: SetState(Paused)
+    User->>TL: Resume
+    TL->>Ctl: Resume()
+    Ctl->>Sim: SetState(Running)
+    User->>TL: Stop (or the bar's Stop)
+    TL->>Ctl: Stop()
+    Ctl->>Sim: SetState(Complete)
 ```
 
 ## 11. Implementation Details
@@ -1237,17 +1192,11 @@ sudo systemctl daemon-reload && sudo systemctl enable --now kmila
 ### Kmila.Shared
 ├── Components/
 │   ├── BlockEditor.razor
-│   ├── Breadcrumbs.razor
-│   ├── ConfigurationsPill.razor
-│   ├── EditorDock.razor
 │   ├── EditorTabStrip.razor
-│   ├── EnhancedRangeSlider.razor
-│   ├── EntityResourceUsage.razor
-│   ├── EntityView.razor
+│   ├── ExamplesGallery.razor
 │   ├── ExecutionPlayer.razor
 │   ├── FilesCard.razor
 │   ├── FlowDiagramViewer.razor
-│   ├── FPGASimpleView.razor
 │   ├── FsmAnimator.razor
 │   ├── GateAnimator.razor
 │   ├── KmilaTextSizeSwitcher.razor
@@ -1255,40 +1204,66 @@ sudo systemctl daemon-reload && sudo systemctl enable --now kmila
 │   ├── KmilaToastHost.razor
 │   ├── KmilaTooltip.razor
 │   ├── LanguageChanger.razor
+│   ├── LearnCard.razor
+│   ├── LearnContinue.razor
+│   ├── LessonFrame.razor
+│   ├── LessonIndex.razor
+│   ├── LessonTryPanel.razor
+│   ├── NewProjectGallery.razor
 │   ├── OutputPanel.razor
 │   ├── PortMomentInput.razor
 │   ├── PortsPanel.razor
-│   ├── ProfileMenu.razor
+│   ├── ProgressMeter.razor
+│   ├── ProjectBundleImport.razor
 │   ├── QuizletPanel.razor
-│   ├── ResourceMetricBox.razor
-│   ├── ResourceProgressBar.razor
-│   ├── RunBar.razor
+│   ├── ReadingModeSwitch.razor
 │   ├── RunsPanel.razor
+│   ├── SatisfactionPrompt.razor
 │   ├── SchematicViewer.razor
 │   ├── SourcesList.razor         (+ SourcesList.razor.css)
-│   ├── StatusBar.razor
-│   ├── StepReplayPanel.razor
+│   ├── WavePreview.razor
+│   ├── WaveStylePicker.razor
 │   ├── WaveformViewer.razor
+│   ├── EditorParts/
+│   │   ├── BreakpointsPanel.razor        CircuitView.razor
+│   │   ├── DesignTree.razor              EditorInspector.razor
+│   │   ├── EditorTimeline.razor          EditorTopBar.razor
+│   │   ├── ProjectDetails.razor          ReplayTransport.razor
+│   │   ├── SavedConfigurations.razor     ShortcutsList.razor
+│   │   ├── SignalCard.razor              SignalSummary.razor
+│   │   ├── SimSettings.razor             TransportBar.razor
 │   ├── Schematic/
-│   │   └── GateGlyphs.cs
+│   │   ├── AnnotationSkins.cs            BlockSkins.cs
+│   │   ├── GateGlyphs.cs                 SchematicCellSizing.cs
+│   ├── Ui/
+│   │   ├── FpgaPicker.razor              KChip.razor
+│   │   ├── KDrawer.razor                 KEmptyState.razor
+│   │   ├── KHint.razor                   KMenu.razor
+│   │   ├── KMenuItem.razor               KMenuSeparator.razor
+│   │   ├── KOption.cs                    KPageBar.razor
+│   │   ├── KPopover.razor                KSegVariant.cs
+│   │   ├── KSegmented.razor              KSwitch.razor
+│   │   ├── LanguageMenuItems.razor
 │   └── VisualRun/
-│       ├── ButtonWidget.razor        BuzzerWidget.razor
-│       ├── KeypadWidget.razor        LcdWidget.razor
-│       ├── LedArrayWidget.razor      LedMatrixWidget.razor
-│       ├── LedWidget.razor           MultiSwitchWidget.razor
-│       ├── RgbMatrixWidget.razor     SevenSegmentBankWidget.razor
-│       ├── SevenSegmentWidget.razor  StepperWidget.razor
-│       ├── SwitchWidget.razor        VisualCanvas.razor
-│       ├── VisualPanel.razor         WidgetPalette.razor
+│       ├── ButtonWidget.razor            BuzzerWidget.razor
+│       ├── DotMatrixDisplayWidget.razor  KeypadWidget.razor
+│       ├── LcdWidget.razor               LedArrayWidget.razor
+│       ├── LedMatrixWidget.razor         LedWidget.razor
+│       ├── MultiSwitchWidget.razor       RgbMatrixWidget.razor
+│       ├── SevenSegmentBankWidget.razor  SevenSegmentWidget.razor
+│       ├── StepperWidget.razor           SwitchWidget.razor
+│       ├── VisualCanvas.razor            VisualInspector.razor
+│       ├── VisualPanel.razor             WidgetPalette.razor
+│       ├── WidgetSettings.razor          WidgetWiring.razor
 ├── Data/
 │   └── ApplicationDbContext.cs
 ├── Interfaces/
 │   ├── IRepository.cs
 │   └── IJsonFileReader.cs
 ├── Layout/
-│   ├── MainLayout.razor
-│   ├── NavMenu.razor
-│   └── TopBar.razor
+│   ├── AccountMenu.razor
+│   ├── AppRail.razor
+│   └── AppShell.razor
 ├── Models/
 │   ├── AppSettings.cs
 │   ├── Concept.cs
@@ -1331,9 +1306,10 @@ sudo systemctl daemon-reload && sudo systemctl enable --now kmila
 │   ├── Practice.razor
 │   ├── PracticeView.razor
 │   ├── Privacy.razor
-│   ├── ProjectsView.razor  (+ ProjectsView.CapstoneCalc.cs)
+│   ├── ProjectsView.razor
 │   ├── Settings.razor
 │   ├── Sources.razor
+│   ├── Visual.razor
 │   └── Visual.razor
 ├── Repositories/
 │   ├── Projects.cs
@@ -1349,7 +1325,6 @@ sudo systemctl daemon-reload && sudo systemctl enable --now kmila
 │   ├── ConfigurationService.cs
 │   ├── ConsoleToLoggerWriter.cs
 │   ├── Curriculum.cs
-│   ├── EditorDockState.cs
 │   ├── EditorSessionStore.cs
 │   ├── FeedbackHelper.cs
 │   ├── FileSystemBlobStore.cs
@@ -1369,7 +1344,6 @@ sudo systemctl daemon-reload && sudo systemctl enable --now kmila
 │   ├── RecentProjectsTracker.cs
 │   ├── ReplayBuilder.cs          ReplayState.cs
 │   ├── SchematicExporter.cs      SchematicSimplifier.cs
-│   ├── SidebarState.cs
 │   ├── SignalCursorBus.cs
 │   ├── SimulationCoordinator.cs
 │   ├── SimulationParameters.cs
@@ -1398,6 +1372,22 @@ sudo systemctl daemon-reload && sudo systemctl enable --now kmila
 │   │   ├── PracticeAttemptStore.cs
 │   │   ├── PracticeSessionExportService.cs
 │   │   └── LineDiff.cs
+│   ├── Ui/                       (UI1 interface services)
+│   │   ├── EditorSelection.cs
+│   │   ├── EditorUiState.cs
+│   │   ├── FpgaChoice.cs
+│   │   ├── LanguageChoice.cs
+│   │   ├── ProblemsList.cs
+│   │   ├── ProjectOrder.cs
+│   │   ├── ReadingModeState.cs
+│   │   ├── RelativeDate.cs
+│   │   ├── SimulationConfigurations.cs
+│   │   ├── SimulationControl.cs
+│   │   ├── ThemeState.cs
+│   │   ├── UiModeState.cs
+│   │   ├── UiServiceCollectionExtensions.cs
+│   │   ├── UserPreferences.cs
+│   │   └── WaveStyleState.cs
 │   └── VisualRun/
 │       ├── VisualRunCoordinator.cs
 │       ├── InputStateMap.cs
@@ -1407,17 +1397,14 @@ sudo systemctl daemon-reload && sudo systemctl enable --now kmila
 │       ├── SliceHelper.cs
 │       └── VisualSpeed.cs
 ├── Modals/
-│   ├── ConfigurationModal.razor
 │   ├── CreateFileModal.razor
 │   ├── ExportPracticeSessionModal.razor
 │   ├── ExportSchematicModal.razor
 │   ├── ExportWaveformModal.razor
 │   ├── FileDetailsModal.razor
 │   ├── GitHubLoginModal.razor
-│   ├── MarkdownModal.razor
-│   ├── ProjectDetailsModal.razor
-│   ├── TemplateGalleryModal.razor
-│   └── VisualWiringModal.razor
+│   ├── ImportModeModal.razor
+│   └── MarkdownModal.razor
 ├── Assets/
 │   └── CapstoneCalc/*.vhd        (embedded example, loaded via manifest resource)
 └── wwwroot/
@@ -1456,36 +1443,27 @@ The Kmila-9s codebase maintains comprehensive XML documentation for all public A
 All areas of the codebase now have complete XML documentation:
 
 #### Components
-*   **Breadcrumbs.razor** - TopBar breadcrumb trail driven by `NavigationManager.Uri`.
-*   **ConfigurationsPill.razor** - Named-configuration picker with dirty marker.
-*   **EditorDock.razor** - Bottom dock with five tabs (Entities · Ports · Waveforms · Files · Output) + collapse.
-*   **EntityResourceUsage.razor** - FPGA resource grid using `ResourceMetricBox`.
-*   **EntityView.razor** - Parsed-entity panel with VHDL-styled title and signal list.
-*   **FilesCard.razor** - Project-files list with rename/delete kebab menu.
-*   **FPGASimpleView.razor** - Compact FPGA information widget.
-*   **KmilaThemeSwitcher.razor** - Light / Dark / Auto theme popover, persisted to `localStorage`.
-*   **LanguageChanger.razor** - Language popover pushing into `Traductor` + `window.kmilaCurrentDocsLang`.
-*   **OutputPanel.razor** - Output dock tab; ARIA live region over `BuildLog`.
-*   **PortMomentInput.razor** - Per-IN-port timeline editor with per-datatype validation.
-*   **PortsPanel.razor** - Ports dock tab, groups `PortMomentInput` by entity.
-*   **ResourceMetricBox.razor** - Tokenized metric card with icon, value, accuracy pill.
-*   **ResourceProgressBar.razor** - Pill progress bar with success/info/warning/danger tiers.
-*   **RunBar.razor** - Build/Run/Pause/Stop state machine above the dock.
-*   **StatusBar.razor** - File info · build status · resource % · sim state.
-*   **WaveformViewer.razor** - Inline-SVG digital waveform renderer (no Chart.js). Native scroll, click-to-hide labels, hover time cursor, fit-to-width Reset. See [`Documentacion/CHANGELOG_waveform_overhaul_2026-05-22.md`](../../../Documentacion/CHANGELOG_waveform_overhaul_2026-05-22.md).
+*   **Layout** — `AppShell`, `AppRail`, `AccountMenu`.
+*   **Primitives (`Components/Ui/`)** — `KPageBar`, `KDrawer`, `KPopover`, `KMenu`, `KMenuItem`, `KMenuSeparator`, `KSegmented`, `KSwitch`, `KChip`, `KEmptyState`, `KHint`, `FpgaPicker`, `LanguageMenuItems`.
+*   **Editor parts (`Components/EditorParts/`)** — `EditorTopBar`, `DesignTree`, `EditorInspector`, `EditorTimeline`, `CircuitView`, `SimSettings`, `SavedConfigurations`, `BreakpointsPanel`, `ReplayTransport`, `TransportBar`, `SignalSummary`, `SignalCard`, `ProjectDetails`, `ShortcutsList`.
+*   **FilesCard.razor** - Project-files tree with rename/delete kebab menu.
+*   **OutputPanel.razor** - The timeline's Output tab; ARIA live region over `BuildLog`.
+*   **PortMomentInput.razor** / **PortsPanel.razor** - Per-IN-port timeline editor and the inspector's Stimuli section.
+*   **RunsPanel.razor** - Saved runs in the timeline's runs picker.
+*   **WaveformViewer.razor** - Inline-SVG waveform renderer; geometry in `WaveTraceGeometry`, Kmila or Classic style. See [`Documentacion/CHANGELOG_waveform_overhaul_2026-05-22.md`](../../../Documentacion/CHANGELOG_waveform_overhaul_2026-05-22.md).
+*   **ExamplesGallery**, **NewProjectGallery**, **ProjectBundleImport**, **LearnCard**, **LearnContinue**, **LessonFrame**, **LessonIndex**, **LessonTryPanel**, **ProgressMeter**, **ReadingModeSwitch**, **WavePreview**, **WaveStylePicker** - see §10.1.
 
 #### Pages
-*   **Editor.razor** - Workbench page; marshals `ProgramBuilder` events into `SimulationParameters` + `BuildLog`.
-*   **Home.razor** - Landing page with hero + bento grid.
-*   **Logs.razor** - Live viewer over `AppLogStore` with search / level filter / auto-scroll.
-*   **ProjectsView.razor** - Projects card grid with sample-project CTA.
-*   **Settings.razor** - Skeleton preference surface (Appearance, Editor, Simulation, Diagnostics).
+*   **Editor.razor** - Workbench page; see §10.1.
+*   **Home.razor** - Inicio: first use, «Continue», recent projects, launcher (Advanced).
+*   **Logs.razor** - Live viewer over `AppLogStore` with search / level filter / follow.
+*   **ProjectsView.razor** - Project list, last opened first, ⋯ menu per row.
+*   **Settings.razor** - Preference cards (appearance, mode, editor, simulation, packages, privacy, logs, about).
 
 #### Modals
-*   **ConfigurationModal.razor** - Manage configs power surface (save/load/delete/export/import).
 *   **CreateFileModal.razor** - File creation modal.
 *   **MarkdownModal.razor** - Markdown file viewer triggered on Build against `.md`.
-*   **ProjectDetailsModal.razor** - Project creation form with sanitised-folder-name preview.
+*   **ImportModeModal.razor** - Import a package as a project or as a sample.
 
 #### Models
 *   **Project.cs** - Project entity
@@ -1506,10 +1484,9 @@ All areas of the codebase now have complete XML documentation:
 *   **ConfigurationService.cs** - Named-config save/load/delete with `OnConfigurationsChanged` event.
 *   **Traductor.cs** - 7-language i18n service with optional `ILogger<Traductor>` injection.
 *   **IFormFactor.cs** - Form factor abstraction interface.
-*   **SimulationParameters.cs** - Run-bar state machine (`SimState` enum · time · scale · port moments · `IsDirty`).
-*   **EditorDockState.cs** - Active dock tab + collapsed flag, persisted to `localStorage`.
-*   **SidebarState.cs** - Desktop collapse + mobile drawer state for the custom sidebar.
-*   **BuildLog.cs** - Bounded in-memory build/run log for the Output dock tab.
+*   **SimulationParameters.cs** - Simulation state machine (`SimState` enum · time · scale · port moments · `IsDirty`).
+*   **Services/Ui/** - UI1 interface services (`UserPreferences`, `ThemeState`, `UiModeState`, `EditorUiState`, `SimulationControl`, …; see §10.2).
+*   **BuildLog.cs** - Bounded in-memory build/run log for the timeline's Output tab.
 *   **AppLogStore.cs** - Thread-safe ring buffer of `ILogger` writes (backs `/logs`).
 *   **InMemoryLoggerProvider.cs** - `ILoggerProvider` wiring `ILogger<T>` calls to `AppLogStore`.
 *   **Projects.cs** - Project CRUD; fires `OnListChanged` on create/remove/update.
@@ -1522,9 +1499,9 @@ All areas of the codebase now have complete XML documentation:
 *   **IJsonFileReader.cs** - JSON file reader interface
 
 #### Layout Components
-*   **MainLayout.razor** - Main application layout
-*   **NavMenu.razor** - Navigation menu component
-*   **TopBar.razor** - Top navigation bar
+*   **AppShell.razor** - The frame of every page (rail + page, `main.app-shell__main` scrolls)
+*   **AppRail.razor** - The app's one navigation (bottom bar below 48em)
+*   **AccountMenu.razor** - Account, language, theme and «About Kmila»
 
 ### Code Quality Notes
 

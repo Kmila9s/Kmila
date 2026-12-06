@@ -1,0 +1,105 @@
+@*
+    KDrawer (UI1): a side drawer or bottom sheet with a scrim, trapped focus, Esc and Android
+    Back (the layer stack of kmila-ui.js). With InlineFrom = "md" (48em), "lg" (64em) or "xl" (75em) the
+    same element is a plain column from that width up and a drawer below it; that is how the
+    design tree and the inspector move from columns to drawers without being rendered twice.
+*@
+@implements IAsyncDisposable
+@inject SafeJs Js
+
+@if (Open)
+{
+    <div class="k-scrim @InlineClass("k-scrim") @ScrimClass" @onclick="CloseAsync" aria-hidden="true"></div>
+}
+<aside class="k-drawer k-drawer--@Side @(Open ? "is-open" : "") @InlineClass("k-drawer") @Class"
+       id="@Id"
+       role="@(Open ? "dialog" : null)"
+       aria-modal="@(Open ? "true" : null)"
+       aria-label="@Label"
+       data-testid="@TestId"
+       @ref="_el">
+    @if (Head is not null || !string.IsNullOrEmpty(Title))
+    {
+        <div class="k-drawer__head">
+            @if (Head is not null) { @Head }
+            else { <h2 class="k-drawer__title">@Title</h2> }
+            <button type="button" class="kmila-btn-icon k-drawer__close" @onclick="CloseAsync"
+                    aria-label="@Traductor.T("COMMON_CLOSE")">
+                <Icon Name="IconName.XLg" />
+            </button>
+        </div>
+    }
+    <div class="k-drawer__body">
+        @ChildContent
+    </div>
+</aside>
+
+@code {
+    private static int _seq;
+    private ElementReference _el;
+    private DotNetObjectReference<KDrawer>? _self;
+    private bool _registered;
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    /// <summary>start, end or bottom (logical: start is the right side in Arabic).</summary>
+    [Parameter] public string Side { get; set; } = "start";
+    /// <summary>"md" (48em), "lg" (64em) or "xl" (75em): a plain column from that width up, a drawer below it. Null: always a drawer.</summary>
+    [Parameter] public string? InlineFrom { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public RenderFragment? Head { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? ScrimClass { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    public string Id { get; } = "kdrawer-" + Interlocked.Increment(ref _seq);
+
+    private string InlineClass(string block) => InlineFrom is null ? "" : $"{block}--inline-{InlineFrom}";
+
+    public async Task CloseAsync()
+    {
+        if (!Open) return;
+        Open = false;
+        await Js.TryInvokeVoidAsync("kmilaUi.overlays.close", Id);
+        _registered = false;
+        await OpenChanged.InvokeAsync(false);
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public Task CloseFromJs(string reason) => InvokeAsync(CloseAsync);
+
+    /// <summary>The width from which the drawer is a column (InlineFrom), as a media query length.</summary>
+    private string? InlineWidth => InlineFrom switch { "md" => "48em", "lg" => "64em", "xl" => "75em", _ => null };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Open && !_registered)
+        {
+            _self ??= DotNetObjectReference.Create(this);
+            var opened = await Js.TryInvokeAsync<bool>("kmilaUi.overlays.open", Id, _el, null, _self,
+                new { trap = true, focusFirst = true, inlineFrom = InlineWidth });
+            _registered = opened;
+            // At this width the drawer is a column: there is nothing to open, so the request is undone.
+            if (!opened && InlineWidth is not null)
+            {
+                Open = false;
+                await OpenChanged.InvokeAsync(false);
+                StateHasChanged();
+            }
+        }
+        else if (!Open && _registered)
+        {
+            _registered = false;
+            await Js.TryInvokeVoidAsync("kmilaUi.overlays.close", Id);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_registered) await Js.TryInvokeVoidAsync("kmilaUi.overlays.forget", Id);
+        _self?.Dispose();
+    }
+}

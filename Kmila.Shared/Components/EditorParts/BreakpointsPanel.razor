@@ -1,0 +1,94 @@
+@*
+    BreakpointsPanel (UI1; from the Replay view's StepReplayPanel): the line breakpoints of a
+    live run and the level of detail of the step-by-step replay, in the inspector's Step by
+    step section. Breakpoints are also toggled on the code editor's gutter; both edit the one
+    list in ReplayState. A breakpoint on a line the replay does not track is flagged.
+*@
+@implements IDisposable
+@inject ReplayState Replay
+
+<div class="ed-bps" data-testid="breakpoints">
+    <p class="ed-sub">@Traductor.T("EDITOR_REPLAY_BREAKPOINTS_TITLE") <span class="k-badge">@Replay.Breakpoints.Count</span></p>
+    <div class="ed-bps__add">
+        <input type="number" min="1" inputmode="numeric" @bind="_pendingLine" @bind:event="oninput" @onkeydown="OnKeyDown"
+               placeholder="@Traductor.T("EDITOR_REPLAY_BREAKPOINTS_PLACEHOLDER")" aria-label="@Traductor.T("EDITOR_REPLAY_BREAKPOINTS_PLACEHOLDER")" />
+        <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--ghost" @onclick="Add" disabled="@(_pendingLine is not > 0)">
+            <Icon Name="IconName.PlusCircle" /><span>@Traductor.T("EDITOR_REPLAY_BREAKPOINTS_ADD")</span>
+        </button>
+    </div>
+    @if (Replay.Breakpoints.Count == 0)
+    {
+        <p class="ed-hint">@Traductor.T("EDITOR_REPLAY_BREAKPOINTS_EMPTY")</p>
+    }
+    else
+    {
+        <ul class="ed-refs">
+            @foreach (var bp in Replay.Breakpoints.OrderBy(x => x))
+            {
+                var line = bp;
+                var untracked = Replay.TrackedLines.Count > 0 && !Replay.IsLineTracked(line);
+                <li class="ed-bps__item">
+                    <span>@string.Format(Traductor.T("EDITOR_REPLAY_BREAKPOINTS_AT_LINE"), line)</span>
+                    @if (untracked)
+                    {
+                        <span class="ed-bps__warn" title="@Traductor.T("EDITOR_BP_UNTRACKED_WARN")">
+                            <Icon Name="IconName.ExclamationTriangle" /><span class="k-sr-only">@Traductor.T("EDITOR_BP_UNTRACKED_WARN")</span>
+                        </span>
+                    }
+                    <button type="button" class="ed-icon-btn" @onclick="() => Replay.ToggleBreakpoint(line)"
+                            aria-label="@($"{Traductor.T("EDITOR_REPLAY_BREAKPOINTS_REMOVE")} {line}")" title="@Traductor.T("EDITOR_REPLAY_BREAKPOINTS_REMOVE")">
+                        <Icon Name="IconName.XLg" />
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+    <label class="ed-form__field">
+        <span class="ed-form__label">@Traductor.T("EDITOR_REPLAY_DETAIL_TITLE")</span>
+        <select value="@Replay.MaxFrames.ToString()" @onchange="OnDetailChanged">
+            <option value="50">@Traductor.T("EDITOR_REPLAY_DETAIL_LOW")</option>
+            <option value="200">@Traductor.T("EDITOR_REPLAY_DETAIL_MED")</option>
+            <option value="1000">@Traductor.T("EDITOR_REPLAY_DETAIL_HIGH")</option>
+        </select>
+    </label>
+</div>
+
+@code {
+    private int? _pendingLine;
+
+    protected override void OnInitialized()
+    {
+        Replay.OnChange += OnChanged;
+        Replay.OnBreakpointsChanged += OnChanged;
+        Replay.OnLineMapChanged += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private void Add()
+    {
+        if (_pendingLine is not int line || line <= 0) return;
+        // ToggleBreakpoint adds when absent and removes when present: only add here.
+        if (!Replay.Breakpoints.Contains(line)) Replay.ToggleBreakpoint(line);
+        _pendingLine = null;
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") Add();
+    }
+
+    private void OnDetailChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var max)) Replay.SetMaxFrames(max);
+    }
+
+    public void Dispose()
+    {
+        Replay.OnChange -= OnChanged;
+        Replay.OnBreakpointsChanged -= OnChanged;
+        Replay.OnLineMapChanged -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

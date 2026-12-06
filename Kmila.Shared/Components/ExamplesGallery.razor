@@ -1,0 +1,200 @@
+@*
+    ExamplesGallery (UI1-F): «Open an example», shared by Inicio and Proyectos (each hosts it in a
+    KDrawer). The built-in examples (ExampleCatalog) and the ones the person saved («Your
+    examples»); picking one creates the project (ExampleProjectFactory / UserSampleService) and opens
+    it. A failure says why (rule 25). Deleting a saved example asks in place: a dialog over the
+    drawer would fight its focus trap.
+*@
+@using Kmila.Shared.Services.Examples
+@implements IDisposable
+@inject ExampleProjectFactory Factory
+@inject UserSampleService UserSamples
+
+<div class="exg" data-testid="examples-gallery">
+    <p class="exg__intro">@Traductor.T("EXAMPLES_GALLERY_INTRO")</p>
+
+    <label class="learn-hero__search exg__search">
+        <Icon Name="IconName.Search" />
+        <input type="search" class="form-control" placeholder="@Traductor.T("EXAMPLES_SEARCH")"
+               aria-label="@Traductor.T("EXAMPLES_SEARCH")" @bind="_query" @bind:event="oninput"
+               data-testid="examples-search" />
+    </label>
+
+    @if (!Built.Any() && !Saved.Any())
+    {
+        <KEmptyState Icon="IconName.Search" TestId="examples-no-match">
+            @string.Format(Traductor.T("EXAMPLES_NO_MATCH_FMT"), _query)
+        </KEmptyState>
+    }
+
+    @if (Built.Any())
+    {
+        <ul class="exg__list" role="list">
+            @foreach (var ex in Built)
+            {
+                var example = ex;
+                <li>
+                    <button type="button" class="exg__card examples-gallery-card" data-example-id="@example.Id"
+                            disabled="@(_busy is not null)" aria-busy="@(_busy == example.Id ? "true" : null)"
+                            @onclick="() => OpenBuiltInAsync(example)">
+                        <span class="exg__icon" aria-hidden="true">
+                            @if (_busy == example.Id) { <span class="exg__spin"><Icon Name="IconName.ArrowRepeat" /></span> }
+                            else { <Icon Name="@ExampleCatalog.IconOf(example.Id)" /> }
+                        </span>
+                        <span class="exg__text">
+                            <span class="exg__title">@Traductor.T(example.NameKey)</span>
+                            <span class="exg__desc">@Traductor.T(example.DescKey)</span>
+                        </span>
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (Saved.Any())
+    {
+        <h3 class="exg__sub">@Traductor.T("EXAMPLES_GALLERY_YOURS")</h3>
+        <ul class="exg__list" role="list">
+            @foreach (var s in Saved)
+            {
+                var sample = s;
+                <li class="exg__saved" data-user-sample-id="@sample.Id">
+                    @if (_confirmDelete == sample.Id)
+                    {
+                        <div class="exg__confirm" role="group" aria-label="@Traductor.T("EXAMPLES_SAMPLE_DELETE_TITLE")">
+                            <span>@string.Format(Traductor.T("EXAMPLES_SAMPLE_DELETE_MSG"), sample.Title)</span>
+                            <span class="exg__confirm-actions">
+                                <button type="button" class="kmila-btn kmila-btn--danger kmila-btn--sm" @onclick="() => DeleteSavedAsync(sample)"
+                                        data-testid="examples-delete-confirm">@Traductor.T("COMMON_DELETE")</button>
+                                <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm" @onclick="() => _confirmDelete = null">@Traductor.T("COMMON_CANCEL")</button>
+                            </span>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="exg__card examples-gallery-card examples-gallery-card--user"
+                                disabled="@(_busy is not null)" aria-busy="@(_busy == $"user-{sample.Id}" ? "true" : null)"
+                                @onclick="() => OpenSavedAsync(sample)">
+                            <span class="exg__icon" aria-hidden="true">
+                                @if (_busy == $"user-{sample.Id}") { <span class="exg__spin"><Icon Name="IconName.ArrowRepeat" /></span> }
+                                else { <Icon Name="@IconOf(sample.Icon)" /> }
+                            </span>
+                            <span class="exg__text">
+                                <span class="exg__title">@sample.Title</span>
+                                <span class="exg__desc">@sample.Description</span>
+                            </span>
+                        </button>
+                        <button type="button" class="ed-icon-btn exg__delete" @onclick="() => _confirmDelete = sample.Id"
+                                aria-label="@string.Format(Traductor.T("EXAMPLES_DELETE_ARIA_FMT"), sample.Title)"
+                                title="@Traductor.T("COMMON_DELETE")">
+                            <Icon Name="IconName.Trash" />
+                        </button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private string _query = string.Empty;
+    private List<UserSample> _saved = new();
+    /// <summary>The example being created («demo», «user-7»): its card spins and the others wait.</summary>
+    private string? _busy;
+    private int? _confirmDelete;
+
+    private bool Matches(string title, string description) =>
+        string.IsNullOrWhiteSpace(_query)
+        || title.Contains(_query, StringComparison.CurrentCultureIgnoreCase)
+        || description.Contains(_query, StringComparison.CurrentCultureIgnoreCase);
+
+    private IEnumerable<ExampleDef> Built =>
+        ExampleCatalog.All.Where(e => Matches(Traductor.T(e.NameKey), Traductor.T(e.DescKey)));
+
+    private IEnumerable<UserSample> Saved => _saved.Where(s => Matches(s.Title, s.Description));
+
+    protected override async Task OnInitializedAsync()
+    {
+        UserSamples.OnChanged += OnSamplesChanged;
+        Traductor.StaticOnLangChanged += OnLanguageChanged;
+        _saved = await UserSamples.ListAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    private async void OnSamplesChanged()
+    {
+        // async void: an event handler; ListAsync logs and returns an empty list on failure, it never throws.
+        _saved = await UserSamples.ListAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>A saved example's stored glyph name; an unknown one shows the file glyph.</summary>
+    private static IconName IconOf(string? name) =>
+        Enum.TryParse<IconName>(name, ignoreCase: true, out var icon) ? icon : IconName.FileEarmarkCode;
+
+    private async Task OpenBuiltInAsync(ExampleDef example)
+    {
+        _busy = example.Id;
+        try
+        {
+            var made = await Factory.CreateAsync(example);
+            if (made.Project is null)
+            {
+                ToastService.Show(KmilaToastLevel.Danger, made.Error ?? string.Empty, Traductor.T("PROJECTS_SAMPLE_ERROR"));
+                return;
+            }
+            if (made.SkippedFiles.Count > 0)
+                ToastService.Show(KmilaToastLevel.Warning,
+                    string.Format(Traductor.T("EXAMPLES_FILES_SKIPPED_FMT"), string.Join("; ", made.SkippedFiles)),
+                    Traductor.T(example.NameKey));
+            NavigationManager.NavigateTo($"/editor/{made.Project.Id}");
+        }
+        catch (Exception ex)
+        {
+            ToastService.Failure(Traductor.T("PROJECTS_SAMPLE_ERROR"), ex, Traductor.T(example.NameKey));
+        }
+        finally
+        {
+            _busy = null;
+        }
+    }
+
+    private async Task OpenSavedAsync(UserSample sample)
+    {
+        _busy = $"user-{sample.Id}";
+        try
+        {
+            var made = await UserSamples.CreateProjectFromSampleAsync(sample.Id, AppDataRoot.Resolve());
+            if (made.Project is null)
+            {
+                ToastService.Show(KmilaToastLevel.Danger, made.Describe(Traductor), Traductor.T("PROJECTS_SAMPLE_ERROR"));
+                return;
+            }
+            if (made.SkippedFiles.Count > 0)
+                ToastService.Show(KmilaToastLevel.Warning,
+                    string.Format(Traductor.T("EXAMPLES_FILES_SKIPPED_FMT"), string.Join("; ", made.SkippedFiles)), sample.Title);
+            NavigationManager.NavigateTo($"/editor/{made.Project.Id}");
+        }
+        finally
+        {
+            _busy = null;
+        }
+    }
+
+    private async Task DeleteSavedAsync(UserSample sample)
+    {
+        _confirmDelete = null;
+        // DeleteAsync logs its own failure; the list below then still shows the example.
+        await UserSamples.DeleteAsync(sample.Id);
+        _saved = await UserSamples.ListAsync();
+        if (_saved.Any(s => s.Id == sample.Id))
+            ToastService.Show(KmilaToastLevel.Danger, string.Format(Traductor.T("EXAMPLES_DELETE_FAILED_FMT"), sample.Title), Traductor.T("COMMON_ERROR"));
+    }
+
+    public void Dispose()
+    {
+        UserSamples.OnChanged -= OnSamplesChanged;
+        Traductor.StaticOnLangChanged -= OnLanguageChanged;
+    }
+}

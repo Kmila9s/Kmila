@@ -51,9 +51,10 @@ GitHub) si quieres el control de versiones.
 Sí: son **dos vistas del mismo diseño**. Lo que armas con bloques se vuelve VHDL
 y viceversa ([Cap. 5](05-editor-bloques.md)).
 
-**¿Cuál es la diferencia entre «Compilar» y «Ejecutar»?**
-**Compilar** solo revisa que el diseño **construya** (sin simular). **Ejecutar**
-corre la simulación ([Cap. 6](06-simulacion.md)).
+**¿Cuál es la diferencia entre «Revisar sintaxis» y «Simular»?**
+**Revisar sintaxis** (⋯ del editor, modo avanzado) solo revisa que el diseño
+**construya**, sin simular. **Simular** corre la simulación
+([Cap. 6](06-simulacion.md)).
 
 **¿Y entre el modo «Rápido» y «Visual»?**
 **Rápido** simula de corrido y muestra las ondas al final; **Visual** simula en
@@ -96,8 +97,9 @@ Es **a propósito**: los mensajes técnicos de compilación coinciden con las
 herramientas estándar de la industria. En el [Cap. 18](18-solucion-de-problemas.md)
 los explicamos en español.
 
-**¿Cómo vuelvo a ver el tutorial de bienvenida?**
-En **Configuración ▸ Apariencia ▸ Repetir tours**.
+**¿Cómo vuelvo a ver las sugerencias que cerré?**
+En **Ajustes › Sugerencias › Mostrar de nuevo**. (Kmila ya no tiene recorridos
+guiados: cada pantalla explica lo suyo con sugerencias.)
 
 **¿Puedo reiniciar mi progreso de lecciones?**
 Sí, desde **Configuración** (sección de aprendizaje).

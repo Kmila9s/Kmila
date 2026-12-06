@@ -4,16 +4,18 @@
 
 ---
 
-En **Configuración** (barra lateral ▸ Sistema) ajustas Kmila a tu forma de
-trabajar. Los ajustes están organizados en tarjetas:
+En **Ajustes** (abajo en el riel) ajustas Kmila a tu forma de trabajar. Los
+ajustes están organizados en tarjetas:
 
 ![La pantalla de Configuración con sus grupos señalados](img/kmila_configuracion_escritorio.png)
 
 1. **Apariencia** — el **tema** (claro/oscuro/automático), el **idioma** de la
-   interfaz (7 disponibles), el **tamaño de letra** y **Repetir tours** (para
-   volver a ver el recorrido guiado).
+   interfaz (7 disponibles), el **tamaño de letra**, el **estilo de las ondas**
+   (Kmila o Clásico), el **modo lectura** de las lecciones y **Sugerencias ›
+   Mostrar de nuevo** (para volver a ver las sugerencias que cerraste).
 2. **Editor** — la **sincronización entre Código y Bloques**: **Automática**
-   (ambas vistas siempre al día) o **Manual** (se actualizan al guardar).
+   (ambas vistas siempre al día) o **Manual** (se actualizan al guardar), y el
+   **Modo avanzado** ([Cap. 2](02-interfaz-general.md)).
 3. **Simulación** — el **FPGA por defecto**, la **resolución de tick**, la
    **repetición en vivo** durante la simulación y el **búfer de cuadros** del
    modo visual.
@@ -30,7 +32,7 @@ trabajar. Los ajustes están organizados en tarjetas:
 
 ## Cuenta, privacidad y diagnóstico
 
-Más abajo en Configuración encontrarás los ajustes de **sistema**: tu **cuenta**
+Más abajo en Ajustes encontrarás los ajustes de **sistema**: tu **cuenta**
 (iniciar sesión, conectar GitHub), opciones de **privacidad** y el **reporte de
 errores**:
 

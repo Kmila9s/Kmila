@@ -1,0 +1,61 @@
+@*
+    SignalCard (UI1, Simple mode): the card of a signal tapped in the code or in the waves, next
+    to where it was tapped (a bottom sheet on phones). Same content as the Advanced inspector
+    (SignalSummary). It reads the selection: clearing the selection closes it.
+*@
+@implements IDisposable
+@inject EditorSelection Selection
+
+<KPopover @ref="_pop" Class="k-pop--card ed-sigcard" Label="@Traductor.T("ED_SIGNAL")" Sheet="true" FocusFirst="false"
+          Placement="bottom-start" OpenChanged="OnOpenChanged">
+    <ChildContent>
+        @if (Selection.SignalName is { } name)
+        {
+            <SignalSummary Name="@name" Design="Design" Waveform="Waveform"
+                           OnGoToLine="GoToLineAsync" OnShowInWaves="ShowInWavesAsync"
+                           CloseLabel="@Traductor.T("COMMON_CLOSE")" OnClose="CloseAsync" />
+        }
+    </ChildContent>
+</KPopover>
+
+@code {
+    private KPopover? _pop;
+
+    [Parameter] public Interpreter.Ir.IrDesign? Design { get; set; }
+    [Parameter] public WaveformData? Waveform { get; set; }
+    [Parameter] public EventCallback<int> OnGoToLine { get; set; }
+    [Parameter] public EventCallback OnShowInWaves { get; set; }
+
+    /// <summary>Opens the card of the selected signal next to the screen point (x, y).</summary>
+    public Task ShowAt(double x, double y) => _pop?.OpenAt(x, y) ?? Task.CompletedTask;
+
+    public Task CloseAsync() => _pop?.Close() ?? Task.CompletedTask;
+
+    protected override void OnInitialized() => Selection.Changed += OnSelectionChanged;
+
+    private void OnSelectionChanged() => InvokeAsync(async () =>
+    {
+        if (Selection.SignalName is null) await CloseAsync();
+        StateHasChanged();
+    });
+
+    // Closing the card (Esc, a tap outside, ✕) leaves nothing selected.
+    private void OnOpenChanged(bool open)
+    {
+        if (!open && Selection.SignalName is not null) Selection.Clear();
+    }
+
+    private async Task GoToLineAsync(int line)
+    {
+        await CloseAsync();
+        await OnGoToLine.InvokeAsync(line);
+    }
+
+    private async Task ShowInWavesAsync()
+    {
+        await CloseAsync();
+        await OnShowInWaves.InvokeAsync();
+    }
+
+    public void Dispose() => Selection.Changed -= OnSelectionChanged;
+}

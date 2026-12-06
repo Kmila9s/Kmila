@@ -62,9 +62,7 @@ public sealed class Program
         //   Windows →  %APPDATA%\KmilaData\kmila.db
         builder.Services.AddScoped<ApplicationDbContext>(sp =>
         {
-            var root = Path.Combine(
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-                "KmilaData");
+            var root = AppDataRoot.Resolve();
             Directory.CreateDirectory(root);
             var dbPath = Path.Combine(root, "kmila.db");
             return new(dbPath);
@@ -126,12 +124,6 @@ public sealed class Program
 
         // Configuration service for saving/loading simulation configurations
         builder.Services.AddScoped<ConfigurationService>();
-
-        // Shared UI state for the custom sidebar (collapse / mobile drawer)
-        builder.Services.AddScoped<SidebarState>();
-
-        // Shared state for the Editor bottom dock (active tab + collapse)
-        builder.Services.AddScoped<EditorDockState>();
 
         // Cross-component cursor bus tying the schematic's Debug mode to
         // the waveform viewer (cursor tick + selected net).
@@ -315,7 +307,8 @@ public sealed class Program
                 provider.GetRequiredService<SelectedFPGA>(),
                 provider.GetRequiredService<SimulationParameters>(),
                 provider.GetRequiredService<UserAssetStore>(),
-                logger);
+                logger,
+                provider.GetRequiredService<Traductor>());
         });
 
         // Practice persistence — scoped so each circuit shares its
@@ -339,6 +332,8 @@ public sealed class Program
         builder.Services.AddScoped<ProjectBundleService>();
         // User-authored samples (import-as-sample gallery entries).
         builder.Services.AddScoped<UserSampleService>();
+        // Opens a built-in example as a new project (Inicio and Proyectos).
+        builder.Services.AddScoped<Kmila.Shared.Services.Examples.ExampleProjectFactory>();
 
         // Cross-platform file export — Web target delegates to the JS
         // anchor-tag download helpers (kmila-shared-head.js). MAUI targets
@@ -349,6 +344,8 @@ public sealed class Program
         // state. Stored in browser localStorage keyed by project id.
         builder.Services.AddScoped<EditorSessionStore>();
         builder.Services.AddScoped<SafeJs>();
+        // UI1: preferences, theme and Simple/Advanced mode, the same in the three hosts.
+        Kmila.Shared.Services.Ui.UiServiceCollectionExtensions.AddKmilaUi(builder.Services);
 
         // GitHub Device-Flow OAuth + issue submission. Login is optional;
         // unconfigured Client ID leaves the in-app submit disabled but

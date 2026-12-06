@@ -15,253 +15,163 @@
 <PageTitle>@(_lessonTitle ?? Traductor.T("LEARN_TITLE"))</PageTitle>
 
 @*
-    Lesson — Markdown body + optional "Try this sample" CTA + optional
-    fix-the-bug exercise banner + Mark as complete button + prev/next nav.
-
-    Uses BlazorBootstrap's <Markdown> component to render the body. The body
-    Markdown is loaded once per language+lesson via LessonCatalog (cached) and
-    re-fetched when the URL or language changes.
+    Lesson (UI1-G): one lesson of Learn inside LessonFrame: its text (Markdown, with the optional
+    execution player, gate and FSM animators), what to do with its sample, and its sources. A
+    lesson with a sample gets «Try it» (LessonTryPanel): a column beside the text on wide screens,
+    a bottom sheet below 64em, opened from the bar or from the sample box.
 *@
 
-<section class="lesson-page">
-    <div class="lesson-page__chrome">
-        <div class="lesson-page__crumb-row">
-            <a href="/learn" class="lesson-crumb">
-                <Icon Name="IconName.ArrowLeft" />
-                <span>@Traductor.T("LEARN_ALL_LESSONS")</span>
-            </a>
-            @if (_indexGroups.Count > 0)
-            {
-                <LessonIndex @ref="_index" Groups="_indexGroups" />
-            }
-        </div>
-
+<LessonFrame BackHref="/learn" BackLabel="@Traductor.T("LEARN_ALL_LESSONS")"
+             ModuleTitle="@(_module is null ? string.Empty : LessonCatalog.Localize(_module.Titles, _lang, _module.Id))"
+             IndexGroups="_indexGroups" Loading="_loading" Found="@(_module != null && _lesson != null)"
+             NotFoundTitle="@Traductor.T("LEARN_LESSON_NOT_FOUND")" NotFoundBody="@Traductor.T("LEARN_LESSON_NOT_FOUND_BODY")"
+             CatalogLabel="@Traductor.T("LEARN_BACK_CATALOG")"
+             Completed="_completed" OnToggleCompleted="ToggleCompletedAsync"
+             Prev="@Link(_prev)" Next="@Link(_next)"
+             Aside="@(HasTry ? TryAside : null)">
+    <Chips>
         @if (_module != null && _lesson != null)
         {
-            <div class="lesson-chip-row">
-                <span class="learn-card__chip learn-card__chip--@LevelClass(_lesson.Level)">@LevelLabel(_lesson.Level)</span>
-                @if (!string.IsNullOrEmpty(_module.Asignatura))
+            <span class="learn-card__tag learn-card__tag--@LevelClass(_lesson.Level)">@LevelLabel(_lesson.Level)</span>
+            <span class="lesson-chip"><Icon Name="@KindIcon(_lesson.Kind)" />@KindLabel(_lesson.Kind)</span>
+            <span class="lesson-chip" dir="ltr"><Icon Name="IconName.ClockHistory" />~@_lesson.EstimatedMinutes @Traductor.T("LEARN_MINUTES_SHORT")</span>
+            @if (!string.IsNullOrEmpty(_module.Asignatura))
+            {
+                <span class="lesson-chip lesson-chip--asignatura">
+                    <Icon Name="IconName.MortarboardFill" />
+                    @AsignaturaLabel(_module.Asignatura)@(_module.Bimestre > 0 ? $" · {Traductor.T("LEARN_BIMESTRE_LABEL", _module.Bimestre)}" : string.Empty)
+                </span>
+            }
+        }
+    </Chips>
+    <Actions>
+        @if (HasTry)
+        {
+            <button type="button" class="kmila-btn kmila-btn--accent kmila-btn--sm lesson-bar__try"
+                    @onclick="() => _tryOpen = true" aria-expanded="@(_tryOpen ? "true" : "false")"
+                    data-testid="lesson-try-open-sheet">
+                <Icon Name="IconName.PlayCircle" />
+                <span>@Traductor.T("LEARN_TRY_TITLE")</span>
+            </button>
+        }
+    </Actions>
+    <ChildContent>
+        @if (_lesson != null)
+        {
+            <div class="lesson-body" data-testid="lesson-body">
+                @if (_fellBackToEnglish)
                 {
-                    <span class="lesson-chip lesson-chip--asignatura">
-                        <Icon Name="IconName.MortarboardFill" />
-                        @AsignaturaLabel(_module.Asignatura)
-                    </span>
-                    @if (_module.Bimestre > 0)
-                    {
-                        <span class="lesson-chip lesson-chip--bimestre">
-                            @string.Format(Traductor.T("LEARN_BIMESTRE_LABEL"), _module.Bimestre)
-                        </span>
-                    }
+                    @* No translation for the interface language: the English text, said plainly so the
+                       language switch does not seem to do nothing. *@
+                    <div class="lesson-fallback-banner" role="note">
+                        <Icon Name="IconName.Translate" />
+                        <span>@Traductor.T("LEARN_FALLBACK_TO_EN")</span>
+                    </div>
                 }
-                <span class="lesson-chip lesson-chip--kind">
-                    <Icon Name="@KindIcon(_lesson.Kind)" />
-                    @KindLabel(_lesson.Kind)
-                </span>
-                <span class="lesson-chip lesson-chip--time">
-                    <Icon Name="IconName.ClockHistory" />
-                    ~@_lesson.EstimatedMinutes @Traductor.T("LEARN_MINUTES_SHORT")
-                </span>
-                @if (_completed)
+                @if (!string.IsNullOrEmpty(_body))
                 {
-                    <span class="lesson-chip lesson-chip--done">
-                        <Icon Name="IconName.CheckCircleFill" />
-                        @Traductor.T("LEARN_DONE")
-                    </span>
+                    @* Markdig (UseAdvancedExtensions): pipe tables, fenced code, task lists and ```mermaid. *@
+                    <div class="lesson-markdown">
+                        @MarkdownRenderer.Render(_body)
+                    </div>
+                }
+                else
+                {
+                    <div class="lesson-missing" role="alert">
+                        <Icon Name="IconName.ExclamationTriangleFill" />
+                        <span>@Traductor.T("LEARN_LESSON_BODY_MISSING")</span>
+                    </div>
+                }
+
+                @if (_timeline != null && _timeline.Steps.Count > 0)
+                {
+                    @* Opt-in through Lesson.InlinePlayer; the timeline sits next to the Markdown. *@
+                    <ExecutionPlayer Doc="_timeline" Lang="@_lang" />
+                }
+
+                @if (_gates != null && _gates.Steps.Count > 0)
+                {
+                    <GateAnimator Doc="_gates" Lang="@_lang" />
+                }
+                else if (_lesson.GateAnimation)
+                {
+                    @* Declared in the manifest but its sidecar did not load: shown, so the author sees it. *@
+                    <div class="lesson-missing lesson-missing--soft" role="alert">
+                        <Icon Name="IconName.ExclamationTriangleFill" />
+                        <span>@Traductor.T("LEARN_GATE_ANIMATION_MISSING")</span>
+                    </div>
+                }
+
+                @if (_fsm != null && _fsm.Steps.Count > 0)
+                {
+                    <FsmAnimator Doc="_fsm" Lang="@_lang" />
+                }
+                else if (_lesson.FsmAnimation)
+                {
+                    <div class="lesson-missing lesson-missing--soft" role="alert">
+                        <Icon Name="IconName.ExclamationTriangleFill" />
+                        <span>@Traductor.T("LEARN_FSM_ANIMATION_MISSING")</span>
+                    </div>
+                }
+
+                @if (_lesson.Sample != null)
+                {
+                    <aside class="lesson-sample-cta" aria-labelledby="lesson-sample-title">
+                        <span class="lesson-sample-cta__icon" aria-hidden="true">
+                            <Icon Name="@(_lesson.Kind == LessonKind.Exercise ? IconName.Wrench : IconName.CodeSlash)" />
+                        </span>
+                        <div class="lesson-sample-cta__body">
+                            <h2 id="lesson-sample-title">@Traductor.T(_lesson.Kind switch {
+                                LessonKind.Exercise => "LEARN_SAMPLE_FIX_TITLE",
+                                LessonKind.Project  => "LEARN_SAMPLE_PROJECT_TITLE",
+                                _                   => "LEARN_SAMPLE_TRY_TITLE"
+                            })</h2>
+                            <p>@Traductor.T(_lesson.Kind switch {
+                                LessonKind.Exercise => "LEARN_SAMPLE_FIX_BODY",
+                                LessonKind.Project  => "LEARN_SAMPLE_PROJECT_BODY",
+                                _                   => "LEARN_SAMPLE_TRY_BODY"
+                            })</p>
+                            <div class="lesson-sample-cta__actions">
+                                @if (HasTry)
+                                {
+                                    <button type="button" class="kmila-btn kmila-btn--accent lesson-sample-cta__try"
+                                            @onclick="() => _tryOpen = true">
+                                        <Icon Name="IconName.PlayCircle" />
+                                        <span>@Traductor.T("LEARN_TRY_HERE")</span>
+                                    </button>
+                                }
+                                <KmilaTooltip TextKey="LEARN_OPEN_IN_EDITOR_TIP">
+                                    <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary"
+                                            disabled="@_openingSample"
+                                            @onclick="() => OpenSampleAsync(_tryCode)"
+                                            data-testid="lesson-open-sample">
+                                        @if (_openingSample)
+                                        {
+                                            <Spinner Type="SpinnerType.Border" Size="SpinnerSize.Small" />
+                                        }
+                                        else
+                                        {
+                                            <Icon Name="IconName.BoxArrowUpRight" />
+                                        }
+                                        <span>@Traductor.T("LEARN_OPEN_IN_EDITOR")</span>
+                                    </button>
+                                </KmilaTooltip>
+                            </div>
+                        </div>
+                    </aside>
+                }
+
+                @if (_sources is { Count: > 0 })
+                {
+                    @* «Sources»: Lesson.Sources resolved against Data/sources.json, as in /sources. *@
+                    <section class="lesson-sources">
+                        <SourcesList Entries="_sources" Heading="@Traductor.T("LESSON_SOURCES_HEADING")" />
+                    </section>
                 }
             </div>
         }
-    </div>
-
-    @if (_loading)
-    {
-        <div class="learn-empty">
-            <Spinner Type="SpinnerType.Border" Color="SpinnerColor.Primary" />
-        </div>
-    }
-    else if (_module == null || _lesson == null)
-    {
-        <div class="learn-empty">
-            <div class="learn-empty__icon"><Icon Name="IconName.FileEarmarkX" /></div>
-            <h2>@Traductor.T("LEARN_LESSON_NOT_FOUND")</h2>
-            <p>@Traductor.T("LEARN_LESSON_NOT_FOUND_BODY")</p>
-            <a class="kmila-btn kmila-btn--accent" href="/learn">@Traductor.T("LEARN_BACK_CATALOG")</a>
-        </div>
-    }
-    else
-    {
-        <article class="lesson-body">
-            @if (_fellBackToEnglish)
-            {
-                @* Lesson doesn't have a translation for the current UI language
-                   — show the English body but make it obvious so the student
-                   isn't confused by the language switch appearing to do nothing. *@
-                <div class="lesson-fallback-banner">
-                    <Icon Name="IconName.Translate" />
-                    <span>@Traductor.T("LEARN_FALLBACK_TO_EN")</span>
-                </div>
-            }
-            @if (!string.IsNullOrEmpty(_body))
-            {
-                @* Rendered via Markdig (UseAdvancedExtensions) — pipe tables,
-                   fenced code blocks, task lists, and ```mermaid diagrams all
-                   render reliably, unlike BlazorBootstrap's regex parser. *@
-                <div class="lesson-markdown">
-                    @MarkdownRenderer.Render(_body)
-                </div>
-            }
-            else
-            {
-                @* Only fires when the body file itself is empty/absent — not
-                   when the (optional) ExecutionPlayer timeline is absent. *@
-                <div class="lesson-missing">
-                    <Icon Name="IconName.ExclamationTriangleFill" />
-                    <span>@Traductor.T("LEARN_LESSON_BODY_MISSING")</span>
-                </div>
-            }
-
-            @if (_timeline != null && _timeline.Steps.Count > 0)
-            {
-                @* Inline ExecutionPlayer — opt-in via Lesson.InlinePlayer in
-                   the manifest. Reuses the Concepts-track component verbatim;
-                   timeline JSON sits alongside the Markdown body at
-                   Learn/{lang}/{moduleId}/{lessonId}.timeline.json. *@
-                <ExecutionPlayer Doc="_timeline" Lang="@_lang" />
-            }
-
-            @if (_gates != null && _gates.Steps.Count > 0)
-            {
-                @* Inline GateAnimator — opt-in via Lesson.GateAnimation in
-                   the manifest. Sidecar at
-                   Learn/{lang}/{moduleId}/{lessonId}.gates.json. Independent
-                   of the ExecutionPlayer so a lesson can carry either or both. *@
-                <GateAnimator Doc="_gates" Lang="@_lang" />
-            }
-            else if (_lesson.GateAnimation)
-            {
-                @* Flag is set in the manifest but the sidecar didn't load
-                   (missing file, malformed JSON, or empty steps). Surface
-                   a banner instead of silently dropping the animation —
-                   author needs to see the breakage to fix it. *@
-                <div class="lesson-missing lesson-missing--soft">
-                    <Icon Name="IconName.ExclamationTriangleFill" />
-                    <span>@Traductor.T("LEARN_GATE_ANIMATION_MISSING")</span>
-                </div>
-            }
-
-            @if (_fsm != null && _fsm.Steps.Count > 0)
-            {
-                @* Inline FsmAnimator — opt-in via Lesson.FsmAnimation in
-                   the manifest. Sidecar at
-                   Learn/{lang}/{moduleId}/{lessonId}.fsm.json. *@
-                <FsmAnimator Doc="_fsm" Lang="@_lang" />
-            }
-            else if (_lesson.FsmAnimation)
-            {
-                <div class="lesson-missing lesson-missing--soft">
-                    <Icon Name="IconName.ExclamationTriangleFill" />
-                    <span>@Traductor.T("LEARN_FSM_ANIMATION_MISSING")</span>
-                </div>
-            }
-
-            @if (_lesson.Sample != null)
-            {
-                <aside class="lesson-sample-cta">
-                    <div class="lesson-sample-cta__icon">
-                        <Icon Name="@(_lesson.Kind == LessonKind.Exercise ? IconName.Wrench : IconName.CodeSlash)" />
-                    </div>
-                    <div class="lesson-sample-cta__body">
-                        <h3>@Traductor.T(_lesson.Kind switch {
-                            LessonKind.Exercise => "LEARN_SAMPLE_FIX_TITLE",
-                            LessonKind.Project  => "LEARN_SAMPLE_PROJECT_TITLE",
-                            _                   => "LEARN_SAMPLE_TRY_TITLE"
-                        })</h3>
-                        <p>@Traductor.T(_lesson.Kind switch {
-                            LessonKind.Exercise => "LEARN_SAMPLE_FIX_BODY",
-                            LessonKind.Project  => "LEARN_SAMPLE_PROJECT_BODY",
-                            _                   => "LEARN_SAMPLE_TRY_BODY"
-                        })</p>
-                    </div>
-                    <KmilaTooltip TextKey="LEARN_OPEN_IN_EDITOR_TIP">
-                        <button type="button" class="kmila-btn kmila-btn--accent lesson-sample-cta__btn"
-                                disabled="@_openingSample"
-                                @onclick="OpenSampleAsync">
-                            @if (_openingSample)
-                            {
-                                <Spinner Type="SpinnerType.Border" Size="SpinnerSize.Small" />
-                            }
-                            else
-                            {
-                                <Icon Name="IconName.BoxArrowUpRight" />
-                            }
-                            <span>@Traductor.T("LEARN_OPEN_IN_EDITOR")</span>
-                        </button>
-                    </KmilaTooltip>
-                </aside>
-            }
-
-            @if (_sources is { Count: > 0 })
-            {
-                @* "Fuentes" — where this lesson's content comes from. Keys on
-                   Lesson.Sources resolve against Data/sources.json; the same
-                   entries appear in the global /sources bibliography. *@
-                <section class="lesson-sources">
-                    <SourcesList Entries="_sources" Heading="@Traductor.T("LESSON_SOURCES_HEADING")" />
-                </section>
-            }
-        </article>
-
-        <footer class="lesson-footer">
-            <KmilaTooltip TextKey="@(_completed ? "LEARN_MARK_INCOMPLETE_TIP" : "LEARN_MARK_COMPLETE_TIP")">
-                <button type="button" data-tour="lesson-complete-btn" class="kmila-btn @(_completed ? "kmila-btn--ghost kmila-btn--primary" : "kmila-btn--success")"
-                        @onclick="ToggleCompletedAsync">
-                    <Icon Name="@(_completed ? IconName.ArrowCounterclockwise : IconName.CheckCircleFill)" />
-                    <span>@Traductor.T(_completed ? "LEARN_MARK_INCOMPLETE" : "LEARN_MARK_COMPLETE")</span>
-                </button>
-            </KmilaTooltip>
-
-            <div class="lesson-footer__nav">
-                @if (_prev != null)
-                {
-                    <a class="lesson-nav-btn lesson-nav-btn--prev" href="@PrevHref()">
-                        <Icon Name="IconName.ArrowLeft" />
-                        <div>
-                            <small>@Traductor.T("LEARN_PREV")</small>
-                            <span>@LocalizedLessonTitle(_prev)</span>
-                        </div>
-                    </a>
-                }
-                else
-                {
-                    <span class="lesson-nav-btn lesson-nav-btn--disabled" aria-hidden="true"></span>
-                }
-
-                @if (_next != null)
-                {
-                    <a class="lesson-nav-btn lesson-nav-btn--next" href="@NextHref()">
-                        <div>
-                            <small>@Traductor.T("LEARN_NEXT")</small>
-                            <span>@LocalizedLessonTitle(_next)</span>
-                        </div>
-                        <Icon Name="IconName.ArrowRight" />
-                    </a>
-                }
-                else
-                {
-                    <span class="lesson-nav-btn lesson-nav-btn--disabled" aria-hidden="true"></span>
-                }
-            </div>
-
-            @if (LessonIndexBuilder.PositionOf(_indexGroups) is { } pos)
-            {
-                <button type="button" class="lesson-footer__index" @onclick="() => _index?.Open()">
-                    <Icon Name="IconName.ListOl" />
-                    <span>@Traductor.T("LESSON_INDEX_JUMP")</span>
-                    <span class="lesson-footer__index-pos" dir="ltr">@pos.Index / @pos.Total</span>
-                </button>
-            }
-        </footer>
-    }
-</section>
+    </ChildContent>
+</LessonFrame>
 
 @code {
     [Parameter] public string ModuleId { get; set; } = string.Empty;
@@ -271,7 +181,6 @@
     private Lesson? _lesson;
     private Lesson? _prev;
     private Lesson? _next;
-    private LessonIndex? _index;
     private List<LessonIndexGroup> _indexGroups = new();
     private string? _body;
     private string? _lessonTitle;
@@ -289,6 +198,39 @@
     /// "showing English translation" banner above the Markdown body.
     /// </summary>
     private bool _fellBackToEnglish;
+
+    /// <summary>The «Try it» sheet is open (below 64em; on wide screens the panel is a column).</summary>
+    private bool _tryOpen;
+
+    /// <summary>The sample as the student left it in «Try it»; null until they change it.</summary>
+    private string? _tryCode;
+
+    /// <summary>The sample's preferred language variant, when the lesson has a sample.</summary>
+    private (Kmila.Frontend.HdlLanguage Language, LessonSampleSource Source)? Sample =>
+        _lesson?.Sample?.ByLanguage.Preferred is { } preferred ? (preferred.Item1, preferred.Item2) : null;
+
+    private bool HasTry => Sample is not null;
+
+    private RenderFragment TryAside => __builder =>
+    {
+        if (Sample is not { } sample) return;
+        <KDrawer Side="bottom" InlineFrom="lg" @bind-Open="_tryOpen" Title="@Traductor.T("LEARN_TRY_TITLE")"
+                 Label="@Traductor.T("LEARN_TRY_TITLE")" Class="lesson-try-drawer" TestId="lesson-try-drawer">
+            <LessonTryPanel FileName="@SampleFileName(sample.Language, sample.Source)"
+                            Code="@(sample.Source.Content ?? string.Empty)"
+                            MonacoLanguage="@sample.Language.MonacoId"
+                            Config="_lesson!.Sample!.Config"
+                            CodeChanged="code => _tryCode = code"
+                            OnOpenInEditor="OpenSampleAsync"
+                            Opening="_openingSample" />
+        </KDrawer>
+    };
+
+    private static string SampleFileName(Kmila.Frontend.HdlLanguage language, LessonSampleSource source) =>
+        string.IsNullOrWhiteSpace(source.FileName) ? "main" + language.PrimaryExtension : source.FileName;
+
+    private LessonLink? Link(Lesson? l) =>
+        l is null || _module is null ? null : new($"/learn/{_module.Id}/{l.Id}", LessonCatalog.Localize(l.Titles, _lang, l.Id));
 
     protected override void OnInitialized()
     {
@@ -330,6 +272,13 @@
             return;
         }
 
+        if (_lesson is null || !string.Equals(_lesson.Id, pair.Value.Lesson.Id, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(_module?.Id, pair.Value.Module.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            // Another lesson: its own sample, closed sheet.
+            _tryCode = null;
+            _tryOpen = false;
+        }
         _module = pair.Value.Module;
         _lesson = pair.Value.Lesson;
         _lessonTitle = LessonCatalog.Localize(_lesson.Titles, _lang, _lesson.Id);
@@ -397,21 +346,20 @@
     }
 
     /// <summary>
-    /// Creates a throw-away project seeded with the lesson's sample source (its
-    /// preferred language variant) and,
-    /// if supplied, a companion simulation config — then navigates to the
-    /// editor with the config marked as pending so Editor.LoadProjectAsync
-    /// auto-applies it on arrival.
+    /// Creates a project with the lesson's sample (its preferred language variant), as the student
+    /// left it in «Try it» when <paramref name="code"/> is given, and the sample's stimulus as a
+    /// configuration, then opens the editor with that configuration pending so
+    /// Editor.LoadProjectAsync applies it on arrival.
     /// </summary>
-    private async Task OpenSampleAsync()
+    private async Task OpenSampleAsync(string? code)
     {
         if (_openingSample || _module == null || _lesson == null || _lesson.Sample == null) return;
-        if (_lesson.Sample.ByLanguage.Preferred is not { } preferred) return;
-        var (sampleLanguage, sampleSource) = preferred;
+        if (Sample is not { } sample) return;
+        var (sampleLanguage, sampleSource) = sample;
         _openingSample = true;
         try
         {
-            var basePath = ResolveProjectsBasePath();
+            var basePath = AppDataRoot.Resolve();
             var rawName = $"{LessonCatalog.Localize(_lesson.Titles, _lang, _lesson.Id)}";
             var name = await FindAvailableNameAsync(rawName);
 
@@ -436,8 +384,8 @@
             var file = new ProjectFile
             {
                 Project = project,
-                FileName = string.IsNullOrWhiteSpace(sampleSource.FileName) ? "main" + sampleLanguage.PrimaryExtension : sampleSource.FileName,
-                Content = sampleSource.Content ?? string.Empty
+                FileName = SampleFileName(sampleLanguage, sampleSource),
+                Content = code ?? sampleSource.Content ?? string.Empty
             };
             if (!await ProjectFiles.CreateAsync(file))
             {
@@ -459,14 +407,7 @@
                 try
                 {
                     var cfgName = $"{name} · Sample config";
-                    var portMoments = _lesson.Sample.Config.Ports.Select(p =>
-                        new PortMomentConfiguration
-                        {
-                            PortName = p.Name,
-                            Values = p.Clock
-                                ? new List<PortMomentValue> { new() { Time = 0, TimeScale = "CLK", Value = "CLOCK" } }
-                                : p.Values.Select(v => new PortMomentValue { Time = v.Time, TimeScale = v.Scale, Value = v.Value }).ToList()
-                        }).ToList();
+                    var portMoments = _lesson.Sample.Config.ToPortMoments();
 
                     var cfg = ConfigurationService.CreateConfiguration(
                         name: cfgName,
@@ -536,15 +477,6 @@
         return $"{baseName} ({DateTime.Now:yyyyMMdd_HHmmss})";
     }
 
-    private static string ResolveProjectsBasePath()
-    {
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-        return Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
-#else
-        return OperatingSystem.IsBrowser() ? "/kmila" : Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "KmilaData");
-#endif
-    }
-
     private void OnLangChanged()
     {
         InvokeAsync(async () =>
@@ -553,11 +485,6 @@
             StateHasChanged();
         });
     }
-
-    private string LocalizedLessonTitle(Lesson l) => LessonCatalog.Localize(l.Titles, _lang, l.Id);
-
-    private string PrevHref() => _prev == null || _module == null ? "/learn" : $"/learn/{_module.Id}/{_prev.Id}";
-    private string NextHref() => _next == null || _module == null ? "/learn" : $"/learn/{_module.Id}/{_next.Id}";
 
     private string LevelLabel(LessonLevel l) => l switch
     {

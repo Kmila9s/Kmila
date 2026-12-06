@@ -6,7 +6,9 @@
 
 Las **formas de onda** son la forma más clara de ver qué hace tu diseño: muestran
 cómo **cambia cada señal con el tiempo**, como en un osciloscopio. Después de
-ejecutar una simulación, abre la pestaña **Formas de onda**.
+simular aparecen en la **línea de tiempo**, abajo del editor (en modo avanzado,
+en su pestaña **Ondas**). En la barra del visor eliges también el **estilo**:
+**Kmila** o **Clásico**, de filas compactas con los buses como hexágonos.
 
 ![El visor de formas de onda con sus partes señaladas](img/kmila_visor_ondas_escritorio.png)
 

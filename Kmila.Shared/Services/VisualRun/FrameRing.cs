@@ -132,6 +132,29 @@ public sealed class FrameRing
 
     private static ulong AbsDiff(ulong a, ulong b) => a > b ? a - b : b - a;
 
+    /// <summary>
+    /// The frame just after (<paramref name="direction"/> &gt; 0) or just before (&lt; 0)
+    /// <paramref name="tick"/> in the ring window: one step of the transport. Ticks are monotonic
+    /// but need not be consecutive, so the step lands on the next frame that was captured. Null
+    /// when there is none in that direction (or the ring is empty).
+    /// </summary>
+    public VisualFrame? Neighbor(ulong tick, int direction)
+    {
+        lock (_gate)
+        {
+            if (_count == 0 || direction == 0) return null;
+            long start = _count < Capacity ? 0 : _head;
+            VisualFrame? before = null;
+            for (long i = 0; i < _count; i++)
+            {
+                var f = _buf[(start + i) % Capacity];
+                if (f.Tick < tick) { before = f; continue; }
+                if (f.Tick > tick) return direction > 0 ? f : before;
+            }
+            return direction > 0 ? null : before;
+        }
+    }
+
     /// <summary>Removes all frames from the ring.</summary>
     public void Clear()
     {

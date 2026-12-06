@@ -1,0 +1,129 @@
+@*
+    SignalSummary (UI1): what the editor knows about one signal or port: its name and direction,
+    its type, its value at the waveform cursor and the processes that read it. The Advanced
+    inspector and the Simple signal card show the same summary. "Read by" lists the processes
+    whose sensitivity list names the signal (the IR exposes no public list of drivers or of
+    the reads inside a body, so "assigned by" is not shown).
+*@
+@implements IDisposable
+@inject SignalCursorBus Cursor
+
+<div class="ed-sig" data-testid="signal-summary">
+    <div class="ed-sig__head">
+        <strong class="k-mono ed-sig__name">@Name</strong>
+        @if (Kind is { } kind)
+        {
+            <span class="ed-pill ed-pill--@kind.ToLowerInvariant()">@kind</span>
+        }
+        @if (CloseLabel is not null)
+        {
+            <button type="button" class="ed-icon-btn ed-sig__close" @onclick="() => OnClose.InvokeAsync()"
+                    aria-label="@CloseLabel" title="@CloseLabel">
+                <Icon Name="IconName.XLg" />
+            </button>
+        }
+    </div>
+    @if (TypeText is { } type)
+    {
+        <p class="ed-sig__type k-mono">@type</p>
+    }
+
+    @if (WaveSignal is { } wave)
+    {
+        <div class="ed-sig__value">
+            <strong class="k-mono">@WaveformViewer.FormatValueAt(wave, Cursor.CursorFs)</strong>
+            <span class="k-mono">@Traductor.T("ED_VALUE_AT_FMT", WaveformData.FormatNs(WaveformData.NsAt(Cursor.CursorFs)))</span>
+        </div>
+        <button type="button" class="ed-link" @onclick="() => OnShowInWaves.InvokeAsync()">
+            <Icon Name="IconName.Activity" /> @Traductor.T("ED_SHOW_IN_WAVES")
+        </button>
+    }
+    else
+    {
+        <p class="ed-hint">@Traductor.T("ED_SIMULATE_TO_SEE")</p>
+    }
+
+    @if (Signal is not null)
+    {
+        <p class="ed-sub">@Traductor.T("ED_READ_BY")</p>
+        @if (Readers.Count == 0)
+        {
+            <p class="ed-hint">@Traductor.T("ED_READ_BY_NONE")</p>
+        }
+        else
+        {
+            <ul class="ed-refs">
+                @foreach (var p in Readers)
+                {
+                    var line = p.SourceLine;
+                    <li>
+                        <button type="button" @onclick="() => OnGoToLine.InvokeAsync(line)" disabled="@(line <= 0)">
+                            <span>@(string.IsNullOrEmpty(p.Label) ? Traductor.T("ED_PROCESS_AT_FMT", line) : p.Label)</span>
+                            <span class="k-mono">@Traductor.T("ED_GO_TO_LINE_FMT", line)</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</div>
+
+@code {
+    /// <summary>The signal or port, by its name in the design.</summary>
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    /// <summary>The design it belongs to (the built top), for its type and readers.</summary>
+    [Parameter] public Interpreter.Ir.IrDesign? Design { get; set; }
+
+    /// <summary>The waveform on show, for its value at the cursor.</summary>
+    [Parameter] public WaveformData? Waveform { get; set; }
+
+    /// <summary>Moves the code editor to a line (a reader process).</summary>
+    [Parameter] public EventCallback<int> OnGoToLine { get; set; }
+
+    /// <summary>Opens the timeline's waves.</summary>
+    [Parameter] public EventCallback OnShowInWaves { get; set; }
+
+    /// <summary>When set, a close button with this label (the signal card).</summary>
+    [Parameter] public string? CloseLabel { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Interpreter.Ir.IrSignal? Signal =>
+        Design?.Objects.FirstOrDefault(s => string.Equals(s.Name, Name, StringComparison.OrdinalIgnoreCase));
+
+    private WaveformSignal? WaveSignal =>
+        Waveform?.Signals.FirstOrDefault(s => string.Equals(s.Name, Name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>IN, OUT, INOUT or INTERNAL, as the waveform labels it.</summary>
+    private string? Kind => Signal is { } s ? WaveformData.PortTypeOf(s) : WaveSignal?.PortType;
+
+    private string? TypeText
+    {
+        get
+        {
+            if (Signal is not { } s) return WaveSignal?.DataType;
+            var (dataType, _, _) = WaveformData.DescribeSignal(s);
+            return s.Range is { } r ? $"{dataType}({r.Left} {(r.Downto ? "downto" : "to")} {r.Right})" : dataType;
+        }
+    }
+
+    private IReadOnlyList<Interpreter.Ir.IrProcess> Readers =>
+        Signal is { } sig && Design is { } d
+            ? d.Processes.Where(p => p.Sensitivity.Contains(sig)).ToList()
+            : [];
+
+    protected override void OnInitialized()
+    {
+        Cursor.OnChange += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Cursor.OnChange -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

@@ -10,30 +10,42 @@ se siente moderno y cómodo.
 
 ![El editor de código con sus partes señaladas](img/kmila_editor_escritorio.png)
 
-1. **Las cuatro superficies del proyecto** — son cuatro formas de ver y trabajar
-   el mismo diseño; cambias entre ellas con las pestañas de arriba:
+1. **La barra del editor** — de izquierda a derecha: **Proyectos › nombre del
+   proyecto** y si está **Guardado** (mientras haya cambios es un botón que
+   guarda); las **vistas** del diseño; los ajustes de la simulación
+   ([Cap. 6](06-simulacion.md)); **Simular** (**F5**) y el menú **⋯** (nuevo
+   archivo, guardar, revisar sintaxis, dividir, exportar e importar el proyecto,
+   detalles del proyecto, control de versiones, atajos de teclado y el modo
+   avanzado). Las vistas son formas de ver y trabajar el mismo diseño:
    - **Código** — el editor de texto VHDL (esta pantalla).
    - **Bloques** — el mismo diseño como bloques arrastrables ([Cap. 5](05-editor-bloques.md)).
-   - **Paso a paso** — reproduce la ejecución instante por instante ([Cap. 12](12-ejecuciones-y-replay.md)).
+   - **Circuito** *(avanzado)* — el esquemático o el flujo de control ([Cap. 8](08-esquematico.md) y [Cap. 9](09-flujo-control.md)).
    - **Visual** — un tablero con LEDs, displays y botones ([Cap. 11](11-runtime-visual.md)).
+
+   A la izquierda está el **árbol** con los archivos del proyecto (en modo
+   avanzado también el diseño: entidades, puertos, señales y procesos); abajo,
+   la **línea de tiempo** con las ondas. En el teléfono, el árbol se abre con el
+   botón de la barra.
 2. **El área de edición** — donde escribes tu VHDL. Incluye **resaltado de
    sintaxis** (colores por tipo de palabra), **números de línea** y un **minimapa**
    a la derecha para moverte por archivos largos.
 3. **Posición del cursor** — indica la **Línea** y **Columna** actuales (útil
    cuando un error menciona «línea 23»).
-4. **Guardar** — recuerda guardar con **Ctrl + S** (**⌘ S** en Mac).
+4. **Guardar** — con **Ctrl + S** (**⌘ S** en Mac) o el botón de la barra
+   mientras haya cambios.
 
 ---
 
 ## Trabajar con varios archivos
 
-Justo debajo de las pestañas de superficie verás las **pestañas de archivo** (por
-ejemplo `main.vhd`). Un proyecto puede tener varios archivos abiertos a la vez;
-haz clic en cada pestaña para cambiar, y en la **✕** para cerrarla. Para crear
-uno nuevo usa **Nuevo archivo** (barra de ejecución) — ver [Cap. 3](03-proyectos.md).
+Arriba del área de edición verás las **pestañas de archivo** (por ejemplo
+`main.vhd`). Un proyecto puede tener varios archivos abiertos a la vez; haz clic
+en cada pestaña para cambiar, y en la **✕** para cerrarla. Para crear uno nuevo
+usa **⋯ › Nuevo archivo** o el botón del árbol de archivos — ver
+[Cap. 3](03-proyectos.md).
 
-> ✅ **Consejo** — Puedes dividir el editor en dos para ver dos archivos lado a
-> lado con el ícono de **dividir** que está junto al indicador de línea/columna.
+> ✅ **Consejo** — Con dos o más archivos abiertos puedes dividir el editor para
+> verlos lado a lado: **⋯ › Dividir editor** (**Ctrl T**).
 
 ---
 
@@ -77,8 +89,9 @@ de compilar**.
 > diseño (coinciden con las herramientas estándar de la industria). En el
 > [Cap. 18](18-solucion-de-problemas.md) traducimos y explicamos los más comunes.
 
-Cuando quieras una revisión completa, usa **Compilar** y revisa la pestaña
-**Salida** — lo vemos en el [Cap. 6](06-simulacion.md).
+Cuando quieras una revisión completa, usa **⋯ › Revisar sintaxis**; los
+errores aparecen en la línea de tiempo (en modo avanzado, en la pestaña
+**Problemas**) — lo vemos en el [Cap. 6](06-simulacion.md).
 
 ---
 

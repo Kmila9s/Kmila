@@ -1,179 +1,113 @@
 @*
-    Logs page — live viewer of every ILogger event routed through
-    InMemoryLoggerProvider. Mirrors the console without needing a terminal,
-    which is especially useful on mobile where there's no console to watch.
-
-    Controls:
-      • Search (substring match, case-insensitive, over message + category)
-      • Level filter — All | Info | Warning | Error
-      • Auto-scroll toggle — jumps to newest on each new entry
-      • Pause — stops updating the UI (log capture still runs in the background)
-      • Clear — wipes the in-memory buffer
-
-    Rendering: the list is capped at 500 displayed rows out of a 2000-entry
-    buffer. Beyond that the DOM gets heavy and blasts re-render time.
+    Registros (UI1-H): live viewer of every ILogger event routed through InMemoryLoggerProvider,
+    the console without a terminal (on a phone there is none). Reached from Ajustes, so its bar
+    leads back there and holds the four actions:
+      • follow the newest (the list keeps its last row in sight while entries arrive);
+      • pause (the screen stops updating; capture keeps running);
+      • export the filtered view; clear the buffer.
+    Below the bar: search (message and category, case-insensitive) and the minimum level.
+    The list shows the last 500 matches of a 2000-entry buffer; the export carries them all.
 *@
 @page "/logs"
 @implements IDisposable
 @inject AppLogStore Store
-@inject Microsoft.JSInterop.IJSRuntime JS
 @inject Kmila.Shared.Services.IExternalLinkOpener Links
 @using Microsoft.Extensions.Logging
 @using Kmila.Shared.Services
 
 <PageTitle>@Traductor.T("NAV_LOGS")</PageTitle>
 
-<section class="logs-page">
+<section class="lgs" data-testid="logs-page">
+    <KPageBar Title="@Traductor.T("NAV_LOGS")" BackHref="/settings" BackLabel="@Traductor.T("NAV_SETTINGS")"
+              Class="lgs-bar" TestId="logs-bar">
+        <Meta>
+            <span class="lesson-chip" dir="ltr" data-testid="logs-count">@_filtered.Count / @_snapshot.Count</span>
+        </Meta>
+        <ChildContent>
+            <button type="button" class="ed-icon-btn lgs__toggle" aria-pressed="@(_autoScroll ? "true" : "false")"
+                    @onclick="ToggleAutoScroll" title="@Traductor.T("LOGS_AUTOSCROLL")" aria-label="@Traductor.T("LOGS_AUTOSCROLL")"
+                    data-testid="logs-autoscroll">
+                <Icon Name="IconName.ArrowDownSquare" />
+            </button>
+            <button type="button" class="ed-icon-btn lgs__toggle" aria-pressed="@(_paused ? "true" : "false")"
+                    @onclick="TogglePause" title="@Traductor.T(_paused ? "LOGS_RESUME" : "LOGS_PAUSE")" aria-label="@Traductor.T("LOGS_PAUSE")"
+                    data-testid="logs-pause">
+                <Icon Name="@(_paused ? IconName.PlayFill : IconName.PauseFill)" />
+            </button>
+            <button type="button" class="ed-icon-btn" @onclick="ExportLogsAsync" disabled="@(_filtered.Count == 0)"
+                    title="@Traductor.T("LOGS_EXPORT")" aria-label="@Traductor.T("LOGS_EXPORT")" data-testid="logs-export">
+                <Icon Name="IconName.Download" />
+            </button>
+            <button type="button" class="ed-icon-btn lgs__clear" @onclick="Clear" disabled="@(_snapshot.Count == 0)"
+                    title="@Traductor.T("LOGS_CLEAR")" aria-label="@Traductor.T("LOGS_CLEAR")" data-testid="logs-clear">
+                <Icon Name="IconName.Trash" />
+            </button>
+        </ChildContent>
+    </KPageBar>
 
-    <header class="logs-page__header">
-        <div class="logs-page__titles">
-            <span class="home-section__eyebrow">@Traductor.T("LOGS_EYEBROW")</span>
-            <h1 class="logs-page__title">
-                @Traductor.T("NAV_LOGS")
-                <span class="logs-page__count">@_filtered.Count / @_snapshot.Count</span>
-            </h1>
-            <small class="logs-page__untranslated-note">
-                @Traductor.T("LOGS_UNTRANSLATED_NOTE")
-            </small>
-        </div>
-
-        @* slot/page-header-tools v2 — filter shelf (search + level select integrated
-           into one tall bordered container) + separate actions cluster on the right.
-           Stops the search input from feeling pinched against 32 px buttons. *@
-        <div class="logs-page__tools kmila-slot-header-tools">
-            <div class="kmila-slot-header-tools__filter">
-                <label class="projects-search logs-page__search">
-                    <Icon Name="IconName.Search" />
-                    <input type="search"
-                           class="form-control"
-                           placeholder="@Traductor.T("LOGS_SEARCH_PLACEHOLDER")"
-                           aria-label="@Traductor.T("LOGS_SEARCH_PLACEHOLDER")"
-                           @bind="_filter"
-                           @bind:event="oninput" />
-                    @if (!string.IsNullOrEmpty(_filter))
-                    {
-                        <KmilaTooltip TextKey="LOGS_CLEAR_FILTER_TIP">
-                            <button type="button" class="projects-search__clear"
-                                    @onclick="() => _filter = string.Empty">
-                                <Icon Name="IconName.X" />
-                            </button>
-                        </KmilaTooltip>
-                    }
-                </label>
-
-                <span class="kmila-slot-header-tools__filter-divider" aria-hidden="true"></span>
-
-                <select class="form-select form-select-sm logs-page__level"
-                        value="@_levelFilter"
-                        @onchange="OnLevelChanged"
-                        aria-label="@Traductor.T("LOGS_LEVEL_FILTER")">
-                    <option value="all">@Traductor.T("LOGS_LEVEL_ALL")</option>
-                    <option value="info">@Traductor.T("LOGS_LEVEL_INFO")+</option>
-                    <option value="warning">@Traductor.T("LOGS_LEVEL_WARN")+</option>
-                    <option value="error">@Traductor.T("LOGS_LEVEL_ERROR")+</option>
-                </select>
-            </div>
-
-            <div class="kmila-slot-header-tools__actions">
-                <KmilaTooltip TextKey="LOGS_AUTOSCROLL">
-                    <button type="button"
-                            class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm logs-page__toggle @(_autoScroll ? "is-active" : "")"
-                            @onclick="() => _autoScroll = !_autoScroll"
-                            aria-label="@Traductor.T("LOGS_AUTOSCROLL")">
-                        <Icon Name="IconName.ArrowDownSquare" />
+    <div class="lgs__tools" role="group" aria-label="@Traductor.T("CATALOG_FILTERS_LABEL")">
+        <label class="learn-hero__search lgs__search">
+            <Icon Name="IconName.Search" />
+            <input type="search" class="form-control" placeholder="@Traductor.T("LOGS_SEARCH_PLACEHOLDER")"
+                   aria-label="@Traductor.T("LOGS_SEARCH_PLACEHOLDER")" @bind="_filter" @bind:event="oninput" @bind:after="Refilter"
+                   data-testid="logs-search" />
+            @if (!string.IsNullOrEmpty(_filter))
+            {
+                <KmilaTooltip TextKey="LOGS_CLEAR_FILTER_TIP">
+                    <button type="button" class="learn-hero__search-clear" @onclick="ClearFilter" aria-label="@Traductor.T("COMMON_CLEAR")">
+                        <Icon Name="IconName.XLg" />
                     </button>
                 </KmilaTooltip>
-
-                <KmilaTooltip TextKey="@(_paused ? "LOGS_RESUME" : "LOGS_PAUSE")">
-                    <button type="button"
-                            class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm logs-page__toggle @(_paused ? "is-active" : "")"
-                            @onclick="() => _paused = !_paused"
-                            aria-label="@Traductor.T(_paused ? "LOGS_RESUME" : "LOGS_PAUSE")">
-                        <Icon Name="@(_paused ? IconName.PlayFill : IconName.PauseFill)" />
-                    </button>
-                </KmilaTooltip>
-
-                <KmilaTooltip TextKey="LOGS_EXPORT">
-                    <button type="button"
-                            data-tour="logs-export"
-                            class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                            @onclick="ExportLogsAsync"
-                            disabled="@(_filtered.Count == 0)"
-                            aria-label="@Traductor.T("LOGS_EXPORT")">
-                        <Icon Name="IconName.Download" />
-                    </button>
-                </KmilaTooltip>
-
-                <KmilaTooltip TextKey="LOGS_CLEAR">
-                    <button type="button"
-                            data-tour="logs-clear"
-                            class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--danger kmila-btn-icon--sm"
-                            @onclick="Store.Clear"
-                            aria-label="@Traductor.T("LOGS_CLEAR")">
-                        <Icon Name="IconName.Trash" />
-                    </button>
-                </KmilaTooltip>
-            </div>
-        </div>
-    </header>
+            }
+        </label>
+        <KSegmented TValue="string" Options="LevelOptions" Value="_levelFilter" ValueChanged="SetLevel"
+                    AsRadio="true" Class="k-seg--wrap" Label="@Traductor.T("LOGS_LEVEL_FILTER")" TestId="logs-level" />
+    </div>
+    <p class="lgs__note">@Traductor.T("LOGS_UNTRANSLATED_NOTE")</p>
 
     @if (_filtered.Count == 0)
     {
-        <div class="logs-page__empty">
-            <div class="projects-empty__icon"><Icon Name="IconName.TerminalFill" /></div>
-            @if (_snapshot.Count == 0)
-            {
-                <h2>@Traductor.T("LOGS_EMPTY_TITLE")</h2>
-                <p>@Traductor.T("LOGS_EMPTY_BODY")</p>
-            }
-            else
-            {
-                <h2>@Traductor.T("LOGS_NO_MATCH_TITLE")</h2>
-                <p>@Traductor.T("LOGS_NO_MATCH_BODY")</p>
-            }
-        </div>
+        <KEmptyState Icon="IconName.TerminalFill" TestId="logs-empty"
+                     Title="@Traductor.T(_snapshot.Count == 0 ? "LOGS_EMPTY_TITLE" : "LOGS_NO_MATCH_TITLE")">
+            @Traductor.T(_snapshot.Count == 0 ? "LOGS_EMPTY_BODY" : "LOGS_NO_MATCH_BODY")
+        </KEmptyState>
     }
     else
     {
-        <ol class="logs-page__list" role="log" aria-live="polite" aria-relevant="additions">
-            @foreach (var e in _filtered.TakeLast(500))
+        <ol class="lgs__list" @ref="_list" role="log" aria-live="polite" aria-relevant="additions" data-testid="logs-list">
+            @foreach (var e in _filtered.TakeLast(MaxRows))
             {
                 var variant = LevelVariant(e.Level);
-                <li class="output-row output-row--@variant">
+                <li class="output-row output-row--@variant lgs-row">
                     <span class="output-row__time">@e.Timestamp.ToString("HH:mm:ss.fff")</span>
                     <span class="output-row__icon"><Icon Name="@LevelIcon(e.Level)" /></span>
-                    <span class="logs-row__body">
-                        <span class="logs-row__category">@ShortenCategory(e.Category)</span>
+                    <span class="lgs-row__body">
+                        <span class="lgs-row__category">@ShortenCategory(e.Category)</span>
                         <span class="output-row__msg">@ShortenMessage(e.Message)</span>
                         @if (!string.IsNullOrEmpty(e.Exception))
                         {
-                            <pre class="logs-row__exception">@e.Exception</pre>
+                            <pre class="lgs-row__exception">@e.Exception</pre>
                         }
                     </span>
-                    @* Per-entry Report button — only on Error / Critical rows.
-                       Opens a pre-filled GitHub issue with the log context.
-                       Students stop having to manually copy-paste the
-                       stacktrace when something breaks. *@
+                    @* An error row can be reported as it is: a prefilled GitHub issue or the Kmila site's form. *@
                     @if (e.Level >= Microsoft.Extensions.Logging.LogLevel.Error)
                     {
-                        <KmilaTooltip TextKey="LOGS_REPORT_THIS">
-                            <button type="button"
-                                    class="logs-row__report kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                    aria-label="@Traductor.T("LOGS_REPORT_THIS")"
-                                    @onclick="() => ReportEntryAsync(e)">
-                                <Icon Name="IconName.FlagFill" />
-                                <span>@Traductor.T("LOGS_REPORT_SHORT")</span>
-                            </button>
-                        </KmilaTooltip>
-                        <KmilaTooltip TextKey="LOGS_REPORT_KMILA">
-                            <button type="button"
-                                    class="logs-row__report kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                    aria-label="@Traductor.T("LOGS_REPORT_KMILA")"
-                                    @onclick="() => ReportEntryToKmilaAsync(e)">
-                                <Icon Name="IconName.Globe" />
-                                <span>@Traductor.T("LOGS_REPORT_KMILA_SHORT")</span>
-                            </button>
-                        </KmilaTooltip>
+                        <span class="lgs-row__report">
+                            <KmilaTooltip TextKey="LOGS_REPORT_THIS">
+                                <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
+                                        aria-label="@Traductor.T("LOGS_REPORT_THIS")" @onclick="() => ReportEntryAsync(e)">
+                                    <Icon Name="IconName.FlagFill" />
+                                    <span>@Traductor.T("LOGS_REPORT_SHORT")</span>
+                                </button>
+                            </KmilaTooltip>
+                            <KmilaTooltip TextKey="LOGS_REPORT_KMILA">
+                                <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
+                                        aria-label="@Traductor.T("LOGS_REPORT_KMILA")" @onclick="() => ReportEntryToKmilaAsync(e)">
+                                    <Icon Name="IconName.Globe" />
+                                    <span>@Traductor.T("LOGS_REPORT_KMILA_SHORT")</span>
+                                </button>
+                            </KmilaTooltip>
+                        </span>
                     }
                 </li>
             }
@@ -182,12 +116,26 @@
 </section>
 
 @code {
+    /// <summary>Rows on screen at most: beyond this the DOM grows heavy and re-rendering slows.</summary>
+    private const int MaxRows = 500;
+
     private IReadOnlyList<AppLogEntry> _snapshot = Array.Empty<AppLogEntry>();
     private List<AppLogEntry> _filtered = new();
     private string _filter = "";
     private string _levelFilter = "all";
     private bool _autoScroll = true;
     private bool _paused;
+    private ElementReference _list;
+    /// <summary>The newest entry the list was last scrolled to, so it follows only when something arrived.</summary>
+    private AppLogEntry? _followed;
+
+    private IReadOnlyList<KOption<string>> LevelOptions =>
+    [
+        new("all", Traductor.T("LOGS_LEVEL_ALL"), TestId: "logs-level-all"),
+        new("info", Traductor.T("LOGS_LEVEL_INFO") + "+", IconName.InfoCircleFill, "logs-level-info"),
+        new("warning", Traductor.T("LOGS_LEVEL_WARN") + "+", IconName.ExclamationTriangleFill, "logs-level-warning"),
+        new("error", Traductor.T("LOGS_LEVEL_ERROR") + "+", IconName.XCircleFill, "logs-level-error"),
+    ];
 
     protected override void OnInitialized()
     {
@@ -211,7 +159,16 @@
     private void RebuildSnapshot()
     {
         _snapshot = Store.Snapshot();
-        _filtered = _snapshot.Where(Matches).ToList();
+        Refilter();
+    }
+
+    /// <summary>Applies the search and the level to the entries on screen (while paused, to the paused ones).</summary>
+    private void Refilter() => _filtered = _snapshot.Where(Matches).ToList();
+
+    private void Clear()
+    {
+        Store.Clear();
+        RebuildSnapshot(); // also while paused: clearing is asked for, not an update
     }
 
     /// <summary>Filters by message/category substring + minimum level.</summary>
@@ -231,10 +188,38 @@
             || e.Category.Contains(_filter, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void OnLevelChanged(ChangeEventArgs e)
+    private void SetLevel(string level)
     {
-        _levelFilter = e.Value?.ToString() ?? "all";
-        RebuildSnapshot();
+        _levelFilter = level;
+        Refilter();
+    }
+
+    private void ClearFilter()
+    {
+        _filter = string.Empty;
+        Refilter();
+    }
+
+    private void ToggleAutoScroll()
+    {
+        _autoScroll = !_autoScroll;
+        _followed = null; // turning it on jumps to the newest at once
+    }
+
+    private void TogglePause()
+    {
+        _paused = !_paused;
+        if (!_paused) RebuildSnapshot(); // catch up with what arrived while paused
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Follow the newest: scroll only when a new last entry is on screen, so reading older rows
+        // is not interrupted by a re-render that brought nothing new.
+        var last = _filtered.Count > 0 ? _filtered[^1] : null;
+        if (!_autoScroll || last is null || ReferenceEquals(last, _followed) || _list.Context is null) return;
+        _followed = last;
+        await SafeJs.TryInvokeVoidAsync("kmilaUi.scrollToEnd", _list);
     }
 
     // -----
@@ -359,16 +344,7 @@
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var result = await Export.SaveTextAsync(ExportCategory.Logs,
             $"kmila-app-{stamp}.log", "text/plain", sb.ToString());
-        if (result.Saved)
-        {
-            var msg = result.Path != null ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path) : Traductor.T("OUTPUT_LOG_DOWNLOADED");
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Success));
-        }
-        else
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                result.Error ?? Traductor.T("COMMON_EXPORT_FAILED"), ToastType.Danger));
-        }
+        ToastService.Exported(Traductor, result, Traductor.T("OUTPUT_LOG_DOWNLOADED"), Traductor.T("COMMON_EXPORT_FAILED"));
     }
 
     public void Dispose()

@@ -21,11 +21,11 @@ aplicación**; solo cambia la forma de abrirla. Elige la que mejor se adapte a t
 Es la versión nativa para **Windows, macOS, Android, iPhone/iPad**. Se instala
 como cualquier otra aplicación.
 
-1. Entra al sitio oficial de Kmila (botón **«Sitio web»** de la pantalla de
-   inicio) y abre la sección de **descargas**.
+1. Entra al sitio oficial de Kmila (botón **«Sitio web»** en **Ajustes ›
+   Acerca de**) y abre la sección de **descargas**.
 2. Descarga el instalador que corresponda a tu sistema.
-3. Instálalo y ábrelo. La primera vez verás la **pantalla de inicio** con un
-   recorrido guiado de bienvenida.
+3. Instálalo y ábrelo. La primera vez verás la **pantalla de inicio** con la
+   bienvenida y tres pasos para empezar.
 
 > ✅ **Consejo** — En macOS la app añade un menú **Archivo ▸ Guardar (⌘S)**
 > para guardar tu trabajo con el atajo de siempre.
@@ -76,28 +76,29 @@ kmila sim --top-file mi_diseno.vhdl --duration 200ns
 
 ---
 
-## Tu primera vez en Kmila (recorrido de 2 minutos)
+## Tu primera vez en Kmila
 
-Al abrir Kmila llegas a la **pantalla de inicio**. Desde aquí tienes todo a la
-mano:
+Al abrir Kmila llegas a la **pantalla de inicio**:
 
 ![Pantalla de inicio de Kmila](img/kmila_inicio_escritorio.png)
 
-- A la **izquierda**, la barra de navegación con tus secciones (Proyectos,
-  Aprender, Práctica, Conceptos, Configuración…).
-- En el **centro**, una presentación de la herramienta y accesos rápidos: **Ir
-  a Proyectos**, **Aprender**, el **repositorio de GitHub** y el **Sitio web**.
-- Más abajo, un resumen de las **características principales** (visualización de
-  señales, modo sin conexión, función «pre-laboratorio», accesibilidad…).
+- A la **izquierda**, el **riel** con las secciones: Inicio, Proyectos,
+  Aprender y Práctica, y abajo Ajustes y tu cuenta. En el teléfono es la barra
+  de abajo ([Cap. 2](02-interfaz-general.md)).
+- Mientras no tengas proyectos, el inicio te da la **bienvenida** con tres
+  pasos (**Escribe**, **Simula**, **Pruébalo**) y tres caminos: **Crear un
+  proyecto nuevo**, **Abrir un ejemplo** o **Aprender desde cero**.
+- Cuando ya tienes proyectos, el inicio te ofrece **continuar** el último (con
+  un resumen de su última simulación) y la lista de **recientes**; muévete con
+  ↑ ↓ y abre con Enter.
 
-**Para empezar a trabajar**, haz clic en **«Ir a Proyectos»** y sigue con el
-[Capítulo 3](03-proyectos.md), donde creamos tu primer proyecto. Si prefieres
-aprender VHDL desde cero con lecciones guiadas, ve directo al
-[Capítulo 14](14-aprender-practica-conceptos.md).
+**Para empezar a trabajar**, pulsa **«Crear un proyecto nuevo»** y sigue con el
+[Capítulo 3](03-proyectos.md). Si prefieres aprender VHDL desde cero con
+lecciones guiadas, ve directo al [Capítulo 14](14-aprender-practica-conceptos.md).
 
-> ✅ **Consejo** — La primera vez aparece un **recorrido de bienvenida** que
-> resalta los botones importantes. Puedes volver a verlo cuando quieras desde
-> **Configuración ▸ Apariencia ▸ Repetir tutoriales**.
+> ✅ **Consejo** — En algunos lugares aparece una **sugerencia** que explica
+> algo en su sitio. Ciérrala con la **×**; si quieres volver a verlas, ve a
+> **Ajustes › Sugerencias › Mostrar de nuevo**.
 
 ---
 

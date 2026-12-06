@@ -4,7 +4,14 @@
 @implements IDisposable
 @inject SimulationParameters Sim
 @inject BuildLog Log
-@inject EditorDockState DockState
+@inject EditorUiState UiState
+@inject UiModeState Mode
+@inject EditorSelection Selection
+@inject ProblemsList Problems
+@inject ThemeState Theme
+@inject SimulationConfigurations Configs
+@inject ProjectBundleExport BundleExport
+@inject SimulationControl SimControl
 @inject Kmila.Shared.Services.RecentProjectsTracker Recent
 @inject Kmila.Shared.Services.SimulationSnapshotStore Snapshots
 @inject Kmila.Shared.Services.EditorSessionStore Sessions
@@ -14,516 +21,259 @@
 @inject Kmila.Shared.Repositories.JSONFileReader JsonReader
 <PageTitle>@string.Format(Traductor.T("EDITOR_PAGE_TITLE"), _project?.Name ?? string.Empty)</PageTitle>
 @*
-    The outer `<section class="editor-page">` wraps the route unconditionally
-    so the `.content:has(.editor-page)` CSS rule (in app.css) can activate
-    immediately on navigation, not only after the async project load finishes.
-    Without this, the workbench would briefly inherit the 1440px content cap
-    until the project record hydrated — visible as a layout jump.
+    The editor of «B · Estudio» (UI1): a bar (EditorTopBar), the design tree, the canvas with its
+    four views (Code, Blocks, Circuit in Advanced, Visual), the inspector (Advanced) and the
+    timeline. The outer section wraps the route unconditionally so the
+    `.content:has(> .ed)` rule (editor.css) applies from the first render, before the
+    project record loads, and the workbench never inherits the content's width cap.
 *@
-<section class="editor-page">
+<section class="ed">
 @if (_projectId != -1 && _project != null)
 {
+    <EditorTopBar ProjectId="_projectId" ProjectName="@_project.Name" Dirty="_hasUnsavedChanges"
+                  IsSplit="IsSplit" CanSplit="@(_pane.Tabs.Count >= 2)" StaleView="StaleView"
+                  CanExportWaves="CanExportWaves"
+                  OnViewChanged="SwitchViewAsync" OnRun="OnRunRequested" OnCheck="OnBuildRequested"
+                  OnSave="OnSaveFile" OnNewFile="ShowCreateFileModalAsync" OnToggleSplit="ToggleSplitAsync"
+                  OnPickFpga="OpenFpgaPickerAsync" OnExportVcd="ExportVcdAsync" OnExportImage="ExportImageAsync"
+                  OnShortcuts="() => _shortcutsOpen = true"
+                  OnProjectDetails="() => _detailsOpen = true" OnExportProject="ExportProjectAsync"
+                  OnImportProject="() => _importOpen = true" />
 
-        @* ---------- Workbench: editor + action rail ---------- *@
-        <div class="editor-workbench">
+    <div class="ed-main">
+        <DesignTree Designs="ScopedDesigns" Top="@BuiltDesign?.Ir" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
+                    Waveform="_waveformData" OnGoToLine="GoToLineAsync">
+            <Files>
+                <FilesCard @ref="_filesCard"
+                           OnProjectFileClicked="OnProjectFileOpened"
+                           OnProjectFileRemoved="OnFileRemoved"
+                           OnNewFileRequested="ShowCreateFileInAsync"
+                           OnEntryPointChanged="OnEntryPointChangedAsync"
+                           Project="_project" />
+            </Files>
+        </DesignTree>
 
-            @* Phase B+ (follow-up): editor-card tab strip. Splits the
-               workbench between the source-code view and a Step Replay
-               view so the debug surface lives next to the editor rather
-               than crammed into the bottom dock. Tabs are always present
-               (Replay reads as "disabled" until a sim has run / is
-               running, but the tab strip itself is constant so the user
-               always sees the choice). *@
-            <div class="editor-workbench__view-tabs" role="tablist"
-                 aria-label="@Traductor.T("EDITOR_VIEW_SWITCH")">
-                <KmilaTooltip TextKey="EDITOR_VIEW_CODE_TIP" Placement="Bottom">
-                <button type="button"
-                        class="kmila-btn-tab @(_editorCardTab == EditorCardTab.Code ? "is-active" : "")"
-                        role="tab" aria-selected="@(_editorCardTab == EditorCardTab.Code ? "true" : "false")"
-                        @onclick="() => SwitchEditorCardTabAsync(EditorCardTab.Code)">
-                    <Icon Name="IconName.Code" />
-                    <span>@Traductor.T("EDITOR_VIEW_CODE")</span>
-                    @if (_editorSyncMode == EditorSyncMode.Manual && _crossEditorSyncDirty
-                         && _editorCardTab != EditorCardTab.Code)
+        <section class="ed-canvas" aria-label="@Traductor.T("EDITOR_VIEW_SWITCH")">
+            @* Code: one or two panes, each with its tab strip and Monaco. Hidden (not unmounted)
+               on the other views, so Monaco keeps its cursor, scroll and breakpoints. A click in a
+               pane focuses it: new files open there. *@
+            <div class="ed-view ed-view--code" hidden="@(UiState.View != EditorView.Code)">
+                <div class="ed-panes @(IsSplit ? "is-split" : "")">
+                    @for (int p = 0; p < _panes.Count; p++)
                     {
-                        <span class="editor-workbench__view-tab-badge editor-workbench__view-tab-badge--stale"
-                              title="@Traductor.T("EDITOR_SYNC_PENDING_HINT")">●</span>
-                    }
-                </button>
-                </KmilaTooltip>
-                <KmilaTooltip TextKey="EDITOR_VIEW_BLOCKS_TIP" Placement="Bottom">
-                <button type="button"
-                        class="kmila-btn-tab @(_editorCardTab == EditorCardTab.Blocks ? "is-active" : "")"
-                        role="tab" aria-selected="@(_editorCardTab == EditorCardTab.Blocks ? "true" : "false")"
-                        @onclick="() => SwitchEditorCardTabAsync(EditorCardTab.Blocks)">
-                    <Icon Name="IconName.PuzzleFill" />
-                    <span>@Traductor.T("EDITOR_VIEW_BLOCKS")</span>
-                    @if (_editorSyncMode == EditorSyncMode.Manual && _crossEditorSyncDirty
-                         && _editorCardTab != EditorCardTab.Blocks)
-                    {
-                        <span class="editor-workbench__view-tab-badge editor-workbench__view-tab-badge--stale"
-                              title="@Traductor.T("EDITOR_SYNC_PENDING_HINT")">●</span>
-                    }
-                </button>
-                </KmilaTooltip>
-                <KmilaTooltip TextKey="EDITOR_VIEW_REPLAY_TIP" Placement="Bottom">
-                <button type="button"
-                        class="kmila-btn-tab @(_editorCardTab == EditorCardTab.Replay ? "is-active" : "")"
-                        role="tab" aria-selected="@(_editorCardTab == EditorCardTab.Replay ? "true" : "false")"
-                        disabled="@(!Replay.IsLiveActive && Replay.Current == null)"
-                        @onclick="() => SwitchEditorCardTabAsync(EditorCardTab.Replay)">
-                    <Icon Name="IconName.PlayCircle" />
-                    <span>@Traductor.T("EDITOR_VIEW_REPLAY")</span>
-                    @if (Replay.IsLiveActive)
-                    {
-                        <span class="editor-workbench__view-tab-badge @(Replay.IsLivePaused ? "editor-workbench__view-tab-badge--paused" : "editor-workbench__view-tab-badge--live")">
-                            @(Replay.IsLivePaused ? "⏸" : "●")
-                        </span>
-                    }
-                </button>
-                </KmilaTooltip>
-                @* Phase 2 (2026-06-26): the Visual canvas joins Code / Blocks /
-                   Replay as a sibling tab. In MAUI native there's no address
-                   bar, so /visual/{id} was unreachable; this is now the
-                   primary entry point on both targets. The underlying
-                   <VisualPanel> is the same component the /visual route
-                   renders, just with EmbeddedMode=true so its header bar is
-                   suppressed (the editor's breadcrumb + tab row stand in). *@
-                <KmilaTooltip TextKey="EDITOR_VIEW_VISUAL_TIP" Placement="Bottom">
-                <button type="button"
-                        class="kmila-btn-tab @(_editorCardTab == EditorCardTab.Visual ? "is-active" : "")"
-                        role="tab" aria-selected="@(_editorCardTab == EditorCardTab.Visual ? "true" : "false")"
-                        @onclick="() => SwitchEditorCardTabAsync(EditorCardTab.Visual)">
-                    <Icon Name="IconName.Cpu" />
-                    <span>@Traductor.T("EDITOR_VIEW_VISUAL")</span>
-                </button>
-                </KmilaTooltip>
-            </div>
+                        var paneIdx = p;
+                        var pane = _panes[paneIdx];
+                        var paneIsFocused = paneIdx == _focusedPaneIndex;
+                        var paneIsMarkdown = pane.ActiveTab?.IsMarkdown ?? false;
 
-            @* Code view — existing workbench header + pane(s). Hidden via
-               CSS (not unmounted) when the Replay tab is active so Monaco
-               keeps its breakpoint glyphs / cursor / scroll across
-               tab switches. *@
-            <div class="editor-workbench__view editor-workbench__view--code"
-                 style="@(_editorCardTab == EditorCardTab.Code ? "" : "display:none")">
+                        @* @key anchors the diff to the pane, so unsplitting gives pane A the space back. *@
+                        <section @key="paneIdx"
+                                 class="editor-pane @(paneIsFocused ? "is-focused" : "")"
+                                 @onclick="() => SetFocusedPane(paneIdx)">
 
-            @* File info bar on top of the editor — reflects the FOCUSED
-               pane's active tab via the compatibility shims. The Split
-               toggle lives at the right end of the status block; only
-               visible on wide-enough viewports (CSS-driven). *@
-            <header class="editor-workbench__header">
-                <div class="editor-file-info">
-                    @if (_hasUnsavedChanges)
-                    {
-                        <span class="editor-unsaved" title="@Traductor.T("EDITOR_UNSAVED")" aria-label="@Traductor.T("EDITOR_UNSAVED")"></span>
-                    }
-                    <Icon Name="@FileTypes.Of(_openedFile?.FileName).Icon" Class="editor-file-icon" />
-                    <span class="editor-file-name @(_openedFile is null ? "editor-file-name--empty" : "")"
-                          title="@(_openedFile?.FileName ?? Traductor.T("EDITOR_NO_FILE"))">
-                        @(_openedFile?.FileName ?? Traductor.T("EDITOR_NO_FILE"))
-                    </span>
-                    @if (_openedFile is not null)
-                    {
-                        <span class="editor-lang-chip">@_currentLanguage</span>
+                            <EditorTabStrip Tabs="pane.Tabs"
+                                            ActiveIndex="pane.ActiveIndex"
+                                            PaneIndex="paneIdx"
+                                            OnTabSelect="@((int idx) => ActivateTabAsync(idx, paneIdx))"
+                                            OnTabClose="@((int idx) => CloseTabAsync(idx, paneIdx))"
+                                            OnTabMove="HandleTabMoveAsync" />
+
+                            @if (paneIsMarkdown)
+                            {
+                                <div class="editor-split">
+                                    <div class="editor-split__pane">
+                                        <div class="editor-split__header">
+                                            <Icon Name="IconName.Eye" />
+                                            <span>@Traductor.T("EDITOR_MD_PREVIEW")</span>
+                                        </div>
+                                        <div class="editor-markdown">
+                                            @Kmila.Shared.Services.MarkdownRenderer.Render(pane.ActiveTab?.MarkdownPreview ?? string.Empty)
+                                        </div>
+                                    </div>
+                                    <div class="editor-split__pane">
+                                        <div class="editor-split__header">
+                                            <Icon Name="IconName.Code" />
+                                            <span>@Traductor.T("EDITOR_MD_SOURCE")</span>
+                                        </div>
+                                        <StandaloneCodeEditor @ref="pane.Monaco"
+                                            CssClass="editor-monaco"
+                                            ConstructionOptions="EditorConstructionOptions"
+                                            OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
+                                            OnDidChangeCursorPosition="OnCursorPositionChanged"
+                                            OnDidChangeModelContent="OnModelContentChanged"
+                                            OnKeyDown="OnEditorKeyDown" />
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <StandaloneCodeEditor @ref="pane.Monaco"
+                                    CssClass="editor-monaco"
+                                    ConstructionOptions="EditorConstructionOptions"
+                                    OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
+                                    OnDidChangeCursorPosition="OnCursorPositionChanged"
+                                    OnDidChangeModelContent="OnModelContentChanged"
+                                    OnKeyDown="OnEditorKeyDown" />
+                            }
+                        </section>
                     }
                 </div>
-
-                <div class="editor-status">
-                    @* `dir="ltr"` keeps the "Ln 1 · Col 1" pair reading L→R
-                       inside RTL languages — without it AR locale flips it to
-                       "1 سطر · 1 عمود" with the digits visually preceding the
-                       labels, which is confusing at a glance. *@
-                    <span class="editor-position" dir="ltr">
-                        @Traductor.T("EDITOR_LINE_ABBR") @_cursorLine · @Traductor.T("EDITOR_COL_ABBR") @_cursorColumn
-                    </span>
-                    @* Split toggle. Disabled when NOT split and the focused
-                       pane has fewer than 2 files: splitting MOVES the active
-                       file to a new pane, so with a single file there'd be
-                       nothing left in the original (and nothing to compare). *@
-                    <KmilaTooltip TextKey="@(IsSplit ? "EDITOR_SPLIT_OFF" : "EDITOR_SPLIT_ON")">
-                        <button type="button"
-                                class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm editor-split-toggle"
-                                @onclick="ToggleSplitAsync"
-                                disabled="@(!IsSplit && _pane.Tabs.Count < 2)"
-                                aria-label="@Traductor.T(IsSplit ? "EDITOR_SPLIT_OFF" : "EDITOR_SPLIT_ON")"
-                                aria-pressed="@IsSplit">
-                            <Icon Name="@(IsSplit ? IconName.Square : IconName.LayoutSplit)" />
-                        </button>
-                    </KmilaTooltip>
-                    <KeyboardShortcutsHelp />
-                </div>
-            </header>
-
-            @* Body: one or two side-by-side panes, each with its own tab
-               strip + Monaco. Each pane's frame catches click events to
-               update the focused-pane index — that's what decides where
-               new files open and which pane the workbench header reads
-               off. *@
-            <div class="editor-workbench__body editor-workbench__body--panes @(IsSplit ? "is-split" : "")">
-                @for (int p = 0; p < _panes.Count; p++)
+                @* `dir="ltr"` keeps "Ln 1 · Col 1" reading left to right in Arabic. *@
+                @if (_openedFile is not null)
                 {
-                    var paneIdx = p;
-                    var pane = _panes[paneIdx];
-                    var paneIsFocused = paneIdx == _focusedPaneIndex;
-                    var paneIsMarkdown = pane.ActiveTab?.IsMarkdown ?? false;
-
-                    @* @key keeps Blazor's diff anchored to the pane
-                       identity rather than position. Without it, when
-                       pane B is removed (unsplit), Blazor sometimes
-                       keeps the second <section> stale and pane A
-                       doesn't reclaim the space. *@
-                    <section @key="paneIdx"
-                             class="editor-pane @(paneIsFocused ? "is-focused" : "")"
-                             @onclick="() => SetFocusedPane(paneIdx)">
-
-                        <EditorTabStrip Tabs="pane.Tabs"
-                                        ActiveIndex="pane.ActiveIndex"
-                                        PaneIndex="paneIdx"
-                                        OnTabSelect="@((int idx) => ActivateTabAsync(idx, paneIdx))"
-                                        OnTabClose="@((int idx) => CloseTabAsync(idx, paneIdx))"
-                                        OnTabMove="HandleTabMoveAsync" />
-
-                        @if (paneIsMarkdown)
-                        {
-                            <div class="editor-split">
-                                <div class="editor-split__pane">
-                                    <div class="editor-split__header">
-                                        <Icon Name="IconName.Eye" />
-                                        <span>@Traductor.T("EDITOR_MD_PREVIEW")</span>
-                                    </div>
-                                    <div class="editor-markdown">
-                                        @Kmila.Shared.Services.MarkdownRenderer.Render(pane.ActiveTab?.MarkdownPreview ?? string.Empty)
-                                    </div>
-                                </div>
-                                <div class="editor-split__pane">
-                                    <div class="editor-split__header">
-                                        <Icon Name="IconName.Code" />
-                                        <span>@Traductor.T("EDITOR_MD_SOURCE")</span>
-                                    </div>
-                                    <StandaloneCodeEditor @ref="pane.Monaco"
-                                        CssClass="editor-monaco"
-                                        ConstructionOptions="EditorConstructionOptions"
-                                        OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
-                                        OnDidChangeCursorPosition="OnCursorPositionChanged"
-                                        OnDidChangeModelContent="OnModelContentChanged"
-                                        OnKeyDown="OnEditorKeyDown" />
-                                </div>
-                            </div>
-                        }
-                        else
-                        {
-                            <StandaloneCodeEditor @ref="pane.Monaco"
-                                CssClass="editor-monaco"
-                                ConstructionOptions="EditorConstructionOptions"
-                                OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
-                                OnDidChangeCursorPosition="OnCursorPositionChanged"
-                                OnDidChangeModelContent="OnModelContentChanged"
-                                OnKeyDown="OnEditorKeyDown" />
-                        }
-                    </section>
+                    <div class="ed-pos k-mono" dir="ltr" aria-live="off">
+                        <span>@_currentLanguage</span>
+                        <span>@Traductor.T("EDITOR_LINE_ABBR") @_cursorLine · @Traductor.T("EDITOR_COL_ABBR") @_cursorColumn</span>
+                    </div>
                 }
             </div>
 
-            </div> @* /editor-workbench__view--code *@
-
-            @* Blocks view — VHDL author surface (backlog #16). Always
-               mounted so the kmila-blocks workspace state survives tab
-               switches. Run / build while in this tab emits VHDL into the
-               active Monaco buffer first, then falls through to the
-               normal pipeline; see <see cref="SyncBlocksToCodeAsync"/>. *@
-            <div class="editor-workbench__view editor-workbench__view--blocks"
-                 style="@(_editorCardTab == EditorCardTab.Blocks ? "" : "display:none")">
+            @* Blocks (backlog #16): always mounted so the workspace survives view switches.
+               Run and Check from here emit VHDL into the active buffer first (SyncBlocksToCodeAsync). *@
+            <div class="ed-view ed-view--blocks" hidden="@(UiState.View != EditorView.Blocks)">
                 <BlockEditor @ref="_vhdlBlockEditor"
                              Toolbox="@VhdlBlockEmitter.ToolboxJson"
                              OnChange="OnBlockWorkspaceChanged" />
             </div>
 
-            @* Step Replay view — sibling tab of Code. Always mounted so its
-               internal Monaco / decorations survive tab switches. *@
-            <div class="editor-workbench__view editor-workbench__view--replay"
-                 style="@(_editorCardTab == EditorCardTab.Replay ? "" : "display:none")">
-                <StepReplayPanel @ref="_stepReplayPanel" />
-            </div>
-
-            @* Visual canvas view — Phase 2 4th sibling tab. Lazy-mounted on
-               first visit (`_visualVisited` latches true) so the entity
-               re-parse + .kviz load only fires when the user opens the
-               canvas. After first visit, stays mounted (`display:none`)
-               so the coordinator + canvas state survive tab switches —
-               IsActiveTab pauses the coord's loop while hidden so no CPU
-               burns on the invisible subtree. *@
-            @if (_visualVisited)
+            @* Circuit (Advanced): the schematic and the control flow of the current scope. *@
+            @if (Mode.IsAdvanced)
             {
-                <div class="editor-workbench__view editor-workbench__view--visual"
-                     style="@(_editorCardTab == EditorCardTab.Visual ? "" : "display:none")">
-                    <Kmila.Shared.Components.VisualRun.VisualPanel
-                        ProjectId="@ProjectId"
-                        EmbeddedMode="true"
-                        IsActiveTab="@(_editorCardTab == EditorCardTab.Visual)" />
+                <div class="ed-view ed-view--circuit" hidden="@(UiState.View != EditorView.Circuit)">
+                    <CircuitView @ref="_circuit"
+                                 Design="BuiltDesign"
+                                 Shown="@(UiState.View == EditorView.Circuit)"
+                                 Busy="@(Sim.State is SimState.Building or SimState.Running)"
+                                 OnBuild="OnBuildRequested"
+                                 Candidates="SchematicCandidates"
+                                 Selected="SelectedSchematicEntity"
+                                 SelectedChanged="e => _schematicEntity = e"
+                                 DesignOf="DesignOf"
+                                 Waveform="_waveformData" />
                 </div>
             }
 
-        </div>
+            @* Visual: mounted on the first visit (it parses the entity and loads the .kviz), then
+               kept so the canvas survives view switches; IsActiveTab pauses its loop while hidden. *@
+            @if (_visualVisited)
+            {
+                <div class="ed-view ed-view--visual" hidden="@(UiState.View != EditorView.Visual)">
+                    <Kmila.Shared.Components.VisualRun.VisualPanel @ref="_visualPanel"
+                        ProjectId="@ProjectId"
+                        EmbeddedMode="true"
+                        IsActiveTab="@(UiState.View == EditorView.Visual)" />
+                </div>
+            }
+        </section>
 
-        @* ---------- Run bar ---------- *@
-        <RunBar OnBuildClicked="OnBuildRequested"
-                OnRunClicked="OnRunRequested"
-                OnPauseClicked="OnPauseSimulation"
-                OnResumeClicked="OnContinueSimulation"
-                OnStopClicked="OnStopSimulation"
-                OnSaveClickedCallback="OnSaveFile"
-                OnNewFileClickedCallback="ShowCreateFileModalAsync"
-                OnFpgaChipClickedCallback="OpenFpgaPickerAsync"
-                ManualSyncMode="@(_editorSyncMode == EditorSyncMode.Manual)"
-                EntryPointFileName="@_entryPointName"
-                ActiveFileName="@_openedFile?.FileName"
-                CurrentRunTarget="@_runTargetMode"
-                SelectableFiles="@EntryPointCandidates"
-                OnEntryPointChosen="OnEntryPointChosenAsync"
-                OnRunTargetSelected="OnRunTargetSelectedAsync" />
+        @* The Visual view has its own inspector (the selected widget's connections and settings). *@
+        @if (Mode.IsAdvanced && UiState.View != EditorView.Visual)
+        {
+            <EditorInspector Design="@BuiltDesign?.Ir" Waveform="_waveformData"
+                             OnGoToLine="GoToLineAsync" OnGoToProblem="GoToProblemAsync" OnShowInWaves="ShowWaves">
+                <Simulation Context="editing">
+                    <SimSettings Summary="@(!editing)"
+                                 OnPickFpga="OpenFpgaPickerAsync"
+                                 EntryPointFileName="@_entryPointName"
+                                 ActiveFileName="@_openedFile?.FileName"
+                                 CurrentRunTarget="@_runTargetMode"
+                                 SelectableFiles="@EntryPointCandidates"
+                                 OnEntryPointChosen="OnEntryPointChosenAsync"
+                                 OnRunTargetSelected="OnRunTargetSelectedAsync" />
+                </Simulation>
+                <Stimuli>
+                    <PortsPanel Design="BuiltDesign" OnBuildRequested="OnBuildRequested" VhdlFiles="@_vhdlFilePaths" />
+                </Stimuli>
+            </EditorInspector>
+        }
+    </div>
 
-        @* ---------- Editor Dock: Entities · Ports · Waveforms · Runs · Files · Output ---------- *@
-        <EditorDock EntitiesCount="@(Builder.Design?.Entities.Count() ?? 0)"
-                    FilesCount="@_projectFiles.Count"
-                    RunsCount="@_runsCount"
-                    SourceControlCount="@_scChangedCount"
-                    WaveformsReady="@(_waveformData != null)"
-                    OutputReady="@(Log.Entries.Count > 0)">
-
-            <EntitiesContent>
-                @* Scope selector (2026-10-14): main file only · all project
-                   files · imported libraries. Lets a multi-file structural
-                   design show every linked entity, not just the built top. *@
-                <label class="entity-scope-select">
-                    <Icon Name="IconName.Diagram3" />
-                    <select value="@_entityScope" @onchange="OnEntityScopeChanged">
-                        <option value="@EntityScope.MainFile" selected="@(_entityScope == EntityScope.MainFile)">@Traductor.T("ENTITY_SCOPE_MAIN")</option>
-                        <option value="@EntityScope.AllProjectFiles" selected="@(_entityScope == EntityScope.AllProjectFiles)">@Traductor.T("ENTITY_SCOPE_ALL")</option>
-                        <option value="@EntityScope.Flattened" selected="@(_entityScope == EntityScope.Flattened)">@Traductor.T("ENTITY_SCOPE_FLAT")</option>
-                        <option value="@EntityScope.Libraries" selected="@(_entityScope == EntityScope.Libraries)">@Traductor.T("ENTITY_SCOPE_LIBS")</option>
-                    </select>
-                </label>
-
-                @if (_entityScope == EntityScope.Libraries)
+    <EditorTimeline HasWaves="HasWaves" ProjectId="_projectId"
+                    OnLoadSnapshot="LoadSnapshotAsync" OnCompare="OpenCompareAsync" OnProblemPicked="GoToProblemAsync">
+        <Waves>
+            @if (_compareSnapshots != null && _compareSnapshots.Count >= 2)
+            {
+                <WaveformViewer @ref="_waveViewer"
+                                Snapshots="_compareSnapshots"
+                                OnClearCompare="ClearCompare"
+                                OnExportVcd="HandleVcdExport" />
+            }
+            else if (_waveformData != null && _waveformData.Signals.Count > 0)
+            {
+                @if (_liveMergeSuspended && LiveRunOwnsThisProject)
                 {
-                    @* Libraries publish packages + functions/types, not
-                       entities, so list those rather than EntityView cards. *@
-                    @if (Builder.CompiledLibraries != null && Builder.CompiledLibraries.Count > 0)
-                    {
-                        @foreach (var lib in Builder.CompiledLibraries)
-                        {
-                            <div class="entity-lib-card">
-                                <div class="entity-lib-card__name"><Icon Name="IconName.Book" /> @lib.LibraryName</div>
-                                @if (lib.Functions != null && lib.Functions.Count > 0)
-                                {
-                                    <ul class="entity-lib-card__symbols">
-                                        @foreach (var sym in lib.Functions)
-                                        {
-                                            <li><span class="entity-lib-card__kind">@sym.Kind</span> @sym.Name</li>
-                                        }
-                                    </ul>
-                                }
-                            </div>
-                        }
-                    }
-                    else
-                    {
-                        <div class="kmila-dock__empty">
-                            <div class="kmila-dock__empty-icon"><Icon Name="IconName.Book" /></div>
-                            <p>@Traductor.T("EDITOR_EMPTY_LIBS")</p>
-                        </div>
-                    }
-                }
-                else
-                {
-                    var entities = _entityScope is EntityScope.AllProjectFiles or EntityScope.Flattened
-                        ? _scopedEntities
-                        : (Builder.Design?.Entities.ToList() ?? new List<Interpreter.Services.Entity>());
-                    @if (entities.Count > 0)
-                    {
-                        @foreach (var entity in entities)
-                        {
-                            <EntityView Entity="entity" Design="@DesignOf(entity)" />
-                        }
-                    }
-                    else
-                    {
-                        @* Audit F-C-03 (2026-07-11): Entities tab used to be blank
-                           before the first Build. The parent always supplies
-                           EntitiesContent (non-null), so EditorDock's RenderEmpty
-                           fallback never fires — emit the same "compile first"
-                           hint inline instead. *@
-                        <div class="kmila-dock__empty">
-                            <div class="kmila-dock__empty-icon"><Icon Name="IconName.Diagram3" /></div>
-                            <p>@Traductor.T("EDITOR_EMPTY_ENTITIES")</p>
-                        </div>
-                    }
-                }
-            </EntitiesContent>
-
-            <SchematicContent>
-                @* Entity picker (2026-10-14): designs with several entities
-                   (especially the "all project files" scope) can now choose
-                   which one to draw, instead of always the first with an
-                   architecture.
-
-                   The ErrorBoundary is critical: SchematicViewer builds
-                   inline SVG via MarkupString and indexes into several
-                   layout lookups. Any render-time miss used to escalate
-                   to the global #blazor-error-ui bar — on MAUI's
-                   BlazorWebView that meant a stale schematic dropped the
-                   whole shell into the "Reload window" state. Containing
-                   the failure here keeps the rest of the dock usable. *@
-                @{
-                    var schematicCandidates = (_entityScope is EntityScope.AllProjectFiles or EntityScope.Flattened
-                            ? _scopedEntities
-                            : (Builder.Design?.Entities.ToList() ?? new List<Interpreter.Services.Entity>()))
-                        .Where(e => e.Architecture != null)
-                        .ToList();
-                    var selectedEntity = _schematicEntity != null
-                        && schematicCandidates.Any(e => string.Equals(e.Name, _schematicEntity.Name, StringComparison.OrdinalIgnoreCase))
-                            ? _schematicEntity
-                            : schematicCandidates.FirstOrDefault();
-                }
-                @if (schematicCandidates.Count > 1)
-                {
-                    <label class="entity-scope-select">
-                        <Icon Name="IconName.Diagram2" />
-                        <select value="@selectedEntity?.Name" @onchange="OnSchematicEntityChanged">
-                            @foreach (var e in schematicCandidates)
-                            {
-                                <option value="@e.Name" selected="@(e == selectedEntity)">@e.Name</option>
-                            }
-                        </select>
-                    </label>
-                }
-                <ErrorBoundary>
-                    <ChildContent>
-                        <SchematicViewer Design="@DesignOf(selectedEntity)"
-                                         Waveform="_waveformData" />
-                    </ChildContent>
-                    <ErrorContent Context="ex">
-                        <div class="schematic-empty" role="alert">
-                            <Icon Name="IconName.ExclamationTriangle" />
-                            <p>@Traductor.T("SCHEMATIC_EMPTY")</p>
-                            <pre style="white-space:pre-wrap;font-size:.8rem;opacity:.7;margin-top:.5rem;">@ex.GetType().Name: @ex.Message</pre>
-                        </div>
-                    </ErrorContent>
-                </ErrorBoundary>
-            </SchematicContent>
-
-            <FlowContent>
-                @* High-level control-flow view of the parsed design — one
-                   Mermaid flowchart per architecture. Refreshed after every
-                   build via _flowDiagram.RefreshAsync(). *@
-                <FlowDiagramViewer @ref="_flowDiagram" />
-            </FlowContent>
-
-            <PortsContent>
-                <PortsPanel OnBuildRequested="OnBuildRequested"
-                            VhdlFiles="@_vhdlFilePaths" />
-            </PortsContent>
-
-            <WaveformsContent>
-                @if (_compareSnapshots != null && _compareSnapshots.Count >= 2)
-                {
-                    <WaveformViewer Snapshots="_compareSnapshots"
-                                    OnClearCompare="ClearCompare"
-                                    OnExportVcd="HandleVcdExport" />
-                }
-                else if (_waveformData != null && _waveformData.Signals.Count > 0)
-                {
-                    @if (_liveMergeSuspended && LiveRunOwnsThisProject)
-                    {
-                        <div class="waveform-saved-banner" role="status">
-                            <Icon Name="IconName.InfoCircle" />
-                            <span>@Traductor.T("EDITOR_VIEWING_SAVED_LIVE")</span>
-                            <KmilaTooltip TextKey="EDITOR_RETURN_TO_LIVE_TIP">
-                                <button type="button"
-                                        class="kmila-btn kmila-btn--accent kmila-btn--sm"
-                                        @onclick="ReturnToLiveRun">
-                                    <Icon Name="IconName.Broadcast" />
-                                    <span>@Traductor.T("EDITOR_RETURN_TO_LIVE")</span>
-                                </button>
-                            </KmilaTooltip>
-                        </div>
-                    }
-                    <WaveformViewer Data="_waveformData"
-                                    IsLive="@(!_liveMergeSuspended && Replay.IsLiveActive)"
-                                    OnExportVcd="HandleVcdExport" />
-                }
-                else if (Sim.State == SimState.Complete)
-                {
-                    @* Sim ran but produced no signals — most common cause: no
-                       stimulus on any input port. Surface it explicitly instead
-                       of falling through to the generic empty-waveforms state. *@
-                    <div class="kmila-dock__empty">
-                        <div class="kmila-dock__empty-icon"><Icon Name="IconName.ExclamationTriangleFill" /></div>
-                        <p>@Traductor.T("EDITOR_WAVE_NO_DATA")</p>
-                        <small class="text-muted">@Traductor.T("EDITOR_WAVE_NO_DATA_HINT")</small>
+                    <div class="waveform-saved-banner" role="status">
+                        <Icon Name="IconName.InfoCircle" />
+                        <span>@Traductor.T("EDITOR_VIEWING_SAVED_LIVE")</span>
+                        <button type="button" class="kmila-btn kmila-btn--accent kmila-btn--sm" @onclick="ReturnToLiveRun"
+                                title="@Traductor.T("EDITOR_RETURN_TO_LIVE_TIP")">
+                            <Icon Name="IconName.Broadcast" />
+                            <span>@Traductor.T("EDITOR_RETURN_TO_LIVE")</span>
+                        </button>
                     </div>
                 }
-            </WaveformsContent>
+                <WaveformViewer @ref="_waveViewer"
+                                Data="_waveformData"
+                                IsLive="@(!_liveMergeSuspended && Replay.IsLiveActive)"
+                                PortsOnly="@(!Mode.IsAdvanced)"
+                                SelectedSignal="@Selection.SignalName"
+                                OnSignalPicked="OnWaveSignalPicked"
+                                OnExportVcd="HandleVcdExport" />
+            }
+            else
+            {
+                @* The run ended without signals; the usual cause is no stimulus on any input. *@
+                <KEmptyState Icon="IconName.ExclamationTriangle" Title="@Traductor.T("EDITOR_WAVE_NO_DATA")">
+                    <p>@Traductor.T("EDITOR_WAVE_NO_DATA_HINT")</p>
+                </KEmptyState>
+            }
+        </Waves>
+    </EditorTimeline>
 
-            <RunsContent>
-                <RunsPanel ProjectId="@_projectId"
-                           OnLoadSnapshot="LoadSnapshotAsync"
-                           OnCompareSnapshots="OpenCompareAsync" />
-            </RunsContent>
+    <SignalCard @ref="_signalCard" Design="@BuiltDesign?.Ir" Waveform="_waveformData"
+                OnGoToLine="GoToLineAsync" OnShowInWaves="ShowWaves" />
 
-            @* Step Replay moved out of the bottom dock and into a sibling
-               tab of the editor card (see editor-workbench__view-tabs
-               above). Frees the dock for entities / schematic / waveforms
-               / output / files etc., and puts the debug surface right
-               next to the source it's stepping through. *@
+    <KDrawer @bind-Open="_fpgaDrawerOpen" Side="end" Title="@Traductor.T("SETTINGS_SIM_FPGA_TITLE")" TestId="editor-fpga-drawer">
+        <FpgaPicker OnPicked="_ => _fpgaDrawerOpen = false" />
+    </KDrawer>
 
-            <FilesContent>
-                <FilesCard
-                    @ref="_filesCard"
-                    OnProjectFileClicked="OnProjectFileOpened"
-                    OnProjectFileRemoved="OnFileRemoved"
-                    OnNewFileRequested="ShowCreateFileInAsync"
-                    OnEntryPointChanged="OnEntryPointChangedAsync"
-                    Project="_project" />
-            </FilesContent>
+    <KDrawer @bind-Open="_shortcutsOpen" Side="end" Title="@Traductor.T("SHORTCUTS_TITLE")" TestId="editor-shortcuts-drawer">
+        <ShortcutsList />
+    </KDrawer>
 
-            <OutputContent>
-                <OutputPanel />
-            </OutputContent>
+    <KDrawer @bind-Open="_detailsOpen" Side="end" Title="@Traductor.T("PROJECT_DETAILS_TITLE")" TestId="editor-details-drawer">
+        <div class="ed-drawer-pad">
+            <ProjectDetails Project="_project" FileCount="_projectFiles.Count" OnSaved="_ => StateHasChanged()" />
+        </div>
+    </KDrawer>
 
-            <SourceControlContent>
-                <Kmila.Shared.Components.VersionControl.SourceControlPanel
-                    ProjectId="@_projectId"
-                    OnChangedCountChanged="@(c => { _scChangedCount = c; InvokeAsync(StateHasChanged); })" />
-            </SourceControlContent>
-        </EditorDock>
+    <KDrawer @bind-Open="_importOpen" Side="end" Title="@Traductor.T("ED_IMPORT_PROJECT")" TestId="editor-import-drawer">
+        <div class="ed-drawer-pad">
+            <p class="k-muted ed-drawer-pad__lead">@Traductor.T("ED_IMPORT_PROJECT_HINT")</p>
+            <ProjectBundleImport TestId="editor-import" ShowTitle="false" OnImported="OnProjectImportedAsync" />
+        </div>
+    </KDrawer>
 
-        @* ---------- Status bar (bottom of the editor page) ---------- *@
-        <StatusBar HasUnsavedChanges="_hasUnsavedChanges"
-                   FileName="@_openedFile?.FileName"
-                   Line="_cursorLine"
-                   Column="_cursorColumn"
-                   Language="@_currentLanguage" />
+    <SourceControlDrawer ProjectId="_projectId" />
 
-        @* WASM demo: the simulation runs on the browser's single thread, so the
-           page is unresponsive until it finishes. Explain that + point to the
-           native app. Painted before the loop starts (see OnRunRequested); the
-           CSS spinner keeps animating on the compositor during the freeze. *@
-        @if (OperatingSystem.IsBrowser() && Sim.State == SimState.Running)
-        {
-            <div class="wasm-sim-overlay" role="status" aria-live="polite">
-                <div class="wasm-sim-overlay__card">
-                    <div class="wasm-sim-overlay__spinner"></div>
-                    <h3 class="wasm-sim-overlay__title">@Traductor.T("WASM_SIM_TITLE")</h3>
-                    <p class="wasm-sim-overlay__body">@Traductor.T("WASM_SIM_BODY")</p>
-                    <a href="@FeedbackHelper.DownloadUrl(Traductor.Lang)" target="_blank" rel="noopener noreferrer"
-                       class="kmila-btn kmila-btn--accent kmila-btn--sm">
-                        <Icon Name="IconName.Download" />
-                        <span>@Traductor.T("WASM_SIM_CTA")</span>
-                    </a>
-                </div>
+    @* WASM demo: the simulation runs on the browser's single thread, so the page is unresponsive
+       until it finishes. Explain that and point to the native app. Painted before the loop
+       starts (SimulationControl yields a frame); the CSS spinner keeps turning meanwhile. *@
+    @if (OperatingSystem.IsBrowser() && Sim.State == SimState.Running)
+    {
+        <div class="wasm-sim-overlay" role="status" aria-live="polite">
+            <div class="wasm-sim-overlay__card">
+                <div class="wasm-sim-overlay__spinner"></div>
+                <h3 class="wasm-sim-overlay__title">@Traductor.T("WASM_SIM_TITLE")</h3>
+                <p class="wasm-sim-overlay__body">@Traductor.T("WASM_SIM_BODY")</p>
+                <a href="@FeedbackHelper.DownloadUrl(Traductor.Lang)" target="_blank" rel="noopener noreferrer"
+                   class="kmila-btn kmila-btn--accent kmila-btn--sm">
+                    <Icon Name="IconName.Download" />
+                    <span>@Traductor.T("WASM_SIM_CTA")</span>
+                </a>
             </div>
-        }
+        </div>
+    }
 }
 </section>
 @* Two refs — one for short forms (create-file) at Regular, one for long
@@ -541,7 +291,12 @@
     private int _projectId = -1;
     private Project _project = null!;
     private FilesCard _filesCard = new();
-    private FlowDiagramViewer? _flowDiagram;
+    private CircuitView? _circuit;
+    private WaveformViewer? _waveViewer;
+    private SignalCard? _signalCard;
+    private bool _shortcutsOpen;
+    private bool _detailsOpen;
+    private bool _importOpen;
     private Modal _multiUseModal = new();
     private Modal _multiUseLargeModal = new();
     /// <summary>
@@ -552,9 +307,6 @@
     /// </summary>
     private ConfirmDialog _closeTabDialog = new();
     private List<ProjectFile> _projectFiles { get; set; } = new();
-
-    /// <summary>Changed-file count from the Source Control panel — drives its dock badge.</summary>
-    private int _scChangedCount;
 
     /// <summary>Debounce timer for per-project auto-commit on save (VC).</summary>
     private System.Threading.Timer? _autoCommitTimer;
@@ -681,7 +433,6 @@
     // entities, every entity across all project files, or what the imported
     // libraries publish. The build only parses one file, so the "all files"
     // scope parses the siblings on demand and merges them.
-    private enum EntityScope { MainFile, AllProjectFiles, Libraries, Flattened }
     private EntityScope _entityScope = EntityScope.MainFile;
     private List<Interpreter.Services.Entity> _scopedEntities = new();
     private Interpreter.Services.Entity? _schematicEntity;
@@ -699,7 +450,7 @@
     private Interpreter.Ir.IrDesign? DesignOf(Interpreter.Services.Entity? entity) =>
         entity is null ? null
         : _unitOf.TryGetValue(entity, out var unit) ? unit.IrOf(entity)
-        : Builder.Design?.Unit?.IrOf(entity);
+        : BuiltDesign?.Unit?.IrOf(entity);
 
     private void RecomputeScopedEntities()
     {
@@ -711,7 +462,7 @@
             // is a warning of the build). Their IR objects are the hierarchy's, so the schematic
             // reuses its netlists.
             var hierarchy = Builder.Hierarchy ?? Kmila.Frontend.DesignHierarchy.Load(
-                _projectFiles.Select(DiskPathFor).OfType<string>());
+                _projectFiles.Select(DiskPathFor).OfType<string>(), fabric: SelectedFPGA.FPGA?.FabricProfile());
             foreach (var (unit, e) in hierarchy.Units)
             {
                 _unitOf.AddOrUpdate(e, unit);
@@ -726,8 +477,8 @@
             try
             {
                 var baseDir = _project?.BasePath;
-                var topName = Builder.Design?.Top?.Name ?? _schematicEntity?.Name;
-                if (Builder.Design is { } design && !string.IsNullOrEmpty(baseDir) && !string.IsNullOrEmpty(topName))
+                var topName = BuiltDesign?.Top?.Name ?? _schematicEntity?.Name;
+                if (BuiltDesign is { } design && !string.IsNullOrEmpty(baseDir) && !string.IsNullOrEmpty(topName))
                 {
                     var frontend = Kmila.Frontend.Frontends.For(design.Language);
                     var flat = frontend.ElaborateSource(design.Sources, topName!);
@@ -748,12 +499,12 @@
 
             // No components to inline (or elaboration unavailable) → behave like
             // MainFile so the scope is never empty.
-            if (merged.Count == 0 && Builder.Design != null)
-                merged.AddRange(Builder.Design.Entities);
+            if (merged.Count == 0 && BuiltDesign != null)
+                merged.AddRange(BuiltDesign.Entities);
         }
         else // MainFile (Libraries renders its own list, not entities)
         {
-            if (Builder.Design != null) merged.AddRange(Builder.Design.Entities);
+            if (BuiltDesign != null) merged.AddRange(BuiltDesign.Entities);
         }
 
         _scopedEntities = merged;
@@ -777,26 +528,46 @@
             : Kmila.Shared.Repositories.ProjectFiles.GetDiskPath(_project.BasePath, f);
 
     /// <summary>Scope dropdown change handler.</summary>
-    private void OnEntityScopeChanged(ChangeEventArgs e)
+    private void OnEntityScopeChanged(EntityScope scope)
     {
-        if (System.Enum.TryParse<EntityScope>(e.Value?.ToString(), out var scope))
+        _entityScope = scope;
+        RecomputeScopedEntities();
+    }
+
+    /// <summary>
+    /// The last built design when it belongs to this project, else null. The builder is shared by
+    /// the whole app (another project or tab may have built since), so the tree, the inspector, the
+    /// signal card and the Circuit view never show another project's entities.
+    /// </summary>
+    private global::Kmila.Frontend.DesignResult? BuiltDesign =>
+        _project != null && Builder.DesignProjectId == _project.Id ? Builder.Design : null;
+
+    /// <summary>The entities of the current scope: the built file's, or the merged ones of the wider scopes.</summary>
+    private IReadOnlyList<Interpreter.Services.Entity> ScopeEntities =>
+        _entityScope is EntityScope.AllProjectFiles or EntityScope.Flattened
+            ? _scopedEntities
+            : (BuiltDesign?.Entities.ToList() ?? []);
+
+    /// <summary>The designs the design tree lists (one per entity of the scope that has an IR).</summary>
+    private IReadOnlyList<Interpreter.Ir.IrDesign> ScopedDesigns =>
+        ScopeEntities.Select(DesignOf).OfType<Interpreter.Ir.IrDesign>().ToList();
+
+    /// <summary>The entities the Circuit view can draw (those with an architecture).</summary>
+    private IReadOnlyList<Interpreter.Services.Entity> SchematicCandidates =>
+        ScopeEntities.Where(e => e.Architecture != null).ToList();
+
+    /// <summary>The entity drawn: the one picked, while the scope still has it, else the first drawable.</summary>
+    private Interpreter.Services.Entity? SelectedSchematicEntity
+    {
+        get
         {
-            _entityScope = scope;
-            RecomputeScopedEntities();
+            var candidates = SchematicCandidates;
+            return _schematicEntity != null
+                   && candidates.Any(e => string.Equals(e.Name, _schematicEntity.Name, StringComparison.OrdinalIgnoreCase))
+                ? _schematicEntity
+                : candidates.FirstOrDefault();
         }
     }
-
-    /// <summary>Schematic entity-picker change handler.</summary>
-    private void OnSchematicEntityChanged(ChangeEventArgs e)
-    {
-        var name = e.Value?.ToString();
-        if (!string.IsNullOrEmpty(name))
-            _schematicEntity = _scopedEntities.FirstOrDefault(x =>
-                string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
-    }
-
-    /// <summary>Snapshot count for the Runs tab badge.</summary>
-    private int _runsCount;
 
     /// <summary>
     /// Two-or-more snapshots to overlay in compare mode. When non-null, the
@@ -837,12 +608,6 @@
 
     protected override void OnInitialized()
     {
-        // Read AppSettings.KEY_DEFAULT_DOCK_TAB synchronously so the dock
-        // mounts on the user's preferred tab from the very first render —
-        // avoids a tab-flip flash after OnParametersSetAsync's async DB read.
-        // Best-effort: fire-and-forget the DB call (Hydrate runs on completion).
-        _ = HydrateDefaultDockTabAsync();
-
         Builder.OnSimulationCompleted     += OnSimulationDataReady;
         Builder.OnSimulationProgressUpdate += OnSimulationProgressUpdate;
         Builder.OnSimulationEnded         += OnSimulationEnded;
@@ -857,12 +622,11 @@
         // events here.
         Builder.OnEngineReady             += OnEngineReadyForLiveReplay;
         Replay.OnBreakpointsChanged       += OnBreakpointsChangedRepaint;
-        Replay.OnLiveChanged              += OnReplayLiveChangedForTabBadge;
+        Replay.OnLiveChanged              += OnReplayLiveChanged;
         // Post-hoc schematic replay advances per step via OnLiveStepChanged;
         // keep the Monaco line highlight in sync with it.
         Replay.OnLiveStepChanged          += OnReplayStepHighlight;
         Sim.OnChange                      += OnSimParamsChanged;
-        Snapshots.OnChange                += OnSnapshotsChanged;
         // Every Kmila component that renders Traductor.T(...) is expected to
         // self-subscribe to StaticOnLangChanged (documented on Traductor.cs
         // lines 18–26). Editor.razor renders ~20 inline Traductor.T calls of
@@ -872,6 +636,10 @@
         // strings would freeze at the language active at first render.
         // (2026-07-19 four-issue batch, fix F.)
         Traductor.StaticOnLangChanged     += OnLanguageChanged;
+        // The mode decides what the page mounts (Circuit, inspector, ports-only waves);
+        // the selection highlights a waveform row.
+        Mode.Changed                      += OnModeChanged;
+        Selection.Changed                 += OnLanguageChanged;
     }
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
@@ -911,20 +679,8 @@
         // A fresh run owns the waveform again — drop any leftover suspension
         // from inspecting a saved run during the previous run.
         _liveMergeSuspended = false;
-
-        // Phase B+ (follow-up 2): auto-switch the editor card to the
-        // Step Replay tab so the user sees the live pause/resume UI from
-        // the moment Run starts. Only fires when at least one breakpoint
-        // is set — otherwise the user probably just wants to watch the
-        // waveform fill in, and we shouldn't yank them off the code view.
-        if (Replay.Breakpoints.Count > 0)
-        {
-            InvokeAsync(() =>
-            {
-                _editorCardTab = EditorCardTab.Replay;
-                StateHasChanged();
-            });
-        }
+        // The live pause, resume and step live in the timeline's header; the executing
+        // line is highlighted in the code (OnReplayStepHighlight).
     }
 
     /// <summary>
@@ -1006,7 +762,7 @@
                 // student watches it fill in. Skip if the user is in
                 // compare mode — they're inspecting other runs.
                 if (firstFrame && _compareSnapshots == null)
-                    DockState.SetActive(EditorTab.Waveforms);
+                    UiState.ShowTab(TimelineTab.Waves);
 
                 // Only re-render when the merge actually advanced state,
                 // OR on the very first frame (so the viewer shows up even
@@ -1024,29 +780,6 @@
                 System.Threading.Interlocked.Exchange(ref _liveMergeInflight, 0);
             }
         });
-    }
-
-    /// <summary>
-    /// Refresh the Runs-tab badge count when a snapshot is added/removed for
-    /// this project. Reactive so background captures (user navigated away mid
-    /// sim and came back after completion) update the UI without polling.
-    /// </summary>
-    private async void OnSnapshotsChanged(int projectId)
-    {
-        if (projectId != _projectId) return;
-        await RefreshRunsCountAsync();
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task RefreshRunsCountAsync()
-    {
-        if (_projectId <= 0) { _runsCount = 0; return; }
-        // CountForProjectAsync issues a single SELECT COUNT(*) — used to be
-        // ListForProjectAsync(...).Count, which materialised every row
-        // including the multi-MB WaveformJson column just for the badge
-        // number. That was responsible for a chunk of the post-run memory
-        // spike when returning to /editor.
-        _runsCount = await Snapshots.CountForProjectAsync(_projectId);
     }
 
     private async Task LoadSnapshotAsync(Kmila.Shared.Models.SimulationSnapshot snap)
@@ -1079,7 +812,7 @@
         // frames into _waveformData so the saved run the user just opened
         // isn't overwritten. The "return to live run" banner restores it.
         _liveMergeSuspended = LiveRunOwnsThisProject;
-        DockState.SetActive(EditorTab.Waveforms);
+        UiState.ShowTab(TimelineTab.Waves);
         StateHasChanged();
     }
 
@@ -1112,7 +845,7 @@
         // Suspend live mirroring while comparing saved runs over a live sim,
         // same rationale as LoadSnapshotAsync.
         _liveMergeSuspended = LiveRunOwnsThisProject;
-        DockState.SetActive(EditorTab.Waveforms);
+        UiState.ShowTab(TimelineTab.Waves);
         StateHasChanged();
     }
 
@@ -1144,7 +877,7 @@
         _compareSnapshots = null;
         if (!HydrateWaveformFromLiveEngine())
             _waveformData = WaveformData.CreateEmpty();
-        DockState.SetActive(EditorTab.Waveforms);
+        UiState.ShowTab(TimelineTab.Waves);
         StateHasChanged();
     }
 
@@ -1204,7 +937,15 @@
             await SafeJs.TryInvokeVoidAsync("kmilaRelayoutMonacoSoon");
         }
 
+        if (_pendingFlow && _circuit is not null)
+        {
+            _pendingFlow = false;
+            _circuit.ShowFlow(true);
+        }
+
         if (!firstRender) return;
+        // The timeline's fold state is stored on this device (localStorage).
+        await UiState.InitializeAsync();
         try
         {
             await JS.InvokeVoidAsync("document.documentElement.setAttribute", "data-route", "editor");
@@ -1246,23 +987,6 @@
         }
     }
 
-    /// <summary>
-    /// Runs on first mount AND whenever the ProjectId route parameter changes.
-    /// Short-circuits when the ID is unchanged (which happens on every language
-    /// switch etc., since Blazor re-invokes SetParameters on any cascade).
-    /// </summary>
-    private async Task HydrateDefaultDockTabAsync()
-    {
-        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
-        var saved = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
-        if (!string.IsNullOrWhiteSpace(saved) &&
-            Enum.TryParse<EditorTab>(saved, ignoreCase: true, out var tab))
-        {
-            DockState.SetActive(tab);
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
     protected override async Task OnParametersSetAsync()
     {
         if (string.IsNullOrEmpty(ProjectId))
@@ -1276,13 +1000,10 @@
             await LoadProjectAsync(newId);
         }
 
-        // Deep-link support: ?tab=flow|schematic|waveforms|... pre-selects
-        // the dock-tab. Runs AFTER LoadProjectAsync so the singleton state
-        // we set isn't overridden by build/run handlers triggered during
-        // project hydration. Useful for sharing focused views + driving
-        // automated harnesses without simulating taps against the
-        // `<button>` elements that this WebView's user-activation gating
-        // rejects.
+        // Deep links: ?tab=flow|schematic|waveforms|... (the old dock's tabs) open their new
+        // place (EditorUiState.RevealAsync). Runs AFTER LoadProjectAsync so the state set here
+        // is not overridden by handlers triggered during project hydration. Useful for sharing
+        // focused views and for automated harnesses.
         // Neither the query parsing nor the settings read throws (the read logs its own failure).
         EditorTab? requested = null;
         var query = new Uri(NavigationManager.Uri).Query;
@@ -1304,18 +1025,33 @@
 
         if (requested is { } tab)
         {
-            DockState.SetActive(tab);
+            await RevealAsync(tab, switchMode: true);
         }
         else
         {
+            // The stored default never changes the user's mode (a Simple user keeps Simple).
             var savedDefault = await DbContext.GetSettingAsync(AppSettings.KEY_DEFAULT_DOCK_TAB);
             if (!string.IsNullOrWhiteSpace(savedDefault) &&
                 Enum.TryParse<EditorTab>(savedDefault, ignoreCase: true, out var saved))
             {
-                DockState.SetActive(saved);
+                await RevealAsync(saved, switchMode: false);
             }
         }
     }
+
+    /// <summary>Opens an old dock tab's new place: a view of the canvas, a panel or a drawer.</summary>
+    private async Task RevealAsync(EditorTab tab, bool switchMode)
+    {
+        if (await UiState.RevealAsync(tab, switchMode) is { } view)
+        {
+            await SwitchViewAsync(view);
+            // The Circuit view mounts with this render; the flow opens after it (OnAfterRenderAsync).
+            _pendingFlow = tab == EditorTab.Flow;
+        }
+    }
+
+    /// <summary>A <c>?tab=flow</c> link waits for the Circuit view to mount, then shows the flow.</summary>
+    private bool _pendingFlow;
 
     /// <summary>
     /// Loads a project, its files, and the designated main file into Monaco.
@@ -1326,17 +1062,19 @@
     {
         _projectId = newProjectId;
         _project = await Projects.GetByAsync(_projectId);
+        // A new project starts on the code view with nothing selected and no problems.
+        UiState.Reset();
+        Selection.Clear();
+        Problems.Clear();
 
         // Editor sync mode (2026-07-06): re-read the user's preference on
         // each project open so Settings changes propagate into any subsequent
         // Editor session. Auto (default) preserves the pre-2026-07-06
         // tab-switch-sync; Manual defers to explicit Save.
-        try
-        {
-            var syncRaw = await DbContext.GetSettingAsync(AppSettings.KEY_EDITOR_SYNC_MODE);
-            _editorSyncMode = EditorSyncModeExtensions.ParseToken(syncRaw);
-        }
-        catch { _editorSyncMode = EditorSyncMode.Auto; }
+        // Settings reads log their own failure and never throw (ApplicationDbContext); an
+        // unknown or missing value parses as Auto.
+        var syncRaw = await DbContext.GetSettingAsync(AppSettings.KEY_EDITOR_SYNC_MODE);
+        _editorSyncMode = EditorSyncModeExtensions.ParseToken(syncRaw);
         _crossEditorSyncDirty = false;
 
         var allFiles = await ProjectFiles.GetProjectFilesAsync(_project);
@@ -1484,8 +1222,6 @@
         }
         // Empty-project branch: pane already clear from CloseAllTabsAsync.
 
-        await RefreshRunsCountAsync();
-
         // Consume any "apply this config once the project is loaded" request
         // stashed by the caller. Payload slot wins over name slot — it skips
         // the DB round-trip entirely so Unicode-name mismatches can't drop
@@ -1495,7 +1231,7 @@
         {
             Sim.PendingConfigurationPayload = null;
             Sim.PendingConfigurationName = null;
-            await ApplyConfigurationAsync(payload);
+            await Configs.ApplyAsync(payload, payload.Name ?? Traductor.T("EDITOR_SAMPLE_CONFIG_FALLBACK"));
         }
         else
         {
@@ -1503,92 +1239,16 @@
             if (!string.IsNullOrEmpty(pending))
             {
                 Sim.PendingConfigurationName = null;
-                await ApplySavedConfigurationAsync(pending);
+                if (!await Configs.LoadAsync(pending))
+                {
+                    // Said in the log, so the student knows why the sample's stimuli are missing.
+                    Logger.LogWarning("[Editor] pending configuration {Name} could not be loaded: {Reason}", pending, Configs.LastError);
+                    Log.Warn($"{string.Format(Traductor.T("EDITOR_CONFIG_AUTOAPPLY_MISSING"), pending)} {Configs.LastError}".TrimEnd());
+                }
             }
         }
 
         StateHasChanged();
-    }
-
-    /// <summary>
-    /// Applies an already-loaded <see cref="KmilaConfiguration"/> directly,
-    /// skipping the save/load round-trip used by
-    /// <see cref="ApplySavedConfigurationAsync"/>. Prefer this when the
-    /// caller constructed the config object itself.
-    /// </summary>
-    private async Task ApplyConfigurationAsync(KmilaConfiguration config)
-    {
-        try
-        {
-            if (config.Time != null)
-            {
-                Sim.SetTime(config.Time.Value);
-                if (Enum.TryParse<TimeScale>(config.Time.Scale, out var scale))
-                    Sim.SetScale(scale);
-            }
-            Sim.ReplacePortMoments(config.PortMoments);
-
-            if (config.FPGA != null && !string.IsNullOrEmpty(config.FPGA.Path))
-            {
-                // ReadFPGAJsonFileAsync logs an unreadable description and returns null.
-                var fpga = await JsonReader.ReadFPGAJsonFileAsync(config.FPGA.Path);
-                if (fpga != null) SelectedFPGA.SetFPGA(fpga, config.FPGA.Path);
-            }
-
-            Sim.MarkLoaded(config.Name ?? Traductor.T("EDITOR_SAMPLE_CONFIG_FALLBACK"));
-            Logger.LogInformation("[Editor] Applied pending payload — {Count} port moments",
-                config.PortMoments?.Count ?? 0);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "[Editor] Failed to apply pending config payload");
-        }
-    }
-
-    /// <summary>
-    /// Applies a named saved configuration to <see cref="Sim"/> (+ the FPGA
-    /// selection if the config carries one). Mirrors the logic in
-    /// <c>ConfigurationsPill.LoadAsync</c> so the first-open-sample flow
-    /// behaves identically to a manual "Load" from the pill.
-    /// </summary>
-    private async Task ApplySavedConfigurationAsync(string name)
-    {
-        try
-        {
-            var config = await ConfigService.LoadConfigurationAsync(name);
-            if (config == null)
-            {
-                // Surface the failure so it shows up in /logs and the user
-                // understands why their sample didn't get its stimuli applied.
-                Logger.LogWarning("[Editor] Pending config '{Name}' not found — port moments were NOT auto-applied. Use the Configurations pill to load it manually.",
-                    name);
-                Log.Warn(string.Format(Traductor.T("EDITOR_CONFIG_AUTOAPPLY_MISSING"), name));
-                return;
-            }
-
-            if (config.Time != null)
-            {
-                Sim.SetTime(config.Time.Value);
-                if (Enum.TryParse<TimeScale>(config.Time.Scale, out var scale))
-                    Sim.SetScale(scale);
-            }
-            Sim.ReplacePortMoments(config.PortMoments);
-
-            if (config.FPGA != null && !string.IsNullOrEmpty(config.FPGA.Path))
-            {
-                // ReadFPGAJsonFileAsync logs an unreadable description and returns null.
-                var fpga = await JsonReader.ReadFPGAJsonFileAsync(config.FPGA.Path);
-                if (fpga != null) SelectedFPGA.SetFPGA(fpga, config.FPGA.Path);
-            }
-
-            Sim.MarkLoaded(name);
-            Logger.LogInformation("[Editor] Applied config '{Name}' — {Count} port moments",
-                name, config.PortMoments?.Count ?? 0);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "[Editor] Failed to auto-apply pending config {Name}", name);
-        }
     }
 
     /// <summary>
@@ -1608,11 +1268,10 @@
             if (ended) Log.Success(Traductor.T("SIM_LOG_ENDED_OK"));
             else if (!failed) Log.Info(Traductor.T("SIM_LOG_ENDED_STOPPED"));
 
-            // Focus Waveforms after a run (the editor card's Step Replay tab
-            // stays on Replay for post-hoc scrubbing). A failed run opens the
-            // Output log instead, so the error is what the student sees first;
-            // the partial waveform stays one tab away.
-            DockState.SetActive(failed ? EditorTab.Output : EditorTab.Waveforms);
+            // Show the waves after a run. A failed run opens the Output log in Advanced, so
+            // the error is what the student sees first (Simple shows it in a toast and the
+            // log line); the partial waveform stays one tab away.
+            UiState.ShowTab(failed && Mode.IsAdvanced ? TimelineTab.Output : TimelineTab.Waves);
 
             // Phase B: drop the live-engine reference now that the run is
             // over. The post-hoc replay doc (built by OnSimulationDataReady)
@@ -1726,13 +1385,17 @@
     /// Shows the create file modal asynchronously.
     /// </summary>
     /// <summary>
-    /// Opens the TopBar's FPGA picker via JS interop so the RunBar's clickable
-    /// chip can change the active board without forcing the user to navigate
-    /// to Settings. No-op if the TopBar isn't mounted (e.g. embedded preview).
+    /// The RunBar's FPGA chip opens the shared FpgaPicker in a side drawer, so the board can
+    /// change without leaving the editor (UI1-C; UI1-D moves it into the simulation chip).
     /// </summary>
-    private async Task OpenFpgaPickerAsync()
+    private bool _fpgaDrawerOpen;
+
+    private Task OpenFpgaPickerAsync()
     {
-        await SafeJs.TryInvokeVoidAsync("kmilaOpenFpgaPicker");
+        _fpgaDrawerOpen = true;
+        // Also reached from a keyboard shortcut (JSInvokable), where Blazor does not re-render by itself.
+        StateHasChanged();
+        return Task.CompletedTask;
     }
 
     private Task ShowCreateFileModalAsync() => ShowCreateFileInAsync(string.Empty);
@@ -1769,20 +1432,6 @@
         };
         await _multiUseModal.ShowAsync<CreateFileModal>(Traductor.T("EDITOR_CREATE_FILE_MODAL_TITLE"), parameters: parameters);
     }
-    /// <summary>
-    /// Internal build routine. Returns whether the build succeeded so callers
-    /// (e.g. <see cref="OnRunRequested"/>) can decide whether to continue into
-    /// a simulation. Updates <c>Sim.State</c>, appends to the log, and
-    /// focuses the appropriate dock tab.
-    /// </summary>
-    /// <summary>
-    /// The file that is currently compiled (last successful build). Since Build
-    /// validates the active tab and Run may target a different entry-point, Run
-    /// compares the resolved run target against this to decide whether the
-    /// in-memory build still matches what it is about to simulate.
-    /// </summary>
-    private ProjectFile? _lastBuiltFile;
-
     /// <summary>Entry-point file name for the Run-target picker label (null when
     /// the project has no designated entry point). Display only.</summary>
     private string? _entryPointName;
@@ -1833,9 +1482,9 @@
             : _projectFiles.Where(f =>
                   Kmila.Frontend.HdlLanguages.IsHdlSource(f.FileName)).ToList();
 
-    /// <summary>User promoted a file to entry point from the RunBar inline picker:
-    /// persist it as the project's entry point (same marker the Files-panel ★ uses,
-    /// so both stay in sync), switch the run target to the entry point, and run.</summary>
+    /// <summary>The user made a file the entry point in the simulation's settings: persist it as
+    /// the project's entry point (the same marker as the Files panel's ★, so both stay in sync)
+    /// and make the entry point the run target. Choosing a setting does not start a run.</summary>
     private async Task OnEntryPointChosenAsync(ProjectFile file)
     {
         if (_projectId > 0 && file is not null)
@@ -1846,11 +1495,10 @@
         }
         _runTargetMode = RunTargetMode.EntryPoint;
         await RefreshRunTargetStateAsync();   // refresh the entry-point label
-        await OnRunRequested();               // run against the just-set entry point
     }
 
-    /// <summary>User picked a Run target from the RunBar caret menu: persist it
-    /// as the project default and start a run against it.</summary>
+    /// <summary>The user chose what Run simulates in the simulation's settings: persist it as
+    /// the project's default. Choosing a setting does not start a run.</summary>
     private async Task OnRunTargetSelectedAsync(RunTargetMode mode)
     {
         if (_projectId > 0)
@@ -1859,7 +1507,6 @@
             await DbContext.SetProjectRunTargetModeAsync(_projectId, mode);
         }
         _runTargetMode = mode;
-        await OnRunRequested();
     }
 
     /// <summary>
@@ -1928,24 +1575,17 @@
         return _openedFile;
     }
 
+    /// <summary>
+    /// The editor's part of a build: checks there is something to build, previews Markdown,
+    /// saves the active tab, then lets <see cref="SimulationControl.BuildAsync"/> compile and
+    /// publishes the result to Monaco, the entities and the Flow view.
+    /// </summary>
     private async Task<bool> RunBuildAsync(ProjectFile? buildTarget)
     {
         if (_openedFile == null && _projectFiles.Count == 0)
         {
             Log.Warn(Traductor.T("SIM_LOG_NO_ENTRY"));
             ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), Traductor.T("SIM_LOG_NO_ENTRY"), ToastType.Warning));
-            return false;
-        }
-
-        // FPGA is mandatory — resource validation and the target-specific
-        // primitives downstream assume one is selected. Refuse to build
-        // otherwise and point the user at the TopBar picker.
-        if (SelectedFPGA?.FPGA == null || string.IsNullOrEmpty(SelectedFPGA.FPGA.Model))
-        {
-            Log.Warn(Traductor.T("RUNBAR_FPGA_REQUIRED"));
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                Traductor.T("RUNBAR_FPGA_REQUIRED"), ToastType.Warning));
-            DockState.SetActive(EditorTab.Output);
             return false;
         }
 
@@ -1981,78 +1621,25 @@
         // empty state during the new build+run instead of the previous run's
         // trace misleadingly hanging around.
         _waveformData = null;
-
-        Sim.SetState(SimState.Building);
-        Log.Info($"{Traductor.T("SIM_LOG_BUILDING")}: {buildTarget.FileName}");
         StateHasChanged();
 
         try
         {
-            var ok = await Builder.BuildAsync(buildTarget);
-            // Push the parser's structured diagnostics into Monaco so the
-            // student sees squiggles + hover messages pointing at the
-            // offending lines. Includes errors (from exceptions) and
-            // warnings from the post-parse lint pass.
+            var ok = await SimControl.BuildAsync(buildTarget);
+            // The parser's diagnostics become Monaco squiggles (and block highlights).
             await PublishDiagnosticsAsync();
-
-            if (ok)
-            {
-                // Remember which file is actually compiled right now. Because
-                // Build validates the active tab while Run may target a different
-                // entry-point, "BuiltOk" alone no longer guarantees the run
-                // target is the built design — OnRunRequested compares against
-                // this to decide whether a rebuild is needed.
-                _lastBuiltFile = buildTarget;
-                Sim.SetState(SimState.BuiltOk);
-                Log.Success(Traductor.T("SIM_LOG_BUILD_OK"));
-                // Refresh the entity-scope viewer against the fresh parse.
-                RecomputeScopedEntities();
-                DockState.SetActive(EditorTab.Entities);
-            }
-            else
-            {
-                Sim.SetState(SimState.BuildError);
-                Log.Error(Traductor.T("SIM_LOG_BUILD_FAILED"));
-                DockState.SetActive(EditorTab.Output);
-            }
+            // Refresh the design tree and the Circuit view against the fresh parse.
+            if (ok) RecomputeScopedEntities();
+            else if (Mode.IsAdvanced) UiState.ShowTab(TimelineTab.Problems);
+            // Simple: the first problem of the open file, under its line.
+            await ShowInlineProblemAsync();
             return ok;
-        }
-        catch (Exception ex)
-        {
-            // Push an error diagnostic to Monaco for every build failure —
-            // without it a student staring at a broken file sees nothing in
-            // the gutter. FromAnyException places parser errors on the
-            // offending name (the tokenizer's column is a token index, see
-            // [[project_monaco_error_markers_missing]]) and keeps the position
-            // of any other positioned failure.
-            try
-            {
-                Builder.Design?.Diagnostics.Add(global::Parser.Models.Diagnostic.FromAnyException(
-                    ex, Builder.Design?.SourceText, "BUILD-FAILED"));
-                await PublishDiagnosticsAsync();
-            }
-            catch (Exception diagEx)
-            {
-                // The build failure itself is already in the Output log; only its diagnostic entry is lost.
-                Logger.LogWarning(diagEx, "[Editor] the build failure could not be added to the diagnostics: {Reason}", diagEx.Message);
-            }
-            Sim.SetState(SimState.BuildError);
-            Log.Error($"{Traductor.T("SIM_LOG_BUILD_FAILED")}: {ex.Message}");
-            DockState.SetActive(EditorTab.Output);
-            return false;
         }
         finally
         {
-            // Refresh the Flow dock tab so the Mermaid flowchart reflects the
-            // most recently parsed AST (or clears when Build wiped it). Wrapped
-            // because reflection-based AST walking is fault-tolerant but the
-            // JS interop call could still fail in edge cases (CDN blocked).
-            try { if (_flowDiagram != null) await _flowDiagram.RefreshAsync(); }
-            catch (Exception ex)
-            {
-                // The Flow tab keeps its previous diagram; the build result itself is unaffected.
-                Logger.LogWarning(ex, "[Editor] the Flow tab could not be refreshed after the build: {Reason}", ex.Message);
-            }
+            // The Circuit view follows the new design through its parameters; a schematic that
+            // failed to draw gets another chance with it.
+            _circuit?.Refresh();
             StateHasChanged();
         }
     }
@@ -2067,7 +1654,7 @@
     {
         try
         {
-            var diags = Builder.Design?.Diagnostics ?? new List<global::Parser.Models.Diagnostic>();
+            var diags = BuiltDesign?.Diagnostics ?? new List<global::Parser.Models.Diagnostic>();
             var markers = diags.Select(d => new
             {
                 severity = d.Severity switch
@@ -2178,7 +1765,7 @@
     /// regardless of the project's entry-point or Run-target mode.</summary>
     private async Task OnBuildRequested()
     {
-        if (_editorCardTab == EditorCardTab.Blocks)
+        if (UiState.View == EditorView.Blocks)
         {
             await SyncBlocksToCodeAsync();
         }
@@ -2192,219 +1779,43 @@
     /// </summary>
     private async Task OnRunRequested()
     {
-        // Workbench mode: the testbench path re-parses + elaborates the design
-        // on its own, so skip the single-file DUT build gate below. Require a
-        // testbench to be selected first.
-        var workbenchRun = Sim.StimulusMode == StimulusSource.Testbench;
-        if (workbenchRun && string.IsNullOrWhiteSpace(Sim.TestbenchFile))
+        // The Visual view runs the design with its widgets: no stimulus, and no FPGA needed.
+        if (UiState.View == EditorView.Visual && _visualPanel is not null)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                Traductor.T("WORKBENCH_NO_SELECTION"), ToastType.Danger));
+            await _visualPanel.StartRunAsync();
             return;
         }
-
-        // Persist the per-project Workbench selection so it's restored next
-        // time the project opens. Best-effort — never blocks a run.
-        // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
-        if (workbenchRun)
-            await DbContext.SetProjectTestbenchAsync(_projectId, Sim.TestbenchFile!);
-        else
-            await DbContext.ClearProjectTestbenchAsync(_projectId);
-
-        // Ensure every design file is physically on the FS before we simulate.
-        // The testbench/elaboration paths read the sources from disk; on the
-        // WASM head the FS can lag the DB (see MaterializeToDiskAsync), which
-        // would silently drop structural sub-entities and zero the waveform.
-        // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
-        if (_project != null)
-            await ProjectFiles.MaterializeToDiskAsync(_project, _projectFiles);
-
-        if (!workbenchRun)
+        // No target FPGA: the run needs one (resources and primitives). Open the picker and say why.
+        if (SimControl.NoFpga)
         {
-            // Run targets the project's chosen file — entry-point by default, or
-            // the active tab when the project is set to ActiveFile mode. Build
-            // (above) always validates the active tab; Run may compile a
-            // different top. Resolve once and reuse across the rebuild branches.
-            var runTarget = await ResolveRunTargetAsync();
+            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), Traductor.T("RUNBAR_FPGA_REQUIRED"), ToastType.Warning));
+            await OpenFpgaPickerAsync();
+            return;
+        }
+        // Stimulus choice, its persistence and the files on disk (testbench mode needs a file).
+        if (!await SimControl.PrepareRunAsync(_project, _projectId, _projectFiles)) return;
 
-            // Blocks-mode Run always rebuilds: the user edited blocks since
-            // the last build but Sim.State may still say BuiltOk because
-            // Monaco's content hasn't changed yet. Sync to Monaco then force
-            // a fresh build before running.
-            if (_editorCardTab == EditorCardTab.Blocks)
-            {
-                await SyncBlocksToCodeAsync();
-                var rebuilt = await RunBuildAsync(runTarget);
-                if (!rebuilt) return;
-            }
-            // Auto-build when stale, OR when the current build is of a different
-            // file than the run target (e.g. the user just hit Build on a
-            // sub-component tab, then Run with the project set to entry-point).
-            else if (Sim.State != SimState.BuiltOk && Sim.State != SimState.Complete && Sim.State != SimState.BuildError)
-            {
-                var ok = await RunBuildAsync(runTarget);
-                if (!ok) return;
-            }
-            else if (Sim.State == SimState.BuildError)
-            {
-                // Try building once more — maybe the user fixed the code since
-                var ok = await RunBuildAsync(runTarget);
-                if (!ok) return;
-            }
-            else if (runTarget != null && !ReferenceEquals(runTarget, _lastBuiltFile)
-                     && (_lastBuiltFile == null
-                         || !string.Equals(runTarget.RelativePath, _lastBuiltFile.RelativePath, StringComparison.Ordinal)))
-            {
-                // State is BuiltOk/Complete but for a different file — rebuild the
-                // actual run target so we don't simulate the wrong design.
-                var ok = await RunBuildAsync(runTarget);
-                if (!ok) return;
-            }
+        // The testbench path re-parses and elaborates the design on its own, so it skips the
+        // build gate; otherwise Run builds its target (entry point or active tab) when needed.
+        if (!SimControl.UsesTestbench)
+        {
+            var runTarget = await ResolveRunTargetAsync();
+            // Blocks-mode Run always rebuilds: the blocks may have changed while the build
+            // state still says built, because Monaco's content has not changed yet.
+            var fromBlocks = UiState.View == EditorView.Blocks;
+            if (fromBlocks) await SyncBlocksToCodeAsync();
+            if ((fromBlocks || SimControl.NeedsBuild(runTarget)) && !await RunBuildAsync(runTarget)) return;
         }
 
-        var ports = Sim.GetPortMomentsForRun();
-        var durationNs = Sim.GetDurationNs();
-
-        // Clear stale waveform data from the previous run. RunBuildAsync
-        // already does this when a build is needed, but the no-rebuild
-        // path (Sim.State was BuiltOk / Complete) used to skip the reset
-        // and the WaveformViewer kept showing the prior trace. The bug
-        // surfaced most clearly when re-running with breakpoints: the
-        // engine pauses early so few new transitions land, MergeFrom's
-        // same-state skip / same-tick collapse suppress them against the
-        // old transitions list, and the user sees "the last waveform".
+        // A re-run with breakpoints pauses early; without clearing, the old trace would linger.
         _waveformData = null;
         _liveMergeSuspended = false;
-
-        Sim.SetState(SimState.Running);
-        Sim.SetProgress(0);
-        Sim.BeginRun(_projectId);
-        Log.Info($"{Traductor.T("SIM_LOG_STARTING")} · {Sim.Time} {Sim.Scale}");
-        DockState.SetActive(EditorTab.Waveforms);
+        UiState.ShowTab(TimelineTab.Waves);
         StateHasChanged();
 
-        // Task.Run detaches the sim from the Blazor circuit. If the user
-        // navigates away from /editor/{id} mid-run, the work keeps going
-        // because ProgramBuilder + SimulationParameters are singleton /
-        // scoped-to-circuit; returning to the project re-attaches via the
-        // OnSimulation* events on mount.
-        // Resolve effective clock: per-project override wins, otherwise
-        // fall back to the selected FPGA's default (or a safe 50 MHz).
-        var fpgaDefault = SelectedFPGA?.FPGA?.Clocking?.GetDefaultSimClockMhz() ?? 50;
-        var effectiveClockMhz = Sim.GetEffectiveClockMhz(fpgaDefault);
-
-        var initialValues = StimulusOptions.ParsePolicyOrLrm(await DbContext.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES));
-        if (initialValues == Interpreter.Models.InitialValuePolicy.Didactic)
-            Log.Info(Traductor.T("SIM_LOG_DIDACTIC_INITIAL_VALUES"));
-
-        // Say which clock the run drives (the clock-named port, proposed by name);
-        // in Workbench mode the testbench supplies its own clock.
-        if (workbenchRun)
-            Log.Info(Traductor.T("SIM_LOG_WORKBENCH_RUNNING_FMT", Sim.TestbenchFile));
-        else if (Builder?.Design?.Ir is { } top && Kmila.Shared.Services.ClockPortPolicy.Suggest(top) is { } clk)
-            Log.Info(Traductor.T("SIM_LOG_AUTOCLOCK_DRIVING_FMT", clk.Name, effectiveClockMhz));
-
-        // Workbench mode: drive the design from a VHDL testbench instead of the
-        // port-moment timeline. The testbench supplies its own clock/reset, so
-        // the port-moment `ports` list is intentionally not passed.
-        var useTestbench = Sim.StimulusMode == StimulusSource.Testbench
-                        && !string.IsNullOrWhiteSpace(Sim.TestbenchFile);
-        var testbenchFile = Sim.TestbenchFile;
-        var projectBasePath = _project?.BasePath;
-
-        // Single-threaded WASM: the sim loop runs on the browser's only thread,
-        // so the page can't repaint until it finishes. Give the browser one
-        // frame to paint the "demo is busy" notice (CSS spinner keeps animating
-        // on the compositor even while the JS thread is blocked) before we start.
-        if (OperatingSystem.IsBrowser())
-        {
-            StateHasChanged();
-            await Task.Delay(50);
-        }
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                if (useTestbench)
-                {
-                    await Builder!.RunTestbenchAsync(
-                        projectBasePath ?? string.Empty,
-                        testbenchFile!,
-                        durationNs,
-                        systemClockMhz: effectiveClockMhz,
-                        fastRun: Sim.FastMode);
-                }
-                else
-                {
-                    await Builder!.RunSimulationAsync(ports, durationNs,
-                        systemClockMhz: effectiveClockMhz,
-                        fastRun: Sim.FastMode,
-                        initialValues: initialValues);
-                }
-            }
-            catch (Exception ex)
-            {
-                // Log the whole exception (stack + inner) so bare NREs don't
-                // surface as a useless "Object reference not set" toast.
-                Logger.LogError(ex, "[Editor] Simulation failed");
-                // The user reads where and why (an analysis error as `kmila check` writes it); the
-                // stack stays in the application log above, not in the Output panel.
-                var detail = Parser.Models.Diagnostic.Describe(ex, Builder?.Design?.SourcePath ?? "design");
-                await InvokeAsync(() =>
-                {
-                    Sim.SetState(SimState.BuildError);
-                    Sim.EndRun();
-                    Log.Error($"{Traductor.T("SIM_LOG_ERROR")}: {detail}");
-                    DockState.SetActive(EditorTab.Output);
-                    ToastService.Notify(Message(Traductor.T("SIM_LOG_ERROR"), detail, ToastType.Danger));
-                    StateHasChanged();
-                });
-            }
-        });
+        await SimControl.StartAsync(_projectId, _project?.BasePath);
     }
 
-    private void OnPauseSimulation()
-    {
-        Builder.PauseTimer();
-        // Set Sim.State BEFORE LivePause so the OnLiveChanged handler
-        // running synchronously from LivePause sees the new state and
-        // doesn't duplicate the SetState+Log work itself.
-        Sim.SetState(SimState.Paused);
-        // Also pause the engine so the StepReplayPanel/SchematicViewer
-        // controls reflect the same state and Step Forward becomes usable.
-        // No-op when the engine isn't attached or is already paused.
-        if (Replay.IsLiveActive && !Replay.IsLivePaused)
-        {
-            Replay.LivePause();
-        }
-        Log.Info(Traductor.T("SIM_LOG_PAUSED"));
-        StateHasChanged();
-    }
-
-    private void OnContinueSimulation()
-    {
-        // A breakpoint pause first goes through the replay state, so the run goes on
-        // with its breakpoints muted ("Resume = run to the end"); ContinueTimer then
-        // resumes the runner (and an engine still paused).
-        if (Replay.IsLivePaused)
-        {
-            Replay.LiveResume();
-        }
-        Builder.ContinueTimer();
-        Sim.SetState(SimState.Running);
-        Log.Info(Traductor.T("SIM_LOG_RESUMED"));
-        StateHasChanged();
-    }
-
-    private void OnStopSimulation()
-    {
-        Builder.StopTimer();
-        Sim.SetState(SimState.Complete);
-        Sim.SetProgress(0);
-        Log.Warn(Traductor.T("SIM_LOG_STOPPED"));
-        StateHasChanged();
-    }
     /// <summary>
     /// Handles the save file event.
     /// </summary>
@@ -2424,9 +1835,9 @@
                 // Save. Last-save-wins across the two views.
                 if (_editorSyncMode == EditorSyncMode.Manual && _crossEditorSyncDirty)
                 {
-                    if (_editorCardTab == EditorCardTab.Blocks)
+                    if (UiState.View == EditorView.Blocks)
                         await SyncBlocksToCodeAsync();
-                    else if (_editorCardTab == EditorCardTab.Code)
+                    else if (UiState.View == EditorView.Code)
                         await SyncCodeToBlocksAsync();
                     _crossEditorSyncDirty = false;
                 }
@@ -2468,6 +1879,32 @@
     }
 
     /// <summary>
+    /// ⋯ › Export project. The package is built from what is saved, so the focused file is saved
+    /// first (the same save as Ctrl S) when it has changes; other open files with changes are named
+    /// in a warning, because their saved version is the one that goes into the package.
+    /// </summary>
+    private async Task ExportProjectAsync()
+    {
+        if (_hasUnsavedChanges) await OnSaveFile();
+        var unsaved = _panes.SelectMany(p => p.Tabs)
+            .Where(t => t.HasUnsavedChanges && t.File is not null)
+            .Select(t => t.File!.FileName)
+            .Distinct()
+            .ToList();
+        if (unsaved.Count > 0)
+            ToastService.Warning(string.Join(", ", unsaved), Traductor.T("ED_EXPORT_PROJECT_UNSAVED_FMT", unsaved.Count), durationMs: 10000);
+        await BundleExport.ExportAsync(_project);
+    }
+
+    /// <summary>A package imported from ⋯ › Import project opens in the editor.</summary>
+    private Task OnProjectImportedAsync(Project project)
+    {
+        _importOpen = false;
+        NavigationManager.NavigateTo($"/editor/{project.Id}");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
     /// (Re)arms the auto-commit debounce. Fires ~2.5s after the last save so a
     /// burst of saves batches into one commit. The engine no-ops unless the
     /// project has auto-commit enabled and is signed in, so this is cheap when off.
@@ -2483,7 +1920,7 @@
             {
                 var r = await Vc.TryAutoCommitAsync(pid);
                 if (r.Ok && r.Outcome == Kmila.Shared.Models.VersionControl.VcOutcome.Success)
-                    await InvokeAsync(() => { _scChangedCount = 0; StateHasChanged(); });
+                    await InvokeAsync(StateHasChanged);
             }
             catch (Exception ex) { Logger.LogWarning(ex, "[Editor] auto-commit failed"); }
             finally { System.Threading.Interlocked.Exchange(ref _autoCommitInflight, 0); }
@@ -2644,13 +2081,8 @@ end architecture behavioral;",
         // Mark this pane's editor as initialised
         pane.Initialized = true;
 
-        // Align Monaco with the current app theme. Monaco defaults to "vs" (light),
-        // so without this the editor stays light even when the page is in dark mode
-        // (e.g. on navigation directly to /editor/X). We query the DOM attribute
-        // directly — avoids depending on any custom JS that might not be loaded yet.
-        var bsTheme = await JS.InvokeAsync<string?>("document.documentElement.getAttribute", "data-bs-theme");
-        var monacoTheme = bsTheme == "dark" ? "vs-dark" : "vs";
-        await BlazorMonaco.Editor.Global.SetTheme(JS, monacoTheme);
+        // Monaco follows the app's theme (ThemeState owns it; a failure is logged by SafeJs).
+        await Theme.SyncMonacoAsync();
 
         // Register keyboard shortcuts on this pane's Monaco instance so
         // Ctrl+S / Ctrl+B / Ctrl+Enter / Ctrl+W / Ctrl+Tab work even
@@ -2715,6 +2147,11 @@ end architecture behavioral;",
         // Materialise Monaco models for any tabs opened before this
         // pane's editor was ready.
         await LoadPendingFileAsync(paneIdx);
+
+        // A click on a signal's name in the code selects it (OnCodeWord). attach re-registers
+        // one handler per editor, so it is called again for every pane that starts.
+        _bpDotNetRef ??= DotNetObjectReference.Create(this);
+        await SafeJs.TryInvokeVoidAsync("kmilaUi.code.attach", _bpDotNetRef);
 
         // Phase B+ Deep AST (follow-up): wire up gutter-click breakpoints.
         // Only fire on the primary pane (idx 0) — secondary panes share the
@@ -2802,15 +2239,6 @@ end architecture behavioral;",
     [Microsoft.JSInterop.JSInvokable]
     public Task JsSaveFile() => OnSaveFile();
 
-    /// <summary>
-    /// Phase B+ (follow-up 3, 2026-05-19): which view the editor card is
-    /// currently showing. Code = the Monaco editor + panes. Replay = the
-    /// inline <see cref="StepReplayPanel"/>. Moved out of the bottom dock
-    /// per Daniel's UX feedback — the debug surface belongs next to the
-    /// source, not crammed alongside 8 other dock tabs.
-    /// </summary>
-    private EditorCardTab _editorCardTab = EditorCardTab.Code;
-
     // Phase 2 (2026-06-26): latches true on the first switch to the Visual
     // tab. The VisualPanel is heavy (parses entity from disk, allocates a
     // 2000-frame ring buffer) so we mount it lazily — the user can sit on
@@ -2818,6 +2246,7 @@ end architecture behavioral;",
     // surface's startup cost. Once visited, it stays mounted so the
     // coordinator + canvas state survive subsequent tab flips.
     private bool _visualVisited;
+    private Kmila.Shared.Components.VisualRun.VisualPanel? _visualPanel;
 
     // Editor sync mode (2026-07-06). Auto (default) = pre-2026-07-06 behavior
     // (Code ↔ Blocks sync on every tab switch). Manual = sync only fires on
@@ -2833,10 +2262,8 @@ end architecture behavioral;",
     // inactive tab.
     private bool _crossEditorSyncDirty;
 
-    public enum EditorCardTab { Code, Blocks, Replay, Visual }
 
     private BlockEditor? _vhdlBlockEditor;
-    private StepReplayPanel? _stepReplayPanel;
     private readonly VhdlBlockEmitter _vhdlEmitter = new();
     private readonly VhdlBlockBuilder _vhdlBuilder = new();
 
@@ -2871,51 +2298,71 @@ end architecture behavioral;",
                              StringComparison.OrdinalIgnoreCase));
     }
 
+    // Same query as editor.css's «little height» block (landscape phones).
+    private const string ShortScreenQuery = "(max-height: 32.5em)";
+    private bool _foldedForCanvas;
+
+    private static bool IsCanvasView(EditorView view) => view is EditorView.Circuit or EditorView.Visual;
+
     /// <summary>
-    /// Switches the editor card between Code and Step Replay. When
-    /// returning to Code, asks Monaco to re-layout — Monaco's auto-layout
-    /// usually catches a display:none → visible transition on its own, but
-    /// calling Layout() explicitly is the canonical fix when the editor
-    /// gets clipped after becoming visible.
+    /// On a landscape phone a canvas view's bars (Circuit, Visual) and the open timeline take the
+    /// whole height and leave no canvas to drag, zoom or watch (rule 27). Entering one there folds
+    /// the timeline to its header (a tab opens it again); leaving the canvas views gives it back as
+    /// it was. This fold is not remembered: the user's own choice stays the stored one.
     /// </summary>
-    private async Task SwitchEditorCardTabAsync(EditorCardTab tab)
+    private async Task FitCanvasToShortScreenAsync(EditorView previous, EditorView view)
     {
-        if (_editorCardTab == tab) return;
-        var previous = _editorCardTab;
-        _editorCardTab = tab;
-        // First switch to Visual mounts the VisualPanel lazily; afterwards
-        // the conditional render keeps it alive across tab flips.
-        if (tab == EditorCardTab.Visual) _visualVisited = true;
+        if (IsCanvasView(view))
+        {
+            // A failed query is logged by SafeJs and leaves the timeline as it is.
+            if (UiState.Folded || !await SafeJs.TryAsync("kmilaUi.matches", async () => await JS.InvokeAsync<bool>("kmilaUi.matches", ShortScreenQuery))) return;
+            _foldedForCanvas = true;
+            await UiState.SetFoldedAsync(true, remember: false);
+        }
+        else if (IsCanvasView(previous) && _foldedForCanvas)
+        {
+            _foldedForCanvas = false;
+            // Unfolded by the user meanwhile (a tab, the fold button): nothing to give back.
+            if (UiState.Folded) await UiState.SetFoldedAsync(false, remember: false);
+        }
+    }
+
+    /// <summary>
+    /// Switches the canvas's view (EditorUiState.View). Code and Blocks sync with each other on
+    /// the switch in Auto sync mode. Monaco and the block canvas are re-measured when they
+    /// become visible: they were laid out while hidden.
+    /// </summary>
+    private async Task SwitchViewAsync(EditorView view)
+    {
+        var previous = UiState.View;
+        if (previous == view) return;
+        // Circuit exists only in Advanced.
+        if (view == EditorView.Circuit && !Mode.IsAdvanced) view = EditorView.Code;
+        UiState.SetView(view);
+        await FitCanvasToShortScreenAsync(previous, view);
+        // The Visual panel mounts on its first visit and stays mounted afterwards.
+        if (view == EditorView.Visual) _visualVisited = true;
         StateHasChanged();
 
-        // Cross-editor sync on tab switch — gated by the user's Editor sync
-        // mode setting (2026-07-06). Auto (default) preserves the pre-fix
-        // behavior: every Code↔Blocks flip propagates. Manual defers to an
-        // explicit Save so the destination view stays a read-only preview
-        // of the last synced state.
+        // Cross-editor sync on a view switch, gated by the Editor sync mode setting
+        // (2026-07-06). Auto: every Code↔Blocks switch propagates (Blocks→Code emits the
+        // workspace as VHDL, Code→Blocks parses the buffer into blocks; unsupported constructs
+        // stay raw blocks). Manual: the other view waits for an explicit Save.
         if (_editorSyncMode == EditorSyncMode.Auto)
         {
-            // Leaving Blocks for Code emits the current workspace into the
-            // active Monaco buffer so the student sees their authored
-            // design as VHDL the moment they switch (#16 Step 2).
-            if (previous == EditorCardTab.Blocks && tab == EditorCardTab.Code)
+            if (previous == EditorView.Blocks && view == EditorView.Code)
             {
                 await SyncBlocksToCodeAsync();
                 _crossEditorSyncDirty = false;
             }
-            // Entering Blocks from Code parses the active VHDL buffer into
-            // a workspace so the student sees their hand-written source as
-            // blocks (#16 Step 3). Unsupported constructs surface as raw
-            // blocks; the round-trip Emitter then spits them back
-            // unchanged.
-            else if (previous == EditorCardTab.Code && tab == EditorCardTab.Blocks)
+            else if (previous == EditorView.Code && view == EditorView.Blocks)
             {
                 await SyncCodeToBlocksAsync();
                 _crossEditorSyncDirty = false;
             }
         }
 
-        if (tab == EditorCardTab.Code)
+        if (view == EditorView.Code)
         {
             try
             {
@@ -2924,26 +2371,157 @@ end architecture behavioral;",
                     if (pane.Initialized) await pane.Monaco.Layout();
                 }
             }
-            catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.Layout")) { /* Monaco may not be mounted yet — fine */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.Layout")) { /* Monaco not mounted yet: it lays itself out when it is */ }
         }
-        else if (tab == EditorCardTab.Blocks)
+        else if (view == EditorView.Blocks)
         {
-            // The Blocks canvas was first laid out while this tab was
-            // display:none (0px), so auto-stacked blocks piled up at zero
-            // height. Re-measure now that it's visible — without this the view
-            // needs a second tab flip before it renders correctly (#5b).
+            // Laid out while hidden, the auto-stacked blocks piled up at zero height (#5b).
             try { if (_vhdlBlockEditor != null) await _vhdlBlockEditor.ResizeAsync(); }
-            catch (Exception ex) when (SafeJs.Ignore(ex, "_vhdlBlockEditor.ResizeAsync")) { /* block engine not mounted yet — fine */ }
-        }
-        else if (tab == EditorCardTab.Replay)
-        {
-            // Same hidden-tab trap for the Replay code panel's Monaco: built at
-            // 0px, its scroll viewport stays broken until re-laid-out, which is
-            // why the code wouldn't scroll to the executing line (#7).
-            try { if (_stepReplayPanel != null) await _stepReplayPanel.RelayoutAsync(); }
-            catch (Exception ex) when (SafeJs.Ignore(ex, "_stepReplayPanel.RelayoutAsync")) { /* replay player not mounted yet — fine */ }
+            catch (Exception ex) when (SafeJs.Ignore(ex, "_vhdlBlockEditor.ResizeAsync")) { /* block engine not mounted yet: it sizes itself when it is */ }
         }
     }
+
+    /// <summary>The view whose content waits for a manual sync (Manual sync mode), marked in the bar.</summary>
+    private EditorView? StaleView =>
+        _editorSyncMode != EditorSyncMode.Manual || !_crossEditorSyncDirty ? null
+        : UiState.View == EditorView.Code ? EditorView.Blocks
+        : UiState.View == EditorView.Blocks ? EditorView.Code
+        : null;
+
+    /// <summary>The timeline has something for its Waves panel (a run, a saved run, a comparison or an empty run's notice).</summary>
+    private bool HasWaves =>
+        _compareSnapshots is { Count: >= 2 }
+        || _waveformData is { Signals.Count: > 0 }
+        || Sim.State == SimState.Complete;
+
+    /// <summary>A finished waveform is on show (a live one would race the export).</summary>
+    private bool CanExportWaves =>
+        _waveformData is { Signals.Count: > 0 } && _compareSnapshots is null && !(Replay.IsLiveActive && !_liveMergeSuspended);
+
+    private Task ExportVcdAsync() => _waveViewer?.HandleVcdExport() ?? Task.CompletedTask;
+    private Task ExportImageAsync() => _waveViewer?.OpenExportModalAsync() ?? Task.CompletedTask;
+
+    /// <summary>Opens the timeline's waves (unfolding it).</summary>
+    private void ShowWaves() => UiState.ShowTab(TimelineTab.Waves);
+
+    /// <summary>Shows the code view, centers <paramref name="line"/> of the open file and flashes it.</summary>
+    private async Task GoToLineAsync(int line)
+    {
+        if (line <= 0) return;
+        await SwitchViewAsync(EditorView.Code);
+        UiState.SetTreeOpen(false);
+        UiState.SetInspectorOpen(false);
+        await SafeJs.TryInvokeAsync<bool>("kmilaUi.code.revealLine", line);
+    }
+
+    /// <summary>
+    /// Goes to a problem: opens its file when it is another one, moves to its line, and shows
+    /// it: the inspector in Advanced, the inline notice under the line in Simple.
+    /// </summary>
+    private async Task GoToProblemAsync(Problem problem)
+    {
+        if (!string.Equals(problem.FileName, _openedFile?.FileName, StringComparison.OrdinalIgnoreCase)
+            && _projectFiles.FirstOrDefault(f => string.Equals(f.FileName, problem.FileName, StringComparison.OrdinalIgnoreCase)) is { } file)
+            await OnProjectFileOpened(file);
+
+        if (Mode.IsAdvanced)
+        {
+            Selection.SelectProblem(problem);
+            UiState.SetInspectorOpen(true);
+        }
+        if (problem.Diagnostic.PositionKnown) await GoToLineAsync(problem.Line);
+        if (!Mode.IsAdvanced) await ShowProblemInlineAsync(problem);
+    }
+
+    /// <summary>Simple mode: the first problem of the open file under its line, after a check.</summary>
+    private async Task ShowInlineProblemAsync()
+    {
+        await SafeJs.TryInvokeVoidAsync("kmilaUi.code.clearProblem");
+        if (Mode.IsAdvanced || UiState.View != EditorView.Code) return;
+        if (Problems.FirstIn(_openedFile?.FileName) is { } problem) await ShowProblemInlineAsync(problem);
+    }
+
+    private async Task ShowProblemInlineAsync(Problem problem)
+    {
+        _bpDotNetRef ??= DotNetObjectReference.Create(this);
+        _inlineProblem = problem;
+        var actions = new List<object>();
+        if (problem.Diagnostic.PositionKnown)
+            actions.Add(new { id = "goto", label = Traductor.T("ED_GO_TO_LINE_FMT", problem.Line), primary = true });
+        actions.Add(new { id = "advanced", label = Traductor.T("ED_SHOW_PROBLEMS"), primary = false });
+        actions.Add(new { id = "hide", label = Traductor.T("ED_HIDE"), primary = false });
+        await SafeJs.TryInvokeAsync<bool>("kmilaUi.code.showProblem", Math.Max(1, problem.Line), new
+        {
+            // The message already says what and why; the GHDL-style line (Text) would repeat it
+            // and stays for Advanced (the inspector and the Problems tab).
+            what = problem.Diagnostic.Message,
+            where = problem.Where,
+            error = problem.IsError,
+            label = Traductor.T("ED_PROBLEM_LABEL_FMT", problem.Where),
+            actions,
+        }, _bpDotNetRef);
+    }
+
+    /// <summary>The problem the inline notice shows (its actions act on it).</summary>
+    private Problem? _inlineProblem;
+
+    /// <summary>A button of the inline notice (kmila-ui.js): go to the line, list every problem (Advanced) or hide the notice.</summary>
+    [JSInvokable]
+    public async Task OnProblemAction(string id)
+    {
+        var problem = _inlineProblem;
+        switch (id)
+        {
+            case "goto" when problem is not null:
+                await SafeJs.TryInvokeAsync<bool>("kmilaUi.code.revealLine", problem.Line);
+                break;
+            case "advanced":
+                await SafeJs.TryInvokeVoidAsync("kmilaUi.code.clearProblem");
+                await Mode.SetAsync(UiMode.Advanced);
+                UiState.ShowTab(TimelineTab.Problems);
+                if (problem is not null) Selection.SelectProblem(problem);
+                break;
+            case "hide":
+                await SafeJs.TryInvokeVoidAsync("kmilaUi.code.clearProblem");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// A click in the code (kmila-ui.js): a word that names a signal or port of the built design
+    /// selects it (Simple: its card next to the click; Advanced: the inspector); any other
+    /// click clears a selected signal.
+    /// </summary>
+    [JSInvokable]
+    public async Task OnCodeWord(string? word, int line, double x, double y)
+    {
+        var name = string.IsNullOrEmpty(word) ? null
+            : BuiltDesign?.Ir?.Objects.FirstOrDefault(s => string.Equals(s.Name, word, StringComparison.OrdinalIgnoreCase))?.Name;
+        if (name is null)
+        {
+            if (Selection.SignalName is not null) Selection.Clear();
+            return;
+        }
+        await PickSignalAsync(name, x, y);
+    }
+
+    private Task OnWaveSignalPicked(WaveformViewer.SignalPick pick) => PickSignalAsync(pick.Name, pick.X, pick.Y);
+
+    private async Task PickSignalAsync(string name, double x, double y)
+    {
+        Selection.SelectSignal(name);
+        if (Mode.IsAdvanced) UiState.SetInspectorOpen(true);
+        else if (_signalCard is not null) await _signalCard.ShowAt(x, y);
+    }
+
+    /// <summary>Simple ↔ Advanced: Circuit leaves with Advanced, and the inline notice is Simple's.</summary>
+    private void OnModeChanged() => InvokeAsync(async () =>
+    {
+        if (!Mode.IsAdvanced && UiState.View == EditorView.Circuit) await SwitchViewAsync(EditorView.Code);
+        if (Mode.IsAdvanced) await SafeJs.TryInvokeVoidAsync("kmilaUi.code.clearProblem");
+        Selection.Clear();
+        StateHasChanged();
+    });
 
     /// <summary>
     /// Phase 0 of backlog #16: emit canonical VHDL from the kmila-blocks
@@ -3154,7 +2732,7 @@ end architecture behavioral;",
     /// so SimulationRunner effectively pauses too — just inside the engine
     /// call, where Step Forward's <c>Resume()</c> can unblock it.
     /// </summary>
-    private void OnReplayLiveChangedForTabBadge()
+    private void OnReplayLiveChanged()
     {
         // ReplayState raises OnLiveChanged from the SIMULATOR thread too (a
         // breakpoint hit inside OnLiveFrameEmitted pauses + notifies there), and
@@ -3218,7 +2796,7 @@ end architecture behavioral;",
     /// Per-step hook for the post-hoc schematic replay: repaint the Monaco
     /// exec-line highlight on each replay tick so the code editor tracks the
     /// circuit animation. Guarded to replay only — the live-stepping path is
-    /// already driven from <see cref="OnReplayLiveChangedForTabBadge"/> via
+    /// already driven from <see cref="OnReplayLiveChanged"/> via
     /// <c>OnLiveChanged</c>, so this must not double-fire during a live run.
     /// </summary>
     private void OnReplayStepHighlight()
@@ -3568,9 +3146,7 @@ end architecture behavioral;",
     {
         try
         {
-            var stem = string.IsNullOrWhiteSpace(_project?.Name) ? "waveform" : _project!.Name;
-            var safeStem = new string(stem.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_').ToArray());
-            var fileName = $"{safeStem}.vcd";
+            var fileName = ExportFileName.Safe(_project?.Name, "waveform") + ".vcd";
 
             // application/octet-stream prevents Android MediaStore from
             // appending ".txt" to the saved filename — with text/plain the
@@ -3578,18 +3154,9 @@ end architecture behavioral;",
             // toast and the third-party VCD viewer both expect.
             var result = await Export.SaveTextAsync(Kmila.Shared.Services.Export.ExportCategory.Vcd,
                                                     fileName, "application/octet-stream", vcdContent);
-            if (result.Saved)
-            {
-                var body = result.Path != null
-                    ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path)
-                    : string.Format(Traductor.T("EDITOR_VCD_EXPORT_BODY"), vcdContent.Length);
-                ToastService.Notify(Message(Traductor.T("EDITOR_VCD_EXPORT_TITLE"), body, ToastType.Success));
-            }
-            else
-            {
-                ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                    result.Error ?? Traductor.T("EDITOR_VCD_EXPORT_FAILED"), ToastType.Danger));
-            }
+            ToastService.Exported(Traductor, result,
+                string.Format(Traductor.T("EDITOR_VCD_EXPORT_BODY"), vcdContent.Length),
+                Traductor.T("EDITOR_VCD_EXPORT_FAILED"), Traductor.T("EDITOR_VCD_EXPORT_TITLE"));
         }
         catch (Exception ex)
         {
@@ -4201,7 +3768,7 @@ end architecture behavioral;",
         // OnProgressAdvanced subscription lives on SimulationCoordinator now.
         Builder.OnEngineReady             -= OnEngineReadyForLiveReplay;
         Replay.OnBreakpointsChanged       -= OnBreakpointsChangedRepaint;
-        Replay.OnLiveChanged              -= OnReplayLiveChangedForTabBadge;
+        Replay.OnLiveChanged              -= OnReplayLiveChanged;
         Replay.OnLiveStepChanged          -= OnReplayStepHighlight;
         Replay.DetachLive();
 
@@ -4218,8 +3785,9 @@ end architecture behavioral;",
         _saveDotNetRef?.Dispose();
         _saveDotNetRef = null;
         Sim.OnChange                      -= OnSimParamsChanged;
-        Snapshots.OnChange                -= OnSnapshotsChanged;
         Traductor.StaticOnLangChanged     -= OnLanguageChanged;
+        Mode.Changed                      -= OnModeChanged;
+        Selection.Changed                 -= OnLanguageChanged;
 
         // Drop the heavy waveform payload eagerly. _waveformData carries every
         // signal transition for the run (often multi-MB on long sims) and the

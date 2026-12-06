@@ -1,0 +1,19 @@
+@*
+    ProgressMeter (UI1-H): one line of «your progress»: a label, done / total and a thin bar.
+    Aprender (lessons and concepts) and Práctica (solved exercises) both draw it.
+*@
+<div class="learn-meter" data-testid="@TestId">
+    <span class="learn-meter__label">@Label</span>
+    @* dir="ltr" keeps «3 / 12» in reading order inside right-to-left languages. *@
+    <span class="learn-meter__count" dir="ltr">@Done / @Total</span>
+    <span class="learn-meter__bar" style="--p: @Fraction" aria-hidden="true"><span></span></span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter] public int Done { get; set; }
+    [Parameter] public int Total { get; set; }
+    [Parameter] public string? TestId { get; set; }
+
+    private string Fraction => (Total == 0 ? 0 : (double)Done / Total).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+}

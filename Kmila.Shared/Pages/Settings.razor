@@ -1,11 +1,8 @@
 @*
-    Settings page — currently a placeholder with tokenized section cards so
-    future preferences (autosave, default FPGA, accent override, keyboard
-    shortcuts, etc.) have a natural home. Everything lives under /settings and
-    is reachable from the sidebar's "System" section.
-
-    Each card here is a slot. Wire behavior into the individual cards as
-    features land; the shell + navigation are already in place.
+    Ajustes: every preference as a card (appearance, editor, simulation, libraries, FPGA, languages,
+    project packages, learning, diagnostics, privacy, about, account, local API, feedback), packed
+    in columns by their own height (settings.css). Reached from the rail; Registros, Privacidad and
+    Fuentes hang from it (Acerca de) and lead back here.
 *@
 @page "/settings"
 @using Kmila.Shared.Services
@@ -15,30 +12,29 @@
 @inject Microsoft.Extensions.Logging.ILogger<Settings> Logger
 @inject UserAssetStore UserAssets
 @inject LessonProgressStore LearnProgress
-@inject ProjectBundleService Bundles
-@inject UserSampleService UserSamples
+@inject ProjectBundleExport BundleExport
 @inject Projects ProjectsRepo
 @inject GitHubAuth GitHubAuth
 @inject Kmila.Shared.Services.IExternalLinkOpener Links
 @inject LibraryCompiler.Services.LibraryCompiler LibCompiler
 @inject Kmila.Shared.Services.ReplayState Replay
 @inject SelectedFPGA SelectedFPGA
+@inject Kmila.Shared.Services.Ui.FpgaChoice Fpgas
+@inject Kmila.Shared.Services.Ui.UserPreferences Prefs
 @inject Microsoft.JSInterop.IJSRuntime JS
+@inject UiModeState ModeState
 @implements IDisposable
 
 <PageTitle>@Traductor.T("NAV_SETTINGS")</PageTitle>
 
-<section class="settings-page">
-    <header class="settings-page__header">
-        <span class="home-section__eyebrow">@Traductor.T("SETTINGS_EYEBROW")</span>
-        <h1>@Traductor.T("NAV_SETTINGS")</h1>
-        <p class="settings-page__intro">@Traductor.T("SETTINGS_INTRO")</p>
-    </header>
+<section class="settings-page" data-testid="settings-page">
+    <KPageBar Title="@Traductor.T("NAV_SETTINGS")" TestId="settings-bar" />
+    <p class="settings-page__intro">@Traductor.T("SETTINGS_INTRO")</p>
 
     <div class="settings-page__grid">
 
         @* --- Appearance --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.PaletteFill" />
@@ -76,31 +72,44 @@
                         <KmilaTextSizeSwitcher />
                     </div>
                 </div>
-
-                @* Welcome tour controls — wipes every kmila.tutorialSeen.* flag
-                   so per-route tours fire again next time the user visits each
-                   view. Useful both for replay and for QA. *@
                 <div class="settings-row">
                     <div class="settings-row__label">
-                        <strong>@Traductor.T("SETTINGS_TUTORIAL_TITLE")</strong>
-                        <small>@Traductor.T("SETTINGS_TUTORIAL_HINT")</small>
+                        <strong>@Traductor.T("WAVE_STYLE")</strong>
+                        <small>@Traductor.T("WAVE_STYLE_HINT")</small>
                     </div>
                     <div class="settings-row__control">
-                        <KmilaTooltip TextKey="SETTINGS_TUTORIAL_REPLAY_TIP">
-                            <button type="button"
-                                    class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                    @onclick="ResetTutorialsAsync">
-                                <Icon Name="IconName.ArrowCounterclockwise" />
-                                <span>@Traductor.T("SETTINGS_TUTORIAL_REPLAY")</span>
-                            </button>
-                        </KmilaTooltip>
+                        <WaveStylePicker TestId="settings-wave-style" />
+                    </div>
+                </div>
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <strong>@Traductor.T("LEARN_READING_MODE")</strong>
+                        <small>@Traductor.T("LEARN_READING_MODE_HINT")</small>
+                    </div>
+                    <div class="settings-row__control">
+                        <ReadingModeSwitch ShowLabel="false" TestId="settings-reading-mode" />
+                    </div>
+                </div>
+
+                @* Hints (KHint) that were closed come back where they were. *@
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <strong>@Traductor.T("SETTINGS_HINTS_TITLE")</strong>
+                        <small>@Traductor.T("SETTINGS_HINTS_HINT")</small>
+                    </div>
+                    <div class="settings-row__control">
+                        <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
+                                @onclick="ResetHintsAsync" data-testid="settings-hints-reset">
+                            <Icon Name="IconName.ArrowCounterclockwise" />
+                            <span>@Traductor.T("SETTINGS_HINTS_RESET")</span>
+                        </button>
                     </div>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- Editor --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.CodeSquare" />
@@ -126,26 +135,20 @@
                     </div>
                 </div>
 
-                @* Advanced mode — reveals the per-widget "Expert" Visual-mode
-                   bindings (formerly "Assisted"). OFF by default so beginners
-                   only wire real device pins; a warning explains why it isn't
-                   recommended for them. *@
+                @* The interface mode (UiModeState, the same as the editor's ⋯ › Advanced mode):
+                   Simple shows the essentials, Advanced the whole studio, the Visual widgets'
+                   «Expert» modes included; the warning says why those are not for beginners. *@
                 <div class="settings-row">
                     <div class="settings-row__label">
                         <strong>@Traductor.T("SETTINGS_ADVANCED_MODE_TITLE")</strong>
                         <small>@Traductor.T("SETTINGS_ADVANCED_MODE_HINT")</small>
                     </div>
                     <div class="settings-row__control">
-                        <label class="form-check form-switch mb-0">
-                            <input type="checkbox"
-                                   class="form-check-input"
-                                   role="switch"
-                                   checked="@_advancedMode"
-                                   @onchange="OnAdvancedModeChanged" />
-                        </label>
+                        <KSwitch Checked="ModeState.IsAdvanced" CheckedChanged="on => ModeState.SetAsync(on ? UiMode.Advanced : UiMode.Simple)"
+                                 Title="@Traductor.T("SETTINGS_ADVANCED_MODE_TITLE")" TestId="settings-ui-mode" />
                     </div>
                 </div>
-                @if (_advancedMode)
+                @if (ModeState.IsAdvanced)
                 {
                     <p class="settings-card__hint settings-card__hint--warn">
                         <Icon Name="IconName.ExclamationTriangleFill" />
@@ -153,10 +156,10 @@
                     </p>
                 }
             </div>
-        </article>
+        </section>
 
         @* --- Simulation --- *@
-        <article class="settings-card" data-tour="settings-simulation">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.CpuFill" />
@@ -167,11 +170,8 @@
                 </div>
             </header>
             <div class="settings-card__body">
-                @* F-C-05 (2026-07-12): give the FPGA picker a Settings-level entry
-                   point. Previously the only trigger was inside the profile menu on
-                   the Editor page (3-hop nav). The Change button reuses the shared
-                   `kmilaOpenFpgaPicker` JS glue so the picker itself stays a single
-                   source of truth in ProfileMenu.razor. *@
+                @* F-C-05 (2026-07-12): the FPGA picker has a Settings-level entry point.
+                   UI1: «Change» opens the shared FpgaPicker (also in the Editor) in a popover. *@
                 <div class="settings-row" data-testid="settings-sim-fpga-row">
                     <div class="settings-row__label">
                         <strong>@Traductor.T("SETTINGS_SIM_FPGA_TITLE")</strong>
@@ -188,13 +188,23 @@
                                 @SelectedFPGA.FPGA.Model
                             }
                         </span>
-                        <button type="button"
-                                class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                data-testid="settings-sim-fpga-change"
-                                @onclick="ChangeFpgaAsync">
-                            <Icon Name="IconName.CpuFill" />
-                            <span>@Traductor.T("SETTINGS_SIM_FPGA_CHANGE")</span>
-                        </button>
+                        <KPopover Class="k-pop--form k-pop--fpga" Label="@Traductor.T("SETTINGS_SIM_FPGA_TITLE")"
+                                  Placement="bottom-end" Sheet="true">
+                            <Trigger>
+                                <button type="button"
+                                        class="kmila-btn kmila-btn--sm"
+                                        data-testid="settings-sim-fpga-change"
+                                        aria-haspopup="dialog"
+                                        aria-expanded="@(context.IsOpen ? "true" : "false")"
+                                        @onclick="context.Toggle">
+                                    <Icon Name="IconName.CpuFill" />
+                                    <span>@Traductor.T("SETTINGS_SIM_FPGA_CHANGE")</span>
+                                </button>
+                            </Trigger>
+                            <ChildContent>
+                                <FpgaPicker OnPicked="OnFpgaPicked" />
+                            </ChildContent>
+                        </KPopover>
                     </div>
                 </div>
 
@@ -208,6 +218,7 @@
                             <input type="checkbox"
                                    class="form-check-input"
                                    role="switch"
+                                   aria-label="@Traductor.T("SETTINGS_LIVE_REPLAY_TITLE")"
                                    checked="@_liveReplayDuringRun"
                                    @onchange="OnLiveReplayChanged" />
                         </label>
@@ -223,6 +234,7 @@
                             <input type="checkbox"
                                    class="form-check-input"
                                    role="switch"
+                                   aria-label="@Traductor.T("SETTINGS_DIDACTIC_INITIAL_TITLE")"
                                    checked="@_didacticInitialValues"
                                    @onchange="OnDidacticInitialValuesChanged" />
                         </label>
@@ -251,10 +263,10 @@
                     </div>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- Library compilation --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Layers" />
@@ -296,10 +308,10 @@
                     </KmilaTooltip>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- User FPGAs --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.CpuFill" />
@@ -354,10 +366,10 @@
                     </ul>
                 }
             </div>
-        </article>
+        </section>
 
         @* --- User languages --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Translate" />
@@ -422,10 +434,10 @@
                     <span>@Traductor.T("SETTINGS_USER_LANGS_NOTE")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- User VHDL libraries --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Stack" />
@@ -494,10 +506,10 @@
                     <span>@Traductor.T("SETTINGS_USER_LIBS_NOTE")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- Project bundle export / import --- *@
-        <article class="settings-card">
+        <section class="settings-card" id="bundles">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.BoxArrowUpRight" />
@@ -511,7 +523,7 @@
                 @* slot/section-actions — select + Export form one coupled pair (pick a
                    project, then export it); Import is the independent headline action. *@
                 <div class="settings-card__actions">
-                    <select class="form-select settings-card__select" @bind="_exportProjectId">
+                    <select class="form-select settings-card__select" @bind="_exportProjectId" data-testid="settings-bundle-project">
                         <option value="0">@Traductor.T("SETTINGS_BUNDLE_PICK")</option>
                         @foreach (var p in _projects)
                         {
@@ -525,18 +537,13 @@
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SETTINGS_BUNDLE_EXPORT")</span>
                     </button>
-                    <label class="kmila-btn kmila-btn--accent settings-import-btn"
-                           data-testid="settings-bundle-import">
-                        <Icon Name="IconName.FileEarmarkPlus" />
-                        <span>@Traductor.T("SETTINGS_BUNDLE_IMPORT")</span>
-                        <InputFile OnChange="OnBundleImportAsync" accept=".kmila,.json" class="d-none" />
-                    </label>
+                    <ProjectBundleImport TestId="settings-bundle-import" OnImported="OnBundleImportedAsync" />
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- Learn progress --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.MortarboardFill" />
@@ -564,10 +571,10 @@
                     </div>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- Diagnostics --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.TerminalFill" />
@@ -583,10 +590,10 @@
                     <span>@Traductor.T("SETTINGS_OPEN_LOGS")</span>
                 </a>
             </div>
-        </article>
+        </section>
 
         @* --- Privacy --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.ShieldLock" />
@@ -605,14 +612,74 @@
                     </a>
                 </div>
             </div>
-        </article>
+        </section>
+
+        @* --- About (UI1): the version and the build moved here from the sidebar, the links to
+               Logs, Privacy and Sources (their routes stay for direct links) and, since UI1-F,
+               what Kmila is and does (Inicio's former marketing) with its repository and site. *@
+        <section class="settings-card" id="about" data-testid="settings-about">
+            <header class="settings-card__head">
+                <span class="settings-card__icon settings-card__icon--accent">
+                    <Icon Name="IconName.InfoCircle" />
+                </span>
+                <div class="settings-card__head-text">
+                    <h2>@Traductor.T("ACCOUNT_ABOUT")</h2>
+                    <p class="settings-card__sub">@Traductor.T("SETTINGS_ABOUT_SUB")</p>
+                </div>
+            </header>
+            <div class="settings-card__body">
+                <p>
+                    <strong class="k-mono" data-testid="settings-about-version">@Traductor.T("APP_VERSION")</strong>
+                    @if (BuildInfo.HasStamp)
+                    {
+                        <br /><small class="k-muted k-mono">@string.Format(Traductor.T("BUILD_STAMP_FMT"),
+                            BuildInfo.BuildTimeDisplay.Length > 0 ? BuildInfo.BuildTimeDisplay : "—",
+                            BuildInfo.Commit.Length > 0 ? BuildInfo.Commit : "—")</small>
+                    }
+                </p>
+                <p class="settings-about__lede">@Traductor.T("HOME_SUBTITLE")</p>
+                <details class="settings-about__more" data-testid="settings-about-more">
+                    <summary>@Traductor.T("SETTINGS_ABOUT_MORE")</summary>
+                    <p>@Traductor.T("HOME_OVERVIEW_P1")</p>
+                    <p>@Traductor.T("HOME_OVERVIEW_P2")</p>
+                    <h3 class="settings-about__sub">@Traductor.T("HOME_FEATURES_TITLE")</h3>
+                    <ul class="settings-about__features" role="list">
+                        @foreach (var (icon, title) in AboutFeatures)
+                        {
+                            <li>
+                                <Icon Name="@icon" />
+                                <strong>@Traductor.T(title)</strong>
+                                <span>@Traductor.T(title + "_DESC")</span>
+                            </li>
+                        }
+                    </ul>
+                </details>
+                <div class="settings-card__actions">
+                    <a href="https://github.com/Kmila9s" target="_blank" rel="noopener noreferrer" class="kmila-btn kmila-btn--sm" data-testid="settings-about-github">
+                        <Icon Name="IconName.Github" /><span>@Traductor.T("HOME_GITHUB_LINK")</span>
+                    </a>
+                    <a href="https://kmila.com.mx" target="_blank" rel="noopener noreferrer" class="kmila-btn kmila-btn--sm" data-testid="settings-about-web">
+                        <Icon Name="IconName.Globe" /><span>@Traductor.T("HOME_WEBPAGE_LINK")</span>
+                    </a>
+                    <a href="/logs" class="kmila-btn kmila-btn--sm" data-testid="settings-about-logs">
+                        <Icon Name="IconName.JournalText" /><span>@Traductor.T("NAV_LOGS")</span>
+                    </a>
+                    <a href="/privacy" class="kmila-btn kmila-btn--sm">
+                        <Icon Name="IconName.ShieldLock" /><span>@Traductor.T("NAV_PRIVACY")</span>
+                    </a>
+                    <a href="/sources" class="kmila-btn kmila-btn--sm" data-testid="settings-about-sources">
+                        <Icon Name="IconName.JournalBookmarkFill" /><span>@Traductor.T("NAV_SOURCES")</span>
+                    </a>
+                </div>
+            </div>
+        </section>
 
         @* --- Account (GitHub login, optional) ---
             Login is OPTIONAL. The card surfaces sign-in / sign-out, the
             auto-error-report preference, and the privacy declaration in
             one place. Tier 1+2 fallbacks below stay available either
             way; only "submit in-app" + auto-reports require auth. *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.PersonCircle" />
@@ -632,12 +699,13 @@
                         <small>@Traductor.T("SETTINGS_VC_PRIVATE_HINT")</small>
                     </div>
                     <div class="settings-row__control">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox"
+                        <label class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch"
                                    id="vc-private-scope"
+                                   aria-label="@Traductor.T("SETTINGS_VC_PRIVATE_TITLE")"
                                    checked="@_privateScopeEnabled"
                                    @onchange="OnPrivateScopeToggledAsync" />
-                        </div>
+                        </label>
                     </div>
                 </div>
 
@@ -652,8 +720,7 @@
                                 @if (!string.IsNullOrEmpty(GitHubAuth.Account.AvatarUrl))
                                 {
                                     <img src="@GitHubAuth.Account.AvatarUrl" alt=""
-                                         class="settings-account__avatar"
-                                         width="32" height="32" />
+                                         class="settings-account__avatar" />
                                 }
                                 else
                                 {
@@ -678,12 +745,13 @@
                             <small>@Traductor.T("SETTINGS_AUTO_REPORT_HINT")</small>
                         </div>
                         <div class="settings-row__control">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox"
+                            <label class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch"
                                        id="auto-report"
+                                       aria-label="@Traductor.T("SETTINGS_AUTO_REPORT_TITLE")"
                                        checked="@_autoReportEnabled"
                                        @onchange="OnAutoReportToggledAsync" />
-                            </div>
+                            </label>
                         </div>
                     </div>
 
@@ -812,7 +880,7 @@
                     <span>@Traductor.T("SETTINGS_ACCOUNT_PRIVACY")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- Local API (Tier 5.2 Phase B) ---
            Opt-in Kestrel serving /api/v1 inside the MAUI app process.
@@ -821,7 +889,7 @@
            natively so it doesn't need the toggle. *@
         @if (LocalApi is not null)
         {
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Broadcast" />
@@ -842,6 +910,7 @@
                             <input type="checkbox"
                                    class="form-check-input"
                                    role="switch"
+                                   aria-label="@Traductor.T("SETTINGS_LOCALAPI_ENABLE")"
                                    disabled="@(!LocalApi.IsPlatformSupported)"
                                    checked="@_localApiEnabled"
                                    @onchange="OnLocalApiEnabledChanged" />
@@ -881,6 +950,7 @@
                             <input type="checkbox"
                                    class="form-check-input"
                                    role="switch"
+                                   aria-label="@Traductor.T("SETTINGS_LOCALAPI_LAN")"
                                    checked="@_localApiBindLan"
                                    @onchange="OnLocalApiBindLanChanged" />
                         </label>
@@ -968,7 +1038,7 @@
                     </p>
                 }
             </div>
-        </article>
+        </section>
         }
 
         @* --- Feedback / Issue reporting ---
@@ -977,7 +1047,7 @@
             Tier 3 (Device Flow in-app submission) ships in the Account
             card above — it requires an OAuth Client ID configured in
             GitHubAuthConfig. *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Github" />
@@ -1014,13 +1084,12 @@
                 </div>
                 <p class="settings-card__hint">@Traductor.T("SETTINGS_FEEDBACK_HINT")</p>
             </div>
-        </article>
+        </section>
     </div>
 </section>
 
 <ConfirmDialog @ref="_confirmDialog" />
 <Modal @ref="_accountLoginModal" Title="@Traductor.T("TOPBAR_SIGN_IN_GITHUB")" Size="ModalSize.Large" />
-<Modal @ref="_importModeModal" Title="@Traductor.T("IMPORT_MODE_TITLE")" />
 
 @* Library source viewer — opened from the "View" button on each
    imported library row. Plain <pre> rendering keeps the VHDL source
@@ -1039,16 +1108,22 @@
     // IServiceProvider so an unregistered service returns null (no throw).
     private IDemoCapabilities? _demo => Services.GetService(typeof(IDemoCapabilities)) as IDemoCapabilities;
 
+    /// <summary>What Kmila does (Acerca de): each feature's glyph and its title key; its text is the key + «_DESC».</summary>
+    private static readonly (IconName Icon, string Title)[] AboutFeatures =
+    [
+        (IconName.GraphUp, "HOME_FEATURE_VISUALIZATION"),
+        (IconName.Laptop, "HOME_FEATURE_CROSSPLATFORM"),
+        (IconName.CloudSlash, "HOME_FEATURE_OFFLINE"),
+        (IconName.Clipboard2Check, "HOME_FEATURE_PRELAB"),
+        (IconName.UniversalAccessCircle, "HOME_FEATURE_ACCESSIBILITY"),
+        (IconName.Lightning, "HOME_FEATURE_PROTOTYPING"),
+    ];
+
     private List<string> _userFpgas = new();
     private List<string> _userLangs = new();
     private List<string> _userLibs  = new();
     private int _learnCompleted;
     private ConfirmDialog _confirmDialog = default!;
-    private Modal _importModeModal = new();
-    // Bundle JSON held between reading the imported file and the user's
-    // raw-vs-sample choice in the import-mode modal.
-    private string? _pendingImportJson;
-    private string _pendingImportName = string.Empty;
 
     /// <summary>
     /// Current LibraryCompiler build-policy mode. Loaded from AppSettings,
@@ -1081,15 +1156,6 @@
     /// until an explicit Save. Loaded from AppSettings on init.
     /// </summary>
     private EditorSyncMode _editorSyncMode = EditorSyncMode.Auto;
-
-    /// <summary>
-    /// Advanced mode (2026-10-06). Reveals the per-widget "Expert (…)"
-    /// Visual-mode bindings and the push-button debounce toggle. OFF by
-    /// default. Per-user source of truth is localStorage ('kmila-advanced-mode',
-    /// read in OnAfterRenderAsync; missing → OFF); SQLite is write-only parity. See
-    /// <see cref="AppSettings.KEY_ADVANCED_MODE"/>.
-    /// </summary>
-    private bool _advancedMode;
 
     // ─── Tier 5.2 Phase B — Local API host toggle ────────────────
     // ILocalApiHost is only registered by the MAUI head; on Kmila.Web
@@ -1138,6 +1204,7 @@
         UserAssets.OnChange += OnLang;
         LearnProgress.OnChange += OnLang;
         SelectedFPGA.OnFPGAChange += OnLang;
+        ModeState.Changed += OnLang;
         RefreshLists();
         _learnCompleted = await LearnProgress.TotalCompletedAsync();
         _projects = (await ProjectsRepo.GetListAsync()) ?? new();
@@ -1167,11 +1234,6 @@
         // every existing user.
         var syncRaw = await DbContext.GetSettingAsync(AppSettings.KEY_EDITOR_SYNC_MODE);
         _editorSyncMode = EditorSyncModeExtensions.ParseToken(syncRaw);
-
-        // Advanced-mode toggle: starts OFF; the per-user localStorage copy is
-        // applied in OnAfterRenderAsync. The shared SQLite copy is write-only
-        // parity — seeding from it leaked one web user's ON to everyone.
-        _advancedMode = false;
 
         // Account state — restore the cached account from the saved
         // token (no-op if logged out), then subscribe to the auth
@@ -1203,45 +1265,6 @@
     {
         _editorSyncMode = EditorSyncModeExtensions.ParseToken(e.Value?.ToString());
         await DbContext.SetSettingAsync(AppSettings.KEY_EDITOR_SYNC_MODE, _editorSyncMode.ToToken());
-        StateHasChanged();
-    }
-
-    /// <summary>
-    /// Reconcile the Advanced-mode toggle from the per-user localStorage copy
-    /// once JS is available (can't run during prerender). localStorage is the
-    /// source of truth — SQLite is only a native-parity seed that, on the
-    /// shared web host, would otherwise leak one user's choice to another.
-    /// </summary>
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        try
-        {
-            var ls = await JS.InvokeAsync<string?>("localStorage.getItem", "kmila-advanced-mode");
-            if (!string.IsNullOrEmpty(ls))
-            {
-                var adv = string.Equals(ls, "true", StringComparison.OrdinalIgnoreCase);
-                if (adv != _advancedMode)
-                {
-                    _advancedMode = adv;
-                    StateHasChanged();
-                }
-            }
-        }
-        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* JS not ready — stay OFF (safe default) */ }
-    }
-
-    /// <summary>
-    /// Persist the Advanced-mode toggle. Writes the per-user localStorage copy
-    /// first (source of truth, read by VisualPanel) then the SQLite parity copy.
-    /// </summary>
-    private async Task OnAdvancedModeChanged(ChangeEventArgs e)
-    {
-        _advancedMode = e.Value is bool b && b;
-        await SafeJs.TryInvokeVoidAsync("localStorage.setItem",
-                "kmila-advanced-mode", _advancedMode ? "true" : "false");
-        await DbContext.SetSettingAsync(
-            AppSettings.KEY_ADVANCED_MODE, _advancedMode ? "true" : "false");
         StateHasChanged();
     }
 
@@ -1531,7 +1554,7 @@
         var result = await Export.SaveTextAsync(ExportCategory.Settings,
             "fpga-template.json", "application/json",
             UserAssetStore.BuildFpgaTemplate());
-        NotifyExport(result);
+        ToastService.Exported(Traductor, result, Traductor.T("SETTINGS_TEMPLATE_DOWNLOADED"));
     }
 
     private async Task DownloadLanguageTemplate()
@@ -1539,7 +1562,7 @@
         var result = await Export.SaveTextAsync(ExportCategory.Languages,
             "language-template.json", "application/json",
             UserAssetStore.BuildLanguageTemplate());
-        NotifyExport(result);
+        ToastService.Exported(Traductor, result, Traductor.T("SETTINGS_TEMPLATE_DOWNLOADED"));
     }
 
     /// <summary>
@@ -1579,63 +1602,57 @@
 
         var result = await Export.SaveTextAsync(ExportCategory.Languages,
             $"language-{Traductor.Lang}.json", "application/json", json);
-        NotifyExport(result);
+        ToastService.Exported(Traductor, result, Traductor.T("SETTINGS_TEMPLATE_DOWNLOADED"));
     }
 
-    private void NotifyExport(FileExportResult result)
+    /// <summary>
+    /// Reads a picked file and imports it as <paramref name="kind"/>; the saved path, or null after
+    /// saying why not. No size cap (user decision, 2026-12-05): the file's own size is the only
+    /// bound. A rejected file says what is wrong and where (rule 25); a read that fails says why.
+    /// </summary>
+    private async Task<string?> ImportUserAssetAsync(UserAssetKind kind, IBrowserFile? file)
     {
-        if (result.Saved)
+        if (file == null) return null;
+        try
         {
-            var msg = result.Path != null ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path) : Traductor.T("SETTINGS_TEMPLATE_DOWNLOADED");
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Success));
+            using var src = file.OpenReadStream(maxAllowedSize: file.Size);
+            var result = await UserAssets.ImportAsync(kind, src, file.Name);
+            if (result.SavedPath is null)
+                ToastService.Danger($"{file.Name}: {result.Describe(Traductor)}", Traductor.T("SETTINGS_IMPORT_FAILED"), durationMs: 10000);
+            return result.SavedPath;
         }
-        else
+        catch (Exception ex)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                result.Error ?? Traductor.T("COMMON_ERROR"), ToastType.Danger));
+            ToastService.Failure(Traductor.T("ERR_OP_READ_IMPORT"), ex, file.Name);
+            return null;
         }
     }
 
     private async Task OnFpgaImportAsync(InputFileChangeEventArgs e)
     {
-        var file = e.File;
-        if (file == null) return;
-        // 2 MB cap — FPGA device JSONs are tiny (~2-3 KB), anything larger is
-        // almost certainly wrong and we don't want to buffer unbounded.
-        using var src = file.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
-        var saved = await UserAssets.ImportFpgaAsync(src, file.Name);
-        ToastService.Notify(saved != null
-            ? Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_FPGA_IMPORTED"), ToastType.Success)
-            : Message(Traductor.T("COMMON_ERROR"), Traductor.T("SETTINGS_IMPORT_FAILED"), ToastType.Danger));
+        if (await ImportUserAssetAsync(UserAssetKind.Fpga, e.File) is null) return;
+        await Fpgas.ReloadAsync();
+        ToastService.Success(Traductor.T("SETTINGS_FPGA_IMPORTED"), Traductor.T("COMMON_MESSAGE"));
     }
 
     private async Task OnLangImportAsync(InputFileChangeEventArgs e)
     {
-        var file = e.File;
-        if (file == null) return;
-        // 512 KB cap — dictionary files are a few hundred keys; very rarely
-        // more than 50 KB even when fully translated.
-        using var src = file.OpenReadStream(maxAllowedSize: 512 * 1024);
-        var saved = await UserAssets.ImportLanguageAsync(src, file.Name);
-        if (saved != null)
-        {
-            // Register the new language into the picker so the user doesn't
-            // have to restart to see it.
-            var code = System.IO.Path.GetFileNameWithoutExtension(saved);
-            var display = UserAssetStore.ReadLanguageDisplayName(saved);
-            Traductor.AddUserLanguage(display, code);
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_LANG_IMPORTED"), ToastType.Success));
-        }
-        else
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), Traductor.T("SETTINGS_IMPORT_FAILED"), ToastType.Danger));
-        }
+        var saved = await ImportUserAssetAsync(UserAssetKind.Language, e.File);
+        if (saved is null) return;
+        // Register the new language into the picker so the user doesn't
+        // have to restart to see it.
+        var code = System.IO.Path.GetFileNameWithoutExtension(saved);
+        var display = UserAssetStore.ReadLanguageDisplayName(saved);
+        Traductor.AddUserLanguage(display, code);
+        ToastService.Success(Traductor.T("SETTINGS_LANG_IMPORTED_FMT",
+            Traductor.Place("NAV_SETTINGS", "SETTINGS_APPEARANCE_TITLE", "SETTINGS_LANGUAGE")), Traductor.T("COMMON_MESSAGE"));
     }
 
-    private void DeleteFpga(string name)
+    private async Task DeleteFpga(string name)
     {
         if (UserAssets.DeleteFpga(name))
         {
+            await Fpgas.ReloadAsync();
             ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_FPGA_REMOVED"), ToastType.Info));
         }
     }
@@ -1656,20 +1673,13 @@
     /// </summary>
     private async Task OnLibraryImportAsync(InputFileChangeEventArgs e)
     {
-        var file = e.File;
-        if (file == null) return;
-        // 4 MB cap — VHDL packages are usually well under 100 KB even when
-        // extensively documented; anything bigger probably isn't a library.
-        using var src = file.OpenReadStream(maxAllowedSize: 4 * 1024 * 1024);
-        var saved = await UserAssets.ImportLibraryAsync(src, file.Name);
         // Resolver re-sync happens automatically via the
         // UserAssetStore.OnChange subscription wired up in Program.cs /
         // MauiProgram.cs — Import / Delete fire OnChange, which calls
         // SyncResolver, so the next build sees the new state without an
         // app restart.
-        ToastService.Notify(saved != null
-            ? Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_LIB_IMPORTED"), ToastType.Success)
-            : Message(Traductor.T("COMMON_ERROR"), Traductor.T("SETTINGS_IMPORT_FAILED"), ToastType.Danger));
+        if (await ImportUserAssetAsync(UserAssetKind.Library, e.File) is null) return;
+        ToastService.Success(Traductor.T("SETTINGS_LIB_IMPORTED"), Traductor.T("COMMON_MESSAGE"));
     }
 
     private void DeleteLibrary(string name)
@@ -1752,123 +1762,13 @@
     private async Task ExportBundleAsync()
     {
         var proj = _projects.FirstOrDefault(p => p.Id == _exportProjectId);
-        if (proj == null) return;
-        try
-        {
-            var json = await Bundles.ExportAsync(proj);
-            var safeName = proj.Name.Replace(' ', '_');
-            var result = await Export.SaveTextAsync(ExportCategory.Projects,
-                $"{safeName}.kmila", "application/json", json);
-            NotifyExport(result);
-        }
-        catch (Exception ex)
-        {
-            ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex, proj.Name);
-        }
+        if (proj != null) await BundleExport.ExportAsync(proj);
     }
 
-    /// <summary>Reads the chosen bundle file, then opens the import-mode modal
-    /// so the user picks a raw project import or a promote-to-sample save.</summary>
-    private async Task OnBundleImportAsync(InputFileChangeEventArgs e)
+    private async Task OnBundleImportedAsync(Project project)
     {
-        var file = e.File;
-        if (file == null) return;
-        try
-        {
-            using var stream = file.OpenReadStream(maxAllowedSize: 50 * 1024 * 1024);
-            using var reader = new StreamReader(stream);
-            _pendingImportJson = await reader.ReadToEndAsync();
-            _pendingImportName = TryReadBundleName(_pendingImportJson);
-
-            var parameters = new Dictionary<string, object>
-            {
-                { "DefaultTitle", _pendingImportName },
-                { "OnConfirm", EventCallback.Factory.Create<ImportModeResult>(this, OnImportModeConfirmedAsync) },
-                { "OnCancel",  EventCallback.Factory.Create(this, OnImportModeCancelledAsync) }
-            };
-            await _importModeModal.ShowAsync<ImportModeModal>(
-                Traductor.T("IMPORT_MODE_TITLE"), null, parameters);
-        }
-        catch (Exception ex)
-        {
-            ToastService.Failure(Traductor.T("ERR_OP_READ_IMPORT"), ex, e.File.Name);
-        }
-    }
-
-    /// <summary>Best-effort peek at the bundle's project name to prefill the
-    /// sample title. Returns empty string on any parse issue.</summary>
-    private static string TryReadBundleName(string json)
-    {
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("Project", out var p)
-                && p.TryGetProperty("Name", out var n))
-                return n.GetString() ?? string.Empty;
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            // Not JSON: the dialog opens without a suggested name; the import itself then reports the malformed bundle.
-        }
-        return string.Empty;
-    }
-
-    /// <summary>Base path for imports — mirrors the Projects page resolution.</summary>
-    private static string ResolveImportBasePath()
-    {
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-        return Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
-#else
-        return OperatingSystem.IsBrowser()
-            ? "/kmila"
-            : Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "KmilaData");
-#endif
-    }
-
-    private async Task OnImportModeCancelledAsync()
-    {
-        _pendingImportJson = null;
-        await _importModeModal.HideAsync();
-    }
-
-    /// <summary>Applies the user's choice: raw import creates a project; sample
-    /// stores the bundle + metadata in the user-sample gallery store.</summary>
-    private async Task OnImportModeConfirmedAsync(ImportModeResult result)
-    {
-        var json = _pendingImportJson;
-        _pendingImportJson = null;
-        await _importModeModal.HideAsync();
-        if (string.IsNullOrWhiteSpace(json)) return;
-
-        try
-        {
-            if (result.AsSample)
-            {
-                var sample = await UserSamples.AddAsync(
-                    string.IsNullOrWhiteSpace(result.Title) ? _pendingImportName : result.Title,
-                    result.Icon, result.Description, json);
-                ToastService.Notify(sample != null
-                    ? Message(Traductor.T("COMMON_MESSAGE"),
-                        string.Format(Traductor.T("SETTINGS_BUNDLE_SAVED_SAMPLE"), sample.Title), ToastType.Success)
-                    : Message(Traductor.T("COMMON_ERROR"),
-                        Traductor.T("SETTINGS_BUNDLE_IMPORT_FAILED"), ToastType.Danger));
-                return;
-            }
-
-            var project = await Bundles.ImportAsync(json, ResolveImportBasePath());
-            ToastService.Notify(project != null
-                ? Message(Traductor.T("COMMON_MESSAGE"),
-                    string.Format(Traductor.T("SETTINGS_BUNDLE_IMPORTED"), project.Name), ToastType.Success)
-                : Message(Traductor.T("COMMON_ERROR"),
-                    Traductor.T("SETTINGS_BUNDLE_IMPORT_FAILED"), ToastType.Danger));
-
-            _projects = (await ProjectsRepo.GetListAsync()) ?? new();
-            StateHasChanged();
-        }
-        catch (Exception ex)
-        {
-            ToastService.Failure(Traductor.T("SETTINGS_BUNDLE_IMPORT_FAILED"), ex);
-        }
+        _projects = (await ProjectsRepo.GetListAsync()) ?? new();
+        StateHasChanged();
     }
 
     /// <summary>Tier 1: copy diagnostics to clipboard. Offline, no auth.</summary>
@@ -2041,37 +1941,23 @@
     }
 
     /// <summary>
-    /// Clears every <c>kmila.tutorialSeen.*</c> flag in localStorage so the
-    /// per-route welcome tours fire again on subsequent visits. Fires a
-    /// toast on success; silent fallback if the JS engine is unreachable.
+    /// Shows every closed hint again and says how many; when this device's storage cannot be
+    /// reached it says so (SafeJs logged the reason).
     /// </summary>
-    private async Task ResetTutorialsAsync()
+    private async Task ResetHintsAsync()
     {
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaTutorial.reset");
-            ToastService.Notify(Message(
-                Traductor.T("COMMON_MESSAGE"),
-                Traductor.T("SETTINGS_TUTORIAL_RESET_DONE"),
-                ToastType.Info));
-        }
-        catch (Exception ex)
-        {
-            ToastService.Failure(Traductor.T("ERR_OP_RESET_TUTORIALS"), ex);
-        }
+        var count = await Prefs.ResetHintsAsync();
+        if (count is null)
+            ToastService.Show(KmilaToastLevel.Danger, Traductor.T("SETTINGS_HINTS_RESET_FAILED"), Traductor.T("SETTINGS_HINTS_TITLE"));
+        else
+            ToastService.Show(KmilaToastLevel.Info,
+                count == 0 ? Traductor.T("SETTINGS_HINTS_NONE") : Traductor.T("SETTINGS_HINTS_RESET_DONE_FMT", count),
+                Traductor.T("SETTINGS_HINTS_TITLE"));
     }
 
-    /// <summary>
-    /// Opens the shared FPGA picker (hosted inside ProfileMenu on the TopBar)
-    /// via the same JS glue the RunBar chip uses. Gives the picker a second,
-    /// discoverable entry point off the Settings page instead of forcing users
-    /// through the profile-menu 3-hop nav on Editor pages — audit F-C-05.
-    /// Silent fallback when the TopBar isn't rendered (e.g. minimal layouts).
-    /// </summary>
-    private async Task ChangeFpgaAsync()
-    {
-        await SafeJs.TryInvokeVoidAsync("kmilaOpenFpgaPicker");
-    }
+    /// <summary>A board was picked in the FPGA row's picker: re-render to show it.</summary>
+    private void OnFpgaPicked(Kmila.Shared.Services.Ui.FpgaOption picked) =>
+        Logger.LogInformation("[Settings] target FPGA set to {Name} ({Path})", picked.Name, picked.Path);
 
     public void Dispose()
     {
@@ -2080,5 +1966,6 @@
         LearnProgress.OnChange -= OnLang;
         SelectedFPGA.OnFPGAChange -= OnLang;
         GitHubAuth.OnChange -= OnLang;
+        ModeState.Changed -= OnLang;
     }
 }

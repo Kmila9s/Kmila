@@ -1,0 +1,82 @@
+@*
+    ShortcutsList (UI1; was KeyboardShortcutsHelp, a <details> popover in the old file bar):
+    the editor's keyboard shortcuts, opened from ⋯ › Keyboard shortcuts. The modifier adapts
+    to the viewer's platform (⌘ on macOS/iPadOS, Ctrl elsewhere), probed client-side through
+    kmilaPlatformInfo() because the web host cannot know the visitor's OS. On touch-first
+    devices it adds the "needs a physical keyboard" note. Informational only: it runs nothing.
+*@
+@implements IDisposable
+@inject IJSRuntime JS
+
+<dl class="ed-keys" data-testid="editor-shortcuts">
+    @foreach (var s in _shortcuts)
+    {
+        <div class="ed-keys__row">
+            <dt>@Traductor.T(s.LabelKey)</dt>
+            <dd dir="ltr">
+                @if (!s.Bare) { <kbd class="k-kbd">@_mod</kbd> }
+                <kbd class="k-kbd">@s.Key</kbd>
+            </dd>
+        </div>
+    }
+</dl>
+@if (_touch)
+{
+    <KHint Id="editor-shortcuts-touch" Icon="IconName.InfoCircle">@Traductor.T("SHORTCUTS_KEYBOARD_NOTE")</KHint>
+}
+
+@code {
+    // Default to Ctrl; replaced after the client-side platform probe.
+    private string _mod = "Ctrl";
+    private bool _touch;
+
+    /// <summary>One shortcut: its label key and the key after the platform modifier (Bare: no modifier).</summary>
+    private sealed record Shortcut(string LabelKey, string Key, bool Bare = false);
+
+    // Mirrors the shortcuts wired in kmila-shared-head.js and the native macOS menu.
+    private static readonly Shortcut[] _shortcuts =
+    {
+        new("ED_SIMULATE",     "F5", Bare: true),
+        new("ED_SIMULATE",     "↵"), // ↵ Enter
+        new("ED_CHECK",        "B"),
+        new("COMMON_SAVE",     "S"),
+        new("EDITOR_NEW_FILE", "N"),
+        new("EDITOR_SPLIT_ON", "T"),
+        new("COMMON_CLOSE",    "W"),
+        new("COMMON_CUT",      "X"),
+        new("COMMON_COPY",     "C"),
+        new("COMMON_PASTE",    "V"),
+    };
+
+    protected override void OnInitialized() => Traductor.StaticOnLangChanged += OnLangChanged;
+
+    private void OnLangChanged() => InvokeAsync(StateHasChanged);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var info = await JS.InvokeAsync<PlatformInfo>("kmilaPlatformInfo");
+            if (info is not null)
+            {
+                if (!string.IsNullOrEmpty(info.Mod)) _mod = info.Mod!;
+                _touch = info.Touch;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaPlatformInfo"))
+        {
+            // Prerender or JS unavailable (SafeJs.Ignore logs it): the default "Ctrl" label stays.
+        }
+    }
+
+    public void Dispose() => Traductor.StaticOnLangChanged -= OnLangChanged;
+
+    private sealed class PlatformInfo
+    {
+        public string? Mod { get; set; }
+        public string? Os { get; set; }
+        public bool Touch { get; set; }
+    }
+}

@@ -5,15 +5,16 @@
 ---
 
 Aquí tienes qué hacer ante los problemas más comunes. La regla general: cuando
-algo falle, **revisa la pestaña «Salida»** (el registro de la compilación y la
-simulación) y, para problemas de la app, los **Registros** (barra lateral ▸
-Sistema).
+algo falle, revisa los **problemas** del editor (el chip de problemas en modo
+simple; las pestañas **Problemas** y **Salida** de la línea de tiempo en modo
+avanzado) y, para problemas de la app, los **Registros** (**Ajustes ›
+Diagnóstico**).
 
 ---
 
 ## Errores al compilar
 
-**Síntoma:** al pulsar **Compilar** o **Ejecutar** aparecen errores, o una
+**Síntoma:** al pulsar **Simular** (o **Revisar sintaxis**) aparecen errores, o una
 palabra queda **subrayada** en el editor.
 
 **Qué hacer:**
@@ -84,7 +85,7 @@ Conéctala **tú mismo** desde **Configuración ▸ Cuenta**; usa tu cuenta pers
 
 ## Si nada de lo anterior ayuda
 
-1. Abre **Registros** (barra lateral ▸ Sistema) y busca el error (hora,
+1. Abre **Registros** (**Ajustes › Diagnóstico**) y busca el error (hora,
    categoría, mensaje). Puedes **exportarlos**.
 2. Desde **Configuración** puedes activar el **reporte de errores** o usar
    **«Reportar un problema»**.

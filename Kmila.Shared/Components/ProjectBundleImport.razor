@@ -1,0 +1,147 @@
+@*
+    ProjectBundleImport (UI1-D3): «Import project» from a .kmila package, the one implementation that
+    Settings and the editor's ⋯ menu use. Pick the file → it is read and checked → choose to import it
+    as a project or keep it as a sample (ImportModeModal, shown in place: no modal over a drawer) →
+    import. A file that is not a package is reported here with the reason and where it breaks (rule 25).
+*@
+@inject ProjectBundleService Bundles
+@inject UserSampleService UserSamples
+
+<div class="bundle-import @(_json is null ? "" : "is-choosing") @Class" data-testid="@TestId">
+    @if (_json is null)
+    {
+        <label class="kmila-btn @ButtonClass settings-import-btn @(_busy ? "is-busy" : "")" data-testid="@(TestId)-pick">
+            <Icon Name="IconName.FileEarmarkPlus" />
+            <span>@Traductor.T(LabelKey)</span>
+            <InputFile OnChange="OnFileAsync" accept=".kmila,.json" class="d-none" disabled="@_busy" />
+        </label>
+    }
+    else
+    {
+        <section class="bundle-import__choose" aria-labelledby="@(ShowTitle ? _titleId : null)" aria-label="@(ShowTitle ? null : Traductor.T("IMPORT_MODE_TITLE"))">
+            @if (ShowTitle)
+            {
+                <h3 class="bundle-import__title" id="@_titleId">@Traductor.T("IMPORT_MODE_TITLE")</h3>
+            }
+            <p class="bundle-import__file"><Icon Name="IconName.FileEarmarkZip" /> <span>@_fileName</span></p>
+            <ImportModeModal DefaultTitle="@_projectName" OnConfirm="OnConfirmAsync" OnCancel="Reset" />
+        </section>
+    }
+    @if (_error is not null)
+    {
+        <p class="bundle-import__error" role="alert" data-testid="@(TestId)-error">
+            <Icon Name="IconName.ExclamationTriangle" />
+            <span><strong>@Traductor.T("SETTINGS_BUNDLE_IMPORT_FAILED")</strong> @_error</span>
+        </p>
+    }
+</div>
+
+@code {
+    /// <summary>Raised after a package became a project (not when it was kept as a sample).</summary>
+    [Parameter] public EventCallback<Project> OnImported { get; set; }
+
+    /// <summary>Text of the pick button.</summary>
+    [Parameter] public string LabelKey { get; set; } = "SETTINGS_BUNDLE_IMPORT";
+
+    /// <summary>Button variant, e.g. kmila-btn--accent (default) or kmila-btn--primary.</summary>
+    [Parameter] public string ButtonClass { get; set; } = "kmila-btn--accent";
+
+    /// <summary>Shows «Import package» above the choice; off where the surface already says it (the editor's drawer).</summary>
+    [Parameter] public bool ShowTitle { get; set; } = true;
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public string? TestId { get; set; } = "bundle-import";
+
+    private static int _seq;
+    private readonly string _titleId = "bundle-import-title-" + Interlocked.Increment(ref _seq);
+    private string? _json;
+    private string _fileName = string.Empty;
+    private string _projectName = string.Empty;
+    private string? _error;
+    private bool _busy;
+
+    private async Task OnFileAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        _error = null;
+        _busy = true;
+        try
+        {
+            // No size cap (user decision, 2026-12-05): a package is read whole, whatever its size.
+            // Only the device's memory can stop it, and then the failure says so (catch below).
+            using var stream = file.OpenReadStream(maxAllowedSize: file.Size);
+            using var reader = new StreamReader(stream);
+            var json = await reader.ReadToEndAsync();
+            var (name, problem) = ProjectBundleService.Peek(json);
+            if (problem is not null)
+            {
+                _error = $"{file.Name}: {problem.Describe(Traductor)}";
+                return;
+            }
+            _json = json;
+            _fileName = file.Name;
+            _projectName = name ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            ToastService.Failure(Traductor.T("ERR_OP_READ_IMPORT"), ex, file.Name);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task OnConfirmAsync(ImportModeResult choice)
+    {
+        var json = _json;
+        var fileName = _fileName;
+        var fallbackTitle = _projectName;
+        Reset();
+        if (json is null) return;
+        _busy = true;
+        try
+        {
+            if (choice.AsSample)
+            {
+                var title = string.IsNullOrWhiteSpace(choice.Title) ? fallbackTitle : choice.Title;
+                var sample = await UserSamples.AddAsync(title, choice.Icon, choice.Description, json);
+                if (sample is null)
+                    _error = Traductor.T("BUNDLE_ERR_SAMPLE_NOT_SAVED_FMT", fileName);
+                else
+                    ToastService.Success(Traductor.T("SETTINGS_BUNDLE_SAVED_SAMPLE", sample.Title), Traductor.T("COMMON_MESSAGE"));
+                return;
+            }
+
+            var result = await Bundles.ImportAsync(json, AppDataRoot.Resolve());
+            if (result.Project is null)
+            {
+                _error = $"{fileName}: {result.Describe(Traductor)}";
+                return;
+            }
+            if (result.SkippedFiles.Count > 0)
+                ToastService.Warning(string.Join("\n", result.SkippedFiles),
+                    Traductor.T("BUNDLE_SKIPPED_FILES_FMT", result.Project.Name, result.SkippedFiles.Count), durationMs: 0);
+            else
+                ToastService.Success(Traductor.T("SETTINGS_BUNDLE_IMPORTED", result.Project.Name), Traductor.T("COMMON_MESSAGE"));
+            await OnImported.InvokeAsync(result.Project);
+        }
+        catch (Exception ex)
+        {
+            ToastService.Failure(Traductor.T("SETTINGS_BUNDLE_IMPORT_FAILED"), ex, fileName);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>Back to the pick button; the file read so far is dropped.</summary>
+    private void Reset()
+    {
+        _json = null;
+        _fileName = string.Empty;
+        _projectName = string.Empty;
+    }
+}

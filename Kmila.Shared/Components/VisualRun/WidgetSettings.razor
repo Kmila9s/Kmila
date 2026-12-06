@@ -1,0 +1,238 @@
+@namespace Kmila.Shared.Components.VisualRun
+@using Kmila.Shared.Services.VisualRun
+
+@*
+    WidgetSettings (UI1-E): the settings of the selected widget in the Visual inspector (it was
+    the per-type form of the floating card on the canvas). Every field writes one key of the
+    widget's configuration; a field that changes the pin surface (a mode, a size) also drops the
+    connections that no longer apply (KvizWidgetCatalog.Sanitize). The assisted «Expert» modes
+    and the bounce realism appear only in Advanced.
+*@
+
+<div class="vis-settings" data-testid="visual-settings">
+    @switch (Component.Type)
+    {
+        case "led":
+            @Select("VISUAL_PROP_COLOR", "color", "red", Colors5)
+            break;
+        case "button":
+            @Text("VISUAL_PROP_LABEL", "label", "BTN")
+            @if (Advanced) { @Check("VISUAL_PROP_BOUNCE", "bounce", false, "VISUAL_PROP_BOUNCE_HINT") }
+            break;
+        case "switch":
+            @Text("VISUAL_PROP_LABEL", "label", "SW")
+            @Select("VISUAL_PROP_DEFAULT_STATE", "defaultState", "0",
+                    [("0", "VISUAL_DEFAULT_STATE_OFF"), ("1", "VISUAL_DEFAULT_STATE_ON")],
+                    after: () => OnSwitchDefaultChanged.InvokeAsync(Component.Id))
+            break;
+        case "stepper":
+            @Number("VISUAL_PROP_STEPS_PER_REV", "stepsPerRev", 200, 4, 4096)
+            @Select("VISUAL_PROP_DIRECTION", "direction", "auto",
+                    [("auto", "VISUAL_DIRECTION_AUTO"), ("cw", "VISUAL_DIRECTION_CW"), ("ccw", "VISUAL_DIRECTION_CCW")])
+            break;
+        case "seven-seg":
+            @if (Advanced)
+            {
+                @ModeSelect([("raw", "VISUAL_SEVEN_SEG_MODE_RAW"), ("hex", "VISUAL_SEVEN_SEG_MODE_HEX"), ("dec", "VISUAL_SEVEN_SEG_MODE_DEC")])
+            }
+            @if (Mode == "raw") { @Polarity }
+            @Select("VISUAL_PROP_COLOR", "color", "red", Colors5)
+            break;
+        case "seven-seg-bank":
+            @Number("VISUAL_PROP_DIGITS", "digits", 4, 2, 8, sanitize: true)
+            @ModeSelect(Advanced
+                ? [("raw", "VISUAL_SEVEN_SEG_MODE_RAW"), ("hex", "VISUAL_SEVEN_SEG_MODE_HEX"), ("dec", "VISUAL_SEVEN_SEG_MODE_DEC"), ("mux", "VISUAL_SEVEN_SEG_MODE_MUX")]
+                : [("raw", "VISUAL_SEVEN_SEG_MODE_RAW"), ("mux", "VISUAL_SEVEN_SEG_MODE_MUX")])
+            @* Packed vectors (raw «value», mux «seg»+«sel») are an Advanced convenience; otherwise the
+               bank is wired pin by pin, like the real glass, and there is nothing to choose. *@
+            @if (Advanced && Mode is "mux" or "raw")
+            {
+                @Select("VISUAL_PROP_WIRING", "wiring", KvizWidgetCatalog.EffectiveWiring(Component, Advanced),
+                        [("packed", "VISUAL_SEVEN_SEG_WIRING_PACKED"), ("explicit", "VISUAL_SEVEN_SEG_WIRING_EXPLICIT")], sanitize: true, current: KvizWidgetCatalog.EffectiveWiring(Component, Advanced))
+            }
+            @if (Mode == "mux")
+            {
+                <label class="vis-field">
+                    <span class="vis-field__label">@Traductor.T("VISUAL_PROP_SELECT_LEVEL")</span>
+                    <select class="vis-field__control" value="@(Component.Config.GetBool("selectActiveLow", true) ? "low" : "high")"
+                            @onchange="@(e => PutAsync(() => Component.Config.Put("selectActiveLow", e.Value?.ToString() != "high")))">
+                        <option value="low">@Traductor.T("VISUAL_SEVEN_SEG_SELECT_ACTIVE_LOW")</option>
+                        <option value="high">@Traductor.T("VISUAL_SEVEN_SEG_SELECT_ACTIVE_HIGH")</option>
+                    </select>
+                </label>
+                @Check("VISUAL_PROP_PERSISTENCE", "persistence", true)
+            }
+            @if (Mode is "raw" or "mux") { @Polarity }
+            @Select("VISUAL_PROP_COLOR", "color", "red", Colors5)
+            break;
+        case "led-array":
+            @Number("VISUAL_PROP_LENGTH", "length", 4, 1, 64)
+            @Select("VISUAL_PROP_COLOR", "color", "red", Colors5)
+            @Select("VISUAL_PROP_ORIENTATION", "orientation", "h", [("h", "VISUAL_ORIENT_H"), ("v", "VISUAL_ORIENT_V")])
+            break;
+        case "lcd-hd44780":
+            @* The HD44780 controller (4/8-bit) and the bare glass are the pin-level paths; the
+               assisted «text» mode is Advanced only. *@
+            @ModeSelect(Advanced
+                ? [("raw-4bit", "VISUAL_LCD_MODE_RAW_4BIT"), ("raw-8bit", "VISUAL_LCD_MODE_RAW_8BIT"), ("raw-panel", "VISUAL_LCD_MODE_RAW_PANEL"), ("text", "VISUAL_LCD_MODE_TEXT")]
+                : [("raw-4bit", "VISUAL_LCD_MODE_RAW_4BIT"), ("raw-8bit", "VISUAL_LCD_MODE_RAW_8BIT"), ("raw-panel", "VISUAL_LCD_MODE_RAW_PANEL")])
+            @if (Mode == "raw-panel")
+            {
+                @Number("VISUAL_LCD_GLASS_ROWS", "glassRows", 8, 1, 16, sanitize: true)
+                @Number("VISUAL_LCD_GLASS_COLS", "glassCols", 5, 1, 40, sanitize: true)
+            }
+            else
+            {
+                @Select("VISUAL_LCD_ROWS", "rows", "2", [("2", null), ("4", null)], sanitize: true, asInt: true,
+                        current: Math.Clamp(Component.Config.GetInt("rows", 2), 2, 4).ToString())
+                @Select("VISUAL_LCD_COLS", "cols", "16", [("16", null), ("20", null)], sanitize: true, asInt: true,
+                        current: Math.Clamp(Component.Config.GetInt("cols", 16), 16, 20).ToString())
+            }
+            break;
+        case "dot-matrix":
+            @Number("VISUAL_DOTMATRIX_ROWS", "rows", 8, 1, 16, sanitize: true)
+            @Number("VISUAL_DOTMATRIX_COLS", "cols", 8, 1, 16, sanitize: true)
+            @Select("VISUAL_PROP_COLOR", "color", "red", Colors4)
+            @Number("VISUAL_PROP_BRIGHTNESS", "brightness", 100, 0, 100, range: true)
+            break;
+        case "keypad-matrix":
+            @* Decoded (key + pressed) is the Expert binding; beginners scan rows and columns. *@
+            @if (Advanced) { @ModeSelect([("decoded", "VISUAL_KEYPAD_MODE_DECODED"), ("raw-scan", "VISUAL_KEYPAD_MODE_RAW")]) }
+            @Number("VISUAL_KEYPAD_ROWS", "rows", 4, 3, 4, sanitize: true)
+            @Number("VISUAL_KEYPAD_COLS", "cols", 4, 3, 4, sanitize: true)
+            break;
+        case "buzzer-piezo":
+            @* freq_hz + enable is the Expert binding; beginners drive the raw «signal» pin. *@
+            @if (Advanced) { @ModeSelect([("freq", "VISUAL_BUZZER_MODE_FREQ"), ("signal", "VISUAL_BUZZER_MODE_SIGNAL")]) }
+            <p class="vis-field__hint">@Traductor.T("VISUAL_BUZZER_UNLOCK_HINT")</p>
+            break;
+        case "matrix-3x3-rgb":
+            @* Planes (3 × 9 bits) is the Expert binding; beginners drive the 27 colour anodes. *@
+            @if (Advanced) { @ModeSelect([("planes", "VISUAL_RGB_MATRIX_MODE_PLANES"), ("raw", "VISUAL_RGB_MATRIX_MODE_RAW")]) }
+            @Number("VISUAL_PROP_BRIGHTNESS", "brightness", 100, 0, 100, range: true)
+            break;
+        case "matrix-3x3":
+            @* The 9-bit value is the Expert binding; beginners drive each cell's pins. *@
+            @if (Advanced) { @ModeSelect([("value", "VISUAL_MATRIX_MODE_VALUE"), ("raw", "VISUAL_MATRIX_MODE_RAW")]) }
+            @Select("VISUAL_PROP_COLOR", "color", "red", Colors4)
+            @Number("VISUAL_PROP_BRIGHTNESS", "brightness", 100, 0, 100, range: true)
+            break;
+        case "multi-switch":
+            @* «vector» collapses the bank to one std_logic_vector port: the Expert binding. *@
+            @if (Advanced) { @ModeSelect([("per-bit", "VISUAL_MULTI_SWITCH_MODE_PER_BIT"), ("vector", "VISUAL_MULTI_SWITCH_MODE_VECTOR")]) }
+            @Number("VISUAL_PROP_COUNT", "count", 4, 2, 8, sanitize: true)
+            @if (Advanced) { @Check("VISUAL_PROP_BOUNCE", "bounce", false, "VISUAL_PROP_BOUNCE_HINT") }
+            break;
+    }
+</div>
+
+@code {
+    /// <summary>The widget whose configuration this edits (edited in place).</summary>
+    [Parameter, EditorRequired] public KvizComponent Component { get; set; } = default!;
+
+    /// <summary>The canvas it is on: a change of pin surface sanitizes the whole document's connections.</summary>
+    [Parameter, EditorRequired] public KvizDoc Doc { get; set; } = default!;
+
+    [Parameter] public bool Advanced { get; set; }
+
+    /// <summary>After every change: the owner records it (undo, autosave) and redraws.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>A switch's state at start changed: its live state is forgotten so the new one shows.</summary>
+    [Parameter] public EventCallback<string> OnSwitchDefaultChanged { get; set; }
+
+    private static readonly (string, string?)[] Colors5 =
+        [("red", "VISUAL_MATRIX_COLOR_RED"), ("green", "VISUAL_MATRIX_COLOR_GREEN"), ("blue", "VISUAL_MATRIX_COLOR_BLUE"),
+         ("yellow", "VISUAL_MATRIX_COLOR_YELLOW"), ("white", "VISUAL_MATRIX_COLOR_WHITE")];
+
+    private static readonly (string, string?)[] Colors4 =
+        [("red", "VISUAL_MATRIX_COLOR_RED"), ("green", "VISUAL_MATRIX_COLOR_GREEN"), ("blue", "VISUAL_MATRIX_COLOR_BLUE"),
+         ("white", "VISUAL_MATRIX_COLOR_WHITE")];
+
+    /// <summary>The mode the widget runs in (Advanced enforced: Expert modes collapse to raw without it).</summary>
+    private string Mode => KvizWidgetCatalog.EffectiveMode(Component, Advanced);
+
+    private RenderFragment Polarity => Select("VISUAL_PROP_POLARITY", "polarity", "cathode",
+        [("cathode", "VISUAL_SEVEN_SEG_POLARITY_CATHODE"), ("anode", "VISUAL_SEVEN_SEG_POLARITY_ANODE")]);
+
+    /// <summary>The widget's mode; changing it swaps the pin surface, so stale connections are dropped.</summary>
+    private RenderFragment ModeSelect((string, string?)[] options) =>
+        Select("VISUAL_PROP_MODE", "mode", options[0].Item1, options, sanitize: true, current: Mode);
+
+    /// <summary>A choice among <paramref name="options"/> (value, dictionary key; a null key shows the value).</summary>
+    private RenderFragment Select(string labelKey, string key, string fallback, (string Value, string? LabelKey)[] options,
+                                  bool sanitize = false, Func<Task>? after = null, bool asInt = false, string? current = null) => __builder =>
+    {
+        var value = current ?? Component.Config.GetString(key, fallback);
+        <label class="vis-field">
+            <span class="vis-field__label">@Traductor.T(labelKey)</span>
+            <select class="vis-field__control" value="@value" data-key="@key"
+                    @onchange="e => SetChoiceAsync(key, e.Value?.ToString(), options, sanitize, after, asInt)">
+                @foreach (var o in options)
+                {
+                    <option value="@o.Value">@(o.LabelKey is null ? o.Value : Traductor.T(o.LabelKey))</option>
+                }
+            </select>
+        </label>
+    };
+
+    /// <summary>A whole number from <paramref name="min"/> to <paramref name="max"/> (typed values are clamped).</summary>
+    private RenderFragment Number(string labelKey, string key, int fallback, int min, int max, bool sanitize = false, bool range = false) => __builder =>
+    {
+        <label class="vis-field">
+            <span class="vis-field__label">@Traductor.T(labelKey)</span>
+            <input class="vis-field__control" type="@(range ? "range" : "number")" min="@min" max="@max" step="1" data-key="@key"
+                   value="@Math.Clamp(Component.Config.GetInt(key, fallback), min, max)"
+                   @onchange="e => SetNumberAsync(key, e.Value?.ToString(), min, max, sanitize)" />
+        </label>
+    };
+
+    private RenderFragment Text(string labelKey, string key, string fallback) => __builder =>
+    {
+        <label class="vis-field">
+            <span class="vis-field__label">@Traductor.T(labelKey)</span>
+            <input class="vis-field__control" value="@Component.Config.GetString(key, fallback)" data-key="@key"
+                   @onchange="e => PutAsync(() => Component.Config.Put(key, e.Value?.ToString() ?? fallback))" />
+        </label>
+    };
+
+    private RenderFragment Check(string labelKey, string key, bool fallback, string? hintKey = null) => __builder =>
+    {
+        <label class="vis-check">
+            <input type="checkbox" checked="@Component.Config.GetBool(key, fallback)" data-key="@key"
+                   @onchange="e => PutAsync(() => Component.Config.Put(key, e.Value is true))" />
+            <span>@Traductor.T(labelKey)</span>
+        </label>
+        @if (hintKey is not null)
+        {
+            <p class="vis-field__hint">@Traductor.T(hintKey)</p>
+        }
+    };
+
+    private Task SetChoiceAsync(string key, string? raw, (string Value, string? LabelKey)[] options, bool sanitize, Func<Task>? after, bool asInt)
+    {
+        // A value outside the list (a hand-edited page) falls back to the first option, as before.
+        var value = options.Any(o => o.Value == raw) ? raw! : options[0].Value;
+        return PutAsync(() =>
+        {
+            if (asInt) Component.Config.Put(key, int.Parse(value, System.Globalization.CultureInfo.InvariantCulture));
+            else Component.Config.Put(key, value);
+        }, sanitize, after);
+    }
+
+    private Task SetNumberAsync(string key, string? raw, int min, int max, bool sanitize)
+    {
+        // An empty or non-numeric entry changes nothing; the field shows the stored value again.
+        if (!int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n))
+            return Task.CompletedTask;
+        return PutAsync(() => Component.Config.Put(key, Math.Clamp(n, min, max)), sanitize);
+    }
+
+    private async Task PutAsync(Action put, bool sanitize = false, Func<Task>? after = null)
+    {
+        put();
+        if (sanitize) KvizWidgetCatalog.Sanitize(Doc, Advanced);
+        if (after is not null) await after();
+        await OnChanged.InvokeAsync();
+    }
+}

@@ -1,0 +1,24 @@
+@*
+    SourceControlDrawer (UI1): the editor's «Control de versiones» drawer. It follows
+    EditorUiState.SourceControlOpen by itself, because the item that opens it lives in the
+    top bar's ⋯ menu: the editor page does not re-render on EditorUiState changes, so a drawer
+    bound there stayed closed until something else re-rendered the page.
+*@
+@implements IDisposable
+@inject EditorUiState UiState
+
+<KDrawer Open="UiState.SourceControlOpen" OpenChanged="UiState.SetSourceControlOpen" Side="end"
+         Title="@Traductor.T("EDITOR_TAB_SOURCE_CONTROL")" TestId="editor-vc-drawer">
+    <Kmila.Shared.Components.VersionControl.SourceControlPanel ProjectId="@ProjectId" />
+</KDrawer>
+
+@code {
+    /// <summary>The project whose repository the panel shows.</summary>
+    [Parameter] public int ProjectId { get; set; }
+
+    protected override void OnInitialized() => UiState.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => UiState.Changed -= OnChanged;
+}

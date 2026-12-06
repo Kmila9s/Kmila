@@ -1,0 +1,158 @@
+@*
+    AccountMenu (UI1, replaces ProfileMenu): the avatar at the foot of the rail and its menu:
+    who is using Kmila, GitHub sign-in or sign-out, language, theme and «About Kmila».
+    Language and theme open their list inside the same menu (one layer, Esc closes it all).
+    The FPGA moved out of here: it is the simulation's target, so it lives in the Editor's
+    simulation chip and inspector and in Settings (FpgaPicker).
+*@
+@using Kmila.Shared.Services.Ui
+@implements IDisposable
+@inject GitHubAuth GitHubAuth
+@inject IServiceProvider SP
+@inject ThemeState Theme
+@inject LanguageChoice Languages
+
+<KMenu Label="@Traductor.T("TOPBAR_PROFILE_MENU")" Placement="right-end" Class="k-account" OpenChanged="OnOpenChanged">
+    <Trigger>
+        <button type="button" class="app-rail__avatar" @onclick="context.Toggle"
+                aria-haspopup="menu" aria-expanded="@(context.IsOpen ? "true" : "false")"
+                aria-label="@Traductor.T(GitHubAuth.IsLoggedIn ? "TOPBAR_ACCOUNT_OPEN" : "TOPBAR_PROFILE_MENU")"
+                title="@Traductor.T("TOPBAR_PROFILE_MENU")" data-testid="account-menu">
+            @if (AvatarUrl is { } url)
+            {
+                <img src="@url" alt="" />
+            }
+            else
+            {
+                <Icon Name="IconName.Person" />
+            }
+        </button>
+    </Trigger>
+    <ChildContent>
+        @switch (_view)
+        {
+            case View.Language:
+                @BackItem
+                <p class="k-menu__label">@Traductor.T("A11Y_LANGUAGE")</p>
+                <LanguageMenuItems />
+                break;
+            case View.Theme:
+                @BackItem
+                <p class="k-menu__label">@Traductor.T("SETTINGS_THEME")</p>
+                @foreach (var opt in ThemeState.Options)
+                {
+                    <KMenuItem Icon="opt.Icon" Checked="Theme.Choice == opt.Choice" OnClick="() => Theme.SetAsync(opt.Choice)"
+                               TestId="@("account-theme-" + ThemeState.Wire(opt.Choice))">@Traductor.T(opt.LabelKey)</KMenuItem>
+                }
+                break;
+            default:
+                <div class="k-menu__head">
+                    @if (GitHubAuth.IsLoggedIn && GitHubAuth.Account is { } acct)
+                    {
+                        <strong>@(acct.Name ?? acct.Login)</strong>
+                        <span class="k-muted">@acct.Login</span>
+                    }
+                    else
+                    {
+                        <strong>@Traductor.T("TOPBAR_GUEST_TITLE")</strong>
+                        <span class="k-muted">@Traductor.T("ACCOUNT_GUEST_NOTE")</span>
+                    }
+                </div>
+                @if (GitHubAuth.IsLoggedIn)
+                {
+                    <KMenuItem Icon="IconName.BoxArrowRight" OnClick="SignOutAsync" TestId="account-sign-out">@Traductor.T("TOPBAR_SIGN_OUT")</KMenuItem>
+                }
+                else if (_demo?.AllowGitHubLogin ?? true)
+                {
+                    <KMenuItem Icon="IconName.Github" OnClick="OpenLoginAsync" TestId="account-sign-in">@Traductor.T("TOPBAR_SIGN_IN_GITHUB")</KMenuItem>
+                }
+                <KMenuItem Icon="IconName.Translate" KeepOpen="true" Detail="@Languages.CurrentName"
+                           OnClick="() => _view = View.Language" TestId="account-language">@Traductor.T("A11Y_LANGUAGE")</KMenuItem>
+                <KMenuItem Icon="IconName.CircleHalf" KeepOpen="true" Detail="@Traductor.T(ThemeState.LabelKeyOf(Theme.Choice))"
+                           OnClick="() => _view = View.Theme" TestId="account-theme">@Traductor.T("SETTINGS_THEME")</KMenuItem>
+                <KMenuSeparator />
+                <KMenuItem Icon="IconName.InfoCircle" Detail="@Traductor.T("APP_VERSION")"
+                           OnClick="OpenAboutAsync" TestId="account-about">@Traductor.T("ACCOUNT_ABOUT")</KMenuItem>
+                break;
+        }
+    </ChildContent>
+</KMenu>
+
+@* The GitHub login dialog stays a real modal (it collects a device code). *@
+<Modal @ref="_loginModal" Title="@Traductor.T("TOPBAR_SIGN_IN_GITHUB")" Size="ModalSize.Large" />
+
+@code {
+    private enum View { Main, Language, Theme }
+    private View _view = View.Main;
+    private Modal _loginModal = new();
+
+    // Optional demo-capability gate: only the WASM demo registers it; the other heads
+    // resolve null (GetService does not throw) and keep the GitHub sign-in.
+    private IDemoCapabilities? _demo => SP.GetService(typeof(IDemoCapabilities)) as IDemoCapabilities;
+
+    private string? AvatarUrl =>
+        GitHubAuth.IsLoggedIn && !string.IsNullOrEmpty(GitHubAuth.Account?.AvatarUrl) ? GitHubAuth.Account.AvatarUrl : null;
+
+    protected override void OnInitialized()
+    {
+        Traductor.StaticOnLangChanged += OnChanged;
+        GitHubAuth.OnChange += OnChanged;
+        Theme.Changed += OnChanged;
+        _ = RestoreSessionAsync();
+    }
+
+    /// <summary>Restores a saved GitHub session; the menu works as guest meanwhile.</summary>
+    private async Task RestoreSessionAsync()
+    {
+        try { await GitHubAuth.RestoreAsync(); }
+        catch (Exception ex)
+        {
+            // Best effort: without the saved session the user is a guest and can sign in again.
+            Logger.LogWarning(ex, "[AccountMenu] the saved GitHub session could not be restored: {Reason}", ex.Message);
+        }
+    }
+
+    [Inject] private Microsoft.Extensions.Logging.ILogger<AccountMenu> Logger { get; set; } = default!;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    /// <summary>Every opening starts on the main list.</summary>
+    private void OnOpenChanged(bool open)
+    {
+        if (open) _view = View.Main;
+    }
+
+    private void ShowMain() => _view = View.Main;
+
+    /// <summary>Back to the main list; the menu stays open.</summary>
+    private RenderFragment BackItem => @<button type="button" role="menuitem" class="k-menu__item k-menu__back"
+                                                @onclick="ShowMain" data-testid="account-back">
+        <Icon Name="IconName.ChevronLeft" />
+        <span>@Traductor.T("COMMON_GO_BACK")</span>
+    </button>;
+
+    private async Task OpenLoginAsync()
+    {
+        var parameters = new Dictionary<string, object>
+        {
+            { "OnSuccess", EventCallback.Factory.Create(this, () => _loginModal.HideAsync()) },
+            { "OnCancel",  EventCallback.Factory.Create(this, () => _loginModal.HideAsync()) },
+        };
+        await _loginModal.ShowAsync<GitHubLoginModal>(Traductor.T("TOPBAR_SIGN_IN_GITHUB"), null, parameters);
+    }
+
+    private Task SignOutAsync() => GitHubAuth.SignOutAsync();
+
+    private Task OpenAboutAsync()
+    {
+        NavigationManager.NavigateTo("/settings#about");
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        Traductor.StaticOnLangChanged -= OnChanged;
+        GitHubAuth.OnChange -= OnChanged;
+        Theme.Changed -= OnChanged;
+    }
+}

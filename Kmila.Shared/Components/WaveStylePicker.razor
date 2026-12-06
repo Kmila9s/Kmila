@@ -1,0 +1,36 @@
+@*
+    WaveStylePicker (UI1-D3): the one control that picks how waveforms are drawn, Kmila's style or
+    the classic one. The waveform viewer's toolbar and Settings › Appearance both show it; they
+    change the same WaveStyleState, so the other one follows at once.
+*@
+@implements IDisposable
+@inject WaveStyleState WaveStyles
+
+<KSegmented TValue="WaveStyle" AsRadio="true" Class="@Class" Label="@Traductor.T("WAVE_STYLE")" Options="Options"
+            Value="WaveStyles.Style" ValueChanged="s => WaveStyles.SetAsync(s)" TestId="@TestId" />
+
+@code {
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public string? TestId { get; set; }
+
+    private IReadOnlyList<KOption<WaveStyle>> Options =>
+    [
+        new(WaveStyle.Kmila, Traductor.T("WAVE_STYLE_KMILA"), IconName.Activity, "wave-style-kmila"),
+        new(WaveStyle.Classic, Traductor.T("WAVE_STYLE_CLASSIC"), IconName.Hexagon, "wave-style-classic"),
+    ];
+
+    protected override void OnInitialized()
+    {
+        WaveStyles.Changed += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        WaveStyles.Changed -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

@@ -1,0 +1,55 @@
+@*
+    KPageBar (UI1-G): the bar at the top of every page outside the editor (Learn, a lesson, Home,
+    Projects, Settings…): an optional back link, the page's title and its actions at the end. It
+    spans the whole width and stays on top while the page scrolls, with the editor bar's height and
+    surface, so every screen of B starts the same way.
+*@
+<header class="k-pagebar @Class" data-testid="@TestId">
+    @if (BackHref is not null)
+    {
+        <a class="k-pagebar__back" href="@BackHref" data-testid="@(TestId is null ? null : TestId + "-back")">
+            <Icon Name="IconName.ArrowLeft" />
+            <span>@BackLabel</span>
+        </a>
+    }
+    @if (Heading)
+    {
+        <h1 class="k-pagebar__title">@Title</h1>
+    }
+    else
+    {
+        <p class="k-pagebar__title">@Title</p>
+    }
+    @if (Meta is not null)
+    {
+        <div class="k-pagebar__meta">@Meta</div>
+    }
+    @if (ChildContent is not null)
+    {
+        <div class="k-pagebar__actions">@ChildContent</div>
+    }
+</header>
+
+@code {
+    /// <summary>The page's title (its one &lt;h1&gt;, unless <see cref="Heading"/> is false).</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>False when the page's content carries its own &lt;h1&gt; (a lesson): the title is then plain text.</summary>
+    [Parameter] public bool Heading { get; set; } = true;
+
+    /// <summary>Where the back link goes; no link when null.</summary>
+    [Parameter] public string? BackHref { get; set; }
+
+    /// <summary>Text of the back link.</summary>
+    [Parameter] public string? BackLabel { get; set; }
+
+    /// <summary>Small facts next to the title (chips, a count).</summary>
+    [Parameter] public RenderFragment? Meta { get; set; }
+
+    /// <summary>The page's actions, at the end of the bar.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public string? TestId { get; set; }
+}

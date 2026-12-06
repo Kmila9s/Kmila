@@ -1,0 +1,191 @@
+@*
+    AppRail (UI1, replaces NavMenu): the app's one navigation. Home, Projects, Learn and
+    Practice, then Settings and the account at the foot. Below 48em it becomes the bottom bar
+    (the account opens from Settings there); with little height it compacts.
+    While a simulation runs or is paused, a run indicator appears: it shows the progress and
+    opens a popover to pause, resume, stop or go to the project, wherever the user is.
+    Where NavMenu's content went: recent projects to Home and Projects, the counters to Learn
+    and Practice, Concepts into Learn, the version to Settings › About, and Logs, Privacy and
+    Sources to Settings. Their routes stay for direct links and light up their section here.
+*@
+@using Kmila.Shared.Services.Ui
+@implements IDisposable
+@inject SimulationControl SimControl
+@inject SimulationParameters Sim
+@inject Microsoft.Extensions.Logging.ILogger<AppRail> Logger
+
+<nav class="app-rail" aria-label="@Traductor.T("A11Y_MAIN_NAV")" data-testid="app-rail">
+    <a href="/" class="app-rail__mark" aria-label="@Traductor.T("NAV_HOME")">
+        @* The mark is a mask filled with the text color, so one asset serves both themes. *@
+        <span class="app-rail__logo" aria-hidden="true"></span>
+    </a>
+
+    @foreach (var item in Items)
+    {
+        var active = IsActive(item);
+        <a href="@item.Href"
+           class="app-rail__item @(active ? "is-active" : "")"
+           aria-current="@(active ? "page" : null)"
+           data-testid="@("rail-" + item.Id)">
+            <Icon Name="item.Icon" />
+            <span>@Traductor.T(item.LabelKey)</span>
+        </a>
+    }
+
+    @if (SimControl.IsActive)
+    {
+        <KPopover @ref="_runPop" Class="k-pop--card" Label="@RunStatus" Placement="right-start">
+            <Trigger>
+                <button type="button" class="app-rail__item app-rail__run @(SimControl.IsPaused ? "is-paused" : "")"
+                        aria-haspopup="dialog" aria-expanded="@(context.IsOpen ? "true" : "false")"
+                        @onclick="context.Toggle" data-testid="rail-run">
+                    <span class="app-rail__pulse" aria-hidden="true"></span>
+                    <span>@RunShort</span>
+                    <span class="k-sr-only">@RunStatus</span>
+                </button>
+            </Trigger>
+            <ChildContent>
+                <p class="app-run__status"><strong>@RunStatus</strong></p>
+                @if (_runProjectName is not null)
+                {
+                    <p class="app-run__project k-muted">@_runProjectName</p>
+                }
+                @if (!SimControl.IsVisualRun)
+                {
+                    <div class="app-run__bar" role="progressbar" aria-valuenow="@Percent" aria-valuemin="0" aria-valuemax="100"
+                         aria-label="@Traductor.T("RAIL_SIM_PROGRESS")">
+                        <div class="app-run__fill" style="inline-size: @(Percent)%"></div>
+                    </div>
+                }
+                <div class="app-run__actions">
+                    @if (SimControl.IsPaused)
+                    {
+                        <button type="button" class="kmila-btn kmila-btn--sm" @onclick="SimControl.Resume" data-testid="rail-run-resume">
+                            <Icon Name="IconName.PlayFill" /><span>@Traductor.T("SIM_RESUME")</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="kmila-btn kmila-btn--sm" @onclick="SimControl.Pause" data-testid="rail-run-pause">
+                            <Icon Name="IconName.PauseFill" /><span>@Traductor.T("SIM_PAUSE")</span>
+                        </button>
+                    }
+                    <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--danger" @onclick="SimControl.Stop" data-testid="rail-run-stop">
+                        <Icon Name="IconName.StopFill" /><span>@Traductor.T("SIM_STOP")</span>
+                    </button>
+                    @if (SimControl.RunningProjectId is int pid)
+                    {
+                        <a class="kmila-btn kmila-btn--sm kmila-btn--accent" href="@($"/editor/{pid}")" @onclick="CloseRunPopAsync"
+                           data-testid="rail-run-open">
+                            <Icon Name="IconName.BoxArrowUpRight" /><span>@Traductor.T("RAIL_SIM_OPEN")</span>
+                        </a>
+                    }
+                </div>
+            </ChildContent>
+        </KPopover>
+    }
+
+    <span class="app-rail__fill" aria-hidden="true"></span>
+
+    @{ var settingsActive = IsActive(Settings); }
+    <a href="@Settings.Href"
+       class="app-rail__item @(settingsActive ? "is-active" : "")"
+       aria-current="@(settingsActive ? "page" : null)"
+       data-testid="rail-settings">
+        <Icon Name="Settings.Icon" />
+        <span>@Traductor.T(Settings.LabelKey)</span>
+    </a>
+
+    <AccountMenu />
+</nav>
+
+@code {
+    /// <summary>One destination of the rail and the routes that belong to it.</summary>
+    private sealed record RailItem(string Id, string Href, IconName Icon, string LabelKey, string[] Also);
+
+    private static readonly RailItem[] Items =
+    [
+        new("home", "/", IconName.House, "NAV_HOME", []),
+        new("projects", "/projects", IconName.Folder2, "NAV_PROJECTS", ["/editor"]),
+        new("learn", "/learn", IconName.Book, "NAV_LEARN", ["/concepts"]),
+        new("practice", "/practice", IconName.UiChecks, "NAV_PRACTICE", []),
+    ];
+
+    private static readonly RailItem Settings =
+        new("settings", "/settings", IconName.Gear, "NAV_SETTINGS", ["/logs", "/privacy", "/sources"]);
+
+    private string _path = "/";
+    private KPopover? _runPop;
+    private int? _namedProjectId;
+    private string? _runProjectName;
+
+    private int Percent => (int)Math.Round(Math.Clamp(SimControl.Progress, 0, 100));
+
+    private string RunStatus => Traductor.T(SimControl.IsPaused ? "RAIL_SIM_PAUSED" : "RAIL_SIM_RUNNING");
+
+    /// <summary>The rail's own label: the percentage of a signal run, «Visual» for a Visual run.</summary>
+    private string RunShort => SimControl.IsVisualRun ? Traductor.T("SIM_MODE_VISUAL") : $"{Percent}%";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _path = PathOf(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+        Traductor.StaticOnLangChanged += OnRefresh;
+        Sim.OnChange += OnSimChanged;
+        await LoadRunProjectNameAsync();
+    }
+
+    private bool IsActive(RailItem item)
+    {
+        if (item.Href == "/") return _path == "/";
+        return Under(_path, item.Href) || item.Also.Any(p => Under(_path, p));
+    }
+
+    private static bool Under(string path, string root) =>
+        string.Equals(path, root, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase);
+
+    private static string PathOf(string uri)
+    {
+        var p = new Uri(uri).AbsolutePath.TrimEnd('/');
+        return p.Length == 0 ? "/" : p;
+    }
+
+    /// <summary>Looks up the running project's name once per run, for the popover.</summary>
+    private async Task LoadRunProjectNameAsync()
+    {
+        var pid = SimControl.RunningProjectId;
+        if (pid == _namedProjectId) return;
+        _namedProjectId = pid;
+        _runProjectName = null;
+        if (pid is null) return;
+        var list = await Projects.GetListAsync();
+        _runProjectName = list?.FirstOrDefault(p => p.Id == pid)?.Name;
+        if (_runProjectName is null)
+            Logger.LogWarning("[AppRail] the running project {Id} is not in the project list; the run popover shows no name ({Error})",
+                pid, Projects.LastError ?? "no repository error");
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _path = PathOf(e.Location);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnRefresh() => InvokeAsync(StateHasChanged);
+
+    private Task CloseRunPopAsync() => _runPop?.Close() ?? Task.CompletedTask;
+
+    private void OnSimChanged() => InvokeAsync(async () =>
+    {
+        await LoadRunProjectNameAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        Traductor.StaticOnLangChanged -= OnRefresh;
+        Sim.OnChange -= OnSimChanged;
+    }
+}

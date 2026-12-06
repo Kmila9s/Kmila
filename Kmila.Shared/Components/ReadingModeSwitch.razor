@@ -1,0 +1,34 @@
+@*
+    ReadingModeSwitch (UI1-G): the one switch of the lessons' reading mode (text in a centred column
+    instead of the whole width). The lesson's bar and Settings › Appearance both show it; they change
+    the same ReadingModeState, so the other one follows at once.
+*@
+@implements IDisposable
+@inject ReadingModeState Reading
+
+<KSwitch Checked="Reading.On" CheckedChanged="on => Reading.SetAsync(on)" Icon="IconName.BookHalf"
+         Label="@(ShowLabel ? Traductor.T("LEARN_READING_MODE") : null)" Title="@Traductor.T("LEARN_READING_MODE_TIP")"
+         Class="@Class" TestId="@TestId" />
+
+@code {
+    /// <summary>Shows «Reading mode» next to the switch; off where a row label already says it.</summary>
+    [Parameter] public bool ShowLabel { get; set; } = true;
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public string? TestId { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Reading.Changed += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Reading.Changed -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

@@ -108,6 +108,12 @@ public class LessonModule
         Language == null ? HdlLanguages.Supported
         : [HdlLanguages.FromId(Language) ?? throw new InvalidOperationException($"Module '{Id}': unknown HDL language '{Language}'.")];
 
+    /// <summary>
+    /// The modules worth finishing first (their ids), drawn on the catalog's map (UI1-G). Advice,
+    /// not a lock: every module stays open.
+    /// </summary>
+    public List<string> Requires { get; set; } = new();
+
     /// <summary>Localized titles keyed by language code (en, es, fr, …).</summary>
     [JsonPropertyName("titles")]
     public Dictionary<string, string> Titles { get; set; } = new();
@@ -257,6 +263,23 @@ public class LessonSampleConfig
     /// </summary>
     [JsonPropertyName("ports")]
     public List<LessonPortStimulus> Ports { get; set; } = new();
+
+    /// <summary>The run's length in nanoseconds; null when <see cref="Scale"/> names no <see cref="TimeScale"/>.</summary>
+    public long? TotalNs() =>
+        Enum.TryParse<TimeScale>(Scale, ignoreCase: true, out var unit) && Enum.IsDefined(unit) ? Time * unit.NsPerUnit() : null;
+
+    /// <summary>
+    /// The stimulus as the editor's configurations and the simulator take it: one entry per port;
+    /// a clock port runs on the system clock and ignores its values.
+    /// </summary>
+    public List<PortMomentConfiguration> ToPortMoments() =>
+        Ports.Select(p => new PortMomentConfiguration
+        {
+            PortName = p.Name,
+            Values = p.Clock
+                ? [new PortMomentValue { Time = 0, TimeScale = "CLK", Value = "CLOCK" }]
+                : p.Values.Select(v => new PortMomentValue { Time = v.Time, TimeScale = v.Scale, Value = v.Value }).ToList(),
+        }).ToList();
 }
 
 /// <summary>Per-port stimulus entry inside a lesson sample config.</summary>

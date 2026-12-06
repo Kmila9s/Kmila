@@ -106,54 +106,86 @@ public class UserAssetStore : IDisposable
     }
 
     /// <summary>
-    /// Imports a JSON stream as a new FPGA device file. Rejects files that
-    /// can't be parsed as a minimal FPGA object (needs at least a
-    /// <c>model</c> field). Returns the saved file path on success.
+    /// Imports a file the person picked in Settings (an FPGA, a language or a VHDL library): it is
+    /// read, checked (<see cref="Check"/>) and saved in its folder under its own name; a language
+    /// file's name becomes the language code, a library's the name <c>use</c> clauses reference.
+    /// The result is where it was saved, or why it was not (rule 25).
     /// </summary>
-    public async Task<string?> ImportFpgaAsync(Stream source, string originalFileName)
+    public async Task<AssetImportResult> ImportAsync(UserAssetKind kind, Stream source, string originalFileName)
     {
-        var safeName = SanitizeFileName(originalFileName, ".json");
-        if (string.IsNullOrEmpty(safeName)) return null;
+        var safeName = kind == UserAssetKind.Library
+            ? SanitizeLibraryFileName(originalFileName)
+            : SanitizeFileName(originalFileName, ".json");
+        if (string.IsNullOrEmpty(safeName)) return AssetImportResult.Failed(AssetImportFailure.NoFileName);
 
-        var target = Path.Combine(UserDevicesDir, safeName);
+        var target = Path.Combine(FolderOf(kind), safeName);
         try
         {
-            using (var ms = new MemoryStream())
+            using var ms = new MemoryStream();
+            await source.CopyToAsync(ms);
+            var problem = Check(kind, ms.ToArray());
+            if (problem is not null)
             {
-                await source.CopyToAsync(ms);
-                ms.Position = 0;
-
-                // Cheap validation: confirm it's JSON with a "model" field.
-                try
-                {
-                    using var doc = JsonDocument.Parse(ms);
-                    if (doc.RootElement.ValueKind != JsonValueKind.Object ||
-                        !doc.RootElement.TryGetProperty("model", out _))
-                    {
-                        _logger.LogWarning("[UserAssetStore] Rejected FPGA import: no 'model' field in {Name}", safeName);
-                        return null;
-                    }
-                }
-                catch (JsonException jex)
-                {
-                    _logger.LogWarning(jex, "[UserAssetStore] Rejected FPGA import — invalid JSON: {Name}", safeName);
-                    return null;
-                }
-
-                ms.Position = 0;
-                using var file = File.Create(target);
-                await ms.CopyToAsync(file);
+                _logger.LogWarning("[UserAssetStore] Rejected {Kind} import {Name}: {Failure} {Detail} (line {Line}, position {Position})",
+                    kind, safeName, problem.Failure, problem.Detail, problem.Line, problem.Position);
+                return problem;
             }
+
+            ms.Position = 0;
+            // Closed before OnChange: its subscribers (the library resolver) read the new file.
+            using (var file = File.Create(target)) await ms.CopyToAsync(file);
             OnChange?.Invoke();
-            _logger.LogInformation("[UserAssetStore] Imported FPGA {Path}", target);
-            return target;
+            _logger.LogInformation("[UserAssetStore] Imported {Kind} {Path}", kind, target);
+            return new AssetImportResult(target, AssetImportFailure.None);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "[UserAssetStore] Import failed for {Name}", safeName);
-            return null;
+            _logger.LogError(ex, "[UserAssetStore] {Kind} import failed for {Name}", kind, safeName);
+            return AssetImportResult.Failed(AssetImportFailure.Error, ex.Message);
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="content"/> can be imported as <paramref name="kind"/>: null when it
+    /// can, otherwise the reason. An FPGA is a JSON object with a <c>model</c>; a language, a JSON
+    /// object; a library, text that declares an entity, package, function or procedure (a cheap
+    /// sniff: the LibraryCompiler parses it fully at build time).
+    /// </summary>
+    public static AssetImportResult? Check(UserAssetKind kind, byte[] content)
+    {
+        if (kind == UserAssetKind.Library)
+        {
+            return VhdlDeclaration.IsMatch(System.Text.Encoding.UTF8.GetString(content))
+                ? null
+                : AssetImportResult.Failed(AssetImportFailure.NoVhdlDeclaration);
+        }
+        try
+        {
+            // Parse(Stream) skips a UTF-8 byte-order mark, as editors on Windows write it.
+            using var doc = JsonDocument.Parse(new MemoryStream(content));
+            var root = doc.RootElement;
+            if (kind == UserAssetKind.Fpga)
+                return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("model", out _)
+                    ? null
+                    : AssetImportResult.Failed(AssetImportFailure.NoModel);
+            return root.ValueKind == JsonValueKind.Object ? null : AssetImportResult.Failed(AssetImportFailure.NotAnObject);
+        }
+        catch (JsonException ex)
+        {
+            var at = JsonBreak.From(ex);
+            return AssetImportResult.Failed(AssetImportFailure.NotJson, at.Reason, at.Line, at.Position);
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex VhdlDeclaration =
+        new(@"(?im)\b(entity|package|function|procedure)\s+[a-z_]");
+
+    private string FolderOf(UserAssetKind kind) => kind switch
+    {
+        UserAssetKind.Fpga => UserDevicesDir,
+        UserAssetKind.Language => UserDictionariesDir,
+        _ => UserLibrariesDir,
+    };
 
     /// <summary>Deletes a user FPGA file by base name (ignores directory component).</summary>
     public bool DeleteFpga(string fileName)
@@ -195,48 +227,6 @@ public class UserAssetStore : IDisposable
         {
             _logger.LogError(ex, "[UserAssetStore] Failed to list user language files");
             return new();
-        }
-    }
-
-    /// <summary>Imports a language JSON. File name becomes the language code.</summary>
-    public async Task<string?> ImportLanguageAsync(Stream source, string originalFileName)
-    {
-        var safeName = SanitizeFileName(originalFileName, ".json");
-        if (string.IsNullOrEmpty(safeName)) return null;
-
-        var target = Path.Combine(UserDictionariesDir, safeName);
-        try
-        {
-            using var ms = new MemoryStream();
-            await source.CopyToAsync(ms);
-            ms.Position = 0;
-            try
-            {
-                using var doc = JsonDocument.Parse(ms);
-                if (doc.RootElement.ValueKind != JsonValueKind.Object)
-                {
-                    _logger.LogWarning("[UserAssetStore] Rejected language import — root is not an object: {Name}", safeName);
-                    return null;
-                }
-            }
-            catch (JsonException jex)
-            {
-                _logger.LogWarning(jex, "[UserAssetStore] Rejected language import — invalid JSON: {Name}", safeName);
-                return null;
-            }
-
-            ms.Position = 0;
-            using var file = File.Create(target);
-            await ms.CopyToAsync(file);
-
-            OnChange?.Invoke();
-            _logger.LogInformation("[UserAssetStore] Imported language {Path}", target);
-            return target;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "[UserAssetStore] Language import failed for {Name}", safeName);
-            return null;
         }
     }
 
@@ -377,52 +367,6 @@ public class UserAssetStore : IDisposable
             }
         }
         return sources;
-    }
-
-    /// <summary>
-    /// Imports a <c>.vhd</c> / <c>.vhdl</c> stream as a new user library
-    /// pack. Validates that the file declares at least one <c>entity</c>,
-    /// <c>package</c>, or top-level <c>function</c> / <c>procedure</c> so a
-    /// random text file won't be silently accepted. Returns the saved
-    /// path on success.
-    /// </summary>
-    public async Task<string?> ImportLibraryAsync(Stream source, string originalFileName)
-    {
-        var safeName = SanitizeLibraryFileName(originalFileName);
-        if (string.IsNullOrEmpty(safeName)) return null;
-
-        var target = Path.Combine(UserLibrariesDir, safeName);
-        try
-        {
-            using var ms = new MemoryStream();
-            await source.CopyToAsync(ms);
-            ms.Position = 0;
-
-            // Cheap validation — sniff for any VHDL declaration. We don't
-            // run a full parser here; that's the LibraryCompiler's job at
-            // build time.
-            var text = System.Text.Encoding.UTF8.GetString(ms.ToArray());
-            if (!System.Text.RegularExpressions.Regex.IsMatch(
-                    text,
-                    @"(?im)\b(entity|package|function|procedure)\s+[a-z_]"))
-            {
-                _logger.LogWarning("[UserAssetStore] Rejected library import — no VHDL declarations: {Name}", safeName);
-                return null;
-            }
-
-            ms.Position = 0;
-            using var file = File.Create(target);
-            await ms.CopyToAsync(file);
-
-            OnChange?.Invoke();
-            _logger.LogInformation("[UserAssetStore] Imported library {Path}", target);
-            return target;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "[UserAssetStore] Library import failed for {Name}", safeName);
-            return null;
-        }
     }
 
     /// <summary>Deletes a user library file by base name (ignores directory component).</summary>
@@ -746,19 +690,5 @@ public class UserAssetStore : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private static string ResolveRoot()
-    {
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-        return Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
-#else
-        // Blazor WebAssembly: no OS filesystem. Everything Kmila persists lives
-        // under /kmila in the in-memory (MEMFS) filesystem, which BrowserFsSync
-        // hydrates from / flushes to OPFS so it survives reloads. Runtime-gated
-        // so the server (Kmila.Web) path is byte-for-byte unchanged.
-        if (OperatingSystem.IsBrowser()) return "/kmila";
-        return Path.Combine(
-            System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-            "KmilaData");
-#endif
-    }
+    private static string ResolveRoot() => AppDataRoot.Resolve();
 }

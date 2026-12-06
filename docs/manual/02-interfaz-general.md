@@ -4,69 +4,90 @@
 
 ---
 
-Kmila tiene siempre la misma estructura, sin importar en qué sección estés: una
-**barra lateral** a la izquierda para navegar y una **barra superior** con tu
-ubicación y los ajustes rápidos. Si aprendes a leer estas dos barras, no te
-perderás nunca.
+Kmila tiene siempre la misma estructura, sin importar en qué sección estés: un
+**riel** con las secciones a la izquierda y, arriba de cada página, **su barra**
+con el título, el camino de regreso y las acciones de esa página. En el
+teléfono, el riel baja y se vuelve la **barra de navegación** inferior.
 
-![Pantalla de inicio con la barra lateral y la barra superior](img/kmila_inicio_escritorio.png)
-
----
-
-## La barra lateral (izquierda)
-
-Es tu menú principal. Está organizada en grupos:
-
-- **Proyecto**
-  - **Proyectos** — la lista de todos tus proyectos.
-  - **Crear un proyecto nuevo** — empieza uno desde cero o con una plantilla.
-- **Aprendizaje**
-  - **Aprender**, **Práctica**, **Conceptos** y **Fuentes**. Junto a cada uno
-    verás un contador tipo `2 / 31` que indica **tu avance** (lecciones o
-    ejercicios completados del total).
-- **Proyectos recientes** — acceso directo a lo último que abriste. Si un
-  proyecto está simulando, aquí mismo aparece su **estado en vivo** con botones
-  para **pausar, reanudar o detener** y el porcentaje de avance.
-- **Sistema**
-  - **Configuración**, **Registros** y **Privacidad**.
-
-> ✅ **Consejo** — ¿Pantalla pequeña? Usa **«Contraer barra lateral»** (abajo
-> del todo) para dejar solo los iconos y ganar espacio. Vuelve a expandirla con
-> el mismo botón.
+![Pantalla de inicio con el riel y la barra de la página](img/kmila_inicio_escritorio.png)
 
 ---
 
-## La barra superior
+## El riel (izquierda)
 
-En la parte de arriba encontrarás, de izquierda a derecha:
+Es tu menú principal:
 
-- **Rutas de navegación** (migas de pan), por ejemplo **Inicio › Proyectos ›
-  Ejemplo · Tablero de demostración**. Haz clic en cualquier parte de la ruta
-  para regresar a esa sección.
-- La **píldora de configuraciones** (solo cuando estás dentro de un proyecto):
-  muestra el preset de simulación activo. La vemos en el
-  [Capítulo 6](06-simulacion.md).
-- El **menú de perfil** (el icono de persona, a la derecha). Es el centro de los
-  ajustes rápidos.
+- **Inicio** — tu punto de partida: continuar el último proyecto y la última
+  lección, tus proyectos recientes y abrir un ejemplo.
+- **Proyectos** — la lista de todos tus proyectos, el último que abriste
+  primero.
+- **Aprender** — lecciones, conceptos y tu avance.
+- **Práctica** — ejercicios que se califican solos.
+- Abajo: **Ajustes** y tu **cuenta** (el círculo con tu inicial o el icono de
+  persona). En el teléfono, la cuenta se abre desde Ajustes.
 
-### El menú de perfil: cuenta, FPGA, idioma y tema
+Mientras una simulación corre o está en pausa, el riel muestra un **indicador**
+con su avance; desde ahí puedes volver al proyecto, pausar, reanudar o detener.
 
-Al abrir el menú de perfil tienes a la mano los ajustes que más se usan:
+> ✅ **Consejo** — En una pantalla baja (un teléfono de lado), el riel se
+> compacta para dejarle el espacio a la página.
 
-![Menú de perfil con selector de FPGA, idioma y tema](img/kmila_editor_menu_cuenta_escritorio.png)
+---
+
+## La barra de cada página
+
+Cada página empieza con su barra: el **título**, a veces un **regreso** (por
+ejemplo, de una lección al catálogo) y las **acciones** de esa página a la
+derecha (en Proyectos: **Importar**, **Abrir un ejemplo** y **Nuevo
+proyecto**). El editor tiene su propia barra, que vemos en el
+[Capítulo 4](04-editor-codigo.md).
+
+---
+
+## Modo simple y modo avanzado
+
+Kmila tiene dos modos para toda la app:
+
+- **Simple** (el que viene por defecto) — muestra lo que necesitas para
+  escribir, simular y ver las ondas. Los ajustes de la simulación están en un
+  chip de la barra del editor.
+- **Avanzado** — muestra el estudio completo: el árbol del diseño, el
+  inspector, la vista **Circuito**, los problemas, la salida y las ejecuciones
+  guardadas.
+
+Cámbialo con **Modo avanzado** en **Ajustes** o en el menú **⋯** del editor.
+
+---
+
+## El menú de cuenta: cuenta, idioma y tema
+
+Al tocar tu cuenta (abajo en el riel) tienes a la mano:
+
+![Menú de cuenta con idioma y tema](img/kmila_editor_menu_cuenta_escritorio.png)
 
 - **Cuenta** — puedes usar Kmila como **invitado** (sin registrarte) o iniciar
   sesión; el inicio de sesión solo hace falta para el control de versiones con
   GitHub.
-- **Dispositivo FPGA** — elige la tarjeta de referencia para las estimaciones de
-  recursos (pestañas por fabricante: AMD/Xilinx, Intel/Altera, Lattice). Más en
-  el [Capítulo 10](10-entidades-y-recursos.md).
 - **Idioma** — Kmila está traducido a **siete idiomas** (español, inglés,
-  francés, alemán, chino, japonés y árabe). Elige el tuyo en la cuadrícula.
+  francés, alemán, chino, japonés y árabe).
 - **Tema** — **Claro**, **Oscuro** o **Automático** (sigue al sistema).
+- **Acerca de Kmila**.
+
+La **FPGA** de referencia ya no está aquí: es el destino de la simulación, así
+que se elige en el editor (el chip de simulación o el inspector) o en
+**Ajustes › FPGA objetivo**. Más en el [Capítulo 6](06-simulacion.md).
 
 > 💡 **¿Sabías que…?** El idioma no solo cambia los menús: también traduce las
 > ayudas y descripciones que aparecen mientras escribes código.
+
+---
+
+## Sugerencias
+
+En algunos lugares verás una **sugerencia**: un recuadro corto que explica algo
+en su sitio (por ejemplo, cómo leer el mapa de módulos de Aprender). Ciérrala
+con la **×** y no vuelve a salir en ese dispositivo. Para verlas otra vez, ve a
+**Ajustes › Sugerencias › Mostrar de nuevo**.
 
 ---
 
@@ -74,12 +95,13 @@ Al abrir el menú de perfil tienes a la mano los ajustes que más se usan:
 
 | Quiero… | Voy a… |
 |---|---|
-| Crear o abrir un proyecto | **Proyectos** (barra lateral) → [Cap. 3](03-proyectos.md) |
+| Crear o abrir un proyecto | **Proyectos** (riel) → [Cap. 3](03-proyectos.md) |
 | Escribir y simular código | Abrir un proyecto → **Editor** → [Cap. 4](04-editor-codigo.md) y [Cap. 6](06-simulacion.md) |
-| Ver señales/ondas | Dentro del editor, pestaña **Formas de onda** → [Cap. 7](07-formas-de-onda.md) |
+| Ver señales/ondas | Dentro del editor, la **línea de tiempo** de abajo → [Cap. 7](07-formas-de-onda.md) |
 | Aprender VHDL con lecciones | **Aprender** → [Cap. 14](14-aprender-practica-conceptos.md) |
-| Cambiar idioma, tema o FPGA | **Menú de perfil** (arriba a la derecha) |
-| Revisar errores de la app | **Registros** → [Cap. 18](18-solucion-de-problemas.md) |
+| Cambiar idioma o tema | **Cuenta** (abajo en el riel) o **Ajustes** |
+| Elegir la FPGA | Editor: chip de simulación o inspector; o **Ajustes › FPGA objetivo** |
+| Revisar errores de la app | **Ajustes › Registros** → [Cap. 18](18-solucion-de-problemas.md) |
 
 ---
 

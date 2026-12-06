@@ -7,11 +7,12 @@
 El **control de versiones** te permite llevar un **historial de cambios** de tu
 proyecto y respaldarlo en **GitHub**, igual que hacen los programadores. Es útil
 para no perder trabajo, volver a una versión anterior o colaborar. Lo encuentras
-en la pestaña **Control de versiones** del panel inferior.
+en el editor, en modo avanzado, en **⋯ › Control de versiones**.
 
 ![El panel de Control de versiones pidiendo iniciar sesión en GitHub](img/kmila_control_versiones_web.png)
 
-1. La pestaña **Control de versiones** (en el dock, junto a *Salida*).
+1. El panel **Control de versiones**, que se abre a un lado del editor desde
+   **⋯ › Control de versiones** (modo avanzado).
 2. La primera vez te pedirá **iniciar sesión en GitHub** para poder usarlo; el
    botón **«Abrir Configuración»** te lleva al lugar donde conectas tu cuenta.
 
@@ -19,9 +20,9 @@ en la pestaña **Control de versiones** del panel inferior.
 
 ## Conectar tu cuenta de GitHub
 
-1. Ve a **Configuración ▸ Cuenta** (o pulsa **«Abrir Configuración»** en el panel).
+1. Ve a **Ajustes › Cuenta** (o pulsa **«Abrir Configuración»** en el panel).
 2. **Inicia sesión en GitHub** y autoriza a Kmila.
-3. Vuelve a la pestaña **Control de versiones**: ahora verás los **archivos con
+3. Vuelve a **⋯ › Control de versiones**: ahora verás los **archivos con
    cambios** y podrás **confirmar** (commit) y **sincronizar** tu proyecto.
 
 > ⚠️ **Atención** — Conectar GitHub usa **tu cuenta personal**. Hazlo tú mismo

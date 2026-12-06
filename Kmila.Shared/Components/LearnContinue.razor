@@ -1,0 +1,90 @@
+@*
+    LearnContinue (UI1-F): «Continue where you left off» for the last lesson and the last concept
+    opened, shared by Aprender and Inicio. A pointer that no longer names a lesson (renamed or
+    removed) shows nothing rather than a broken link.
+*@
+@implements IDisposable
+@inject LessonCatalog Catalog
+@inject LessonProgressStore Progress
+@inject ConceptCatalog Concepts
+@inject ConceptProgressStore ConceptProgress
+
+@if (_lesson is not null || _concept is not null)
+{
+    <div class="learn-continue-row @Class" data-testid="@TestId">
+        @if (_lesson is { } cl)
+        {
+            <a class="learn-continue" href="@cl.Href" aria-label="@Traductor.T("LEARN_CONTINUE_ARIA")" data-testid="learn-continue">
+                <Icon Name="IconName.PlayCircleFill" />
+                <span class="learn-continue__body">
+                    <small>@Traductor.T("LEARN_CONTINUE_EYEBROW")</small>
+                    <strong>@cl.Title</strong>
+                    <span><Icon Name="IconName.Book" /> @cl.Module</span>
+                </span>
+            </a>
+        }
+        @if (_concept is { } cc)
+        {
+            <a class="learn-continue" href="@cc.Href" aria-label="@Traductor.T("CONCEPTS_CONTINUE_ARIA")" data-testid="learn-continue-concept">
+                <Icon Name="IconName.PlayCircleFill" />
+                <span class="learn-continue__body">
+                    <small>@Traductor.T("LEARN_CONTINUE_EYEBROW")</small>
+                    <strong>@cc.Title</strong>
+                    <span><Icon Name="IconName.Diagram3" /> @cc.Module</span>
+                </span>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? TestId { get; set; }
+
+    /// <summary>Raised after loading, with whether there is anything to continue.</summary>
+    [Parameter] public EventCallback<bool> OnLoaded { get; set; }
+
+    private sealed record Link(string Href, string Title, string Module);
+    private Link? _lesson, _concept;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Traductor.StaticOnLangChanged += OnChanged;
+        Progress.OnChange += OnChanged;
+        ConceptProgress.OnChange += OnChanged;
+        await LoadAsync();
+    }
+
+    private async void OnChanged()
+    {
+        // async void: an event handler. LoadAsync reads through stores that log and never throw.
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync()
+    {
+        var lang = Traductor.Lang ?? "en";
+        Link? lesson = null, concept = null;
+        if (await Progress.GetLastOpenedAsync() is { } last
+            && await Catalog.GetLessonAsync(last.ModuleId, last.LessonId) is { } lp)
+            lesson = new($"/learn/{lp.Module.Id}/{lp.Lesson.Id}",
+                LessonCatalog.Localize(lp.Lesson.Titles, lang, lp.Lesson.Id),
+                LessonCatalog.Localize(lp.Module.Titles, lang, lp.Module.Id));
+        if (await ConceptProgress.GetLastOpenedAsync() is { } lastConcept
+            && await Concepts.GetConceptAsync(lastConcept.ModuleId, lastConcept.ConceptId) is { } cp)
+            concept = new($"/concepts/{cp.Module.Id}/{cp.Concept.Id}",
+                ConceptCatalog.Localize(cp.Concept.Titles, lang, cp.Concept.Id),
+                ConceptCatalog.Localize(cp.Module.Titles, lang, cp.Module.Id));
+        _lesson = lesson;
+        _concept = concept;
+        await OnLoaded.InvokeAsync(_lesson is not null || _concept is not null);
+    }
+
+    public void Dispose()
+    {
+        Traductor.StaticOnLangChanged -= OnChanged;
+        Progress.OnChange -= OnChanged;
+        ConceptProgress.OnChange -= OnChanged;
+    }
+}

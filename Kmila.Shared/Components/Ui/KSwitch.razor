@@ -1,0 +1,27 @@
+@*
+    KSwitch (UI1): an on/off switch (role switch, or menuitemcheckbox inside a KMenu).
+*@
+<button type="button"
+        class="k-switch @Class"
+        role="@(InMenu ? "menuitemcheckbox" : "switch")"
+        aria-checked="@(Checked ? "true" : "false")"
+        title="@Title"
+        data-testid="@TestId"
+        @onclick="() => CheckedChanged.InvokeAsync(!Checked)">
+    @if (Icon is not null) { <Icon Name="Icon.Value" /> }
+    <span>@Label</span>
+    <span class="k-switch__track" aria-hidden="true"><span class="k-switch__thumb"></span></span>
+</button>
+
+@code {
+    [CascadingParameter] public KPopover? Owner { get; set; }
+    [Parameter] public bool Checked { get; set; }
+    [Parameter] public EventCallback<bool> CheckedChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? TestId { get; set; }
+
+    private bool InMenu => Owner is not null && Owner.Role == "menu";
+}
