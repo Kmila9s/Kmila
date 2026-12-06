@@ -716,52 +716,11 @@
 }
 @media (hover: none) { .lesson-index-trigger__kbd { display: none; } }
 
-.lesson-index-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-modal);
-    background: var(--scrim);
-    animation: lesson-index-fade var(--dur) var(--ease);
-}
-.lesson-index {
-    position: fixed;
-    inset-block: 0;
-    inset-inline-end: 0;
-    z-index: calc(var(--z-modal) + 1);
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    inline-size: min(26rem, 100vw);
-    padding: 1rem;
-    border-inline-start: 1px solid var(--line-strong);
-    background: var(--pop);
-    box-shadow: var(--shadow-pop);
-    color: var(--text);
-    animation: lesson-index-in var(--dur) var(--ease);
-}
-[dir="rtl"] .lesson-index { animation-name: lesson-index-in-rtl; }
-@keyframes lesson-index-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes lesson-index-in { from { transform: translateX(1.5rem); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes lesson-index-in-rtl { from { transform: translateX(-1.5rem); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .lesson-index, .lesson-index-backdrop { animation: none; } }
-@media (max-width: 34.99em) { .lesson-index { inline-size: 100vw; border-inline-start: 0; } }
-
-.lesson-index__header { display: flex; flex: none; align-items: center; justify-content: space-between; }
-.lesson-index__header h2 { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; font-size: var(--fs-ui-lg); font-weight: 600; }
-.lesson-index__close {
-    display: inline-grid;
-    place-items: center;
-    inline-size: var(--tap);
-    block-size: var(--tap);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text-3);
-    cursor: pointer;
-}
-.lesson-index__close:hover { background: var(--raised); color: var(--text); }
-.lesson-index__close:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: -0.125rem; }
+.k-drawer--end.lesson-index { inline-size: min(26rem, 100vw); }
+@media (max-width: 34.99em) { .k-drawer--end.lesson-index { inline-size: 100vw; border-inline-start: 0; } }
+/* The search stays put; only the list scrolls. */
+.lesson-index .k-drawer__body { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem 1rem 1rem; overflow: hidden; }
+.lesson-index__title-head { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; color: var(--text); font-size: var(--fs-ui-lg); font-weight: 600; }
 .lesson-index .lesson-index__search { flex: none; max-inline-size: none; margin: 0; }
 
 .lesson-index__list { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; margin-inline: -0.5rem; padding-inline: 0.5rem; }

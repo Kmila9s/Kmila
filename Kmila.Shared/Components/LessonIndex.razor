@@ -4,13 +4,13 @@
 @*
     LessonIndex — searchable table of contents for Learn / Concepts.
 
-    Renders an optional trigger button plus a right-side drawer listing every
+    Renders an optional trigger button plus a KDrawer at the end listing every
     module and its lessons (current module expanded, current lesson
     highlighted). Typing filters across all modules, accent- and
-    case-insensitively. Keyboard: I opens, Esc closes, ↑/↓ move, Enter opens
-    the first hit from the search box (see window.kmilaLessonIndex in
-    wwwroot/js/lesson-code.js). Global CSS only (.lesson-index*) — scoped CSS
-    does not ship in the MAUI head.
+    case-insensitively. The drawer brings the scrim, Esc, Android Back and the
+    trapped focus (UI1-I); window.kmilaLessonIndex (wwwroot/js/lesson-code.js)
+    adds I to open, ↑/↓ to move and Enter for the first hit. Global CSS only
+    (.lesson-index*) — scoped CSS does not ship in the MAUI head.
 *@
 
 @if (ShowTrigger)
@@ -31,22 +31,17 @@
     </button>
 }
 
-@if (_open)
-{
-    <div class="lesson-index-backdrop" @onclick="Close"></div>
-    <aside class="lesson-index" role="dialog" aria-modal="true" aria-labelledby="lesson-index-title"
-           data-testid="lesson-index">
-        <header class="lesson-index__header">
-            <h2 id="lesson-index-title">
-                <Icon Name="IconName.ListOl" />
-                @Traductor.T("LESSON_INDEX_TITLE")
-            </h2>
-            <button type="button" class="lesson-index__close" @onclick="Close"
-                    aria-label="@Traductor.T("COMMON_CLOSE")">
-                <Icon Name="IconName.XLg" />
-            </button>
-        </header>
-
+<KDrawer Open="_open" OpenChanged="OnOpenChanged" Side="end" Class="lesson-index"
+         Label="@Traductor.T("LESSON_INDEX_TITLE")" TestId="lesson-index">
+    <Head>
+        <h2 class="lesson-index__title-head" id="lesson-index-title">
+            <Icon Name="IconName.ListOl" />
+            @Traductor.T("LESSON_INDEX_TITLE")
+        </h2>
+    </Head>
+    <ChildContent>
+    @if (_open)
+    {
         <label class="learn-hero__search lesson-index__search" aria-label="@Traductor.T("LESSON_INDEX_SEARCH_PLACEHOLDER")">
             <Icon Name="IconName.Search" />
             <input type="search"
@@ -130,8 +125,9 @@
                 </p>
             }
         </nav>
-    </aside>
-}
+    }
+    </ChildContent>
+</KDrawer>
 
 @code {
     /// <summary>Modules and lessons to list.</summary>
@@ -173,8 +169,13 @@
         StateHasChanged();
     }
 
+    /// <summary>The drawer closed itself (scrim, Esc, Back or its ✕).</summary>
+    private void OnOpenChanged(bool open)
+    {
+        if (open) Open(); else Close();
+    }
+
     [JSInvokable] public void JsOpen() => Open();
-    [JSInvokable] public void JsClose() => Close();
 
     private void Toggle(string id)
     {

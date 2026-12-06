@@ -131,8 +131,10 @@
 
 /*
  * kmilaLessonIndex — keyboard glue for Components/LessonIndex.razor.
- * "I" (outside text fields) opens the index; while open: Esc closes,
- * ↑/↓ move focus between lessons, Enter in the search box opens the first hit.
+ * "I" (outside text fields) opens the index; while open: ↑/↓ move focus between
+ * lessons, Enter in the search box opens the first hit. Esc, Back and the trapped
+ * focus belong to its KDrawer (the layer stack of kmila-ui.js). The drawer stays
+ * in the page while closed, so "open" is .lesson-index.is-open.
  * bind() returns a token; unbind(token) is a no-op if a newer page re-bound
  * in the meantime (Blazor mounts the next page before disposing the old one).
  */
@@ -147,9 +149,8 @@ window.kmilaLessonIndex = (function () {
 
     function onKey(e) {
         if (!ref) return;
-        var panel = document.querySelector('.lesson-index');
+        var panel = document.querySelector('.lesson-index.is-open');
         if (panel) {
-            if (e.key === 'Escape') { e.preventDefault(); ref.invokeMethodAsync('JsClose'); return; }
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 var items = Array.prototype.slice.call(panel.querySelectorAll('.lesson-index__item'));
                 if (!items.length) return;
@@ -182,7 +183,7 @@ window.kmilaLessonIndex = (function () {
         bind: function (dotnetRef) { ref = dotnetRef; return ++token; },
         unbind: function (t) { if (t === token) ref = null; },
         opened: function () {
-            var p = document.querySelector('.lesson-index');
+            var p = document.querySelector('.lesson-index.is-open');
             if (!p) return;
             var cur = p.querySelector('.lesson-index__item--current');
             if (cur) cur.scrollIntoView({ block: 'center' });
