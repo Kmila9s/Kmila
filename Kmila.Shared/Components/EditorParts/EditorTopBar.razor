@@ -61,7 +61,7 @@
                 </ChildContent>
             </KPopover>
         }
-        else
+        else if (UiState.View != EditorView.Visual)
         {
             <button type="button" class="ed-icon-btn ed-top__drawer ed-top__drawer--insp" @onclick="() => UiState.SetInspectorOpen(!UiState.InspectorOpen)"
                     aria-expanded="@(UiState.InspectorOpen ? "true" : "false")" aria-label="@Traductor.T("ED_INSPECTOR_SHOW")" title="@Traductor.T("ED_INSPECTOR_SHOW")"
@@ -173,7 +173,9 @@
     /// <summary>The project open here (its run shows Stop).</summary>
     [Parameter] public int ProjectId { get; set; }
 
-    private bool RunningHere => SimControl.IsActive && !SimControl.IsVisualRun && SimControl.RunningProjectId == ProjectId;
+    // A Visual run shows Stop in the Visual view (its widgets run there); a signal run, in every view.
+    private bool RunningHere => SimControl.IsActive && SimControl.RunningProjectId == ProjectId
+        && (!SimControl.IsVisualRun || UiState.View == EditorView.Visual);
 
     private string FpgaText => SimControl.NoFpga ? Traductor.T("RUNBAR_SELECT_FPGA_FIRST") : SelectedFPGA.FPGA.Model;
     private string Duration => $"{Sim.Time} {SimSettings.UnitLabel(Sim.Scale)}";

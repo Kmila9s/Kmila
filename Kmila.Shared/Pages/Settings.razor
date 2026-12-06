@@ -24,6 +24,7 @@
 @inject SelectedFPGA SelectedFPGA
 @inject Kmila.Shared.Services.Ui.FpgaChoice Fpgas
 @inject Microsoft.JSInterop.IJSRuntime JS
+@inject UiModeState ModeState
 @implements IDisposable
 
 <PageTitle>@Traductor.T("NAV_SETTINGS")</PageTitle>
@@ -144,26 +145,20 @@
                     </div>
                 </div>
 
-                @* Advanced mode — reveals the per-widget "Expert" Visual-mode
-                   bindings (formerly "Assisted"). OFF by default so beginners
-                   only wire real device pins; a warning explains why it isn't
-                   recommended for them. *@
+                @* The interface mode (UiModeState, the same as the editor's ⋯ › Advanced mode):
+                   Simple shows the essentials, Advanced the whole studio, the Visual widgets'
+                   «Expert» modes included; the warning says why those are not for beginners. *@
                 <div class="settings-row">
                     <div class="settings-row__label">
                         <strong>@Traductor.T("SETTINGS_ADVANCED_MODE_TITLE")</strong>
                         <small>@Traductor.T("SETTINGS_ADVANCED_MODE_HINT")</small>
                     </div>
                     <div class="settings-row__control">
-                        <label class="form-check form-switch mb-0">
-                            <input type="checkbox"
-                                   class="form-check-input"
-                                   role="switch"
-                                   checked="@_advancedMode"
-                                   @onchange="OnAdvancedModeChanged" />
-                        </label>
+                        <KSwitch Checked="ModeState.IsAdvanced" CheckedChanged="on => ModeState.SetAsync(on ? UiMode.Advanced : UiMode.Simple)"
+                                 Title="@Traductor.T("SETTINGS_ADVANCED_MODE_TITLE")" TestId="settings-ui-mode" />
                     </div>
                 </div>
-                @if (_advancedMode)
+                @if (ModeState.IsAdvanced)
                 {
                     <p class="settings-card__hint settings-card__hint--warn">
                         <Icon Name="IconName.ExclamationTriangleFill" />
@@ -1132,15 +1127,6 @@
     /// </summary>
     private EditorSyncMode _editorSyncMode = EditorSyncMode.Auto;
 
-    /// <summary>
-    /// Advanced mode (2026-10-06). Reveals the per-widget "Expert (…)"
-    /// Visual-mode bindings and the push-button debounce toggle. OFF by
-    /// default. Per-user source of truth is localStorage ('kmila-advanced-mode',
-    /// read in OnAfterRenderAsync; missing → OFF); SQLite is write-only parity. See
-    /// <see cref="AppSettings.KEY_ADVANCED_MODE"/>.
-    /// </summary>
-    private bool _advancedMode;
-
     // ─── Tier 5.2 Phase B — Local API host toggle ────────────────
     // ILocalApiHost is only registered by the MAUI head; on Kmila.Web
     // this stays null and the Settings card is hidden (that host serves
@@ -1188,6 +1174,7 @@
         UserAssets.OnChange += OnLang;
         LearnProgress.OnChange += OnLang;
         SelectedFPGA.OnFPGAChange += OnLang;
+        ModeState.Changed += OnLang;
         RefreshLists();
         _learnCompleted = await LearnProgress.TotalCompletedAsync();
         _projects = (await ProjectsRepo.GetListAsync()) ?? new();
@@ -1217,11 +1204,6 @@
         // every existing user.
         var syncRaw = await DbContext.GetSettingAsync(AppSettings.KEY_EDITOR_SYNC_MODE);
         _editorSyncMode = EditorSyncModeExtensions.ParseToken(syncRaw);
-
-        // Advanced-mode toggle: starts OFF; the per-user localStorage copy is
-        // applied in OnAfterRenderAsync. The shared SQLite copy is write-only
-        // parity — seeding from it leaked one web user's ON to everyone.
-        _advancedMode = false;
 
         // Account state — restore the cached account from the saved
         // token (no-op if logged out), then subscribe to the auth
@@ -1253,45 +1235,6 @@
     {
         _editorSyncMode = EditorSyncModeExtensions.ParseToken(e.Value?.ToString());
         await DbContext.SetSettingAsync(AppSettings.KEY_EDITOR_SYNC_MODE, _editorSyncMode.ToToken());
-        StateHasChanged();
-    }
-
-    /// <summary>
-    /// Reconcile the Advanced-mode toggle from the per-user localStorage copy
-    /// once JS is available (can't run during prerender). localStorage is the
-    /// source of truth — SQLite is only a native-parity seed that, on the
-    /// shared web host, would otherwise leak one user's choice to another.
-    /// </summary>
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        try
-        {
-            var ls = await JS.InvokeAsync<string?>("localStorage.getItem", "kmila-advanced-mode");
-            if (!string.IsNullOrEmpty(ls))
-            {
-                var adv = string.Equals(ls, "true", StringComparison.OrdinalIgnoreCase);
-                if (adv != _advancedMode)
-                {
-                    _advancedMode = adv;
-                    StateHasChanged();
-                }
-            }
-        }
-        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* JS not ready — stay OFF (safe default) */ }
-    }
-
-    /// <summary>
-    /// Persist the Advanced-mode toggle. Writes the per-user localStorage copy
-    /// first (source of truth, read by VisualPanel) then the SQLite parity copy.
-    /// </summary>
-    private async Task OnAdvancedModeChanged(ChangeEventArgs e)
-    {
-        _advancedMode = e.Value is bool b && b;
-        await SafeJs.TryInvokeVoidAsync("localStorage.setItem",
-                "kmila-advanced-mode", _advancedMode ? "true" : "false");
-        await DbContext.SetSettingAsync(
-            AppSettings.KEY_ADVANCED_MODE, _advancedMode ? "true" : "false");
         StateHasChanged();
     }
 
@@ -1998,5 +1941,6 @@
         LearnProgress.OnChange -= OnLang;
         SelectedFPGA.OnFPGAChange -= OnLang;
         GitHubAuth.OnChange -= OnLang;
+        ModeState.Changed -= OnLang;
     }
 }
