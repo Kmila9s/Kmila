@@ -10,7 +10,6 @@
    Organized by page, top-down in the user journey.
    ============================================================================ */
 
-
 /* ============================================================================
    Accessibility utilities
    ============================================================================ */
@@ -26,7 +25,6 @@
     white-space: nowrap !important;
     border: 0 !important;
 }
-
 
 /* ============================================================================
    Projects list (/projects)
@@ -94,7 +92,6 @@
     gap: var(--space-2);
 }
 
-
 /* Search input */
 .projects-search {
     position: relative;
@@ -151,7 +148,6 @@
     color: var(--danger);
 }
 
-
 /* Primary CTA button */
 .projects-cta {
     display: inline-flex;
@@ -162,7 +158,6 @@
     box-shadow: var(--shadow-1);
 }
 
-
 /* Card grid */
 .projects-grid {
     display: grid;
@@ -172,7 +167,6 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
     gap: var(--space-4);
 }
-
 
 /* Project card */
 .project-card {
@@ -286,7 +280,6 @@
     gap: var(--space-2);
 }
 
-
 /* Action rail — absolute top-right, revealed on hover (always on touch) */
 .project-card__actions {
     position: absolute;
@@ -356,7 +349,6 @@
     border-color: var(--danger);
 }
 
-
 /* --- Skeleton loading cards --- */
 
 .project-card--skeleton {
@@ -387,7 +379,6 @@
     from { background-position: 200% 0; }
     to   { background-position: -200% 0; }
 }
-
 
 /* --- Empty states --- */
 
@@ -454,7 +445,6 @@
     background-color: var(--kmila-accent-soft);
     color: var(--kmila-accent);
 }
-
 
 /* ============================================================================
    Settings page (/settings)
@@ -534,7 +524,6 @@
         padding-inline: var(--space-2);
     }
 }
-
 
 .settings-card {
     background-color: var(--surface-2);
@@ -710,7 +699,6 @@
     max-width: 360px;
 }
 
-
 /* Row inside a card: label on the left, capped control on the right.
    `minmax(0, 320px)` keeps the control column from ballooning past 320 px
    even when the inner control would otherwise grow to fit (e.g. native
@@ -804,7 +792,6 @@
        .settings-card__head and .settings-card__body rules above. No
        per-viewport override needed any more.) */
 }
-
 
 /* ============================================================================
    Logs page (/logs)
@@ -908,7 +895,6 @@
     color: var(--kmila-accent);
 }
 
-
 /* List reuses the Output row styles from the dock for visual consistency */
 .logs-page__list {
     list-style: none;
@@ -1003,7 +989,6 @@
     line-height: var(--lh-relaxed);
 }
 
-
 /* Responsive */
 @media (max-width: 640.98px) {
     .projects-header {
@@ -1033,7 +1018,6 @@
     }
     .project-card__actions { opacity: 1; pointer-events: auto; }
 }
-
 
 /* ============================================================================
    Project form (create modal body)
@@ -1113,7 +1097,6 @@
     cursor: not-allowed;
 }
 
-
 /* ============================================================================
    Editor (/editor/{id})
    ============================================================================ */
@@ -1123,7 +1106,6 @@
     font-size: var(--fs-base);
     flex-shrink: 0;
 }
-
 
 .editor-shortcut {
     display: inline-flex;
@@ -1152,14 +1134,12 @@
     .editor-shortcut { display: none; }
 }
 
-
 /* Smart-hide the Monaco minimap on narrow desktops and mobile — it takes
    ~160px of horizontal width that matters more on small viewports, and it's
    not tappable anyway on touch so there's nothing lost by hiding it. */
 @media (max-width: 900px) {
     .monaco-editor .minimap { display: none !important; }
 }
-
 
 /* --- Monaco editor sizing --- */
 
@@ -1197,15 +1177,7 @@
 .kmila-block-editor,
 .schematic-viewer,
 .waveform-viewer,
-.flow-diagram-viewer,
-/* F-091 (R10 2026-08-08, sibling of F-079) — /visual/{id} standalone.
-   Same class of bug: kviz-widget children carry absolute `left: <px>` from
-   layout code that assumes LTR. Under inherited RTL the palette / workspace
-   / widget canvas renders with negative x-coordinates (some widgets land
-   at left: -450 CSS px) and 227 CSS px of horizontal overflow scroll. Force
-   LTR on the standalone Visual container. TopBar / breadcrumb / footer
-   still inherit RTL from <html>. */
-.visual-page {
+.flow-diagram-viewer {
     direction: ltr;
 }
 
@@ -1226,7 +1198,6 @@
         min-height: 240px;
     }
 }
-
 
 /* --- Markdown split view --- */
 
@@ -1339,7 +1310,6 @@
     font-weight: var(--fw-semibold);
 }
 
-
 /* --- Bottom dock: waveforms / entities / files panels --- */
 
 .editor-panel {
@@ -1381,14 +1351,12 @@
 }
 .editor-panel .card > .card-body { padding: 0; }
 
-
 /* Two-column grid for entities + files */
 .editor-info-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
     gap: var(--space-4);
 }
-
 
 @media (max-width: 768px) {
     .editor-split {
@@ -1404,7 +1372,6 @@
     .editor-markdown { min-height: 280px; max-height: 40dvh; }
 }
 
-
 /* ============================================================================
    Simulation Parameters Modal
    ============================================================================ */
@@ -1414,7 +1381,6 @@
     flex-direction: column;
     gap: var(--space-4);
 }
-
 
 /* --- Resource status strip --- */
 
@@ -1481,7 +1447,6 @@
     color: inherit;
     opacity: 0.8;
 }
-
 
 /* --- Tab strip as segmented-pill control --- */
 
@@ -1571,7 +1536,6 @@
     50%      { transform: scale(1.4); opacity: 0.6; }
 }
 
-
 /* Tab panel body */
 .kmila-simulation__tabs .tab-content {
     padding: 0;
@@ -1595,7 +1559,6 @@
     background-color: var(--surface-2);
 }
 
-
 /* --- Responsive --- */
 
 @media (max-width: 575.98px) {
@@ -1615,7 +1578,6 @@
         flex-wrap: wrap;
     }
 }
-
 
 /* ============================================================================
    Resource view — metric cards, progress bars, and the usage wrapper
@@ -1691,7 +1653,6 @@
     color: var(--text-strong);
 }
 
-
 /* --- Metric card --- */
 
 .resource-metric {
@@ -1723,7 +1684,6 @@
 .resource-metric--warning { --mx-fg: var(--warning); --mx-bg: var(--warning-soft); }
 .resource-metric--danger  { --mx-fg: var(--danger);  --mx-bg: var(--danger-soft); }
 .resource-metric--neutral { --mx-fg: var(--text-muted); --mx-bg: var(--surface-3); }
-
 
 .resource-metric__head {
     display: flex;
@@ -1778,7 +1738,6 @@
     flex-shrink: 0;
 }
 
-
 .resource-metric__value {
     display: flex;
     align-items: baseline;
@@ -1807,7 +1766,6 @@
     flex-shrink: 0;
 }
 
-
 .resource-metric__extra {
     min-width: 0;
 }
@@ -1831,7 +1789,6 @@
     border-radius: var(--radius-pill);
     border: 1px solid var(--border-subtle);
 }
-
 
 /* ──────────────────────────────────────────────────────────────────
    Schematic export modal — global so the rules survive the Bootstrap
@@ -2255,7 +2212,6 @@
     }
 }
 
-
 /* ============================================================================
    Button — Ghost variant (minimal, for list-row actions and icon buttons)
    ============================================================================ */
@@ -2290,7 +2246,6 @@
     font-size: var(--fs-sm);
     min-height: auto;
 }
-
 
 /* ============================================================================
    Files list (the editor's design tree, FilesCard)
@@ -2340,7 +2295,6 @@
     gap: 2px;
 }
 
-
 /* Empty state */
 .files-list__empty {
     display: flex;
@@ -2368,7 +2322,6 @@
 .files-list__empty p { margin: 0; }
 .files-list__empty-sub { font-size: var(--fs-sm); }
 
-
 /* --- File row --- */
 
 .file-row {
@@ -2394,7 +2347,6 @@
     background-color: var(--kmila-accent-soft);
 }
 
-
 /* Variant tints */
 .file-row--vhdl     { --fr-fg: var(--kmila-accent); --fr-bg: var(--kmila-accent-soft); }
 .file-row--markdown { --fr-fg: var(--success);      --fr-bg: var(--success-soft); }
@@ -2402,7 +2354,6 @@
 .file-row--json     { --fr-fg: var(--warning);      --fr-bg: var(--warning-soft); }
 .file-row--xml      { --fr-fg: var(--warning);      --fr-bg: var(--warning-soft); }
 .file-row--other    { --fr-fg: var(--text-muted);   --fr-bg: var(--surface-3); }
-
 
 /* Left-edge indicator (only visible on active row) */
 .file-row__indicator {
@@ -2425,7 +2376,6 @@
 .file-row.is-active .file-row__indicator {
     background-color: var(--kmila-accent);
 }
-
 
 /* Icon tile */
 .file-row__icon {
@@ -2472,7 +2422,6 @@
     color: var(--text-strong);
 }
 
-
 /* Filename (button so it's clickable to open) */
 .file-row__name {
     background: none;
@@ -2500,7 +2449,6 @@
     font-weight: var(--fw-semibold);
 }
 
-
 /* Rename input (replaces the name when editing) */
 .file-row__rename {
     width: 100%;
@@ -2517,7 +2465,6 @@
 .file-row__rename:focus {
     outline: none;
 }
-
 
 /* --- Kebab menu --- */
 
@@ -2793,7 +2740,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     opacity: 0.6;
 }
 
-
 /* ============================================================================
    Entity panel (Entities dock tab)
    ============================================================================ */
@@ -2810,7 +2756,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     padding-top: var(--space-5);
     border-top: 1px solid var(--border-subtle);
 }
-
 
 /* Header — VHDL-flavored title */
 
@@ -2853,7 +2798,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     min-width: 0;
 }
 
-
 /* Port-count chips next to the title */
 
 .entity-panel__meta {
@@ -2885,7 +2829,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     background-color: var(--kmila-accent-soft);
 }
 
-
 /* Empty-ports state */
 
 .entity-panel__empty {
@@ -2900,7 +2843,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     color: var(--text-muted);
     font-size: var(--fs-sm);
 }
-
 
 /* ============================================================================
    Signal list — port rows inside an entity
@@ -2938,7 +2880,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .signal-row--in  { --sr-fg: var(--success); }
 .signal-row--out { --sr-fg: var(--kmila-accent); }
 
-
 /* Direction icon */
 
 .signal-row__dir {
@@ -2949,7 +2890,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     color: var(--sr-fg);
     flex-shrink: 0;
 }
-
 
 /* Port name */
 
@@ -2962,7 +2902,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 
 /* Data type chip */
 
@@ -2979,7 +2918,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     white-space: nowrap;
     flex-shrink: 0;
 }
-
 
 /* Current value (only rendered when sim has populated values) */
 
@@ -3003,7 +2941,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     background-color: transparent;
     font-weight: var(--fw-regular);
 }
-
 
 /* Responsive: stack type + value below name on narrow widths */
 
@@ -3036,9 +2973,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     }
 }
 
-
-
-
 /* ─── Multi-pane workbench (Phase 2) ──────────────────────────────────
    The body owns the height for both single- and split-pane modes, so
    each pane is bounded by the parent rather than imposing its own
@@ -3046,7 +2980,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
    split adds a second 60dvh editor next to the first and the canvas
    grows below the viewport, pushing the timeline out of sight.
 */
-
 
 .editor-pane {
     display: flex;
@@ -3077,7 +3010,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     height: auto;
 }
 
-
 /* Inside each pane, Monaco / the markdown split fills the remaining
    height below the tab strip. */
 .editor-pane > .editor-monaco,
@@ -3101,12 +3033,10 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     vertical-align: middle;
 }
 
-
 @keyframes kmilaShimmerProgress {
     from { background-position: 200% 0; }
     to   { background-position: -200% 0; }
 }
-
 
 /* ============================================================================
    PortsPanel (Ports dock tab body)
@@ -3145,7 +3075,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     flex-direction: column;
     gap: var(--space-3);
 }
-
 
 /* ============================================================================
    OutputPanel (Output dock tab body)
@@ -3206,7 +3135,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     overflow-y: auto;
 }
 
-
 /* Output row — three columns: timestamp · icon · message */
 .output-row {
     --or-fg: var(--text-muted);
@@ -3249,7 +3177,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     line-height: var(--lh-relaxed);
 }
 
-
 /* ============================================================================
    PortMomentInput — timeline + moments list
    ============================================================================ */
@@ -3270,7 +3197,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     opacity: 0.72;
     pointer-events: none;
 }
-
 
 /* --- Header row --- */
 
@@ -3343,7 +3269,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     color: var(--kmila-accent);
 }
 
-
 /* --- Clock-mode note --- */
 
 .port-moment__clock-note {
@@ -3366,7 +3291,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 }
 
 .port-moment__clock-note p { margin: 0; }
-
 
 /* --- Read-only timeline strip (SVG) --- */
 
@@ -3415,7 +3339,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     letter-spacing: var(--tracking-wide);
 }
 
-
 /* --- Moments list grid --- */
 
 .port-moment__moments {
@@ -3462,7 +3385,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .port-moment__value {
     font-family: var(--font-mono);
 }
-
 
 /* Value input + optional N/M counter live together */
 .port-moment__value-wrap {
@@ -3532,7 +3454,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     color: var(--danger);
 }
 
-
 /* --- Empty state + add button --- */
 
 .port-moment__empty {
@@ -3569,7 +3490,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     opacity: 0.92;
 }
 
-
 /* --- Responsive — stack the grid into labeled rows on very narrow viewports --- */
 
 @media (max-width: 520px) {
@@ -3588,7 +3508,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     .port-moment__remove { grid-area: remove; }
     .port-moment__time   { grid-area: time; }
 }
-
 
 /* ============================================================================
    Home (/)
@@ -3691,7 +3610,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.5));
 }
 
-
 /* Section shell */
 .home-overview,
 .home-features {
@@ -3722,7 +3640,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 }
 
 .home-overview__body p { margin: 0; }
-
 
 /* Features bento */
 .home-bento {
@@ -3812,7 +3729,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
 .home-bento__card--highlight h3 { font-size: var(--fs-lg); }
 
-
 /* Closing CTA */
 .home-cta {
     margin-top: var(--space-7);
@@ -3863,7 +3779,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .home-cta .kmila-btn:hover,
 .home-cta .kmila-btn:focus-visible { color: var(--text-on-primary); }
 
-
 /* Home responsive */
 @media (max-width: 991.98px) {
     .home-hero__grid {
@@ -3912,7 +3827,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
     .home-hero__primary { width: 100%; justify-content: center; }
 }
-
 
 /* ============================================================================
    Learn (/learn) — curriculum catalog
@@ -4159,7 +4073,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     font-size: var(--fs-xl);
 }
 
-
 /* PracticeView chrome (crumb and chips) until UI1-H moves it to KPageBar. The lesson
    pages (UI1-G) are styled in learn.css. */
 .lesson-page__chrome {
@@ -4189,7 +4102,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     align-items: center;
     gap: var(--space-2);
 }
-
 
 /* Runs panel toolbar — sits above the list, hosts the Import action. */
 .runs-panel__toolbar {
@@ -4228,7 +4140,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .runs-panel__import:hover {
     background-color: var(--surface-2);
 }
-
 
 /* Settings: custom FPGA + language cards */
 .settings-card--wide { grid-column: 1 / -1; }
@@ -4796,7 +4707,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
    section's vertical column (the .kmila-btn default is inline-flex). */
 .kmila-profile-menu__action { width: 100%; justify-content: flex-start; }
 
-
 /* Device-flow modal layout. */
 .github-login__intro {
     margin: 0 0 var(--space-3);
@@ -4933,7 +4843,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 }
 .github-login__flow .github-login__privacy { text-align: start; }
 
-
 .settings-card__note {
     display: flex;
     gap: var(--space-2);
@@ -4946,7 +4855,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     color: var(--text-muted);
     font-size: var(--fs-sm);
 }
-
 
 /* ----------------------------------------------------------------------------
    Sidebar project rows — hover actions + "view all" link
@@ -5057,9 +4965,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
 .kmila-sidebar--collapsed .kmila-sidebar__view-all span { display: none; }
 
-
 /* Learn hero: "continue where you left off" CTA banner */
-
 
 /* ----------------------------------------------------------------------------
    Toasts — token-aligned reskin of Bootstrap's .toast
@@ -5206,7 +5112,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     }
 }
 
-
 /* ----------------------------------------------------------------------------
    Legacy BlazorBootstrap toast reskin (kept until BB Toasts is fully removed).
    ---------------------------------------------------------------------------- */
@@ -5348,9 +5253,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 [dir="rtl"] .toast.text-bg-primary,
 [dir="rtl"] .toast.bg-primary  { border-right-color: var(--kmila-accent); }
 
-
 /* Learn hero: search field and clear button */
-
 
 /* Sidebar nav item: progress badge (used for Learn "3/27") */
 .kmila-nav-item__badge {
@@ -5371,7 +5274,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
 .kmila-sidebar--collapsed .kmila-nav-item__badge { display: none; }
 
-
 /* Home hero: progress chip on the Learn CTA */
 .home-hero__progress-chip {
     display: inline-flex;
@@ -5387,7 +5289,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     line-height: 1.4;
 }
 [dir="rtl"] .home-hero__progress-chip { margin-left: 0; margin-right: var(--space-2); }
-
 
 /* ----------------------------------------------------------------------------
    WaveformViewer — tokenized chrome matching the Editor dock
@@ -5551,11 +5452,9 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     color: var(--text-muted);
 }
 
-
 /* ----------------------------------------------------------------------------
    Accessibility
    ---------------------------------------------------------------------------- */
-
 
 /* Baseline focus ring for every keyboard-reachable control that doesn't
    already define one. Uses the brand accent at 2px — visible against every
@@ -5578,7 +5477,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
         scroll-behavior: auto !important;
     }
 }
-
 
 /* ----------------------------------------------------------------------------
    WaveformViewer v2 — inline-SVG grid
@@ -6062,7 +5960,6 @@ button.waveform-value-readout:focus-visible {
     box-shadow: var(--shadow-1);
 }
 
-
 /* Sidebar project row: "simulation is running" pulse. Drives from
    SimulationParameters.RunningProjectId — stays on even when the user
    navigates away from /editor/{id}, which is the whole point of
@@ -6091,7 +5988,6 @@ button.waveform-value-readout:focus-visible {
     top: 8px; right: 8px;
     margin: 0;
 }
-
 
 /* ----------------------------------------------------------------------------
    Sidebar background-sim controls — pause / resume / stop visible while
@@ -6188,7 +6084,6 @@ button.waveform-value-readout:focus-visible {
 .kmila-sidebar--collapsed .kmila-nav-item__progress-text {
     display: none;
 }
-
 
 /* ----------------------------------------------------------------------------
    Project card running state — same affordances as the sidebar, with more
@@ -6298,7 +6193,6 @@ button.waveform-value-readout:focus-visible {
     color: var(--kmila-accent);
     border-color: var(--kmila-accent);
 }
-
 
 /* ----------------------------------------------------------------------------
    Waveform compare mode
@@ -6429,7 +6323,6 @@ button.waveform-value-readout:focus-visible {
 .runs-panel__item:hover .runs-panel__actions,
 .runs-panel__item:focus-within .runs-panel__actions { opacity: 1; }
 
-
 /* Port moments: "system clock" auto-badge on clk/clock ports. */
 .port-moment__syslclk-chip {
     display: inline-flex;
@@ -6444,7 +6337,6 @@ button.waveform-value-readout:focus-visible {
     font-weight: var(--fw-bold);
     letter-spacing: var(--tracking-wide);
 }
-
 
 /* FPGA picker: manufacturer filter chips + 2-line option rows. */
 .kmila-fpga-picker__filters {
@@ -6471,7 +6363,6 @@ button.waveform-value-readout:focus-visible {
     color: var(--text-muted);
     font-family: var(--font-mono);
 }
-
 
 /* ----------------------------------------------------------------------------
    EditorTabStrip — VS Code style tab bar above Monaco
@@ -6643,11 +6534,9 @@ button.waveform-value-readout:focus-visible {
     display: none;
 }
 
-
 /* ----------------------------------------------------------------------------
    Execution view polish (Waveforms chrome)
    ---------------------------------------------------------------------------- */
-
 
 /* Waveform compare legend: wrap cleanly on narrow viewports instead of
    bleeding off the right edge. */
@@ -6655,7 +6544,6 @@ button.waveform-value-readout:focus-visible {
     .waveform-viewer__legend { padding: var(--space-1) var(--space-2); }
     .waveform-legend-pill { font-size: var(--fs-2xs); }
 }
-
 
 /* ==========================================================================
    Reconnect modal — shown when the SignalR circuit drops.
@@ -6847,7 +6735,6 @@ button.waveform-value-readout:focus-visible {
 /* RTL: action row flips so primary button stays on the trailing edge. */
 [dir="rtl"] .kmila-reconnect__actions { justify-content: flex-start; }
 
-
 /* ============================================================================
    MOBILE UX OVERHAUL  —  appended block
    ============================================================================
@@ -6864,7 +6751,6 @@ button.waveform-value-readout:focus-visible {
      • Logs: ellipsis on entries
      • Hover-only effects: gated behind @media (hover: hover) where critical
    ============================================================================ */
-
 
 /* ── Pointer-drag ghost (rendered into <body>) ───────────────────────────── */
 .kmila-tab-ghost {
@@ -6887,7 +6773,6 @@ button.waveform-value-readout:focus-visible {
     outline-offset: -2px;
     background-color: var(--kmila-accent-soft);
 }
-
 
 /* ── Editor tabs: scroll snap + overflow gradients ───────────────────────── */
 .editor-tabs {
@@ -6916,7 +6801,6 @@ button.waveform-value-readout:focus-visible {
 @media (max-width: 768px) {
     .editor-tab__close { min-height: 44px; }
 }
-
 
 /* ── Schematic / Flow: gesture cues + responsive info ────────────────────
    NOTE: .waveform-viewer__body intentionally excluded — the waveform uses
@@ -7033,7 +6917,6 @@ button.waveform-value-readout:focus-visible {
     }
 }
 
-
 /* ── PortMomentInput: card-stack layout on phones ─────────────────────────── */
 @media (max-width: 520px) {
     .port-moment__grid-head { display: none !important; }
@@ -7060,7 +6943,6 @@ button.waveform-value-readout:focus-visible {
     }
     .port-moment__moments { gap: var(--space-3); display: flex; flex-direction: column; }
 }
-
 
 /* ── Tap targets ≥44px globally on phones ─────────────────────────────────── */
 @media (max-width: 640.98px) {
@@ -7092,7 +6974,6 @@ button.waveform-value-readout:focus-visible {
     }
 }
 
-
 /* ── TopBar: tight single-row layout on narrow viewports ─────────────────── */
 @media (max-width: 640.98px) {
     /* Single-row layout: hamburger + truncated breadcrumb + right-side pills.
@@ -7117,7 +6998,6 @@ button.waveform-value-readout:focus-visible {
        through the main menu / settings page. */
     .kmila-topbar__end > .kmila-account-pill { display: none; }
 }
-
 
 /* ── Modals: sized cards (sm / md / lg) on every viewport ─────────────────── */
 /* Earlier this block forced every modal to 100dvh on phones. Reverting to
@@ -7273,7 +7153,6 @@ button.waveform-value-readout:focus-visible {
     .kmila-export-form { max-height: none !important; }
 }
 
-
 /* ── Settings rows: stacked controls on phones ────────────────────────────── */
 @media (max-width: 640.98px) {
     .settings-row {
@@ -7297,7 +7176,6 @@ button.waveform-value-readout:focus-visible {
        article px-4 (24px) + card outer (16px) + head/body inner (12px)
        = ~52px from screen edge to text on a 320px viewport. */
 }
-
 
 /* ── Markdown / Lesson: horizontal-scroll containment ─────────────────────── */
 .markdown-content pre {
@@ -7347,7 +7225,6 @@ button.waveform-value-readout:focus-visible {
     }
 }
 
-
 /* ── Logs: ellipsis on long entries ───────────────────────────────────────── */
 @media (max-width: 640.98px) {
     .logs-page__list .output-row {
@@ -7376,7 +7253,6 @@ button.waveform-value-readout:focus-visible {
     }
 }
 
-
 /* A fullscreen panel is position:fixed inset:0, so under viewport-fit=cover its
    toolbar sits at the physical top of the window — beneath the device notch on
    phones AND beneath the macOS window title bar / traffic-lights on the desktop
@@ -7390,7 +7266,6 @@ button.waveform-value-readout:focus-visible {
     padding-left: calc(var(--space-2) + env(safe-area-inset-left, 0px));
     padding-right: calc(var(--space-2) + env(safe-area-inset-right, 0px));
 }
-
 
 /* ── Bootstrap modals declared inside a stacking-context ancestor must escape ──
    FilesCard renders <Modal> instances inline (create-file, file details,
@@ -7428,7 +7303,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     }
 }
 
-
 /* ── Disable hover-only transforms on touch ───────────────────────────────── */
 @media (hover: none) {
     .card.card-interactive:hover,
@@ -7438,7 +7312,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
         transform: none !important;
     }
 }
-
 
 /* ============================================================================
    Practice (/practice and /practice/{id})
@@ -7908,7 +7781,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
 .practice-gate-banner__body strong { display: block; margin-bottom: var(--space-1); }
 .practice-gate-banner__body p { margin: 0; }
 
-
 /* ============================================================================
    Mobile UI bug-fix pass — addresses screenshots reported on 2026-05-08:
      1) Safe-area insets on TopBar + Sidebar drawer (iPhone notch/Dynamic Island).
@@ -8003,47 +7875,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     flex: 1 1 auto;
     min-height: 0;
 }
-
-/* Visual runtime fullscreen — same fixed-viewport treatment as schematic
-   + flow so the canvas gets full-screen real estate. Unlike those two
-   the visual panel benefits from breathing room around the canvas so
-   dropped widgets don't collide with the phone chrome (notch + home
-   indicator) or feel edge-to-edge cramped. Padding uses safe-area
-   fallbacks so notched phones don't clip content but larger devices
-   still get a comfortable margin. */
-.visual-page.is-fullscreen {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-modal, 1050) - 5);
-    background: var(--surface-2);
-    box-shadow: var(--shadow-3);
-    display: flex;
-    flex-direction: column;
-    padding-top:    max(env(safe-area-inset-top),    var(--space-4));
-    padding-right:  max(env(safe-area-inset-right),  var(--space-4));
-    padding-bottom: max(env(safe-area-inset-bottom), var(--space-4));
-    padding-left:   max(env(safe-area-inset-left),   var(--space-4));
-    gap: var(--space-3);
-    /* Small rounded rectangle inside the outer padding so the surface
-       reads as a floating card rather than a modal that ate the screen. */
-    border-radius: var(--radius-lg, 12px);
-}
-.visual-page.is-fullscreen .visual-page__workspace {
-    flex: 1 1 auto;
-    min-height: 0;
-    /* Inner card treatment so the workspace surface has its own border +
-       rounding inside the outer padding. Keeps the "canvas within a
-       framed space" feel while the outer body carries the true margin. */
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md, 8px);
-    overflow: hidden;
-    background: var(--surface-1);
-}
-.visual-page.is-fullscreen .visual-page__header,
-.visual-page.is-fullscreen .visual-page__toolbar--embedded {
-    flex: 0 0 auto;
-}
-
 
 /* Flow diagram fullscreen — mirrors the schematic block above. The flow
    container itself doesn't have an explicit flex layout (it's a thin wrapper
@@ -8715,7 +8546,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     overflow: hidden;
 }
 
-
 .kmila-exec-player__side {
     display: flex;
     flex-direction: column;
@@ -8895,7 +8725,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     display: block;
     font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
-
 
 /* Wires: thin lines that fade between "carrying 0" (cold) and "carrying 1"
    (hot). Each unique source-node id gets its own HSL hue (mirrors the
@@ -9113,7 +8942,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
    above the inner ExecutionPlayer. Styles below cover both branches with the
    same visual language — header chip + control row + the player below. */
 
-
 /* Live-control buttons (Resume / Pause / Step Forward) must keep their
    icon + label inline. `.kmila-btn` uses `overflow: hidden` so wrapped
    text would clip — `nowrap` keeps the label on one line, `flex-shrink: 0`
@@ -9124,7 +8952,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     white-space: nowrap;
     flex-shrink: 0;
 }
-
 
 /* ── Phase D: signal-table filter UI ──────────────────────────────────────
    Surfaces only on big designs (≥12 signals with ≥2 distinct port types).
@@ -9234,7 +9061,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     50% { opacity: 0.45; }
 }
 
-
 /* Subgroup header row when "Group by type" is on. */
 .kmila-exec-signals__group-row th {
     padding: .3rem var(--space-3);
@@ -9320,7 +9146,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
         min-height: 480px;
     }
 }
-
 
 .kmila-exercise-actions {
     display: flex;
@@ -10454,7 +10279,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     background-color: color-mix(in srgb, var(--danger, #ef4444) 8%, var(--surface-2));
 }
 
-
 /* ============================================================================
    Welcome tour (kmila-tutorial.js) — first-run coachmark overlay.
    Sits above modals but below toasts so a toast can still surface during
@@ -10742,62 +10566,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     gap: var(--space-2);
 }
 
-/* ── Visual runtime mode (Phase 0) ─────────────────────────────────── */
-.visual-page {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-    max-width: 100%;
-    background: var(--surface-1);
-    /* Defensive isolation: even if a widget/panned canvas paints outside
-       its scroll container, it must not push the whole page (html/body have
-       overflow-x: hidden as a global backstop; this pins the visual panel
-       to its allotted column). */
-    overflow-x: clip;
-}
-
-.visual-page__header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-    border-bottom: 1px solid var(--border-subtle);
-    background: var(--surface-2);
-}
-
-.visual-page__title {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.2;
-}
-
-.visual-page__project {
-    font-weight: 600;
-}
-
-.visual-page__entity {
-    color: var(--text-muted);
-    font-size: var(--fs-xs);
-    font-family: var(--font-mono);
-}
-
-.visual-page__toolbar {
-    display: flex;
-    gap: var(--space-2);
-    /* Fill the parent row (header) so the internal
-       `.kmila-slot-toolbar-divider--pusher` has slack to consume — the old
-       `margin-left: auto` here shrink-wrapped the whole toolbar to its
-       content and killed the inner spacer. `min-width: 0` prevents flex-child
-       overflow when the row is tight. In the embedded case the toolbar is a
-       block-level child that already spans 100 % of its parent, so the
-       `flex` property is inert there but harmless. */
-    flex: 1 1 auto;
-    min-width: 0;
-    flex-wrap: wrap;
-    align-items: center;
-}
-
 /* Custom hover tooltip that reads `data-tip`. Native `title` tooltips are
    inconsistent across the MAUI WebView + Blazor Server hosts and are invisible
    on touch, so icon-only buttons in the visual toolbar carry both:
@@ -10841,811 +10609,16 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     /* Small delay so quick pointer sweeps across the toolbar don't strobe. */
     transition-delay: 250ms;
 }
-/* When a button is right at the toolbar edge the centered bubble could clip;
-   the parent overflow guards let it escape the flex row. */
-.visual-page__toolbar { overflow: visible; }
+
 /* Touch devices don't fire hover reliably — suppress the bubble so it doesn't
    linger after a tap on iOS/Android. `title` still exists for long-press. */
 @media (hover: none) {
     .kmila-tip[data-tip]::after { display: none; }
 }
 
-/* "More" overflow dropdown — houses secondary view actions so the toolbar
-   stays legible when a viewport can't fit every button on one row. The
-   trigger sits inline with the other icon buttons; the panel floats below
-   it. A transparent backdrop catches outside clicks. */
-.visual-page__more-wrap {
-    position: relative;
-    display: inline-flex;
-}
-.visual-page__more-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-popover, 1100) - 1);
-    background: transparent;
-}
-.visual-page__more-menu {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: var(--z-popover, 1100);
-    min-width: 200px;
-    max-width: min(280px, calc(100vw - 16px));
-    padding: var(--space-1);
-    background: var(--surface-2);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-3);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    animation: kmilaPop var(--duration-fast) var(--ease-standard);
-}
-[dir="rtl"] .visual-page__more-menu { right: auto; left: 0; }
-.visual-page__more-item {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    background: none;
-    border: none;
-    border-radius: var(--radius-sm);
-    color: var(--text-default);
-    font-family: inherit;
-    font-size: var(--fs-sm);
-    text-align: left;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background-color var(--duration-fast) var(--ease-standard);
-}
-[dir="rtl"] .visual-page__more-item { text-align: right; }
-.visual-page__more-item:hover,
-.visual-page__more-item:focus-visible {
-    background: var(--surface-3);
-    color: var(--text-strong);
-}
-.visual-page__more-item.is-active {
-    background: var(--kmila-accent-soft, var(--surface-3));
-    color: var(--kmila-accent, var(--text-strong));
-    font-weight: var(--fw-semibold, 600);
-}
-.visual-page__more-item > .bi { flex-shrink: 0; }
-.visual-page__more-item > span { flex: 1 1 auto; min-width: 0; }
-.visual-page__more-sep {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--border-subtle);
-}
-
-.visual-page__error {
-    padding: var(--space-2) var(--space-3);
-    background: var(--danger-soft, #fee2e2);
-    color: var(--danger-strong, #b91c1c);
-    font-size: var(--fs-sm);
-}
-
-.visual-page__workspace {
-    display: flex;
-    flex: 1 1 auto;
-    min-height: 0;
-}
-
-/* Widget palette — vertical left rail of 6 widget chips. Replaces the
-   toolbar add-buttons per 2026-06-28 UI audit Phase 6b. Width is sized to
-   the chip content (~96 px) so the canvas keeps maximum horizontal real
-   estate. Chips are stacked vertically; each is a button that emits an
-   OnSelected event upstream to VisualPanel's OnPaletteSelected dispatcher. */
-.visual-page__palette {
-    flex: 0 0 116px;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-3) var(--space-2);
-    border-right: 1px solid var(--border-subtle);
-    background: var(--surface-2);
-    overflow-y: auto;
-}
-
-/* Collapsible category group inside the palette. Desktop: vertical list
-   with a header row (icon + label + chevron) that toggles its chip body. */
-.visual-page__palette-group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-}
-
-.visual-page__palette-group-header {
-    appearance: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding: var(--space-1) var(--space-2);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    font-weight: var(--fw-semibold);
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    cursor: pointer;
-    width: 100%;
-    transition: background-color var(--duration-fast) var(--ease-standard),
-                color var(--duration-fast) var(--ease-standard);
-}
-
-.visual-page__palette-group-header:hover,
-.visual-page__palette-group-header:focus-visible {
-    background: var(--surface-3);
-    color: var(--text-default);
-    outline: none;
-}
-
-.visual-page__palette-group-icon {
-    display: inline-flex;
-    color: var(--kmila-accent);
-    font-size: calc(14px * var(--user-text-scale, 1));
-    line-height: 1;
-}
-
-.visual-page__palette-group-label {
-    flex: 1;
-    min-width: 0;
-    text-align: start;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.visual-page__palette-group-chevron {
-    display: inline-flex;
-    font-size: calc(12px * var(--user-text-scale, 1));
-    line-height: 1;
-    transition: transform var(--duration-fast) var(--ease-standard);
-}
-
-.visual-page__palette-group[data-open="false"] .visual-page__palette-group-chevron {
-    transform: rotate(-90deg);
-}
-
-.visual-page__palette-group-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-}
-
-.visual-page__palette-group[data-open="false"] .visual-page__palette-group-body {
-    display: none;
-}
-
-.visual-page__palette-title {
-    margin: 0 0 var(--space-2);
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-semibold);
-    font-family: var(--font-mono);
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    color: var(--text-muted);
-    text-align: center;
-}
-
-.visual-page__palette-chip {
-    appearance: none;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-1);
-    background: var(--surface-1);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    color: var(--text-default);
-    font-family: inherit;
-    font-size: var(--fs-xs);
-    cursor: grab;
-    transition: background-color var(--duration-fast) var(--ease-standard),
-                border-color var(--duration-fast) var(--ease-standard),
-                transform var(--duration-fast) var(--ease-standard);
-}
-
-.visual-page__palette-chip:hover:not(:disabled) {
-    background: var(--surface-3);
-    border-color: var(--kmila-accent);
-}
-
-.visual-page__palette-chip:active:not(:disabled) {
-    cursor: grabbing;
-    transform: scale(0.96);
-}
-
-.visual-page__palette-chip:focus-visible {
-    outline: 2px solid var(--kmila-accent);
-    outline-offset: 2px;
-}
-
-.visual-page__palette-chip:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.visual-page__palette-chip-icon {
-    font-size: calc(18px * var(--user-text-scale, 1));
-    color: var(--kmila-accent);
-    line-height: 1;
-}
-
-.visual-page__palette-chip-label {
-    font-size: var(--fs-xs);
-    line-height: 1.2;
-    text-align: center;
-    word-break: break-word;
-}
-
-/* Mobile: stack the palette ABOVE the canvas, and the props pane BELOW it,
-   so the canvas keeps the full viewport width. Without flipping the
-   workspace flex direction the palette stayed as a left-side track even
-   after its own direction was rotated — the canvas + empty-state ended up
-   squashed into an ~80 px right column.
-   (Editor-mobile audit 2026-06-29, finding V-1.) */
-@media (max-width: 640.98px) {
-    .visual-page__workspace {
-        flex-direction: column;
-    }
-    .visual-page__palette {
-        flex: 0 0 auto;
-        flex-direction: row;
-        overflow-x: auto;
-        overflow-y: hidden;
-        border-right: none;
-        border-bottom: 1px solid var(--border-subtle);
-        padding: var(--space-2);
-        /* Right-edge mask hints there are more chips beyond the strip. */
-        -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
-                mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
-        scrollbar-width: none;
-    }
-    .visual-page__palette::-webkit-scrollbar { display: none; }
-    .visual-page__palette-title { display: none; }
-    .visual-page__palette-chip { flex: 0 0 88px; }
-    /* Mobile: each group becomes an inline pill header followed by its
-       chip strip; collapsed groups render just the pill. All groups sit
-       in the same horizontally-scrolling palette strip. */
-    .visual-page__palette-group {
-        flex-direction: row;
-        align-items: center;
-        gap: var(--space-1);
-        flex-shrink: 0;
-        padding-inline-end: var(--space-2);
-        border-inline-end: 1px solid var(--border-subtle);
-    }
-    .visual-page__palette-group:last-child { border-inline-end: none; }
-    .visual-page__palette-group-header {
-        flex: 0 0 auto;
-        width: auto;
-        padding: var(--space-1) var(--space-2);
-        background: var(--surface-1);
-        border: 1px solid var(--border-default);
-        border-radius: var(--radius-pill);
-    }
-    .visual-page__palette-group-body {
-        flex-direction: row;
-        gap: var(--space-1);
-    }
-    /* Props card on phones is narrower + max-height clipped so it doesn't
-       obscure the widget. It's still absolutely positioned inside
-       canvas-stack (see base rule below) — the inline style supplies
-       widget-anchored left/top. */
-    .visual-page__props {
-        width: min(272px, calc(100vw - 2 * var(--space-3)));
-        max-height: 45dvh;
-        padding: var(--space-3);
-        gap: var(--space-2);
-    }
-    /* Canvas + canvas-stack must be allowed to shrink in the column flex,
-       otherwise the inner SVG min-content keeps it 600 px+ tall and the
-       props pane gets pushed below the dock. */
-    .visual-page__workspace > .kviz-canvas,
-    .visual-page__workspace > .visual-page__canvas-stack {
-        min-height: 200px;
-    }
-    /* V-3: hide the WebKit scrollbar track on the canvas on mobile. */
-    .visual-page__workspace > .kviz-canvas,
-    .visual-page__workspace > .visual-page__canvas-stack {
-        scrollbar-width: none;
-    }
-    .visual-page__workspace > .kviz-canvas::-webkit-scrollbar,
-    .visual-page__workspace > .visual-page__canvas-stack::-webkit-scrollbar {
-        display: none;
-    }
-    /* V-2: Visual toolbar wraps awkwardly with 4+1 buttons. Switch to a
-       single horizontal scrollable row so all buttons remain reachable and
-       the "Saved" pill no longer orphans on row 2.
-       Scroll-snap ensures the strip settles on a whole button after a swipe
-       instead of mid-label — earlier mobile builds showed "Dete…", "…nect",
-       "…arda" at the strip edges when the user came to rest mid-scroll. */
-    .visual-page__toolbar {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-        margin-left: 0;
-        width: 100%;
-        scroll-snap-type: x proximity;
-        scroll-padding-inline: var(--space-2);
-    }
-    .visual-page__toolbar::-webkit-scrollbar { display: none; }
-    .visual-page__toolbar > * { flex-shrink: 0; scroll-snap-align: start; }
-    /* Primary CTA (Run/Stop) sticks to the leading edge of the scrolling
-       toolbar strip so it stays reachable even after the user drags the
-       strip to inspect a trailing button. Without this the primary action
-       can scroll fully off-screen — the biggest reachability regression on
-       phones. Uses inset-inline-start so RTL flips the anchor edge.
-       Toolbar-matching background + trailing shadow separate it visually
-       from the scrolling buttons that pass underneath — otherwise the
-       outlined primary button reads as translucent and the icons behind it
-       bleed through. */
-    .visual-page__toolbar .kmila-btn.kmila-btn--primary,
-    .visual-page__toolbar .kmila-btn.kmila-btn--danger {
-        position: sticky;
-        inset-inline-start: 0;
-        z-index: 2;
-        background-color: var(--surface-2);
-        box-shadow: var(--space-2) 0 var(--space-2) calc(-1 * var(--space-2)) var(--surface-2);
-        /* Sticky positioning inside the flex row was collapsing the button
-           to icon-only width. Force the natural width so both icon and label
-           always render; the label is what actually communicates the action. */
-        flex: 0 0 auto;
-        width: auto;
-        min-width: max-content;
-    }
-
-    /* Compact-label pattern on very narrow phones: every non-primary toolbar
-       button that carries both an icon and a text `<span>` label collapses to
-       its icon so all ten buttons fit in the visible strip without the primary
-       Run/Stop CTA scrolling off-screen. Tooltip + aria-label carry the label
-       for a11y. Primary + danger CTAs are excluded so Ejecutar / Detener keep
-       their words — that button's colour alone isn't enough for first-time
-       users. The clear-changes button has inline text (not wrapped in <span>)
-       so it needs the font-size trick to hide its label. */
-    .visual-page__toolbar .kmila-btn:not(.kmila-btn--primary):not(.kmila-btn--danger) > span {
-        display: none;
-    }
-    .visual-page__toolbar [data-testid="visual-clear-changes"] {
-        font-size: 0;
-        gap: 0;
-    }
-    .visual-page__toolbar [data-testid="visual-clear-changes"] > i {
-        font-size: var(--fs-base);
-    }
-    /* Dirty-state dot on the Save button — replaces the "Save*" text label
-       once the icon-only mode kicks in. Pure CSS so the button node keeps its
-       structure across breakpoints. */
-    .visual-page__toolbar .kmila-btn.is-dirty {
-        position: relative;
-    }
-    .visual-page__toolbar .kmila-btn.is-dirty::after {
-        content: "";
-        position: absolute;
-        top: 4px;
-        inset-inline-end: 4px;
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--kmila-accent, currentColor);
-    }
-}
-
-.visual-page__workspace > .kviz-canvas,
-.visual-page__workspace > .visual-page__canvas-stack {
-    flex: 1 1 auto;
-    overflow: auto;
-    background: var(--surface-1);
-    position: relative;
-}
-
-/* Phase 3 wire overlay: the SVG sits on top of the canvas (same flex slot)
-   with pointer-events: none so widget clicks pass through. The canvas-stack
-   wrapper exists so the SVG can be a sibling and shares scroll behavior. */
-.visual-page__canvas-stack {
-    position: relative;
-    overflow: hidden;   /* pan-zoom lib clips the transformed wrap here */
-}
-
-/* Pan-zoom target: wraps canvas + wires + props so they translate/scale
-   together. Its own dimensions are inline-styled to canvas dims so the
-   pan-zoom lib measures a stable natural size regardless of canvas
-   background/grid state. */
-.visual-page__canvas-wrap {
-    position: relative;
-    /* transform-origin + transform get set by the pan-zoom JS on attach. */
-}
-.visual-page__wires {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    overflow: visible;
-}
-.visual-page__wire-line {
-    stroke: color-mix(in srgb, var(--accent) 70%, transparent);
-    stroke-width: 1.5;
-    stroke-dasharray: 4 3;
-    fill: none;
-}
-.visual-page__wire-chip {
-    fill: var(--surface-3, #1f2532);
-    stroke: var(--accent);
-    stroke-width: 1;
-}
-.visual-page__wire-label {
-    fill: var(--text, #f8fafc);
-    font-family: var(--font-mono);
-    font-size: 11px;
-    dominant-baseline: middle;
-}
-
-/* §6 Item 4 (2026-07-05) — locator popover. Same glass-slab language as
-   props card, but pinned to canvas-stack's top-right (not widget-anchored).
-   Fixed width so long widget labels don't reshape the panel; internal
-   scroll for long widget lists. */
-.visual-page__locator {
-    position: absolute;
-    top: 16px;
-    right: 16px;
-    z-index: 6;
-    width: 260px;
-    max-height: 60dvh;
-    display: flex;
-    flex-direction: column;
-    padding: var(--space-3);
-    background: color-mix(in srgb, var(--surface-2) 88%, transparent);
-    -webkit-backdrop-filter: blur(14px) saturate(1.4);
-    backdrop-filter: blur(14px) saturate(1.4);
-    border: 1px solid color-mix(in srgb, var(--kmila-accent) 12%, var(--border-default));
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-3);
-    color: var(--text);
-}
-.visual-page__locator-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    margin-bottom: var(--space-2);
-}
-.visual-page__locator-header h6 {
-    margin: 0;
-    font-size: 0.9rem;
-    font-weight: 600;
-}
-.visual-page__locator-close {
-    background: transparent;
-    border: 0;
-    color: var(--text-2);
-    font-size: 1.1rem;
-    line-height: 1;
-    padding: 0 var(--space-1);
-    cursor: pointer;
-}
-.visual-page__locator-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-.visual-page__locator-item {
-    display: block;
-    width: 100%;
-    text-align: start;
-    padding: var(--space-1) var(--space-2);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    color: var(--text);
-    font-size: 0.85rem;
-    cursor: pointer;
-    transition: background 120ms ease, border-color 120ms ease;
-}
-.visual-page__locator-item:hover {
-    background: color-mix(in srgb, var(--kmila-accent) 10%, transparent);
-    border-color: color-mix(in srgb, var(--kmila-accent) 25%, transparent);
-}
-.visual-page__locator-item.is-active {
-    background: color-mix(in srgb, var(--kmila-accent) 18%, transparent);
-    border-color: color-mix(in srgb, var(--kmila-accent) 40%, transparent);
-}
-.visual-page__locator-item-label {
-    display: block;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.visual-page__props {
-    /* Floating widget-anchored card. Lives inside .visual-page__canvas-stack
-       (which is position: relative) so left/top from the inline style are
-       expressed in canvas coordinates — the card scrolls with the canvas
-       and stays attached during drag. Glass surface + strong shadow so it
-       reads as a floating popover, not a stacked panel (matches toast +
-       block-editor slab language). */
-    position: absolute;
-    z-index: 5;
-    width: 288px;
-    max-height: 60dvh;
-    padding: var(--space-4);
-    background: color-mix(in srgb, var(--surface-2) 82%, transparent);
-    -webkit-backdrop-filter: blur(14px) saturate(1.4);
-    backdrop-filter: blur(14px) saturate(1.4);
-    border: 1px solid color-mix(in srgb, var(--kmila-accent) 12%, var(--border-default));
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-3),
-                inset 0 1px 0 color-mix(in srgb, var(--text-on-primary) 40%, transparent);
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    font-size: var(--fs-sm);
-    /* Subtle enter animation — appears next to the widget, doesn't slide
-       in from an unrelated edge. */
-    animation: kmila-props-in 140ms ease-out;
-}
-
 @keyframes kmila-props-in {
     from { opacity: 0; transform: translateY(-2px) scale(0.98); }
     to   { opacity: 1; transform: translateY(0)    scale(1); }
-}
-
-/* Fallback for WebViews without backdrop-filter (older Android). */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .visual-page__props { background: var(--surface-2); }
-}
-
-.visual-page__props label {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-medium);
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.visual-page__props label .kmila-input {
-    /* The uppercase-label styling shouldn't inherit into the control. */
-    text-transform: none;
-    letter-spacing: 0;
-    font-weight: var(--fw-regular);
-    color: var(--text-default);
-    font-size: var(--fs-sm);
-}
-
-.visual-page__props-header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding-bottom: var(--space-3);
-    border-bottom: 1px solid var(--border-subtle);
-    margin-bottom: var(--space-1);
-}
-
-.visual-page__props-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    flex-shrink: 0;
-    color: var(--kmila-accent);
-    background: color-mix(in oklab, var(--kmila-accent) 14%, transparent);
-    border-radius: var(--radius-md);
-    font-size: calc(15px * var(--user-text-scale, 1));
-}
-
-.visual-page__props-title {
-    margin: 0;
-    text-transform: capitalize;
-    font-size: var(--fs-md);
-    font-weight: var(--fw-semibold);
-    color: var(--text-strong);
-    letter-spacing: -0.005em;
-    /* Truncate long titles gracefully. */
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-}
-
-/* Direction chip in the props pane header — visually differentiates
-   input widgets (drive stimulus into the design) from output widgets
-   (visualize design outputs). R3-5 data-integrity gate: makes intent
-   explicit so users don't attempt to bind a button to a design output. */
-.visual-page__props-dir {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 8px;
-    border-radius: var(--radius-pill);
-    font-size: var(--fs-2xs);
-    font-weight: var(--fw-semibold);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    line-height: 1.5;
-    margin-inline-start: auto;
-    border: 1px solid transparent;
-    flex-shrink: 0;
-}
-
-.visual-page__props-dir--in {
-    background: color-mix(in oklab, var(--kmila-accent) 14%, transparent);
-    color: var(--kmila-accent);
-    border-color: color-mix(in oklab, var(--kmila-accent) 32%, transparent);
-}
-
-.visual-page__props-dir--out {
-    background: color-mix(in oklab, var(--success, #16a34a) 14%, transparent);
-    color: var(--success, #16a34a);
-    border-color: color-mix(in oklab, var(--success, #16a34a) 32%, transparent);
-}
-
-.visual-page__props-delete {
-    appearance: none;
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    font-size: 0.95rem;
-    line-height: 1;
-    width: 28px;
-    height: 28px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.visual-page__props-delete:hover:not(:disabled),
-.visual-page__props-delete:focus-visible:not(:disabled) {
-    background: var(--danger-soft);
-    color: var(--danger);
-}
-
-.visual-page__props-delete:focus-visible {
-    outline: none;
-    box-shadow: var(--shadow-focus);
-}
-
-.visual-page__props-delete:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.visual-page__props-close {
-    appearance: none;
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    font-size: 1.25rem;
-    line-height: 1;
-    width: 28px;
-    height: 28px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background-color 120ms ease, color 120ms ease;
-}
-
-.visual-page__props-close:hover,
-.visual-page__props-close:focus-visible {
-    background: var(--surface-3);
-    color: var(--text-default);
-}
-.visual-page__props-close:focus-visible {
-    outline: none;
-    box-shadow: var(--shadow-focus);
-}
-
-/* Section label above the bindings list — quiet uppercase eyebrow that
-   separates config controls from wire-binding readout. */
-.visual-page__props-section {
-    font-size: var(--fs-2xs);
-    font-weight: var(--fw-semibold);
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    margin: 0;
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--border-subtle);
-}
-
-/* Phase 3++ checkbox row in the props pane (e.g. button bounce). Flips
-   the default vertical label stack into a horizontal checkbox + text.
-   Also restores normal (non-eyebrow) text styling for the checkbox
-   label so it reads as an option, not a section header. */
-.visual-page__props label.visual-page__props-checkbox {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--space-2);
-    text-transform: none;
-    letter-spacing: 0;
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-medium);
-    color: var(--text-default);
-}
-.visual-page__props label.visual-page__props-checkbox input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--kmila-accent);
-    flex-shrink: 0;
-}
-
-.visual-page__props > small {
-    /* Hint copy under a checkbox (e.g. VISUAL_PROP_BOUNCE_HINT).
-       Marker: sits below its associated label, subtly. */
-    color: var(--text-muted);
-    font-size: var(--fs-xs);
-    line-height: 1.4;
-    margin-top: calc(-1 * var(--space-2));
-    padding-inline-start: calc(16px + var(--space-2));
-}
-
-/* Wire-binding list — one row per pin. Muted eyebrow for the section
-   heading; monospace key ("out", "anode") and value (port name) with
-   a subtle chevron in between so users read it as "pin → port". */
-.visual-page__props-binding {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-}
-.visual-page__props-binding-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 4px var(--space-2);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--surface-1) 60%, transparent);
-    font-size: var(--fs-xs);
-    line-height: 1.4;
-}
-.visual-page__props-binding-row code {
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    color: var(--text-default);
-    background: transparent;
-    padding: 0;
-    flex-shrink: 0;
-}
-.visual-page__props-binding-row .visual-page__props-binding-arrow {
-    color: var(--text-muted);
-    opacity: 0.6;
-    flex-shrink: 0;
-}
-.visual-page__props-binding-row .visual-page__props-binding-port {
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    color: var(--kmila-accent);
-    font-weight: var(--fw-medium);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-}
-.visual-page__props-binding-row .visual-page__props-binding-port--unwired {
-    color: var(--text-muted);
-    font-style: italic;
-    font-weight: var(--fw-regular);
-}
-.visual-page__props-binding-empty {
-    color: var(--text-muted);
-    font-style: italic;
-    font-size: var(--fs-xs);
-    padding: 4px 0;
 }
 
 /* Canvas */
@@ -11783,25 +10756,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     font-size: var(--fs-xs);
 }
 
-/* Wiring modal */
-.kviz-wiring-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.45);
-    display: grid;
-    place-items: center;
-    z-index: 1080;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 150ms ease;
-}
-
-.kviz-wiring-backdrop--open {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.kviz-wiring-modal,
 .examples-gallery-modal {
     /* Reset Bootstrap's `.modal { position:fixed; top:0; left:0; width:100%; height:100% }`
        so the backdrop's `place-items: center` can center us. */
@@ -12126,82 +11080,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     animation: wasm-sim-spin 0.8s linear infinite;
 }
 @keyframes wasm-sim-spin { to { transform: rotate(360deg); } }
-
-.kviz-wiring-modal .modal-header,
-.kviz-wiring-modal .modal-footer {
-    padding: var(--space-3);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid var(--border-subtle);
-}
-
-.kviz-wiring-modal .modal-footer {
-    border-bottom: 0;
-    border-top: 1px solid var(--border-subtle);
-}
-
-.kviz-wiring-modal .modal-body {
-    padding: var(--space-3);
-    overflow-y: auto;
-}
-
-.kviz-wiring-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--fs-sm);
-}
-
-.kviz-wiring-table th,
-.kviz-wiring-table td {
-    padding: var(--space-2);
-    border-bottom: 1px solid var(--border-subtle);
-    text-align: left;
-    vertical-align: middle;
-}
-
-.kviz-wiring-table th {
-    color: var(--text-muted);
-    font-weight: 600;
-    font-size: var(--fs-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-
-.kviz-wiring-table select.kmila-input {
-    width: 100%;
-}
-
-/* Per-component collapsible sections (reuse the palette-group look). */
-.kviz-wiring-groups {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-}
-
-.kviz-wiring-group {
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-}
-
-.kviz-wiring-group-header {
-    font-size: var(--fs-xs);
-    padding: var(--space-2);
-}
-
-.kviz-wiring-group-count {
-    font-family: var(--font-mono);
-    color: var(--text-muted);
-    text-transform: none;
-}
-
-.kviz-wiring-group-count--done {
-    color: var(--success);
-}
-
-.kviz-wiring-group .kviz-wiring-table {
-    border-top: 1px solid var(--border-subtle);
-}
 
 /* ── Switch widget (Phase 1) ─────────────────────────────────────────── */
 .kviz-switch {
@@ -12988,85 +11866,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     font-variant-numeric: tabular-nums;
 }
 
-/* ───── Phase 2: run controls (speed slider, scrub, breakpoints) ───── */
-.visual-page__runbar {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: 8px 12px;
-    background: var(--surface-2, #2a3142);
-    border-bottom: 1px solid var(--border, #3a4053);
-}
-.visual-page__runbar-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    flex-wrap: wrap;
-}
-.visual-page__runbar-row--disabled { opacity: 0.55; }
-.visual-page__runbar-cell {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--fs-xs);
-}
-.visual-page__runbar-cell--grow { flex: 1 1 240px; }
-.visual-page__runbar-cell > small {
-    color: var(--text-muted);
-    font-size: var(--fs-2xs, 0.7rem);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-.visual-page__speed-slider { width: 120px; }
-.visual-page__speed-label {
-    font-family: var(--font-mono);
-    color: var(--text);
-    min-width: 3em;
-}
-.visual-page__delay-input { width: 6em; }
-.visual-page__pause-btn { min-width: 7em; }
-.visual-page__tick-readout {
-    margin-left: auto;
-    font-family: var(--font-mono);
-    color: var(--text-muted);
-    font-size: var(--fs-xs);
-}
-.visual-page__bp-hit {
-    color: var(--accent);
-    font-weight: 600;
-}
-.visual-page__scrub-slider {
-    flex: 1 1 auto;
-    width: 100%;
-    accent-color: var(--accent);
-}
-.visual-page__scrub-readout {
-    font-family: var(--font-mono);
-    font-size: var(--fs-xs);
-    color: var(--text-muted);
-    min-width: 12em;
-}
-.visual-page__bp-input { width: 7em; }
-.visual-page__bp-list {
-    display: flex;
-    gap: var(--space-1);
-    flex-wrap: wrap;
-}
-.visual-page__bp-chip {
-    border: 1px solid var(--border, #3a4053);
-    background: var(--surface-3, #1f2532);
-    color: var(--accent);
-    border-radius: 14px;
-    padding: 2px 10px;
-    font-family: var(--font-mono);
-    font-size: var(--fs-xs);
-    cursor: pointer;
-    transition: background-color 120ms ease;
-}
-.visual-page__bp-chip:hover {
-    background: var(--surface-4, #15192a);
-}
-
 /* ============================================================================
    KmilaTooltip — universal styled tooltip (v=30, 2026-07-19).
 
@@ -13330,7 +12129,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     .kmila-tip-bubble, .kmila-tip-arrow { transition: opacity 60ms ease; }
 }
 
-
 /* ═══════════════════════════════════════════════════════════════════════════
    Z11 · Landscape sweep (2026-07-26)
    ═══════════════════════════════════════════════════════════════════════════
@@ -13363,7 +12161,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     .kmila-topbar__inner {
         padding-block: var(--space-1);
     }
-
 
     /* Waveform toolbar — pinned sticky, don't let it dominate a 375-tall
        viewport. `min-height: 44px` was set for tap-target purposes; keep
@@ -13398,7 +12195,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
         min-height: 40dvh;
     }
 }
-
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Z12 · Soft-keyboard sweep (2026-07-26)
@@ -13437,7 +12233,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     max-height: min(80vh, var(--kmila-viewport-h, 80vh) - 16px);
 }
 
-
 /* Bottom-sheet-styled schematic-info modal on phones (pages.css:10169)
    already caps at 50 dvh; when the keyboard is open, tighten to the
    visible band so its content stays scrollable rather than clipped. */
@@ -13459,7 +12254,6 @@ html[data-kmila-kbd="open"] #blazor-error-ui {
    The Entities/Schematic dock tabs gained a scope dropdown (main file · all
    project files · imported libraries) and a schematic entity picker. Mirrors
    the look of .schematic-style-select so the dock reads as one surface. */
-
 
 /* ════════════════════════════════════════════════════════════════════════
    Practice — tiered (escalating) hints
@@ -13574,6 +12368,4 @@ html[data-kmila-kbd="open"] #blazor-error-ui {
         justify-content: center;
     }
 }
-
-
 
