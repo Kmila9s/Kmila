@@ -206,7 +206,7 @@ public static class TourCatalog
         {
             new TourStep(null,                               t("TUTORIAL_CONCEPTLESSON_INTRO_TITLE"),    t("TUTORIAL_CONCEPTLESSON_INTRO_BODY")),
             new TourStep(".lesson-body",                     t("TUTORIAL_CONCEPTLESSON_BODY_TITLE"),     t("TUTORIAL_CONCEPTLESSON_BODY_BODY")),
-            new TourStep("[data-tour='concept-complete-btn']", t("TUTORIAL_CONCEPTLESSON_COMPLETE_TITLE"), t("TUTORIAL_CONCEPTLESSON_COMPLETE_BODY")),
+            new TourStep("[data-tour='lesson-complete-btn']", t("TUTORIAL_CONCEPTLESSON_COMPLETE_TITLE"), t("TUTORIAL_CONCEPTLESSON_COMPLETE_BODY")),
             new TourStep(".lesson-footer__nav",              t("TUTORIAL_CONCEPTLESSON_NAV_TITLE"),      t("TUTORIAL_CONCEPTLESSON_NAV_BODY")),
         });
 

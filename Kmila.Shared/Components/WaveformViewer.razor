@@ -241,13 +241,16 @@ else if (Data != null && Data.Signals.Count > 0)
                    at the END of the currently visible window so the next Run
                    pauses there. ReplayState fires the pause from
                    OnLiveFrameEmitted when the engine tick crosses the bp ns. *@
-                <KmilaTooltip TextKey="WAVEFORM_TIME_BP_ADD">
-                    <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="HandleAddTimeBreakpoint"
-                            aria-label="@Traductor.T("WAVEFORM_TIME_BP_ADD")">
-                        <Icon Name="IconName.RecordCircle" />
-                    </button>
-                </KmilaTooltip>
+                @if (!Embedded)
+                {
+                    <KmilaTooltip TextKey="WAVEFORM_TIME_BP_ADD">
+                        <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
+                                @onclick="HandleAddTimeBreakpoint"
+                                aria-label="@Traductor.T("WAVEFORM_TIME_BP_ADD")">
+                            <Icon Name="IconName.RecordCircle" />
+                        </button>
+                    </KmilaTooltip>
+                }
 
                 <span class="waveform-viewer__divider" aria-hidden="true"></span>
 
@@ -552,6 +555,13 @@ else if (Data != null && Data.Signals.Count > 0)
     [Parameter] public bool PortsOnly { get; set; }
 
     /// <summary>
+    /// A viewer outside the editor (a lesson's «Try it» panel, UI1-G): its time breakpoints
+    /// would pause the editor's next run, so it offers none, and its labels start narrow
+    /// whatever width the editor's viewer saved.
+    /// </summary>
+    [Parameter] public bool Embedded { get; set; }
+
+    /// <summary>
     /// When set, a click on a signal's name selects it (the editor's inspector and signal card)
     /// and hiding moves to a button of its own; without it the click hides the signal.
     /// </summary>
@@ -565,6 +575,14 @@ else if (Data != null && Data.Signals.Count > 0)
 
     /// <summary>The signals this view lists: all of them, or only the ports with <see cref="PortsOnly"/>.</summary>
     private int ShownSignalCount => Data is null ? 0 : PortsOnly ? Data.Signals.Count(s => !IsInternal(s)) : Data.Signals.Count;
+
+    /// <summary>The names column of an embedded viewer <paramref name="viewerPx"/> wide (see <see cref="EmbeddedLabelMinPx"/>).</summary>
+    private int EmbeddedLabelWidth(double viewerPx)
+    {
+        var longest = Data?.Signals.Where(s => !PortsOnly || !IsInternal(s)).Select(s => s.Name.Length).DefaultIfEmpty(0).Max() ?? 0;
+        var cap = viewerPx > 0 ? Math.Max(EmbeddedLabelMinPx, (int)(viewerPx / 2)) : MaxLabelWidthPx;
+        return Math.Clamp(EmbeddedLabelBasePx + EmbeddedLabelCharPx * longest, EmbeddedLabelMinPx, cap);
+    }
 
     private static bool IsInternal(WaveformSignal s) =>
         string.Equals(s.PortType, "INTERNAL", StringComparison.OrdinalIgnoreCase);
@@ -661,6 +679,11 @@ else if (Data != null && Data.Signals.Count > 0)
     // 48em), so the column narrows and the trace keeps more room.
     private const int DefaultLabelWidthPx = 300;
     private const int PhoneLabelWidthPx = 136;
+    // An embedded viewer (a lesson's «Try it» panel) sits in a column of about 22–38rem: its names
+    // column fits the longest name it shows (the chip, bus width, value and buttons take about
+    // 168 px, a character about 8), never under 184 px nor over half the viewer (UI1-G: a fixed
+    // 184 px cut «sum [4] 0x8» to «s.»).
+    private const int EmbeddedLabelMinPx = 184, EmbeddedLabelBasePx = 168, EmbeddedLabelCharPx = 8;
     private const string PhoneQuery = "(max-width: 47.99em)";
     private const int MinLabelWidthPx = 96;
     private const int MaxLabelWidthPx = 480;
@@ -1148,7 +1171,7 @@ else if (Data != null && Data.Signals.Count > 0)
             // window observers read data-label-width. 0 = no saved preference.
             try
             {
-                var saved = await JS.InvokeAsync<int>("kmilaWaveformGetLabelWidth");
+                var saved = Embedded ? 0 : await JS.InvokeAsync<int>("kmilaWaveformGetLabelWidth");
                 if (saved > 0)
                 {
                     LabelWidthPx = Math.Clamp(saved, MinLabelWidthPx, MaxLabelWidthPx);
@@ -1212,7 +1235,8 @@ else if (Data != null && Data.Signals.Count > 0)
                 var w = await JS.InvokeAsync<double>(
                     "kmilaWaveformGetViewport", ".waveform-viewer__body");
                 if (w > 0) _viewportWidthPx = w;
-                if (!_labelWidthSaved && await JS.InvokeAsync<bool>("kmilaUi.matches", PhoneQuery)) LabelWidthPx = PhoneLabelWidthPx;
+                if (Embedded) LabelWidthPx = EmbeddedLabelWidth(w);
+                else if (!_labelWidthSaved && await JS.InvokeAsync<bool>("kmilaUi.matches", PhoneQuery)) LabelWidthPx = PhoneLabelWidthPx;
                 EnsureInitialZoom();
                 StateHasChanged();
             }
@@ -1808,6 +1832,7 @@ else if (Data != null && Data.Signals.Count > 0)
     private void OnRulerClick(Microsoft.AspNetCore.Components.Web.MouseEventArgs e,
                               int widthPx, long viewStartNs, long viewEndNs)
     {
+        if (Embedded) return; // no editor run to pause from here
         try
         {
             long spanNs = viewEndNs - viewStartNs;

@@ -1,0 +1,142 @@
+@*
+    LessonFrame (UI1-G): the page around one lesson of Learn or Concepts. The bar holds the way back
+    to the catalog, the module, the lesson's facts, the reading mode and the index; below it the
+    lesson, an optional side panel («Try it») and the footer: mark as done, previous and next, and
+    the jump to any lesson. LessonView and ConceptView fill it; neither draws its own chrome.
+    By default the text uses the whole width; reading mode ([data-reading="on"]) centres it.
+*@
+
+<section class="lesson-page @(Aside is not null ? "lesson-page--aside" : "")" data-testid="lesson-page">
+    <KPageBar Title="@ModuleTitle" Heading="false" BackHref="@BackHref" BackLabel="@BackLabel"
+              Class="lesson-bar" TestId="lesson-bar">
+        <Meta>@Chips</Meta>
+        <ChildContent>
+            @Actions
+            <ReadingModeSwitch Class="lesson-bar__reading" TestId="lesson-reading" />
+            @if (IndexGroups.Count > 0)
+            {
+                <LessonIndex @ref="_index" Groups="IndexGroups" />
+            }
+        </ChildContent>
+    </KPageBar>
+
+    @if (Loading)
+    {
+        <div class="learn-loading" role="status" aria-label="@Traductor.T("COMMON_LOADING")">
+            <Spinner Type="SpinnerType.Border" Color="SpinnerColor.Primary" />
+        </div>
+    }
+    else if (!Found)
+    {
+        <KEmptyState Icon="IconName.FileEarmarkX" Title="@NotFoundTitle" Alert="true" TestId="lesson-not-found">
+            <ChildContent>@NotFoundBody</ChildContent>
+            <Actions>
+                <a class="kmila-btn kmila-btn--accent" href="@BackHref">@CatalogLabel</a>
+            </Actions>
+        </KEmptyState>
+    }
+    else
+    {
+        <div class="lesson-layout">
+            <div class="lesson-main">
+                @ChildContent
+
+                <footer class="lesson-footer">
+                    <div class="lesson-footer__row">
+                        <KmilaTooltip TextKey="@(Completed ? "LEARN_MARK_INCOMPLETE_TIP" : "LEARN_MARK_COMPLETE_TIP")">
+                            <button type="button" data-tour="lesson-complete-btn" data-testid="lesson-complete"
+                                    class="kmila-btn @(Completed ? "kmila-btn--ghost kmila-btn--primary" : "kmila-btn--success")"
+                                    aria-pressed="@(Completed ? "true" : "false")"
+                                    @onclick="OnToggleCompleted">
+                                <Icon Name="@(Completed ? IconName.ArrowCounterclockwise : IconName.CheckCircleFill)" />
+                                <span>@Traductor.T(Completed ? "LEARN_MARK_INCOMPLETE" : "LEARN_MARK_COMPLETE")</span>
+                            </button>
+                        </KmilaTooltip>
+                        @if (LessonIndexBuilder.PositionOf(IndexGroups) is { } pos)
+                        {
+                            <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary lesson-footer__index"
+                                    @onclick="() => _index?.Open()" data-testid="lesson-footer-index">
+                                <Icon Name="IconName.ListOl" />
+                                <span>@Traductor.T("LESSON_INDEX_JUMP")</span>
+                                <span class="lesson-footer__index-pos" dir="ltr">@pos.Index / @pos.Total</span>
+                            </button>
+                        }
+                    </div>
+
+                    @if (Prev is not null || Next is not null)
+                    {
+                        <nav class="lesson-footer__nav" aria-label="@Traductor.T("LESSON_NAV_LABEL")">
+                            @if (Prev is { } prev)
+                            {
+                                <a class="lesson-nav-btn lesson-nav-btn--prev" href="@prev.Href" data-testid="lesson-prev">
+                                    <Icon Name="IconName.ArrowLeft" />
+                                    <span class="lesson-nav-btn__text">
+                                        <small>@Traductor.T("LEARN_PREV")</small>
+                                        <span>@prev.Title</span>
+                                    </span>
+                                </a>
+                            }
+                            @if (Next is { } next)
+                            {
+                                <a class="lesson-nav-btn lesson-nav-btn--next" href="@next.Href" data-testid="lesson-next">
+                                    <span class="lesson-nav-btn__text">
+                                        <small>@Traductor.T("LEARN_NEXT")</small>
+                                        <span>@next.Title</span>
+                                    </span>
+                                    <Icon Name="IconName.ArrowRight" />
+                                </a>
+                            }
+                        </nav>
+                    }
+                </footer>
+            </div>
+            @Aside
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>The catalog this lesson belongs to (the back link and the not-found button).</summary>
+    [Parameter, EditorRequired] public string BackHref { get; set; } = "/learn";
+
+    [Parameter] public string? BackLabel { get; set; }
+
+    /// <summary>The module's title, shown in the bar (the lesson's own &lt;h1&gt; is in its text).</summary>
+    [Parameter] public string ModuleTitle { get; set; } = string.Empty;
+
+    /// <summary>The lesson's facts: level, kind, time, subject.</summary>
+    [Parameter] public RenderFragment? Chips { get; set; }
+
+    /// <summary>More actions for the bar, before the reading mode.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    [Parameter] public IReadOnlyList<LessonIndexGroup> IndexGroups { get; set; } = [];
+
+    [Parameter] public bool Loading { get; set; }
+
+    /// <summary>False when the route names no lesson of the catalog.</summary>
+    [Parameter] public bool Found { get; set; }
+
+    [Parameter] public string? NotFoundTitle { get; set; }
+
+    [Parameter] public string? NotFoundBody { get; set; }
+
+    /// <summary>Text of the not-found state's button back to the catalog.</summary>
+    [Parameter] public string? CatalogLabel { get; set; }
+
+    /// <summary>The lesson: an &lt;article class="lesson-body"&gt;.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>A panel beside the lesson (a column on wide screens).</summary>
+    [Parameter] public RenderFragment? Aside { get; set; }
+
+    [Parameter] public bool Completed { get; set; }
+
+    [Parameter] public EventCallback OnToggleCompleted { get; set; }
+
+    [Parameter] public LessonLink? Prev { get; set; }
+
+    [Parameter] public LessonLink? Next { get; set; }
+
+    private LessonIndex? _index;
+}

@@ -442,7 +442,12 @@ a:hover, .btn-link:hover {
     content: "An error has occurred.";
 }
 
-h1:focus {
+/* FocusOnNavigate moves the focus to the page's heading (tabindex -1) so a screen reader
+   announces the new page; a heading is not a control, so it draws no ring. The second
+   selector outranks the global :is(…, [tabindex]):focus-visible ring (UI1-G: a lesson
+   opened from a link showed its title framed in blue). */
+h1:focus,
+h1[tabindex="-1"]:focus-visible {
     outline: none;
 }
 
