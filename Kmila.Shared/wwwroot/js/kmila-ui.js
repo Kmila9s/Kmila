@@ -9,11 +9,13 @@
         temas construidos con los mismos tokens de tokens.css.
      4) kmilaUi.mode — data-mode="simple|advanced" en <html>.
      4b) kmilaUi.matches — si una media query de CSS se cumple ahora (C# decide
-        con los mismos cortes que las hojas de estilo); kmilaUi.blockSize — el
+        con los mismos cortes que las hojas de estilo); kmilaUi.watchMedia — avisa
+        cuando cambia; kmilaUi.pointerDrag — un arrastre de puntero con Esc; kmilaUi.blockSize — el
         alto medido de un elemento (C# dibuja con el tamaño que fijó el CSS);
         kmilaUi.scrollToEnd — una lista que crece muestra su última fila.
      4c) kmilaUi.listbox — una lista de opciones movida con ↑ ↓ Inicio Fin.
      5) kmilaUi.prefs — limpieza de claves retiradas.
+     5b) kmilaUi.workbench — los divisores de la mesa del Editor (UI2-A).
      6) kmilaUi.code — el Monaco del Editor: clic en una señal, aviso en línea
         (zona de vista bajo la línea del problema) e ir a una línea.
    Las medidas que calcula este archivo son del momento (posición de un
@@ -359,6 +361,107 @@
     // 4b) Media queries
     /** Si la media query se cumple ahora: el código C# usa los mismos cortes que el CSS. */
     ui.matches = function (query) { return !!(window.matchMedia && window.matchMedia(query).matches); };
+
+    /**
+     * Avisa a .NET cada vez que la media query cambia (la mesa del Editor pasa de cajones a zonas a
+     * 64em). Llama a dotnet.invokeMethodAsync(method, cumple) y devuelve el id para dejar de mirar.
+     */
+    var mediaWatches = {}, mediaSeq = 0;
+    ui.watchMedia = function (query, dotnet, method) {
+        var mq = window.matchMedia(query), id = ++mediaSeq;
+        var on = function () {
+            dotnet.invokeMethodAsync(method, mq.matches).catch(function (e) { warn("watchMedia " + query + " → " + method, e); });
+        };
+        mq.addEventListener("change", on);
+        mediaWatches[id] = function () { mq.removeEventListener("change", on); };
+        return id;
+    };
+    ui.unwatchMedia = function (id) {
+        var off = mediaWatches[id];
+        if (off) { off(); delete mediaWatches[id]; }
+    };
+
+    /**
+     * Un arrastre de puntero (divisores de la mesa, columna de nombres de las ondas): mueve sin
+     * pasar por .NET y avisa una vez al soltar. opts.onMove(ev) en cada movimiento, opts.onEnd(ev)
+     * al soltar, opts.onCancel() con Esc o pointercancel; opts.axis "row" (cursor col-resize) o
+     * "column" (row-resize) pone la clase del cursor en <body> mientras dura.
+     */
+    ui.pointerDrag = function (down, opts) {
+        var cls = opts.axis === "column" ? "kmila-row-resizing" : "kmila-col-resizing";
+        function done() {
+            window.removeEventListener("pointermove", move);
+            window.removeEventListener("pointerup", up);
+            window.removeEventListener("pointercancel", cancel);
+            window.removeEventListener("keydown", key, true);
+            document.body.classList.remove(cls);
+        }
+        function move(ev) { ev.preventDefault(); opts.onMove(ev); }
+        function up(ev) { done(); opts.onEnd(ev); }
+        function cancel() { done(); if (opts.onCancel) opts.onCancel(); }
+        function key(ev) { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cancel(); } }
+        down.preventDefault();
+        document.body.classList.add(cls);
+        window.addEventListener("pointermove", move, { passive: false });
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", cancel);
+        window.addEventListener("keydown", key, true);
+    };
+
+    /**
+     * La mesa del Editor (UI2-A): los divisores. Un divisor se arrastra con una línea guía (nada se
+     * reacomoda mientras se mueve, así Monaco y las ondas no se redibujan en cada cuadro) y al
+     * soltar se avisa una vez a .NET con el valor: el tamaño de la zona (fracción del ancho o del
+     * alto de la mesa) o la parte de la primera de las dos piezas que separa. Esc cancela.
+     */
+    ui.workbench = {
+        init: function (root, dotnet) {
+            if (!root || root._kmilaWb) return;
+            root._kmilaWb = true;
+            root.addEventListener("pointerdown", function (ev) {
+                var div = ev.target.closest && ev.target.closest(".wb-div");
+                if (!div || !root.contains(div) || ev.button !== 0) return;
+                var d = div.dataset, row = d.axis === "row";
+                var rtl = getComputedStyle(root).direction === "rtl";
+                var r = root.getBoundingClientRect();
+                var a = null, b = null;
+                if (d.kind !== "zone") {
+                    a = document.getElementById("wb-cell-" + d.a);
+                    b = document.getElementById("wb-cell-" + d.b);
+                    if (!a || !b) { warn("workbench: el divisor no encontró sus piezas (" + d.a + ", " + d.b + ")", ""); return; }
+                    a = a.getBoundingClientRect(); b = b.getBoundingClientRect();
+                }
+                var ghost = document.createElement("div");
+                ghost.className = "wb-ghost wb-ghost--" + (row ? "row" : "column");
+                root.appendChild(ghost);
+                var value = null;
+                function at(e) {
+                    var x = Math.min(Math.max(e.clientX, r.left), r.right), y = Math.min(Math.max(e.clientY, r.top), r.bottom);
+                    if (row) ghost.style.left = (x - r.left) + "px"; else ghost.style.top = (y - r.top) + "px";
+                    if (d.kind === "zone") {
+                        if (d.zone === "Bottom") value = (r.bottom - y) / r.height;
+                        else value = ((d.zone === "Left") !== rtl ? x - r.left : r.right - x) / r.width;
+                    } else if (row) {
+                        var total = a.width + b.width;
+                        value = rtl ? (a.right - x) / total : (x - a.left) / total;
+                    } else {
+                        value = (y - a.top) / (a.height + b.height);
+                    }
+                }
+                at(ev);
+                ui.pointerDrag(ev, {
+                    axis: row ? "row" : "column",
+                    onMove: at,
+                    onCancel: function () { ghost.remove(); },
+                    onEnd: function () {
+                        ghost.remove();
+                        dotnet.invokeMethodAsync("OnDivider", d.kind, d.zone || "", d.path || "", parseInt(d.index || "0", 10), value)
+                            .catch(function (e) { warn("workbench: el tamaño nuevo no llegó a la mesa", e); });
+                    }
+                });
+            }, true);
+        }
+    };
 
     /**
      * Lleva a la vista el elemento con ese id (el destino de un enlace #fragmento: Blazor navega

@@ -5,9 +5,10 @@
    simulation form, the signal card and the inline problem (kmila-ui.js).
    Rule 29: no fixed px (rem, %, fr, clamp, dvh; 1px and 0 allowed).
    Rule 27: phones and coarse pointers get var(--tap) targets.
-   Columns: ≥64em tree · canvas · inspector; 48–64em the inspector is a drawer;
-   <48em the tree is a drawer too and the views take a row of their own.
-   Loaded after ui.css: the tree and the inspector are KDrawer (InlineFrom).
+   UI2-A: the workbench lays the page out. Advanced from 64em: the user's zones,
+   stacks and dividers (placed by inline styles the workbench computes). Simple,
+   and Advanced under 64em: as UI1 drew it; the tree a column from 48em (a
+   drawer below), the inspector a drawer, the timeline the band underneath.
    ========================================================================== */
 
 /* ---------- The page fills the shell; only its panels scroll ---------- */
@@ -27,7 +28,7 @@
 .ed {
     flex: 1 1 auto;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
     min-block-size: 0;
     min-inline-size: 0;
     background: var(--canvas);
@@ -174,18 +175,121 @@ button.ed-saved:hover { background: var(--raised); color: var(--text); }
 }
 .ed-run.is-running { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
 
-/* ---------- Main: tree · canvas · inspector ---------- */
-.ed-main {
+/* ---------- Workbench (UI2-A): the canvas and the panels around it ---------- */
+.wb { min-block-size: 0; min-inline-size: 0; }
+.wb-canvas { display: grid; min-block-size: 0; min-inline-size: 0; }
+
+/* Narrow (Simple, and Advanced under 64em): as UI1 drew it. The tree is a column from 48em
+   (a drawer below), the inspector a drawer, the timeline the band underneath. */
+.wb--compact {
     display: grid;
     grid-template-columns: var(--tree-w) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "start canvas" "bottom bottom";
+}
+.wb--compact:not(:has(> .ed-tree)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "canvas" "bottom"; }
+[data-mode="simple"] .wb--compact { --tree-w: clamp(10rem, 7rem + 5vw, 12.5rem); }
+.wb--compact > .ed-tree { grid-area: start; }
+.wb--compact > .wb-canvas { grid-area: canvas; }
+.wb--compact > .ed-tl { grid-area: bottom; }
+.wb-drawer-tabs { margin: 0 0.375rem 0.5rem; }
+.wb-drawer-panel { display: flex; flex-direction: column; min-block-size: 0; flex: 1 1 auto; }
+
+/* Wide (Advanced from 64em): every piece is placed by the frame the workbench computes
+   (inline styles in %, and stack headers as var(--wb-head)). */
+.wb--wide {
+    position: relative;
+    overflow: hidden;
+    --wb-head: 2.375rem;
+    /* A zone never gets narrower than what its content needs (UI1's widths); the arrangement's
+       fraction only widens it (WorkbenchGeometry.ZoneSizes). */
+    --wb-left-min: var(--tree-w);
+    --wb-right-min: var(--insp-w);
+    --wb-bottom-min: calc(var(--wb-head) + clamp(6.875rem, 20dvh, 10.625rem));
+    background: var(--panel);
+}
+@media (pointer: coarse) { .wb--wide { --wb-head: var(--tap); } }
+.wb--wide > .wb-canvas,
+.wb-panel,
+.wb-head,
+.wb-cell,
+.wb-div { position: absolute; }
+.wb-cell { visibility: hidden; pointer-events: none; }
+.wb-panel {
+    display: flex;
+    flex-direction: column;
     min-block-size: 0;
     min-inline-size: 0;
+    overflow: auto;
+    background: var(--panel);
+    border-inline-start: 1px solid var(--line);
+    overscroll-behavior: contain;
 }
-[data-mode="simple"] .ed-main { --tree-w: clamp(10rem, 7rem + 5vw, 12.5rem); }
-@media (min-width: 64em) {
-    .ed-main:has(> .ed-insp) { grid-template-columns: var(--tree-w) minmax(0, 1fr) var(--insp-w); }
+.wb-panel > * { flex: 1 1 auto; min-block-size: 0; }
+.wb-panel[data-panel="waves"] { background: var(--canvas); overflow: hidden; }
+/* The viewer and its empty state fill the panel; its dialogs (Bootstrap .modal) keep their own display. */
+.wb-panel[data-panel="waves"] > :not(.modal) { display: grid; }
+.wb-head {
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    padding-inline: 0.5rem 0.25rem;
+    overflow: hidden;
+    background: var(--panel);
+    border-block-end: 1px solid var(--line);
+    border-inline-start: 1px solid var(--line);
 }
+.wb-head.is-folded { border-block-start: 1px solid var(--line); }
+.wb-head__tabs { align-self: stretch; flex: 0 1 auto; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
+.wb-head__actions { display: flex; align-items: center; gap: 0.5rem; min-inline-size: 0; overflow: hidden; }
+.wb-head__fill { flex: 1 1 auto; }
+.wb-head__fold > .bi { transition: transform var(--dur) var(--ease); }
+.wb-head.is-folded .wb-head__fold > .bi { transform: rotate(180deg); }
+.wb-panel--float,
+.wb-head--float { z-index: 5; }
+.wb-panel--float { box-shadow: var(--shadow-pop); border: 1px solid var(--line-strong); border-block-start: 0; }
+.wb-head--float { border: 1px solid var(--line-strong); }
+.wb--wide.is-maximized > .wb-panel,
+.wb--wide.is-maximized > .wb-head { z-index: 6; }
+
+/* Dividers: a line on the edge between two parts, with a wider strip to grab. */
+.wb-div { z-index: 3; touch-action: none; }
+.wb-div::before { content: ""; position: absolute; }
+.wb-div::after { content: ""; position: absolute; background: var(--line); transition: background var(--dur) var(--ease); }
+.wb-div--row { cursor: col-resize; }
+.wb-div--row::before { inset-block: 0; inset-inline: -0.3125rem; }
+.wb-div--row::after { inset-block: 0; inset-inline-start: 0; inline-size: 1px; }
+.wb-div--column { cursor: row-resize; }
+.wb-div--column::before { inset-inline: 0; inset-block: -0.3125rem; }
+.wb-div--column::after { inset-inline: 0; inset-block-start: 0; block-size: 1px; }
+.wb-div:hover::after,
+.wb-div:focus-visible::after { background: var(--kmila-accent); }
+.wb-div--row:hover::after,
+.wb-div--row:focus-visible::after { inline-size: 0.1875rem; margin-inline-start: -0.0625rem; }
+.wb-div--column:hover::after,
+.wb-div--column:focus-visible::after { block-size: 0.1875rem; margin-block-start: -0.0625rem; }
+.wb-div:focus-visible { outline: none; }
+/* Touch: a grip the size of a finger in the middle of the line, so the line's whole length
+   never covers the controls on either side of it. */
+@media (pointer: coarse) {
+    .wb-div::before {
+        inset: auto;
+        inline-size: var(--tap);
+        block-size: var(--tap);
+        background: linear-gradient(var(--line-strong), var(--line-strong)) center / 0.25rem 1.5rem no-repeat;
+    }
+    .wb-div--row::before { inset-block-start: calc(50% - var(--tap) / 2); inset-inline-start: calc(var(--tap) / -2); }
+    .wb-div--column::before {
+        inset-inline-start: calc(50% - var(--tap) / 2);
+        inset-block-start: calc(var(--tap) / -2);
+        background-size: 1.5rem 0.25rem;
+    }
+}
+.wb-ghost { position: absolute; z-index: 10; pointer-events: none; background: var(--kmila-accent); }
+.wb-ghost--row { inset-block: 0; inline-size: 0.1875rem; margin-inline-start: -0.09375rem; }
+.wb-ghost--column { inset-inline: 0; block-size: 0.1875rem; margin-block-start: -0.09375rem; }
 
 /* ---------- Design tree (KDrawer start, a column from 48em) ---------- */
 .ed-tree { background: var(--panel); }
@@ -194,6 +298,7 @@ button.ed-saved:hover { background: var(--raised); color: var(--text); }
     .ed-tree.k-drawer--inline-md { min-block-size: 0; border-inline-end: 1px solid var(--line); }
     .ed-tree .k-drawer__head { min-block-size: 2.5rem; }
 }
+.ed-tree__content { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
 .ed-tree__files { padding: 0 0.375rem 0.5rem; }
 .ed-tree__design {
     flex: 1 1 auto;
@@ -341,12 +446,8 @@ details[open] > .ed-tree__row::before { transform: rotate(45deg); }
 .ed-circuit__build { margin-inline-start: auto; }
 .ed-circuit__empty { align-self: center; justify-self: center; max-inline-size: 36rem; padding: 1.5rem 1rem; text-align: center; }
 
-/* ---------- Inspector (Advanced; KDrawer end, a column from 64em) ---------- */
+/* ---------- Inspector (Advanced; a workbench panel, a drawer on narrow screens) ---------- */
 .ed-insp { background: var(--panel); }
-@media (min-width: 64em) {
-    .ed-insp.k-drawer--inline-lg { min-block-size: 0; border-inline-start: 1px solid var(--line); }
-    .ed-insp .k-drawer__head { min-block-size: 2.5rem; }
-}
 .ed-insp__sec { display: grid; gap: 0.625rem; padding: 0.875rem 1rem; border-block-end: 1px solid var(--line); }
 .ed-insp__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 
@@ -585,6 +686,7 @@ details[open] > .ed-tree__row::before { transform: rotate(45deg); }
 .ed-pick__caret { font-size: 0.5625rem; }
 
 .ed-tl__warn {
+    margin-inline-start: auto;
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
@@ -693,8 +795,8 @@ details[open] > .ed-tree__row::before { transform: rotate(45deg); }
     .ed-chip .k-chip__ico { display: inline; font-size: 1.0625rem; }
     .ed-run__kbd { display: none; }
 
-    .ed-main,
-    [data-mode="simple"] .ed-main { grid-template-columns: minmax(0, 1fr); }
+    .wb--compact,
+    [data-mode="simple"] .wb--compact { grid-template-columns: minmax(0, 1fr); grid-template-areas: "canvas" "bottom"; }
 
     .ed-diag { margin-inline: 0 0.625rem; }
     .ed-tl__head { flex-wrap: wrap; gap: 0 0.25rem; min-block-size: 3rem; padding: 0.125rem 0.375rem 0.125rem 0.5rem; }
@@ -742,3 +844,9 @@ details[open] > .ed-tree__row::before { transform: rotate(45deg); }
     .ed-pos { display: none; }
     .ed-tl__body { block-size: clamp(6.875rem, 36dvh, 12.5rem); }
 }
+
+/* ---------- ⋯ › Vista (UI2-A): what the workbench shows ---------- */
+.wb-view { display: grid; gap: 1.25rem; }
+.wb-view__sec { display: grid; gap: 0.5rem; }
+.wb-view__list { display: grid; gap: 0.125rem; }
+.wb-view__presets { display: flex; flex-wrap: wrap; gap: 0.5rem; }

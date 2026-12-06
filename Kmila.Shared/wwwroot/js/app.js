@@ -1608,29 +1608,23 @@ window.downloadFile = function (fileName, content) {
             const startX = ev.clientX;
             const base = clampW(parseFloat(body.dataset.labelWidth || '160'));
             let next = base;
-
-            function onMove(mv) {
-                mv.preventDefault();
-                next = clampW(base + (mv.clientX - startX));
-                body.style.setProperty('--wf-label-w', next + 'px');
-                body.dataset.labelWidth = String(next);
+            function show(w) {
+                body.style.setProperty('--wf-label-w', w + 'px');
+                body.dataset.labelWidth = String(w);
             }
-            function onUp() {
-                window.removeEventListener('pointermove', onMove);
-                window.removeEventListener('pointerup', onUp);
-                window.removeEventListener('pointercancel', onUp);
-                document.body.classList.remove('kmila-col-resizing');
-                try { window.localStorage.setItem(KEY, String(next)); } catch (_) {}
-                if (dotnetRef) {
-                    dotnetRef.invokeMethodAsync('OnLabelResizeEnd', next)
-                        .catch(function () {});
+            window.kmilaUi.pointerDrag(ev, {
+                axis: 'row',
+                onMove: function (mv) { next = clampW(base + (mv.clientX - startX)); show(next); },
+                onCancel: function () { show(base); },
+                onEnd: function () {
+                    try { window.localStorage.setItem(KEY, String(next)); }
+                    catch (e) { console.warn('[kmila] the waveform label width was not remembered (localStorage refused it): ' + e.message); }
+                    if (dotnetRef) {
+                        dotnetRef.invokeMethodAsync('OnLabelResizeEnd', next)
+                            .catch(function (e) { console.warn('[kmila] OnLabelResizeEnd failed; the waves keep their old width until the next redraw: ' + (e && e.message ? e.message : e)); });
+                    }
                 }
-            }
-
-            document.body.classList.add('kmila-col-resizing');
-            window.addEventListener('pointermove', onMove, { passive: false });
-            window.addEventListener('pointerup', onUp);
-            window.addEventListener('pointercancel', onUp);
+            });
         }, { capture: true });
     };
 })();
