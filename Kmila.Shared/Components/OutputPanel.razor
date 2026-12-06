@@ -91,16 +91,7 @@ else
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var result = await Export.SaveTextAsync(ExportCategory.Logs,
             $"kmila-build-{stamp}.log", "text/plain", sb.ToString());
-        if (result.Saved)
-        {
-            var msg = result.Path != null ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path) : Traductor.T("OUTPUT_LOG_DOWNLOADED");
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Success));
-        }
-        else
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                result.Error ?? Traductor.T("COMMON_EXPORT_FAILED"), ToastType.Danger));
-        }
+        ToastService.Exported(Traductor, result, Traductor.T("OUTPUT_LOG_DOWNLOADED"), Traductor.T("COMMON_EXPORT_FAILED"));
     }
 
     public void Dispose()

@@ -2038,7 +2038,7 @@ end rtl;
         StateHasChanged();
         try
         {
-            var project = await UserSamples.CreateProjectFromSampleAsync(sample.Id, ResolveBasePath());
+            var project = await UserSamples.CreateProjectFromSampleAsync(sample.Id, AppDataRoot.Resolve());
             if (project == null)
             {
                 ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
@@ -2075,36 +2075,11 @@ end rtl;
         StateHasChanged();
     }
 
-    /// <summary>Platform-appropriate data directory root (matches
-    /// <see cref="CreateExampleAsync"/> and Settings bundle import).</summary>
-    private static string ResolveBasePath()
-    {
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-        return FileSystem.AppDataDirectory;
-#else
-        return OperatingSystem.IsBrowser()
-            ? "/kmila"
-            : Path.Combine(
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-                "KmilaData");
-#endif
-    }
-
     private async Task CreateExampleAsync(ExampleDef def)
     {
         try
         {
-            // Platform-appropriate data directory (matches ProjectDetailsModal)
-            string basePath;
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-            basePath = FileSystem.AppDataDirectory;
-#else
-            basePath = OperatingSystem.IsBrowser()
-                ? "/kmila"   // Blazor WASM: MEMFS root (see UserAssetStore)
-                : Path.Combine(
-                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-                    "KmilaData");
-#endif
+            var basePath = AppDataRoot.Resolve();
 
             var baseName = Traductor.T(def.NameKey);
             var name = await FindAvailableNameAsync(baseName);

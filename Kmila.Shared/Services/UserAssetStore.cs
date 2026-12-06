@@ -736,19 +736,5 @@ public class UserAssetStore : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private static string ResolveRoot()
-    {
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-        return Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
-#else
-        // Blazor WebAssembly: no OS filesystem. Everything Kmila persists lives
-        // under /kmila in the in-memory (MEMFS) filesystem, which BrowserFsSync
-        // hydrates from / flushes to OPFS so it survives reloads. Runtime-gated
-        // so the server (Kmila.Web) path is byte-for-byte unchanged.
-        if (OperatingSystem.IsBrowser()) return "/kmila";
-        return Path.Combine(
-            System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-            "KmilaData");
-#endif
-    }
+    private static string ResolveRoot() => AppDataRoot.Resolve();
 }

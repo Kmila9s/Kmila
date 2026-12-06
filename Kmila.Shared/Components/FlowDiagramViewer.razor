@@ -302,7 +302,7 @@
                 return;
             }
             var result = await Export.SaveTextAsync(ExportCategory.Svg, fileName, "image/svg+xml", svg);
-            NotifyExportResult(result);
+            ToastService.Exported(Traductor, result, Traductor.T("FLOW_EXPORT_OK"));
         }
         catch (Exception ex)
         {
@@ -325,7 +325,7 @@
             }
             var bytes = Convert.FromBase64String(base64);
             var result = await Export.SaveBytesAsync(ExportCategory.Png, fileName, "image/png", bytes);
-            NotifyExportResult(result);
+            ToastService.Exported(Traductor, result, Traductor.T("FLOW_EXPORT_OK"));
         }
         catch (Exception ex)
         {
@@ -385,27 +385,11 @@
                 return;
             }
             var result = await Export.SaveTextAsync(ExportCategory.Uml, fileName, "text/plain", uml);
-            NotifyExportResult(result);
+            ToastService.Exported(Traductor, result, Traductor.T("FLOW_EXPORT_OK"));
         }
         catch (Exception ex)
         {
             ToastService.Failure(Traductor.T("COMMON_EXPORT_FAILED"), ex, fileName);
-        }
-    }
-
-    private void NotifyExportResult(FileExportResult result)
-    {
-        if (result.Saved)
-        {
-            var msg = result.Path != null
-                ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path)
-                : Traductor.T("FLOW_EXPORT_OK");
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Success));
-        }
-        else
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                result.Error ?? Traductor.T("COMMON_EXPORT_FAILED"), ToastType.Danger));
         }
     }
 

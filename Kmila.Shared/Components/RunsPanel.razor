@@ -335,16 +335,7 @@ else
         var safe = SanitizeFile(full.Label);
         var fileName = $"kmila-run-{full.Id}-{safe}.json";
         var result = await Export.SaveTextAsync(ExportCategory.Runs, fileName, "application/json", payload);
-        if (result.Saved)
-        {
-            var msg = result.Path != null ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path) : Traductor.T("RUNS_EXPORT_OK");
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Success));
-        }
-        else
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                result.Error ?? Traductor.T("RUNS_EXPORT_FAILED"), ToastType.Danger));
-        }
+        ToastService.Exported(Traductor, result, Traductor.T("RUNS_EXPORT_OK"), Traductor.T("RUNS_EXPORT_FAILED"));
     }
 
     /// <summary>

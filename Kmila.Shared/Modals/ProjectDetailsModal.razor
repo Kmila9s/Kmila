@@ -113,13 +113,7 @@
                 return;
             }
 
-            string basePath;
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-            basePath = FileSystem.AppDataDirectory;
-#else
-            basePath = OperatingSystem.IsBrowser() ? "/kmila" : Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "KmilaData");
-#endif
-            _project.BasePath = Path.Join(basePath, "Projects", SanitizedFolder);
+            _project.BasePath = Path.Join(AppDataRoot.Projects(), SanitizedFolder);
 
             var result = await Projects.CreateAsync(_project);
             ToastService.Notify(Message(

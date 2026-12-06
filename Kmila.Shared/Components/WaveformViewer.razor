@@ -1981,7 +1981,7 @@ else if (Data != null && Data.Signals.Count > 0)
             ? Math.Clamp(pageWidthHint, 800, 1800)
             : Math.Clamp(pageWidthHint, 800, 1600);
 
-        string baseName = SanitizeFileName($"kmila-waveform_{FormatRangeForFilename(req.FromNs, req.ToNs)}");
+        string baseName = ExportFileName.Safe($"kmila-waveform_{FormatRangeForFilename(req.FromNs, req.ToNs)}", "kmila-waveform");
         string ext = req.Format == WaveformExportFormat.Svg ? "svg" : "png";
 
         FileExportResult? lastResult = null;
@@ -2058,11 +2058,4 @@ else if (Data != null && Data.Signals.Count > 0)
         return $"{a}-{b}";
     }
 
-    private static string SanitizeFileName(string s)
-    {
-        var buf = new System.Text.StringBuilder(s.Length);
-        foreach (var c in s)
-            buf.Append(char.IsLetterOrDigit(c) || c == '_' || c == '-' || c == '.' ? c : '_');
-        return buf.ToString();
-    }
 }

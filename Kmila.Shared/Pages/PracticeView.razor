@@ -822,18 +822,8 @@
                     payload.FileName, payload.MimeType, payload.BinaryContent);
             }
 
-            if (result is { Saved: true })
-            {
-                var msg = result.Path != null
-                    ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path)
-                    : Traductor.T("PRACTICE_EXPORT_OK");
-                ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Success));
-            }
-            else if (result != null)
-            {
-                ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                    result.Error ?? Traductor.T("COMMON_EXPORT_FAILED"), ToastType.Danger));
-            }
+            if (result != null)
+                ToastService.Exported(Traductor, result, Traductor.T("PRACTICE_EXPORT_OK"));
         }
         catch (Exception ex)
         {

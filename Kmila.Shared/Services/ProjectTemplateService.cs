@@ -202,18 +202,7 @@ public sealed class ProjectTemplateService
         }
         var (hdl, variant) = choice;
 
-        // Compute the platform base path (matches ProjectsView.CreateSampleAsync).
-        string basePath;
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-        basePath = Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
-#else
-        // Blazor WebAssembly persists under /kmila in MEMFS (see UserAssetStore).
-        basePath = OperatingSystem.IsBrowser()
-            ? "/kmila"
-            : Path.Combine(
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-                "KmilaData");
-#endif
+        var basePath = AppDataRoot.Resolve();
 
         var ident  = SanitizeIdentifier(projectName);
         var folder = SanitizeFolder(projectName);

@@ -62,9 +62,7 @@ public sealed class Program
         //   Windows →  %APPDATA%\KmilaData\kmila.db
         builder.Services.AddScoped<ApplicationDbContext>(sp =>
         {
-            var root = Path.Combine(
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-                "KmilaData");
+            var root = AppDataRoot.Resolve();
             Directory.CreateDirectory(root);
             var dbPath = Path.Combine(root, "kmila.db");
             return new(dbPath);

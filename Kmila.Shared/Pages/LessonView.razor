@@ -411,7 +411,7 @@
         _openingSample = true;
         try
         {
-            var basePath = ResolveProjectsBasePath();
+            var basePath = AppDataRoot.Resolve();
             var rawName = $"{LessonCatalog.Localize(_lesson.Titles, _lang, _lesson.Id)}";
             var name = await FindAvailableNameAsync(rawName);
 
@@ -534,15 +534,6 @@
             if (!existing.Contains(c.ToLowerInvariant())) return c;
         }
         return $"{baseName} ({DateTime.Now:yyyyMMdd_HHmmss})";
-    }
-
-    private static string ResolveProjectsBasePath()
-    {
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-        return Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
-#else
-        return OperatingSystem.IsBrowser() ? "/kmila" : Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "KmilaData");
-#endif
     }
 
     private void OnLangChanged()
