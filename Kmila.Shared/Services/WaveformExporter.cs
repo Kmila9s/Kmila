@@ -199,36 +199,10 @@ public static class WaveformExporter
             sb.Append(CultureInfo.InvariantCulture,
                 $"<line x1=\"{box.X}\" y1=\"{box.Y + box.Height / 2}\" x2=\"{box.X + box.Width}\" y2=\"{box.Y + box.Height / 2}\" stroke=\"#e5e7eb\" stroke-dasharray=\"2 4\" />\n");
 
-        // Transitions to draw. Long runs (on-disk archive) whose page starts before
-        // the in-memory window read the page from the archive: the entry level plus
-        // the in-range transitions — full fidelity, bounded by the page's range.
-        IReadOnlyList<WaveformTransition> trs = signal.Transitions;
-        if (signal.Archive != null &&
-            (signal.Transitions.Count == 0 || viewStartNs < signal.Transitions[0].TimeNs))
-        {
-            var page = new List<WaveformTransition>();
-            if (signal.TransitionAtOrBefore(viewStartNs) is { } pageEntry) page.Add(pageEntry);
-            page.AddRange(signal.Archive.ReadRange(viewStartNs + 1, viewEndNs));
-            trs = page;
-        }
-
-        if (trs.Count == 0) return;
-
-        // Entry level (last transition at or before viewStart) so a partially-clipped signal
-        // starts at its real value, not whatever its first stored sample is; then the
-        // transitions inside the window.
-        WaveformTransition entry = trs[0];
-        bool haveEntry = false;
-        var inside = new List<WaveformTransition>();
-        foreach (var t in trs)
-        {
-            if (t.TimeNs <= viewStartNs) { entry = t; haveEntry = true; continue; }
-            if (t.TimeNs > viewEndNs) break;
-            inside.Add(t);
-        }
+        if (WaveTraceGeometry.Slice(signal, viewStartNs, viewEndNs) is not { } w) return;
 
         var color = WaveTraceGeometry.ColorFor(signal, style);
-        WaveTraceGeometry.AppendTrace(sb, style, signal, entry, haveEntry, inside, viewStartNs, viewEndNs, box,
+        WaveTraceGeometry.AppendTrace(sb, style, signal, w.Entry, w.HaveEntry, w.Points, viewStartNs, viewEndNs, box,
             new TracePaint(Stroke: color, Text: "#1f2937", Unknown: "#f59e0b", Error: "#dc2626"), label);
         sb.Append('\n');
     }

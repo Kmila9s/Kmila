@@ -66,33 +66,7 @@
         <div class="learn-top">
             <div class="learn-top__intro">
                 <p class="learn-top__lede">@Traductor.T("LEARN_SUBTITLE")</p>
-                @if (_continueLesson is not null || _continueConcept is not null)
-                {
-                    <div class="learn-continue-row">
-                        @if (_continueLesson is { } cl)
-                        {
-                            <a class="learn-continue" href="@cl.Href" aria-label="@Traductor.T("LEARN_CONTINUE_ARIA")" data-testid="learn-continue">
-                                <Icon Name="IconName.PlayCircleFill" />
-                                <span class="learn-continue__body">
-                                    <small>@Traductor.T("LEARN_CONTINUE_EYEBROW")</small>
-                                    <strong>@cl.Title</strong>
-                                    <span><Icon Name="IconName.Book" /> @cl.Module</span>
-                                </span>
-                            </a>
-                        }
-                        @if (_continueConcept is { } cc)
-                        {
-                            <a class="learn-continue" href="@cc.Href" aria-label="@Traductor.T("CONCEPTS_CONTINUE_ARIA")" data-testid="learn-continue-concept">
-                                <Icon Name="IconName.PlayCircleFill" />
-                                <span class="learn-continue__body">
-                                    <small>@Traductor.T("LEARN_CONTINUE_EYEBROW")</small>
-                                    <strong>@cc.Title</strong>
-                                    <span><Icon Name="IconName.Diagram3" /> @cc.Module</span>
-                                </span>
-                            </a>
-                        }
-                    </div>
-                }
+                <LearnContinue />
             </div>
             <div class="learn-progress" role="group" aria-label="@Traductor.T("LEARN_YOUR_PROGRESS")" data-testid="learn-progress">
                 <span class="learn-progress__title">@Traductor.T("LEARN_YOUR_PROGRESS")</span>
@@ -265,7 +239,6 @@
     private sealed record Unit(string? Label, List<LessonModule> Modules);
 
     /// <summary>Where «continue» leads and what it shows.</summary>
-    private sealed record ContinueLink(string Href, string Title, string Module);
 
     private LessonManifest _manifest = new();
     private ConceptManifest _concepts = new();
@@ -278,7 +251,6 @@
     private Dictionary<string, int> _conceptCompletion = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _exerciseDone = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, int> _stepOf = new Dictionary<string, int>();
-    private ContinueLink? _continueLesson, _continueConcept;
     private List<LessonIndexGroup> _indexGroups = new();
 
     // What the current search leaves visible.
@@ -361,18 +333,6 @@
             if (myEpoch != _loadEpoch) return;
         }
 
-        // «Continue» hides when the stored pointer no longer names a lesson (renamed or removed).
-        ContinueLink? continueLesson = null, continueConcept = null;
-        if (await Progress.GetLastOpenedAsync() is { } lastLesson
-            && await Catalog.GetLessonAsync(lastLesson.ModuleId, lastLesson.LessonId) is { } lp)
-            continueLesson = new($"/learn/{lp.Module.Id}/{lp.Lesson.Id}",
-                LessonCatalog.Localize(lp.Lesson.Titles, _lang, lp.Lesson.Id),
-                LessonCatalog.Localize(lp.Module.Titles, _lang, lp.Module.Id));
-        if (await ConceptProgress.GetLastOpenedAsync() is { } lastConcept
-            && await Concepts.GetConceptAsync(lastConcept.ModuleId, lastConcept.ConceptId) is { } cp)
-            continueConcept = new($"/concepts/{cp.Module.Id}/{cp.Concept.Id}",
-                ConceptCatalog.Localize(cp.Concept.Titles, _lang, cp.Concept.Id),
-                ConceptCatalog.Localize(cp.Module.Titles, _lang, cp.Module.Id));
         if (myEpoch != _loadEpoch) return;
 
         foreach (var problem in LearnMap.Check(manifest.Modules))
@@ -389,8 +349,6 @@
         _conceptsTotal = concepts.Modules.Sum(m => m.Lessons.Count);
         _conceptsDone = conceptCompletion.Values.Sum();
         _stepOf = LearnMap.StepsOf(manifest.Modules);
-        _continueLesson = continueLesson;
-        _continueConcept = continueConcept;
         _indexGroups =
         [
             .. LessonIndexBuilder.ForLearn(manifest, _lang, Progress.IsCompletedCached),

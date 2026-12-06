@@ -1,183 +1,325 @@
 @page "/"
-@using Kmila.Shared.Services
-@inject LessonCatalog LessonCatalog
-@inject LessonProgressStore LearnProgress
 @implements IDisposable
-<PageTitle>@Traductor.T("COMMON_WELCOME")</PageTitle>
+@inject RecentProjectsTracker Recent
+@inject SimulationSnapshotStore Snapshots
+@inject UiModeState Mode
+@inject ILogger<Home> Log
+<PageTitle>@Traductor.T("NAV_HOME")</PageTitle>
 
-<section class="home-hero" aria-labelledby="home-hero-title">
-    <div class="home-hero__grid">
-        <div class="home-hero__copy">
-            <span class="home-hero__eyebrow">@Traductor.T("APP_SUBTITLE")</span>
-            <h1 id="home-hero-title" class="home-hero__title">@Traductor.T("HOME_TITLE")</h1>
-            <p class="home-hero__subtitle">@Traductor.T("HOME_SUBTITLE")</p>
+@*
+    Inicio (UI1-F, specification B). The marketing that lived here moved to Ajustes › Acerca de.
+      • First use (no projects): what a project is, the three steps of the work and the ways in.
+      • Simple: «Continue» (the last project with its last run, and the last lesson), the recent
+        projects in rows, Nuevo and «Abrir un ejemplo».
+      • Advanced: a launcher: the recent projects as a list moved through with the keyboard, and a
+        preview of the one selected (its ports and its last run).
+*@
+<section class="home" data-testid="home">
+    <KPageBar Title="@Traductor.T("NAV_HOME")" TestId="home-bar">
+        <button type="button" class="kmila-btn kmila-btn--ghost" @onclick="() => _examplesOpen = true" data-testid="home-examples">
+            <Icon Name="IconName.Grid" />
+            <span>@Traductor.T("HOME_OPEN_EXAMPLE")</span>
+        </button>
+        <a href="/projects/create" class="kmila-btn kmila-btn--accent" data-testid="home-new">
+            <Icon Name="IconName.PlusLg" />
+            <span>@Traductor.T("PROJECTS_NEW")</span>
+        </a>
+    </KPageBar>
 
-            <div class="home-hero__actions">
-                <a href="/projects" class="kmila-btn kmila-btn--accent kmila-btn--lg kmila-btn--featured home-hero__primary">
-                    <Icon Name="IconName.Rocket" />
-                    <span>@Traductor.T("HOME_GO_TO_PROJECTS")</span>
-                </a>
-                @* slot/page-hero-actions — only one --featured --accent CTA per hero;
-                   secondary actions ghost so the primary "Go to Projects" anchors. *@
-                <a href="/learn" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--lg home-hero__primary">
-                    <Icon Name="IconName.MortarboardFill" />
-                    <span>@Traductor.T("NAV_LEARN")</span>
-                    @if (_learnTotal > 0)
+    <div class="home__body">
+        @if (_loading)
+        {
+            <div class="home-skeleton" aria-busy="true" aria-label="@Traductor.T("COMMON_LOADING")">
+                <span></span><span></span><span></span>
+            </div>
+        }
+        else if (_projects.Count == 0)
+        {
+            <div class="home-first" data-testid="home-first">
+                <h2 class="home-first__title">@Traductor.T("HOME_FIRST_TITLE")</h2>
+                <p class="home-first__lede">@Traductor.T("HOME_FIRST_BODY")</p>
+                <ol class="home-steps">
+                    <li>
+                        <Icon Name="IconName.FileEarmarkCode" />
+                        <strong>@Traductor.T("HOME_STEP1_TITLE")</strong>
+                        <span>@Traductor.T("HOME_STEP1_BODY")</span>
+                    </li>
+                    <li>
+                        <Icon Name="IconName.Activity" />
+                        <strong>@Traductor.T("HOME_STEP2_TITLE")</strong>
+                        <span>@Traductor.T("HOME_STEP2_BODY")</span>
+                    </li>
+                    <li>
+                        <Icon Name="IconName.Controller" />
+                        <strong>@Traductor.T("HOME_STEP3_TITLE")</strong>
+                        <span>@Traductor.T("HOME_STEP3_BODY")</span>
+                    </li>
+                </ol>
+                <div class="home-first__actions">
+                    <a href="/projects/create" class="kmila-btn kmila-btn--accent kmila-btn--lg" data-testid="home-first-new">
+                        <Icon Name="IconName.PlusLg" /> <span>@Traductor.T("PROJECTS_CREATE_NEW")</span>
+                    </a>
+                    <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--lg" @onclick="() => _examplesOpen = true" data-testid="home-first-example">
+                        <Icon Name="IconName.Grid" /> <span>@Traductor.T("HOME_OPEN_EXAMPLE")</span>
+                    </button>
+                    <a href="/learn" class="kmila-btn kmila-btn--ghost kmila-btn--lg" data-testid="home-first-learn">
+                        <Icon Name="IconName.Mortarboard" /> <span>@Traductor.T("HOME_LEARN_FROM_ZERO")</span>
+                    </a>
+                </div>
+                <LearnContinue Class="home-learn" />
+            </div>
+        }
+        else if (Mode.IsAdvanced)
+        {
+            <div class="home-launch" data-testid="home-launcher">
+                <section class="home-launch__list" aria-labelledby="home-recent-title">
+                    <header class="home-sec__head">
+                        <h2 id="home-recent-title" class="home-sec__title">@Traductor.T("HOME_RECENT")</h2>
+                        <a href="/projects" class="home-sec__more" data-testid="home-all-projects">@Traductor.T("HOME_ALL_PROJECTS")</a>
+                    </header>
+                    <div class="home-options" role="listbox" aria-labelledby="home-recent-title" @ref="_listbox" data-testid="home-options">
+                        @foreach (var p in _projects.Take(LauncherSize))
+                        {
+                            var project = p;
+                            var selected = _selected?.Id == project.Id;
+                            <button type="button" role="option" class="home-option @(selected ? "is-selected" : null)"
+                                    aria-selected="@(selected ? "true" : "false")" tabindex="@(selected ? 0 : -1)"
+                                    @onfocus="() => SelectAsync(project)" @onclick="() => SelectAsync(project)"
+                                    @ondblclick="() => Open(project)" @onkeydown="e => OnOptionKey(e, project)"
+                                    data-testid="@($"home-option-{project.Id}")">
+                                <Icon Name="IconName.FileEarmarkCode" />
+                                <span class="home-option__name">@project.Name</span>
+                                <span class="home-option__date">@RelativeDate.Format(project.CreationTime, DateTime.Now, Traductor)</span>
+                            </button>
+                        }
+                    </div>
+                    <p class="home-launch__hint">@Traductor.T("HOME_LAUNCHER_HINT")</p>
+                </section>
+
+                @if (_selected is { } sel)
+                {
+                    <article class="home-preview" aria-live="polite" data-testid="home-preview">
+                        <h2 class="home-preview__name">@sel.Name</h2>
+                        @if (!string.IsNullOrWhiteSpace(sel.Description))
+                        {
+                            <p class="home-preview__desc">@sel.Description</p>
+                        }
+                        @RunBlock(sel, showPorts: true)
+                        <div class="home-preview__actions">
+                            <a href="@($"/editor/{sel.Id}")" class="kmila-btn kmila-btn--accent" data-testid="home-preview-open">
+                                <Icon Name="IconName.BoxArrowUpRight" /> <span>@Traductor.T("HOME_OPEN_PROJECT")</span>
+                            </a>
+                        </div>
+                    </article>
+                }
+            </div>
+            <LearnContinue Class="home-learn" />
+        }
+        else
+        {
+            var last = _projects[0];
+            <div class="home-simple">
+                <article class="home-continue" data-testid="home-continue">
+                    <small class="home-continue__eyebrow">@Traductor.T("HOME_CONTINUE_EYEBROW")</small>
+                    <h2 class="home-continue__name"><a href="@($"/editor/{last.Id}")">@last.Name</a></h2>
+                    @if (!string.IsNullOrWhiteSpace(last.Description))
                     {
-                        @* `dir="ltr"` keeps the numeric pair in reading order inside
-                           RTL languages (Arabic). Without it the digits + slash get
-                           bidi-reordered to "31 / 0". *@
-                        <span class="home-hero__progress-chip" dir="ltr"
-                              aria-label="@string.Format(Traductor.T("LEARN_YOUR_PROGRESS_FMT"), _learnDone, _learnTotal)">
-                            @_learnDone / @_learnTotal
-                        </span>
+                        <p class="home-continue__desc">@last.Description</p>
                     }
-                </a>
-                <a href="https://github.com/Kmila9s" target="_blank" rel="noopener noreferrer" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--lg home-hero__secondary">
-                    <Icon Name="IconName.Github" />
-                    <span>@Traductor.T("HOME_GITHUB_LINK")</span>
-                </a>
-                <a href="https://kmila.com.mx" target="_blank" rel="noopener noreferrer" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--lg home-hero__secondary">
-                    <Icon Name="IconName.Globe" />
-                    <span>@Traductor.T("HOME_WEBPAGE_LINK")</span>
-                </a>
+                    @RunBlock(last, showPorts: false)
+                    <a href="@($"/editor/{last.Id}")" class="kmila-btn kmila-btn--accent home-continue__open" data-testid="home-continue-open">
+                        <Icon Name="IconName.BoxArrowUpRight" /> <span>@Traductor.T("HOME_OPEN_PROJECT")</span>
+                    </a>
+                </article>
+                <LearnContinue Class="home-learn" />
             </div>
-        </div>
 
-        <div class="home-hero__art" aria-hidden="true">
-            <img src="_content/Kmila.Shared/img/Logo.png" alt="" class="home-hero__logo" />
-        </div>
+            @if (_projects.Count > 1)
+            {
+                <section class="home-recent" aria-labelledby="home-recent-title">
+                    <header class="home-sec__head">
+                        <h2 id="home-recent-title" class="home-sec__title">@Traductor.T("HOME_RECENT")</h2>
+                        <a href="/projects" class="home-sec__more" data-testid="home-all-projects">@Traductor.T("HOME_ALL_PROJECTS")</a>
+                    </header>
+                    <ul class="home-rows" role="list" data-testid="home-recent">
+                        @foreach (var p in _projects.Skip(1).Take(RecentRows))
+                        {
+                            <li>
+                                <a href="@($"/editor/{p.Id}")" class="home-row" data-testid="@($"home-recent-{p.Id}")">
+                                    <Icon Name="IconName.FileEarmarkCode" />
+                                    <span class="home-row__name">@p.Name</span>
+                                    <span class="home-row__date">@RelativeDate.Format(p.CreationTime, DateTime.Now, Traductor)</span>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        }
     </div>
 </section>
 
-<section class="home-overview" aria-labelledby="home-overview-title">
-    <div class="home-overview__header">
-        <span class="home-section__eyebrow">01 &middot; @Traductor.T("HOME_OVERVIEW_TITLE")</span>
-        <h2 id="home-overview-title">@Traductor.T("HOME_OVERVIEW_TITLE")</h2>
-    </div>
-    <div class="home-overview__body">
-        <p>@Traductor.T("HOME_OVERVIEW_P1")</p>
-        <p>@Traductor.T("HOME_OVERVIEW_P2")</p>
-    </div>
-</section>
-
-<section class="home-features" aria-labelledby="home-features-title">
-    <div class="home-features__header">
-        <span class="home-section__eyebrow">02 &middot; @Traductor.T("HOME_FEATURES_TITLE")</span>
-        <h2 id="home-features-title">@Traductor.T("HOME_FEATURES_TITLE")</h2>
-    </div>
-
-    <div class="home-bento">
-        <article class="home-bento__card home-bento__card--wide">
-            <div class="home-bento__icon home-bento__icon--accent">
-                <Icon Name="IconName.GraphUp" />
-            </div>
-            <h3>@Traductor.T("HOME_FEATURE_VISUALIZATION")</h3>
-            <p>@Traductor.T("HOME_FEATURE_VISUALIZATION_DESC")</p>
-        </article>
-
-        <article class="home-bento__card">
-            <div class="home-bento__icon home-bento__icon--primary">
-                <Icon Name="IconName.Laptop" />
-            </div>
-            <h3>@Traductor.T("HOME_FEATURE_CROSSPLATFORM")</h3>
-            <p>@Traductor.T("HOME_FEATURE_CROSSPLATFORM_DESC")</p>
-        </article>
-
-        <article class="home-bento__card">
-            <div class="home-bento__icon home-bento__icon--success">
-                <Icon Name="IconName.CloudSlashFill" />
-            </div>
-            <h3>@Traductor.T("HOME_FEATURE_OFFLINE")</h3>
-            <p>@Traductor.T("HOME_FEATURE_OFFLINE_DESC")</p>
-        </article>
-
-        <article class="home-bento__card">
-            <div class="home-bento__icon home-bento__icon--warning">
-                <Icon Name="IconName.Clipboard2CheckFill" />
-            </div>
-            <h3>@Traductor.T("HOME_FEATURE_PRELAB")</h3>
-            <p>@Traductor.T("HOME_FEATURE_PRELAB_DESC")</p>
-        </article>
-
-        <article class="home-bento__card">
-            <div class="home-bento__icon home-bento__icon--accent">
-                <Icon Name="IconName.UniversalAccessCircle" />
-            </div>
-            <h3>@Traductor.T("HOME_FEATURE_ACCESSIBILITY")</h3>
-            <p>@Traductor.T("HOME_FEATURE_ACCESSIBILITY_DESC")</p>
-        </article>
-
-        <article class="home-bento__card home-bento__card--highlight">
-            <div class="home-bento__icon home-bento__icon--primary">
-                <Icon Name="IconName.LightningChargeFill" />
-            </div>
-            <h3>@Traductor.T("HOME_FEATURE_PROTOTYPING")</h3>
-            <p>@Traductor.T("HOME_FEATURE_PROTOTYPING_DESC")</p>
-        </article>
-    </div>
-</section>
-
-<section class="home-cta" aria-label="@Traductor.T("HOME_CTA_ARIA_LABEL")">
-    <div class="home-cta__inner">
-        <div class="home-cta__text">
-            <h2>@Traductor.T("HOME_TITLE")</h2>
-            <p>@Traductor.T("HOME_GITHUB_TEXT")</p>
-        </div>
-        <div class="home-cta__actions">
-            <a href="/projects" class="kmila-btn kmila-btn--accent kmila-btn--lg kmila-btn--featured">
-                <Icon Name="IconName.ArrowRight" />
-                <span>@Traductor.T("HOME_GO_TO_PROJECTS")</span>
-            </a>
-            <a href="https://github.com/Kmila9s" target="_blank" rel="noopener noreferrer" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--lg home-cta__github">
-                <Icon Name="IconName.Github" />
-                <span>@Traductor.T("HOME_GITHUB_LINK")</span>
-            </a>
-            <a href="https://kmila.com.mx" target="_blank" rel="noopener noreferrer" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--lg home-cta__github">
-                <Icon Name="IconName.Globe" />
-                <span>@Traductor.T("HOME_WEBPAGE_LINK")</span>
-            </a>
-        </div>
-    </div>
-</section>
+<KDrawer @bind-Open="_examplesOpen" Side="end" Title="@Traductor.T("HOME_OPEN_EXAMPLE")" Class="exg-drawer" TestId="home-examples-drawer">
+    <ExamplesGallery />
+</KDrawer>
 
 @code {
-    private int _learnDone;
-    private int _learnTotal;
+    /// <summary>Rows under «Continue» in Simple.</summary>
+    private const int RecentRows = 5;
+    /// <summary>Projects in the Advanced launcher's list.</summary>
+    private const int LauncherSize = 12;
+    /// <summary>
+    /// A run with more changes than this is not drawn here: its JSON can weigh tens of MB (the
+    /// Contador sample's), too slow to read for a home page; the card says to open the project.
+    /// </summary>
+    private const int PreviewMaxChanges = 100_000;
+
+    private List<Project> _projects = new();
+    private bool _loading = true;
+    private bool _examplesOpen;
+    private Project? _selected;
+    private ElementReference _listbox;
+    private bool _listboxWired;
+
+    /// <summary>A project's last run: its row (no waveform), and the waveform when it was small enough to read.</summary>
+    private sealed record RunInfo(SimulationSnapshot Meta, WaveformData? Data);
+    /// <summary>Per project: its last run, or null when it has none. Filled as projects are shown.</summary>
+    private readonly Dictionary<int, RunInfo?> _runs = new();
 
     protected override async Task OnInitializedAsync()
     {
-        Traductor.StaticOnLangChanged += OnLanguageChanged;
-        LearnProgress.OnChange += OnLearnChanged;
-        await LoadLearnAsync();
+        Traductor.StaticOnLangChanged += OnChanged;
+        Mode.Changed += OnModeChanged;
+        try
+        {
+            var all = await Projects.GetListAsync() ?? new();
+            _projects = ProjectOrder.LastOpenedFirst(all, await Recent.GetOrderedAsync());
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "[Home] reading the project list failed");
+            ToastService.Failure(Traductor.T("PROJECTS_LIST_FAILED"), ex);
+        }
+        finally
+        {
+            _loading = false;
+        }
+        if (_projects.Count > 0) await SelectAsync(_projects[0]);
     }
 
-    private async Task LoadLearnAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The launcher's list moves with ↑ ↓ Home End (kmilaUi.listbox); wired once it is on screen.
+        if (!_listboxWired && Mode.IsAdvanced && _projects.Count > 0 && _listbox.Context is not null)
+            _listboxWired = await SafeJs.TryInvokeVoidAsync("kmilaUi.listbox", _listbox);
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnModeChanged()
+    {
+        // The launcher's list is a new element after the switch: wire it again.
+        _listboxWired = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Selects a project (the launcher's preview) and reads its last run the first time.</summary>
+    private async Task SelectAsync(Project project)
+    {
+        _selected = project;
+        if (_runs.ContainsKey(project.Id)) return;
+        _runs[project.Id] = await LoadRunAsync(project);
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// The project's last run. Its waveform is read only when it is small enough
+    /// (<see cref="PreviewMaxChanges"/>); a run whose waveform cannot be read is logged and shown
+    /// without its waves, and a failed read of the store is logged and shown as no run.
+    /// </summary>
+    private async Task<RunInfo?> LoadRunAsync(Project project)
     {
         try
         {
-            var manifest = await LessonCatalog.GetManifestAsync();
-            _learnTotal = manifest.Modules.Sum(m => m.Lessons.Count);
-            _learnDone  = await LearnProgress.TotalCompletedAsync();
+            var meta = (await Snapshots.ListMetadataAsync(project.Id)).FirstOrDefault();
+            if (meta is null) return null;
+            if (meta.SampleCount > PreviewMaxChanges) return new RunInfo(meta, null);
+            var full = await Snapshots.GetByIdAsync(meta.Id);
+            var data = string.IsNullOrEmpty(full?.WaveformJson) ? null : WaveformData.FromJson(full.WaveformJson);
+            if (data is null)
+                Log.LogWarning("[Home] run #{Run} of project {Project} «{Name}» has no readable waveform; the card shows it without waves",
+                    meta.Id, project.Id, project.Name);
+            return new RunInfo(meta, data);
         }
-        catch
+        catch (Exception ex)
         {
-            _learnTotal = 0;
-            _learnDone  = 0;
+            // Best effort: Home still opens the project; the card says it has no run and the log says why.
+            Log.LogWarning(ex, "[Home] reading the last run of project {Project} «{Name}» failed", project.Id, project.Name);
+            return null;
         }
     }
 
-    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    private void Open(Project project) => NavigationManager.NavigateTo($"/editor/{project.Id}");
 
-    private async void OnLearnChanged()
+    private void OnOptionKey(KeyboardEventArgs e, Project project)
     {
-        await LoadLearnAsync();
-        await InvokeAsync(StateHasChanged);
+        if (e.Key == "Enter") Open(project);
     }
+
+    /// <summary>«Last run yesterday · 6 signals · 30 µs».</summary>
+    private string RunMeta(SimulationSnapshot run)
+    {
+        var unit = Enum.TryParse<TimeScale>(run.Scale, ignoreCase: true, out var s) ? SimSettings.UnitLabel(s) : run.Scale.ToLowerInvariant();
+        return Traductor.T("HOME_LAST_RUN_FMT",
+            RelativeDate.Format(run.CreatedAt.ToLocalTime(), DateTime.Now, Traductor), run.SignalCount, $"{run.Time} {unit}");
+    }
+
+    private static bool IsPort(WaveformSignal s) => s.PortType is "IN" or "OUT" or "INOUT";
+
+    private string DirectionOf(WaveformSignal s) =>
+        Traductor.T(s.PortType == "IN" ? "VISUAL_WIDGET_DIRECTION_INPUT" : "VISUAL_WIDGET_DIRECTION_OUTPUT");
+
+    /// <summary>The run part of a project card: its last run's facts and waves, or what to do when it has none.</summary>
+    private RenderFragment RunBlock(Project project, bool showPorts) => __builder =>
+    {
+        if (!_runs.TryGetValue(project.Id, out var run))
+        {
+            <div class="home-run home-run--loading" aria-busy="true"></div>
+            return;
+        }
+        if (run is null)
+        {
+            <p class="home-run__hint" data-testid="home-run-none"><Icon Name="IconName.PlayCircle" /> @Traductor.T("HOME_NO_RUN")</p>
+            return;
+        }
+        <div class="home-run" data-testid="home-run">
+            <p class="home-run__meta"><Icon Name="IconName.Activity" /> @RunMeta(run.Meta)</p>
+            @if (showPorts && run.Data is { } d && d.Signals.Any(IsPort))
+            {
+                <div class="home-ports" data-testid="home-ports">
+                    <span class="home-ports__title">@Traductor.T("HOME_PORTS")</span>
+                    @foreach (var s in d.Signals.Where(IsPort))
+                    {
+                        <span class="home-port @($"is-{s.PortType.ToLowerInvariant()}")" title="@DirectionOf(s)">
+                            @s.Name@(s.BitWidth > 1 ? $" [{s.BitWidth}]" : null)
+                        </span>
+                    }
+                </div>
+            }
+            @if (run.Data is not null)
+            {
+                <WavePreview Data="run.Data" TestId="home-wave" />
+            }
+            else
+            {
+                <p class="home-run__hint">@Traductor.T(run.Meta.SampleCount > PreviewMaxChanges ? "HOME_RUN_TOO_BIG" : "HOME_RUN_NO_WAVES")</p>
+            }
+        </div>
+    };
 
     public void Dispose()
     {
-        Traductor.StaticOnLangChanged -= OnLanguageChanged;
-        LearnProgress.OnChange -= OnLearnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+        Mode.Changed -= OnModeChanged;
     }
 }

@@ -1,0 +1,80 @@
+@*
+    WavePreview (UI1-F): a run in miniature for Inicio: a few of its ports, the whole run end to end,
+    drawn by WaveTraceGeometry (the viewer's and the export's own geometry) in the chosen wave style.
+    No values are written: the strip is stretched to the card, so text would be distorted; the
+    project opens for that.
+*@
+@using System.Text
+@implements IDisposable
+@inject WaveStyleState WaveStyleState
+
+@if (_rows.Count > 0)
+{
+    <div class="wprev" role="img" aria-label="@AriaLabel" data-testid="@TestId">
+        @foreach (var row in _rows)
+        {
+            <span class="wprev__name" title="@row.Name">@row.Name</span>
+            <svg class="wprev__trace" viewBox="0 0 @Width @RowHeight" preserveAspectRatio="none" aria-hidden="true">
+                @((MarkupString)row.Svg)
+            </svg>
+        }
+    </div>
+}
+
+@code {
+    private const int Width = 400;
+    private const int RowHeight = 24;
+
+    /// <summary>The run to show; nothing is drawn while it is null or has no ports that change.</summary>
+    [Parameter] public WaveformData? Data { get; set; }
+
+    /// <summary>
+    /// How many signals at most: the ones that change in the run before the ones that stay put
+    /// (a flat line says nothing); among them outputs first, then inputs, then the rest; clocks last.
+    /// </summary>
+    [Parameter] public int MaxRows { get; set; } = 4;
+
+    [Parameter] public string? TestId { get; set; }
+
+    private sealed record Row(string Name, string Svg);
+    private List<Row> _rows = new();
+    private WaveformData? _drawn;
+    private WaveStyle _drawnStyle;
+
+    private string AriaLabel => string.Format(Traductor.T("HOME_WAVE_PREVIEW_ARIA_FMT"), string.Join(", ", _rows.Select(r => r.Name)));
+
+    protected override void OnInitialized() => WaveStyleState.Changed += OnStyleChanged;
+
+    private void OnStyleChanged() => InvokeAsync(() => { Draw(); StateHasChanged(); });
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(Data, _drawn) || _drawnStyle != WaveStyleState.Style) Draw();
+    }
+
+    private void Draw()
+    {
+        _drawn = Data;
+        _drawnStyle = WaveStyleState.Style;
+        _rows = new();
+        if (Data is null) return;
+        long end = Math.Max(1, Data.TotalNs);
+        var picked = Data.Signals
+            .Where(s => s.Transitions.Count > 0 || s.Archive != null)
+            .OrderBy(s => s.Transitions.Count > 1 || s.Archive != null ? 0 : 1)
+            .ThenBy(s => ClockPortPolicy.IsClockPortName(s.Name) ? 3 : s.PortType switch { "OUT" => 0, "IN" => 1, _ => 2 })
+            .Take(MaxRows);
+        foreach (var s in picked)
+        {
+            if (WaveTraceGeometry.Slice(s, 0, end) is not { } w) continue;
+            var sb = new StringBuilder();
+            WaveTraceGeometry.AppendTrace(sb, _drawnStyle, s, w.Entry, w.HaveEntry, w.Points, 0, end,
+                new TraceBox(0, 2, Width, RowHeight - 4),
+                new TracePaint(Stroke: WaveTraceGeometry.ColorFor(s, _drawnStyle), Text: "var(--text)", Unknown: "var(--warn)", Error: "var(--err)"),
+                _ => null);
+            _rows.Add(new Row(s.Name, sb.ToString()));
+        }
+    }
+
+    public void Dispose() => WaveStyleState.Changed -= OnStyleChanged;
+}

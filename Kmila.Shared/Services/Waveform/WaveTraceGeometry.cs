@@ -22,6 +22,12 @@ public enum WaveStyle
 /// <summary>The box one trace is drawn in, in SVG units.</summary>
 public readonly record struct TraceBox(double X, double Y, double Width, double Height);
 
+/// <summary>What a trace draws in a time window (<see cref="WaveTraceGeometry.Slice"/>).</summary>
+/// <param name="Entry">The level at the window's left edge, or the first change when none comes before it.</param>
+/// <param name="HaveEntry">True when <paramref name="Entry"/> really is the level at the left edge.</param>
+/// <param name="Points">The changes inside the window, time ascending.</param>
+public readonly record struct TraceWindow(WaveformTransition Entry, bool HaveEntry, IReadOnlyList<WaveformTransition> Points);
+
 /// <summary>
 /// The colours of one trace. On screen they may be CSS variables (<c>var(--err)</c>); an exported
 /// file needs literal colours because it is rendered with no style sheet.
@@ -85,6 +91,38 @@ public static class WaveTraceGeometry
             sb.Append(CultureInfo.InvariantCulture,
                 $"<line x1=\"{F(x)}\" y1=\"{F(box.Y)}\" x2=\"{F(x)}\" y2=\"{F(box.Y + box.Height)}\" stroke=\"{stroke}\" stroke-width=\"1\" />");
         }
+    }
+
+    /// <summary>
+    /// The part of <paramref name="signal"/> a trace of [<paramref name="viewStartNs"/>,
+    /// <paramref name="viewEndNs"/>] draws: the level it enters with (the last change at or before the
+    /// start, so a clipped signal starts at its real value) and the changes inside. A long run whose
+    /// window starts before the in-memory changes reads that page from its on-disk archive. Null when
+    /// the signal never changes. Shared by the exported image and the Inicio preview.
+    /// </summary>
+    public static TraceWindow? Slice(WaveformSignal signal, long viewStartNs, long viewEndNs)
+    {
+        IReadOnlyList<WaveformTransition> trs = signal.Transitions;
+        if (signal.Archive != null &&
+            (signal.Transitions.Count == 0 || viewStartNs < signal.Transitions[0].TimeNs))
+        {
+            var page = new List<WaveformTransition>();
+            if (signal.TransitionAtOrBefore(viewStartNs) is { } pageEntry) page.Add(pageEntry);
+            page.AddRange(signal.Archive.ReadRange(viewStartNs + 1, viewEndNs));
+            trs = page;
+        }
+        if (trs.Count == 0) return null;
+
+        WaveformTransition entry = trs[0];
+        bool haveEntry = false;
+        var inside = new List<WaveformTransition>();
+        foreach (var t in trs)
+        {
+            if (t.TimeNs <= viewStartNs) { entry = t; haveEntry = true; continue; }
+            if (t.TimeNs > viewEndNs) break;
+            inside.Add(t);
+        }
+        return new TraceWindow(entry, haveEntry, inside);
     }
 
     /// <summary>

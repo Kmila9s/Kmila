@@ -11,6 +11,7 @@
      4b) kmilaUi.matches — si una media query de CSS se cumple ahora (C# decide
         con los mismos cortes que las hojas de estilo); kmilaUi.blockSize — el
         alto medido de un elemento (C# dibuja con el tamaño que fijó el CSS).
+     4c) kmilaUi.listbox — una lista de opciones movida con ↑ ↓ Inicio Fin.
      5) kmilaUi.prefs — limpieza de claves retiradas.
      6) kmilaUi.code — el Monaco del Editor: clic en una señal, aviso en línea
         (zona de vista bajo la línea del problema) e ir a una línea.
@@ -394,6 +395,32 @@
 
     /** El alto que el CSS le dio a un elemento (p. ej. una sonda con un token en rem); 0 si no hay elemento. */
     ui.blockSize = function (el) { return el && el.getBoundingClientRect ? el.getBoundingClientRect().height : 0; };
+
+    /**
+     * Lista de opciones movida con el teclado (listbox de WAI-ARIA con foco itinerante, el lanzador
+     * de Inicio): ↑ ↓ pasan a la opción vecina, Inicio y Fin a la primera y la última. Mover el foco
+     * dispara el onfocus de C#, que marca la opción elegida y su tabindex. Se conecta una vez por
+     * elemento; devuelve false si no hay elemento, para que C# lo registre.
+     */
+    ui.listbox = function (el) {
+        if (!el) return false;
+        if (el._kmilaListbox) return true;
+        el._kmilaListbox = true;
+        el.addEventListener("keydown", function (e) {
+            var opts = Array.prototype.slice.call(el.querySelectorAll('[role="option"]'));
+            if (!opts.length) return;
+            var i = opts.indexOf(document.activeElement);
+            var next = e.key === "ArrowDown" ? Math.min(i + 1, opts.length - 1)
+                : e.key === "ArrowUp" ? Math.max(i - 1, 0)
+                : e.key === "Home" ? 0
+                : e.key === "End" ? opts.length - 1 : -1;
+            if (next < 0) return;
+            e.preventDefault();
+            opts[next].focus();
+            opts[next].scrollIntoView({ block: "nearest" });
+        });
+        return true;
+    };
 
     // ------------------------------------------------------------------
     // 5) Preferencias
