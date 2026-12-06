@@ -17,7 +17,7 @@
 @inject SimulationParameters Sim
 
 @{
-    IEnumerable<Entity> entities = Builder?.Design?.Entities ?? Enumerable.Empty<Entity>();
+    IEnumerable<Entity> entities = Design?.Entities ?? Enumerable.Empty<Entity>();
     var hasEntities = entities.Any();
     var hasInputs = entities.SelectMany(e => e.Ports).Any(p => p.PortType is PortType.IN or PortType.INOUT);
     var running = Sim.State == SimState.Running || Sim.State == SimState.Paused;
@@ -125,6 +125,12 @@ else
 }
 
 @code {
+    /// <summary>
+    /// The open project's built design (null before its first build); its IN ports get stimuli.
+    /// Never the shared ProgramBuilder's own, which can belong to the last project built (UI1-D3).
+    /// </summary>
+    [Parameter] public Kmila.Frontend.DesignResult? Design { get; set; }
+
     /// <summary>Per-field inputs of record ports, built once per port object.</summary>
     private readonly Dictionary<Variable, IReadOnlyList<Variable>> _fieldInputs = new(ReferenceEqualityComparer.Instance);
 
