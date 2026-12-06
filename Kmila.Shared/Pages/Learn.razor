@@ -3,178 +3,112 @@
 @using Kmila.Shared.Services
 @inject LessonCatalog Catalog
 @inject LessonProgressStore Progress
+@inject ConceptCatalog Concepts
+@inject ConceptProgressStore ConceptProgress
+@inject NavigationManager Nav
+@inject SafeJs Js
+@inject ILogger<Learn> Log
 @implements IDisposable
 <PageTitle>@Traductor.T("LEARN_TITLE")</PageTitle>
 
 @*
-    Learn — the curriculum catalog.
-
-    Renders each module from the manifest as a card in a bento grid, under a
-    "Group by" toggle with two modes:
-      • Difficulty — one track per LessonLevel (Beginner → Expert), with the
-        level filter chips and per-card level chip shown.
-      • Asignatura — one track per ESCOM ISC-2020 subject (via the Curriculum
-        service), each split into Unidad (bimestre) sub-tracks; the difficulty
-        filter and level chips are hidden in this mode.
-    Progress bar shows how many lessons the student has ticked off within the
-    module.
+    Learn (UI1-G): the one catalog of lessons and concepts, and the one place that shows progress.
+      • Route: the modules on a map of steps. A module sits one step after the latest module it
+        requires (LessonModule.Requires, advice and never a lock); each card links to those
+        modules, ticked when done.
+      • Asignatura: the same cards by ESCOM ISC-2020 subject and unit (bimestre).
+      • Tracks (#pistas): the Concepts modules (execution models, hardware anatomy) and the
+        block exercises; /concepts redirects here.
+    The search in the bar filters everything and lists the matching lessons first.
 *@
 
-<section class="learn-page">
-    <header class="learn-hero" aria-labelledby="learn-hero-title">
-        <div class="learn-hero__copy">
-            <span class="home-section__eyebrow">@Traductor.T("LEARN_EYEBROW")</span>
-            <h1 id="learn-hero-title" class="learn-hero__title">@Traductor.T("LEARN_TITLE")</h1>
-            @* F-F-09: visually-hidden separator prevents innerText concatenation
-               like "Aprender0 / 31" when assistive tech reads the whole hero. *@
-            <span class="visually-hidden">. </span>
-            <p class="learn-hero__subtitle">@Traductor.T("LEARN_SUBTITLE")</p>
-
-            <div class="learn-hero__search-row">
-                <label class="learn-hero__search" aria-label="@Traductor.T("LEARN_SEARCH_LABEL")">
-                    <Icon Name="IconName.Search" />
-                    <input type="search"
-                           class="form-control"
-                           placeholder="@Traductor.T("LEARN_SEARCH_PLACEHOLDER")"
-                           value="@_filter"
-                           @oninput="OnFilterChanged" />
-                    @if (!string.IsNullOrEmpty(_filter))
-                    {
-                        <KmilaTooltip TextKey="LEARN_CLEAR_SEARCH_TIP">
-                            <button type="button" class="learn-hero__search-clear"
-                                    @onclick="() => { _filter = string.Empty; ApplyFilter(); }"
-                                    aria-label="@Traductor.T("COMMON_CLEAR")">
-                                <Icon Name="IconName.XLg" />
-                            </button>
-                        </KmilaTooltip>
-                    }
-                </label>
-                @if (_indexGroups.Count > 0)
-                {
-                    <LessonIndex Groups="_indexGroups" />
-                }
-            </div>
-
-            @if (_continueTarget != null)
+<section class="learn-catalog" data-testid="learn-page">
+    <KPageBar Title="@Traductor.T("LEARN_TITLE")" Class="learn-bar" TestId="learn-bar">
+        <label class="learn-hero__search" aria-label="@Traductor.T("LEARN_SEARCH_LABEL")">
+            <Icon Name="IconName.Search" />
+            <input type="search"
+                   class="form-control"
+                   placeholder="@Traductor.T("LEARN_SEARCH_PLACEHOLDER")"
+                   value="@_filter"
+                   @oninput="OnFilterChanged"
+                   data-testid="learn-search" />
+            @if (!string.IsNullOrEmpty(_filter))
             {
-                <a class="learn-hero__continue"
-                   href="@($"/learn/{_continueTarget.Value.ModuleId}/{_continueTarget.Value.LessonId}")"
-                   aria-label="@Traductor.T("LEARN_CONTINUE_ARIA")">
-                    <span class="learn-hero__continue-icon">
-                        <Icon Name="IconName.ArrowRightCircleFill" />
-                    </span>
-                    <span class="learn-hero__continue-body">
-                        <small>@Traductor.T("LEARN_CONTINUE_EYEBROW")</small>
-                        <strong>@_continueLessonTitle</strong>
-                        @if (!string.IsNullOrEmpty(_continueModuleTitle))
-                        {
-                            <span class="learn-hero__continue-module">@_continueModuleTitle</span>
-                        }
-                    </span>
-                    <Icon Name="IconName.ArrowRight" Class="learn-hero__continue-chevron" />
-                </a>
-            }
-
-            @if (_totalLessons > 0)
-            {
-                var pct = _totalLessons == 0 ? 0 : (int)Math.Round(100.0 * _totalDone / _totalLessons);
-                <div class="learn-hero__progress" role="group" aria-label="@Traductor.T("LEARN_YOUR_PROGRESS")">
-                    <div class="learn-hero__progress-track">
-                        <div class="learn-hero__progress-fill" style="width: @(pct)%"></div>
-                    </div>
-                    <div class="learn-hero__progress-meta">
-                        @* `dir="ltr"` protects the numeric pair against RTL bidi
-                           reordering — without it AR locale shows "31 / 0" instead
-                           of "0 / 31". *@
-                        <span class="learn-hero__progress-count" dir="ltr">@_totalDone / @_totalLessons</span>
-                        <span class="learn-hero__progress-label">@Traductor.T("LEARN_LESSONS_DONE")</span>
-                    </div>
-                </div>
-            }
-        </div>
-    </header>
-
-    @* Grouping toggle — "By difficulty" (the original level tracks) vs
-       "By asignatura" (ESCOM ISC-2020 subjects, sub-grouped by bimestre). *@
-    <div class="catalog-filters" role="group" aria-label="@Traductor.T("LEARN_GROUPBY_LABEL")">
-        <div class="catalog-filters__row">
-            <span class="catalog-filters__label">@Traductor.T("LEARN_GROUPBY_LABEL")</span>
-            <div class="kmila-slot-segmented">
-                <button type="button"
-                        class="kmila-btn-tab kmila-btn-tab--accent kmila-btn-tab--sm filter-chip @(_groupMode == GroupMode.Difficulty ? "filter-chip--active is-active" : "")"
-                        @onclick="() => SetGroupMode(GroupMode.Difficulty)">
-                    @Traductor.T("LEARN_GROUPBY_DIFFICULTY")
-                </button>
-                <button type="button"
-                        class="kmila-btn-tab kmila-btn-tab--accent kmila-btn-tab--sm filter-chip @(_groupMode == GroupMode.Asignatura ? "filter-chip--active is-active" : "")"
-                        @onclick="() => SetGroupMode(GroupMode.Asignatura)">
-                    @Traductor.T("LEARN_GROUPBY_ASIGNATURA")
-                </button>
-            </div>
-        </div>
-    </div>
-
-    @* Difficulty filter — only meaningful when grouping BY difficulty. In
-       "By asignatura" mode the level dimension is hidden entirely (the level
-       filter is also ignored in ApplyFilter so nothing is silently filtered). *@
-    @* slot/segmented-control — chips wrapped in a pill background so the filter
-       reads as one segmented control, not 6 free-floating buttons. *@
-    @if (_groupMode == GroupMode.Difficulty)
-    {
-        <div class="catalog-filters" role="group" aria-label="@Traductor.T("CATALOG_FILTERS_LABEL")">
-            <div class="catalog-filters__row">
-                <span class="catalog-filters__label">@Traductor.T("LEARN_FILTER_LEVEL")</span>
-                <div class="kmila-slot-segmented">
-                    <button type="button"
-                            class="kmila-btn-tab kmila-btn-tab--accent kmila-btn-tab--sm filter-chip @(_levelFilter == null ? "filter-chip--active is-active" : "")"
-                            @onclick="() => SetLevel(null)">
-                        @Traductor.T("CATALOG_FILTER_ALL")
+                <KmilaTooltip TextKey="LEARN_CLEAR_SEARCH_TIP">
+                    <button type="button" class="learn-hero__search-clear"
+                            @onclick="ClearFilter"
+                            aria-label="@Traductor.T("COMMON_CLEAR")">
+                        <Icon Name="IconName.XLg" />
                     </button>
-                    @foreach (var lvl in _allLevels)
-                    {
-                        <button type="button"
-                                class="kmila-btn-tab kmila-btn-tab--accent kmila-btn-tab--sm filter-chip filter-chip--@LevelClass(lvl) @(_levelFilter == lvl ? "filter-chip--active is-active" : "")"
-                                @onclick="() => SetLevel(lvl)">
-                            @LevelLabel(lvl)
-                        </button>
-                    }
-                </div>
-            </div>
-        </div>
-    }
+                </KmilaTooltip>
+            }
+        </label>
+        @if (_indexGroups.Count > 0)
+        {
+            <LessonIndex Groups="_indexGroups" />
+        }
+    </KPageBar>
 
     @if (_loading)
     {
-        <div class="learn-empty">
+        <div class="learn-loading" role="status" aria-label="@Traductor.T("COMMON_LOADING")">
             <Spinner Type="SpinnerType.Border" Color="SpinnerColor.Primary" />
         </div>
     }
-    else if (!_manifest.Modules.Any())
+    else if (_manifest.Modules.Count == 0 && _concepts.Modules.Count == 0)
     {
-        <div class="learn-empty">
-            <div class="learn-empty__icon"><Icon Name="IconName.BookFill" /></div>
-            <h2>@Traductor.T("LEARN_EMPTY_TITLE")</h2>
-            <p>@Traductor.T("LEARN_EMPTY_BODY")</p>
-        </div>
-    }
-    else if (!_tracks.Any() && !string.IsNullOrEmpty(_filter))
-    {
-        <div class="learn-empty">
-            <div class="learn-empty__icon"><Icon Name="IconName.Search" /></div>
-            <h2>@Traductor.T("LEARN_NO_MATCH_TITLE")</h2>
-            <p>@string.Format(Traductor.T("LEARN_NO_MATCH_BODY"), _filter)</p>
-        </div>
+        <KEmptyState Icon="IconName.BookFill" Title="@Traductor.T("LEARN_EMPTY_TITLE")" Alert="true" TestId="learn-empty">
+            @Traductor.T("LEARN_EMPTY_BODY")
+        </KEmptyState>
     }
     else
     {
-        @if (!string.IsNullOrWhiteSpace(_filter) && LessonIndexBuilder.Search(_indexGroups, _filter) is { Count: > 0 } hits)
+        <div class="learn-top">
+            <div class="learn-top__intro">
+                <p class="learn-top__lede">@Traductor.T("LEARN_SUBTITLE")</p>
+                @if (_continueLesson is not null || _continueConcept is not null)
+                {
+                    <div class="learn-continue-row">
+                        @if (_continueLesson is { } cl)
+                        {
+                            <a class="learn-continue" href="@cl.Href" aria-label="@Traductor.T("LEARN_CONTINUE_ARIA")" data-testid="learn-continue">
+                                <Icon Name="IconName.PlayCircleFill" />
+                                <span class="learn-continue__body">
+                                    <small>@Traductor.T("LEARN_CONTINUE_EYEBROW")</small>
+                                    <strong>@cl.Title</strong>
+                                    <span><Icon Name="IconName.Book" /> @cl.Module</span>
+                                </span>
+                            </a>
+                        }
+                        @if (_continueConcept is { } cc)
+                        {
+                            <a class="learn-continue" href="@cc.Href" aria-label="@Traductor.T("CONCEPTS_CONTINUE_ARIA")" data-testid="learn-continue-concept">
+                                <Icon Name="IconName.PlayCircleFill" />
+                                <span class="learn-continue__body">
+                                    <small>@Traductor.T("LEARN_CONTINUE_EYEBROW")</small>
+                                    <strong>@cc.Title</strong>
+                                    <span><Icon Name="IconName.Diagram3" /> @cc.Module</span>
+                                </span>
+                            </a>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="learn-progress" role="group" aria-label="@Traductor.T("LEARN_YOUR_PROGRESS")" data-testid="learn-progress">
+                <span class="learn-progress__title">@Traductor.T("LEARN_YOUR_PROGRESS")</span>
+                @Meter(Traductor.T("LEARN_PROGRESS_LESSONS"), _lessonsDone, _lessonsTotal)
+                @Meter(Traductor.T("LEARN_PROGRESS_CONCEPTS"), _conceptsDone, _conceptsTotal)
+            </div>
+        </div>
+
+        @if (_searching && _hits.Count > 0)
         {
-            <section class="learn-track catalog-hits" aria-labelledby="learn-hits">
-                <header class="learn-track__header">
-                    <h2 id="learn-hits">@Traductor.T("CATALOG_MATCHING_LESSONS") <span class="catalog-hits__count" dir="ltr">@hits.Count</span></h2>
+            <section class="learn-section catalog-hits" aria-labelledby="learn-hits">
+                <header class="learn-section__head">
+                    <h2 id="learn-hits">@Traductor.T("CATALOG_MATCHING_LESSONS") <span class="catalog-hits__count" dir="ltr">@_hits.Count</span></h2>
                 </header>
                 <ol class="catalog-hits__list">
-                    @foreach (var (g, item) in hits)
+                    @foreach (var (g, item) in _hits)
                     {
                         <li>
                             <a class="catalog-hits__item" href="@item.Href" data-testid="@($"learn-hit-{g.Id}-{item.Id}")">
@@ -195,65 +129,122 @@
             </section>
         }
 
-        @foreach (var track in _tracks)
+        @if (_searching && _modules.Count == 0 && _conceptModules.Count == 0 && _exercises.Count == 0 && _hits.Count == 0)
         {
-            <section class="learn-track" aria-labelledby="@($"track-{track.Key}")">
-                <header class="learn-track__header">
-                    <span class="home-section__eyebrow">@track.Eyebrow</span>
-                    <h2 id="@($"track-{track.Key}")">@track.Title</h2>
-                    @if (!string.IsNullOrEmpty(track.Blurb))
-                    {
-                        <p>@track.Blurb</p>
-                    }
+            <KEmptyState Icon="IconName.Search" Title="@Traductor.T("LEARN_NO_MATCH_TITLE")" TestId="learn-no-match">
+                @Traductor.T("LEARN_NO_MATCH_BODY", _filter)
+            </KEmptyState>
+        }
+
+        @if (_modules.Count > 0)
+        {
+            <section class="learn-section" aria-labelledby="learn-modules-title">
+                <header class="learn-section__head learn-section__head--bar">
+                    <h2 id="learn-modules-title">@Traductor.T("LEARN_MODULES_TITLE")</h2>
+                    <KSegmented TValue="LearnView" Options="ViewOptions" Value="_view" ValueChanged="SetView"
+                                Label="@Traductor.T("LEARN_GROUPBY_LABEL")" TestId="learn-view" />
                 </header>
 
-                @foreach (var sub in track.SubGroups)
+                @if (_view == LearnView.Route)
                 {
-                    @if (!string.IsNullOrEmpty(sub.Label))
-                    {
-                        <h3 class="learn-subtrack__header">@sub.Label</h3>
-                    }
-                    <div class="learn-grid">
-                        @foreach (var module in sub.Modules)
+                    <ol class="learn-map" data-testid="learn-map">
+                        @foreach (var step in _steps)
                         {
-                            var title    = LessonCatalog.Localize(module.Titles, _lang, module.Id);
-                            var summary  = LessonCatalog.Localize(module.Summaries, _lang, string.Empty);
-                            var total    = module.Lessons.Count;
-                            var done     = _moduleCompletion.TryGetValue(module.Id, out var d) ? d : 0;
-                            var firstId  = module.Lessons.FirstOrDefault()?.Id;
-                            var href     = firstId == null ? "/learn" : $"/learn/{module.Id}/{firstId}";
-                            var pct      = total == 0 ? 0 : (int)Math.Round(100.0 * done / total);
+                            <li class="learn-step" data-testid="@($"learn-step-{step.Number}")">
+                                <div class="learn-step__head">
+                                    <span class="learn-step__num" dir="ltr" aria-hidden="true">@step.Number</span>
+                                    <h3 class="learn-step__title">
+                                        @Traductor.T("LEARN_STEP_FMT", step.Number)
+                                        @if (step.Number == 1)
+                                        {
+                                            <span class="learn-step__hint">@Traductor.T("LEARN_STEP_START")</span>
+                                        }
+                                    </h3>
+                                </div>
+                                <div class="learn-cards">
+                                    @foreach (var m in step.Modules) { @ModuleCard(m) }
+                                </div>
+                            </li>
+                        }
+                    </ol>
+                }
+                else
+                {
+                    @foreach (var group in _asignaturas)
+                    {
+                        <section class="learn-group" aria-labelledby="@($"asig-{group.Key}")">
+                            <h3 id="@($"asig-{group.Key}")" class="learn-group__title">@group.Title</h3>
+                            @foreach (var unit in group.Units)
+                            {
+                                @if (unit.Label is not null)
+                                {
+                                    <h4 class="learn-group__unit">@unit.Label</h4>
+                                }
+                                <div class="learn-cards">
+                                    @foreach (var m in unit.Modules) { @ModuleCard(m) }
+                                </div>
+                            }
+                        </section>
+                    }
+                }
+            </section>
+        }
 
-                            <a class="learn-card" href="@href" data-testid="@($"learn-card-{module.Id}")">
-                                <div class="learn-card__icon learn-card__icon--@CardVariant(module)">
-                                    <Icon Name="@ResolveIcon(module.Icon)" />
-                                </div>
-                                <div class="learn-card__body">
-                                    <h3 class="learn-card__title">@title</h3>
-                                    <p class="learn-card__summary">@summary</p>
-                                    <div class="learn-card__meta">
-                                        @if (_groupMode == GroupMode.Difficulty)
-                                        {
-                                            <span class="learn-card__chip learn-card__chip--@LevelClass(module.Level)">@LevelLabel(module.Level)</span>
-                                        }
-                                        <span class="learn-card__count">
-                                            <Icon Name="IconName.Book" />
-                                            @total @Traductor.T(total == 1 ? "LEARN_LESSONS_ONE" : "LEARN_LESSONS_MANY")
-                                        </span>
-                                        @if (done > 0)
-                                        {
-                                            <span class="learn-card__progress-chip">
-                                                <Icon Name="IconName.CheckCircleFill" /> @done / @total
-                                            </span>
-                                        }
-                                    </div>
-                                </div>
-                                <div class="learn-card__bar" role="presentation">
-                                    <div class="learn-card__bar-fill" style="width: @(pct)%"></div>
-                                </div>
-                            </a>
+        @if (_conceptModules.Count > 0 || _exercises.Count > 0)
+        {
+            <section id="pistas" class="learn-section learn-tracks" aria-labelledby="learn-tracks-title" data-testid="learn-tracks">
+                <header class="learn-section__head">
+                    <h2 id="learn-tracks-title">@Traductor.T("LEARN_TRACKS_TITLE")</h2>
+                    <p>@Traductor.T("LEARN_TRACKS_BLURB")</p>
+                </header>
+                @if (_conceptModules.Count > 0)
+                {
+                    <div class="learn-cards">
+                        @foreach (var m in _conceptModules)
+                        {
+                            var total = m.Lessons.Count;
+                            var done = _conceptCompletion.GetValueOrDefault(m.Id);
+                            <LearnCard Href="@ConceptHref(m)"
+                                       Title="@ConceptCatalog.Localize(m.Titles, _lang, m.Id)"
+                                       Summary="@ConceptCatalog.Localize(m.Summaries, _lang, string.Empty)"
+                                       Glyph="@ResolveIcon(m.Icon, IconName.Diagram3)"
+                                       Variant="info"
+                                       CountLabel="@CountLabel(total, "CONCEPTS_LESSONS_ONE", "CONCEPTS_LESSONS_MANY")"
+                                       Done="done" Total="total"
+                                       State="LearnMap.StateOf(done, total, requirementsMet: true)"
+                                       AnchorId="@($"pista-{m.Id}")"
+                                       TestId="@($"concepts-card-{m.Id}")" />
                         }
                     </div>
+                }
+                @if (_exercises.Count > 0)
+                {
+                    <h3 class="learn-group__title">@Traductor.T("CONCEPTS_EXERCISES_TITLE")</h3>
+                    <p class="learn-group__blurb">@Traductor.T("CONCEPTS_EXERCISES_BLURB")</p>
+                    <ol class="learn-rows">
+                        @foreach (var ex in _exercises)
+                        {
+                            var done = _exerciseDone.Contains(ex.Id);
+                            <li>
+                                <a class="learn-row @(done ? "is-done" : "")" href="@($"/concepts/exercise/{ex.Id}")"
+                                   data-testid="@($"concepts-exercise-card-{ex.Id}")">
+                                    <Icon Name="IconName.PuzzleFill" Class="learn-row__icon" />
+                                    <span class="learn-row__body">
+                                        <strong>@ConceptCatalog.Localize(ex.Titles, _lang, ex.Id)</strong>
+                                        <small>@ConceptCatalog.Localize(ex.Summaries, _lang, string.Empty)</small>
+                                    </span>
+                                    <span class="learn-row__meta" dir="ltr">~@ex.EstimatedMinutes @Traductor.T("CONCEPTS_MINUTES_SHORT")</span>
+                                    @if (done)
+                                    {
+                                        <span class="learn-row__done" title="@Traductor.T("CONCEPTS_DONE")">
+                                            <Icon Name="IconName.CheckCircleFill" />
+                                            <span class="visually-hidden">@Traductor.T("CONCEPTS_DONE")</span>
+                                        </span>
+                                    }
+                                </a>
+                            </li>
+                        }
+                    </ol>
                 }
             </section>
         }
@@ -261,140 +252,159 @@
 </section>
 
 @code {
+    /// <summary>How the modules are laid out.</summary>
+    private enum LearnView { Route, Asignatura }
+
+    /// <summary>One step of the route: the modules whose latest prerequisite is on the step before.</summary>
+    private sealed record Step(int Number, List<LessonModule> Modules);
+
+    /// <summary>One subject of the asignatura view, split into units.</summary>
+    private sealed record AsignaturaGroup(string Key, string Title, List<Unit> Units);
+
+    /// <summary>A unit (bimestre) of a subject; no label when the manifest gives none.</summary>
+    private sealed record Unit(string? Label, List<LessonModule> Modules);
+
+    /// <summary>Where «continue» leads and what it shows.</summary>
+    private sealed record ContinueLink(string Href, string Title, string Module);
+
     private LessonManifest _manifest = new();
+    private ConceptManifest _concepts = new();
     private bool _loading = true;
     private string _lang = "en";
-    private int _totalLessons;
-    private int _totalDone;
-    private Dictionary<string, int> _moduleCompletion = new();
-    private List<TrackVM> _tracks = new();
+    private LearnView _view = LearnView.Route;
 
-    /// <summary>How the catalog groups modules into tracks.</summary>
-    private enum GroupMode { Difficulty, Asignatura }
-    private GroupMode _groupMode = GroupMode.Difficulty;
-
-    /// <summary>One rendered track (a difficulty level or an asignatura).</summary>
-    private sealed class TrackVM
-    {
-        public string Key = "";
-        public string Eyebrow = "";
-        public string Title = "";
-        public string Blurb = "";
-        public List<SubGroup> SubGroups = new();
-    }
-
-    /// <summary>A card grid within a track; <see cref="Label"/> is the bimestre
-    /// sub-header (null in difficulty mode, which has a single unlabeled grid).</summary>
-    private sealed class SubGroup
-    {
-        public string? Label;
-        public List<LessonModule> Modules = new();
-    }
-
-    /// <summary>(module, lesson) to resume, null when nothing's been opened.</summary>
-    private (string ModuleId, string LessonId)? _continueTarget;
-    private string _continueLessonTitle = string.Empty;
-    private string _continueModuleTitle = string.Empty;
-
-    /// <summary>Live filter text. Empty = show everything.</summary>
-    private string _filter = string.Empty;
+    private int _lessonsDone, _lessonsTotal, _conceptsDone, _conceptsTotal;
+    private Dictionary<string, int> _moduleCompletion = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, int> _conceptCompletion = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _exerciseDone = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, int> _stepOf = new Dictionary<string, int>();
+    private ContinueLink? _continueLesson, _continueConcept;
     private List<LessonIndexGroup> _indexGroups = new();
 
-    /// <summary>Selected level chip; null = "All".</summary>
-    private LessonLevel? _levelFilter;
+    // What the current search leaves visible.
+    private string _filter = string.Empty;
+    private bool _searching;
+    private List<(LessonIndexGroup Group, LessonIndexItem Item)> _hits = new();
+    private List<LessonModule> _modules = new();
+    private List<ConceptModule> _conceptModules = new();
+    private List<ConceptExercise> _exercises = new();
+    private List<Step> _steps = new();
+    private List<AsignaturaGroup> _asignaturas = new();
 
-    // Epoch counter guards LoadAsync against overlapping calls (language switch
-    // or Progress.OnChange firing mid-load). Each invocation captures its own
-    // epoch; if a later invocation bumped the counter, the older one drops its
-    // results instead of clobbering the fresh state — audit F-F-07 (2026-07-09),
-    // Learn.razor follow-up shipped 2026-07-12.
+    // A fragment (#pistas, #mod-…) is revealed once the catalog has drawn; until then its target does not exist.
+    private bool _revealPending = true;
+
+    // Epoch counter guards LoadAsync against overlapping calls (a language switch or a progress
+    // change firing mid-load): an older call drops its results instead of clobbering fresher ones.
     private int _loadEpoch;
 
-    private static readonly LessonLevel[] _allLevels = new[]
-    {
-        LessonLevel.Beginner, LessonLevel.Easy, LessonLevel.Intermediate,
-        LessonLevel.Advanced, LessonLevel.Expert
-    };
-
-    private void SetLevel(LessonLevel? l)
-    {
-        _levelFilter = (_levelFilter == l) ? null : l;
-        ApplyFilter();
-    }
-
-    private void SetGroupMode(GroupMode mode)
-    {
-        if (_groupMode == mode) return;
-        _groupMode = mode;
-        ApplyFilter();
-    }
+    private IReadOnlyList<KOption<LearnView>> ViewOptions =>
+    [
+        new(LearnView.Route, Traductor.T("LEARN_GROUPBY_ROUTE"), IconName.SignpostSplit, "learn-view-route"),
+        new(LearnView.Asignatura, Traductor.T("LEARN_GROUPBY_ASIGNATURA"), IconName.Mortarboard, "learn-view-asignatura"),
+    ];
 
     protected override async Task OnInitializedAsync()
     {
         Traductor.StaticOnLangChanged += OnLangOrProgressChanged;
         Progress.OnChange += OnLangOrProgressChanged;
-
+        ConceptProgress.OnChange += OnLangOrProgressChanged;
+        Nav.LocationChanged += OnLocationChanged;
         _lang = Traductor.Lang ?? "en";
         await LoadAsync();
     }
 
+    /// <summary>A «requires» link (/learn#mod-…) stays on this page: reveal its card once rendered.</summary>
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (!new Uri(e.Location).AbsolutePath.Equals("/learn", StringComparison.OrdinalIgnoreCase)) return;
+        _revealPending = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_revealPending || _loading) return;
+        _revealPending = false;
+        var fragment = new Uri(Nav.Uri).Fragment.TrimStart('#');
+        if (fragment.Length == 0) return;
+        if (await Js.TryInvokeAsync<bool>("kmilaUi.reveal", fragment) != true)
+            Log.LogInformation("[Learn] the link's fragment «#{Fragment}» names nothing on the catalog (maybe hidden by the search or the view); the page stays at the top", fragment);
+    }
+
     private async Task LoadAsync()
     {
-        var myEpoch = System.Threading.Interlocked.Increment(ref _loadEpoch);
+        var myEpoch = Interlocked.Increment(ref _loadEpoch);
         _loading = true;
 
         var manifest = await Catalog.GetManifestAsync();
+        var concepts = await Concepts.GetManifestAsync();
         if (myEpoch != _loadEpoch) return;
 
-        var totalLessons = manifest.Modules.Sum(m => m.Lessons.Count);
-        var totalDone = 0;
-        var moduleCompletion = new Dictionary<string, int>(manifest.Modules.Count);
+        var moduleCompletion = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in manifest.Modules)
         {
-            var done = await Progress.CompletedCountAsync(m.Id, m.Lessons.Select(l => l.Id));
+            moduleCompletion[m.Id] = await Progress.CompletedCountAsync(m.Id, m.Lessons.Select(l => l.Id));
             if (myEpoch != _loadEpoch) return;
-            moduleCompletion[m.Id] = done;
-            totalDone += done;
         }
-
-        // Resolve the "continue" banner target. If the stored pointer doesn't
-        // match a real lesson anymore (rename/removal), hide the banner
-        // gracefully instead of sending the user to a 404.
-        (string ModuleId, string LessonId)? continueTarget = null;
-        var continueLessonTitle = string.Empty;
-        var continueModuleTitle = string.Empty;
-        var last = await Progress.GetLastOpenedAsync();
-        if (myEpoch != _loadEpoch) return;
-        if (last is { } ptr)
+        var conceptCompletion = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in concepts.Modules)
         {
-            var pair = await Catalog.GetLessonAsync(ptr.ModuleId, ptr.LessonId);
+            conceptCompletion[m.Id] = await ConceptProgress.CompletedCountAsync(m.Id, m.Lessons.Select(l => l.Id));
             if (myEpoch != _loadEpoch) return;
-            if (pair is { } p)
-            {
-                continueTarget = (p.Module.Id, p.Lesson.Id);
-                continueLessonTitle = LessonCatalog.Localize(p.Lesson.Titles, _lang, p.Lesson.Id);
-                continueModuleTitle = LessonCatalog.Localize(p.Module.Titles, _lang, p.Module.Id);
-            }
+        }
+        // Exercise completion lives under the synthetic "exercises" module so it does not count as concept lessons.
+        var exerciseDone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ex in concepts.Modules.SelectMany(m => m.Exercises))
+        {
+            if (await ConceptProgress.IsCompletedAsync("exercises", ex.Id)) exerciseDone.Add(ex.Id);
+            if (myEpoch != _loadEpoch) return;
         }
 
-        // Atomic swap — no mid-load partial state is ever observable by render.
+        // «Continue» hides when the stored pointer no longer names a lesson (renamed or removed).
+        ContinueLink? continueLesson = null, continueConcept = null;
+        if (await Progress.GetLastOpenedAsync() is { } lastLesson
+            && await Catalog.GetLessonAsync(lastLesson.ModuleId, lastLesson.LessonId) is { } lp)
+            continueLesson = new($"/learn/{lp.Module.Id}/{lp.Lesson.Id}",
+                LessonCatalog.Localize(lp.Lesson.Titles, _lang, lp.Lesson.Id),
+                LessonCatalog.Localize(lp.Module.Titles, _lang, lp.Module.Id));
+        if (await ConceptProgress.GetLastOpenedAsync() is { } lastConcept
+            && await Concepts.GetConceptAsync(lastConcept.ModuleId, lastConcept.ConceptId) is { } cp)
+            continueConcept = new($"/concepts/{cp.Module.Id}/{cp.Concept.Id}",
+                ConceptCatalog.Localize(cp.Concept.Titles, _lang, cp.Concept.Id),
+                ConceptCatalog.Localize(cp.Module.Titles, _lang, cp.Module.Id));
+        if (myEpoch != _loadEpoch) return;
+
+        foreach (var problem in LearnMap.Check(manifest.Modules))
+            Log.LogWarning("[Learn] wwwroot/Learn/manifest.json: {Problem}; the map ignores that prerequisite", problem);
+
+        // Atomic swap: render never sees a half-loaded state.
         _manifest = manifest;
-        _totalLessons = totalLessons;
-        _totalDone = totalDone;
+        _concepts = concepts;
         _moduleCompletion = moduleCompletion;
-        _continueTarget = continueTarget;
-        _continueLessonTitle = continueLessonTitle;
-        _continueModuleTitle = continueModuleTitle;
-        _indexGroups = LessonIndexBuilder.ForLearn(manifest, _lang, Progress.IsCompletedCached);
+        _conceptCompletion = conceptCompletion;
+        _exerciseDone = exerciseDone;
+        _lessonsTotal = manifest.Modules.Sum(m => m.Lessons.Count);
+        _lessonsDone = moduleCompletion.Values.Sum();
+        _conceptsTotal = concepts.Modules.Sum(m => m.Lessons.Count);
+        _conceptsDone = conceptCompletion.Values.Sum();
+        _stepOf = LearnMap.StepsOf(manifest.Modules);
+        _continueLesson = continueLesson;
+        _continueConcept = continueConcept;
+        _indexGroups =
+        [
+            .. LessonIndexBuilder.ForLearn(manifest, _lang, Progress.IsCompletedCached),
+            .. LessonIndexBuilder.ForConcepts(concepts, _lang, ConceptProgress.IsCompletedCached),
+        ];
         ApplyFilter();
         _loading = false;
     }
 
     private void OnLangOrProgressChanged()
     {
-        _lang = Traductor.Lang ?? "en";
         InvokeAsync(async () =>
         {
+            _lang = Traductor.Lang ?? "en";
             await LoadAsync();
             StateHasChanged();
         });
@@ -406,94 +416,118 @@
         ApplyFilter();
     }
 
+    private void ClearFilter()
+    {
+        _filter = string.Empty;
+        ApplyFilter();
+    }
+
+    private void SetView(LearnView view)
+    {
+        _view = view;
+        ApplyFilter();
+    }
+
     /// <summary>
-    /// Re-derives <see cref="_grouped"/> from <see cref="_manifest"/> applying
-    /// the current search <see cref="_filter"/>. Empty filter = show every
-    /// module. Non-empty filter keeps a module if its own title/summary
-    /// matches, or if any of its lessons' titles/summaries match.
+    /// Re-derives what is visible from the current search: a module or track stays when its own
+    /// title or summary matches, or any of its lessons' does; an exercise when its title or summary does.
     /// </summary>
     private void ApplyFilter()
     {
-        var needle = _filter?.Trim();
-        bool Match(string haystack) =>
-            !string.IsNullOrEmpty(haystack) &&
-            LessonIndexBuilder.Fold(haystack).Contains(LessonIndexBuilder.Fold(needle), StringComparison.Ordinal);
+        var needle = LessonIndexBuilder.Fold(_filter.Trim());
+        _searching = needle.Length > 0;
+        bool Match(Dictionary<string, string> texts, string fallback) =>
+            !_searching || LessonIndexBuilder.Fold(LessonCatalog.Localize(texts, _lang, fallback)).Contains(needle, StringComparison.Ordinal);
 
-        bool ModuleMatches(LessonModule m)
-        {
-            if (string.IsNullOrEmpty(needle)) return true;
-            if (Match(LessonCatalog.Localize(m.Titles, _lang, m.Id))) return true;
-            if (Match(LessonCatalog.Localize(m.Summaries, _lang, string.Empty))) return true;
-            return m.Lessons.Any(l =>
-                Match(LessonCatalog.Localize(l.Titles, _lang, l.Id)) ||
-                Match(LessonCatalog.Localize(l.Summaries, _lang, string.Empty)));
-        }
-
-        // Difficulty filter applies only in difficulty mode. In asignatura mode
-        // the level dimension is hidden, so its filter is ignored (the stored
-        // value is kept, so switching back to difficulty restores the filter).
-        var applyLevel = _groupMode == GroupMode.Difficulty && _levelFilter.HasValue;
-        var modules = _manifest.Modules
-            .Where(m => !applyLevel || m.Level == _levelFilter!.Value)
-            .Where(ModuleMatches)
+        _modules = _manifest.Modules
+            .Where(m => Match(m.Titles, m.Id) || Match(m.Summaries, string.Empty)
+                        || m.Lessons.Any(l => Match(l.Titles, l.Id) || Match(l.Summaries, string.Empty)))
             .ToList();
-
-        _tracks = _groupMode == GroupMode.Asignatura
-            ? BuildAsignaturaTracks(modules)
-            : BuildDifficultyTracks(modules);
-    }
-
-    /// <summary>Original grouping: one track per difficulty level, Beginner→Expert.</summary>
-    private List<TrackVM> BuildDifficultyTracks(List<LessonModule> modules) =>
-        modules
-            .OrderBy(m => (int)m.Level)
-            .ThenBy(m => m.Order)
-            .GroupBy(m => m.Level)
-            .Select(g => new TrackVM
-            {
-                Key = g.Key.ToString(),
-                Eyebrow = $"{FormatTrackOrdinal(g.Key)} · {LevelLabel(g.Key)}",
-                Title = TrackTitle(g.Key),
-                Blurb = TrackBlurb(g.Key),
-                SubGroups = new() { new SubGroup { Modules = g.OrderBy(m => m.Order).ToList() } }
-            })
+        _conceptModules = _concepts.Modules
+            .OrderBy(m => m.Order)
+            .Where(m => Match(m.Titles, m.Id) || Match(m.Summaries, string.Empty)
+                        || m.Lessons.Any(l => Match(l.Titles, l.Id) || Match(l.Summaries, string.Empty)))
             .ToList();
+        _exercises = _concepts.Modules
+            .OrderBy(m => m.Order)
+            .SelectMany(m => m.Exercises)
+            .Where(ex => Match(ex.Titles, ex.Id) || Match(ex.Summaries, string.Empty))
+            .ToList();
+        _hits = _searching ? LessonIndexBuilder.Search(_indexGroups, _filter) : new();
 
-    /// <summary>
-    /// ESCOM grouping: one track per asignatura (curriculum order), each
-    /// sub-grouped by bimestre. Modules with no asignatura fall into a
-    /// catch-all track at the end.
-    /// </summary>
-    private List<TrackVM> BuildAsignaturaTracks(List<LessonModule> modules) =>
-        modules
+        _steps = _modules
+            .GroupBy(m => _stepOf.TryGetValue(m.Id, out var s) ? s : 1)
+            .OrderBy(g => g.Key)
+            .Select(g => new Step(g.Key, g.OrderBy(m => m.Order).ToList()))
+            .ToList();
+        _asignaturas = _modules
             .GroupBy(m => m.Asignatura ?? string.Empty)
             .OrderBy(g => Curriculum.OrderOf(g.Key))
-            .Select((g, i) => new TrackVM
-            {
-                Key = string.IsNullOrEmpty(g.Key) ? "other" : g.Key,
-                Eyebrow = $"{(i + 1):D2} · {AsignaturaLabel(g.Key)}",
-                Title = AsignaturaLabel(g.Key),
-                Blurb = string.Empty,
-                SubGroups = g
-                    .GroupBy(m => m.Bimestre)
-                    .OrderBy(bg => bg.Key)
-                    .Select(bg => new SubGroup
-                    {
-                        Label = bg.Key > 0
-                            ? string.Format(Traductor.T("LEARN_BIMESTRE_LABEL"), bg.Key)
-                            : null,
-                        Modules = bg.OrderBy(m => m.Order).ToList()
-                    })
-                    .ToList()
-            })
+            .Select(g => new AsignaturaGroup(
+                string.IsNullOrEmpty(g.Key) ? "other" : g.Key,
+                Traductor.T(Curriculum.LabelKey(g.Key)),
+                g.GroupBy(m => m.Bimestre)
+                 .OrderBy(u => u.Key)
+                 .Select(u => new Unit(u.Key > 0 ? Traductor.T("LEARN_BIMESTRE_LABEL", u.Key) : null, u.OrderBy(m => m.Order).ToList()))
+                 .ToList()))
+            .ToList();
+    }
+
+    private RenderFragment ModuleCard(LessonModule m) => __builder =>
+    {
+        var total = m.Lessons.Count;
+        var done = _moduleCompletion.GetValueOrDefault(m.Id);
+        var requires = Requirements(m);
+        <LearnCard Href="@ModuleHref(m)"
+                   Title="@LessonCatalog.Localize(m.Titles, _lang, m.Id)"
+                   Summary="@LessonCatalog.Localize(m.Summaries, _lang, string.Empty)"
+                   Glyph="@ResolveIcon(m.Icon, IconName.BookFill)"
+                   Variant="@(_view == LearnView.Asignatura ? Curriculum.ColorVariant(m.Asignatura) : LevelVariant(m.Level))"
+                   Tag="@LevelLabel(m.Level)" TagClass="@m.Level.ToString().ToLowerInvariant()"
+                   CountLabel="@CountLabel(total, "LEARN_LESSONS_ONE", "LEARN_LESSONS_MANY")"
+                   Done="done" Total="total"
+                   State="LearnMap.StateOf(done, total, requires.All(r => r.Met))"
+                   Requires="requires"
+                   AnchorId="@LearnMap.AnchorOf(m.Id)"
+                   TestId="@($"learn-card-{m.Id}")" />
+    };
+
+    private RenderFragment Meter(string label, int done, int total) => __builder =>
+    {
+        var fraction = total == 0 ? 0 : (double)done / total;
+        <div class="learn-meter">
+            <span class="learn-meter__label">@label</span>
+            <span class="learn-meter__count" dir="ltr">@done / @total</span>
+            <span class="learn-meter__bar" style="--p: @fraction.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" aria-hidden="true"><span></span></span>
+        </div>
+    };
+
+    /// <summary>The modules <paramref name="m"/> builds on, as cards on this page; unknown ids are left out (logged by LoadAsync).</summary>
+    private List<LearnRequirement> Requirements(LessonModule m) =>
+        m.Requires
+            .Select(id => _manifest.Modules.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)))
+            .Where(r => r is not null && r.Id != m.Id)
+            .Select(r => new LearnRequirement(r!.Id, LessonCatalog.Localize(r.Titles, _lang, r.Id),
+                                              r.Lessons.Count > 0 && _moduleCompletion.GetValueOrDefault(r.Id) >= r.Lessons.Count))
             .ToList();
 
-    /// <summary>Maps a manifest icon name to a concrete <see cref="IconName"/>.</summary>
-    private IconName ResolveIcon(string name)
+    /// <summary>The first lesson not done yet, or the first one when all are (or none is).</summary>
+    private string ModuleHref(LessonModule m)
     {
-        if (Enum.TryParse<IconName>(name, out var icon)) return icon;
-        return IconName.BookFill;
+        var next = m.Lessons.FirstOrDefault(l => !Progress.IsCompletedCached(m.Id, l.Id)) ?? m.Lessons.FirstOrDefault();
+        return next is null ? "/learn" : $"/learn/{m.Id}/{next.Id}";
     }
+
+    private string ConceptHref(ConceptModule m)
+    {
+        var next = m.Lessons.FirstOrDefault(l => !ConceptProgress.IsCompletedCached(m.Id, l.Id)) ?? m.Lessons.FirstOrDefault();
+        return next is null ? "/learn#pistas" : $"/concepts/{m.Id}/{next.Id}";
+    }
+
+    private string CountLabel(int total, string one, string many) => $"{total} {Traductor.T(total == 1 ? one : many)}";
+
+    private static IconName ResolveIcon(string name, IconName fallback) =>
+        Enum.TryParse<IconName>(name, out var icon) ? icon : fallback;
 
     private string LevelLabel(LessonLevel l) => l switch
     {
@@ -505,9 +539,7 @@
         _                        => l.ToString()
     };
 
-    private string LevelClass(LessonLevel l) => l.ToString().ToLowerInvariant();
-
-    private string IconVariant(LessonLevel l) => l switch
+    private static string LevelVariant(LessonLevel l) => l switch
     {
         LessonLevel.Beginner     => "success",
         LessonLevel.Easy         => "primary",
@@ -517,38 +549,11 @@
         _                        => "primary"
     };
 
-    private string AsignaturaLabel(string asignatura) => Traductor.T(Curriculum.LabelKey(asignatura));
-
-    /// <summary>Card icon color: by difficulty level, or by asignatura in that mode.</summary>
-    private string CardVariant(LessonModule m) => _groupMode == GroupMode.Asignatura
-        ? Curriculum.ColorVariant(m.Asignatura)
-        : IconVariant(m.Level);
-
-    private string FormatTrackOrdinal(LessonLevel l) => ((int)l + 1).ToString("D2");
-
-    private string TrackTitle(LessonLevel l) => l switch
-    {
-        LessonLevel.Beginner     => Traductor.T("LEARN_TRACK_BEGINNER_TITLE"),
-        LessonLevel.Easy         => Traductor.T("LEARN_TRACK_EASY_TITLE"),
-        LessonLevel.Intermediate => Traductor.T("LEARN_TRACK_INTERMEDIATE_TITLE"),
-        LessonLevel.Advanced     => Traductor.T("LEARN_TRACK_ADVANCED_TITLE"),
-        LessonLevel.Expert       => Traductor.T("LEARN_TRACK_EXPERT_TITLE"),
-        _                        => l.ToString()
-    };
-
-    private string TrackBlurb(LessonLevel l) => l switch
-    {
-        LessonLevel.Beginner     => Traductor.T("LEARN_TRACK_BEGINNER_BLURB"),
-        LessonLevel.Easy         => Traductor.T("LEARN_TRACK_EASY_BLURB"),
-        LessonLevel.Intermediate => Traductor.T("LEARN_TRACK_INTERMEDIATE_BLURB"),
-        LessonLevel.Advanced     => Traductor.T("LEARN_TRACK_ADVANCED_BLURB"),
-        LessonLevel.Expert       => Traductor.T("LEARN_TRACK_EXPERT_BLURB"),
-        _                        => string.Empty
-    };
-
     public void Dispose()
     {
         Traductor.StaticOnLangChanged -= OnLangOrProgressChanged;
         Progress.OnChange -= OnLangOrProgressChanged;
+        ConceptProgress.OnChange -= OnLangOrProgressChanged;
+        Nav.LocationChanged -= OnLocationChanged;
     }
 }

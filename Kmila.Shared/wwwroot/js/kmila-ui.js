@@ -349,9 +349,48 @@
         apply: function (mode) { document.documentElement.setAttribute("data-mode", mode === "advanced" ? "advanced" : "simple"); }
     };
 
+    // 4a) Modo lectura de las lecciones (UI1-G): columna centrada en vez de todo el ancho.
+    ui.reading = {
+        apply: function (on) { document.documentElement.setAttribute("data-reading", on ? "on" : "off"); }
+    };
+
     // 4b) Media queries
     /** Si la media query se cumple ahora: el código C# usa los mismos cortes que el CSS. */
     ui.matches = function (query) { return !!(window.matchMedia && window.matchMedia(query).matches); };
+
+    /**
+     * Lleva a la vista el elemento con ese id (el destino de un enlace #fragmento: Blazor navega
+     * con pushState, que no activa :target, y el destino puede no existir aún al navegar), le da
+     * el foco sin volver a desplazar y lo marca un momento con .is-revealed.
+     * Devuelve false si no hay tal elemento, para que C# lo registre.
+     */
+    ui.reveal = function (id) {
+        var el = id ? document.getElementById(id) : null;
+        if (!el) return false;
+        var still = ui.matches("(prefers-reduced-motion: reduce)");
+        el.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+        if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+        el.focus({ preventScroll: true });
+        el.classList.add("is-revealed");
+        clearTimeout(el._kmilaReveal);
+        el._kmilaReveal = setTimeout(function () { el.classList.remove("is-revealed"); }, 2400);
+        return true;
+    };
+
+    /*
+     * Un enlace a un #fragmento de la misma página (<a href="/learn#mod-x" data-reveal="mod-x">):
+     * Blazor guarda la dirección y salta al destino sin avisar a C# (LocationChanged no se dispara
+     * en la misma página), así que el resaltado y el foco los pone este delegado, después del salto.
+     */
+    document.addEventListener("click", function (e) {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        var a = e.target && e.target.closest ? e.target.closest("a[data-reveal]") : null;
+        if (!a) return;
+        var id = a.getAttribute("data-reveal");
+        setTimeout(function () {
+            if (!ui.reveal(id)) console.warn("[kmila-ui] the link «" + a.getAttribute("href") + "» names #" + id + ", which is not on the page (hidden by a search or a view?)");
+        }, 0);
+    });
 
     /** El alto que el CSS le dio a un elemento (p. ej. una sonda con un token en rem); 0 si no hay elemento. */
     ui.blockSize = function (el) { return el && el.getBoundingClientRect ? el.getBoundingClientRect().height : 0; };
