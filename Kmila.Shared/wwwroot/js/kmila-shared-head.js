@@ -775,7 +775,7 @@
     //
     // Priority order for "close the topmost open thing":
     //   1. Any visible modal (BlazorBootstrap `.modal.show` OR custom
-    //      `.kviz-wiring-modal` / `.examples-gallery-modal` etc.):
+    //      `.examples-gallery-modal` etc.):
     //      click its close/done button if we can find one; else dispatch
     //      Escape at the modal so any component listening closes.
     //   2. Any `<details open>` popover in the top bar / profile menu.
@@ -801,10 +801,10 @@
         // BB Modal wraps content in `.modal.show` (or `.modal.fade.show`).
         var bb = document.querySelector(".modal.show, .modal.fade.show");
         if (_kmilaModalTakesSpace(bb)) return bb;
-        // Custom modals — VisualWiringModal + ExamplesGallery — mount their
+        // Custom modals — ExamplesGallery and the template picker — mount their
         // .modal element only while open, so any visible one qualifies.
         var custom = document.querySelector(
-            ".kviz-wiring-modal, .examples-gallery-modal, .kmila-template-modal"
+            ".examples-gallery-modal, .kmila-template-modal"
         );
         if (_kmilaModalTakesSpace(custom)) return custom;
         return null;

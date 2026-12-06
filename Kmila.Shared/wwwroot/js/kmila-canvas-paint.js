@@ -468,7 +468,7 @@
     /* ── Wires + helpers ────────────────────────────────────────────── */
 
     function paintWires(ctx, root, rootRect, theme) {
-        const svg = root.querySelector('.visual-page__wires');
+        const svg = root.querySelector('.vis-wires');
         if (!svg) return;
         const svgRect = svg.getBoundingClientRect();
         const dx = svgRect.left - rootRect.left;
