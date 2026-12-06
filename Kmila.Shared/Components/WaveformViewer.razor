@@ -655,10 +655,11 @@ else if (Data != null && Data.Signals.Count > 0)
     // when sizing the windowed SVG). Persisted per-user in localStorage —
     // the Server DB is one shared file, so per-user prefs live client-side.
     // Until the user drags the column, its width follows the screen (read on the first render):
-    // the direction chip, the name, the value and the row's buttons need ~200 px; on a phone
-    // the row's buttons show only on the selected row (editor.css, below 48em), so the column
-    // narrows and the trace keeps more room.
-    private const int DefaultLabelWidthPx = 200;
+    // the direction chip, the name, the bus width, the value and the row's buttons; 300 px leave
+    // a hierarchical name such as dut_contador_mux readable (UI1-D3: at 200 px it was cut to
+    // «d…»). On a phone the row's buttons show only on the selected row (editor.css, below
+    // 48em), so the column narrows and the trace keeps more room.
+    private const int DefaultLabelWidthPx = 300;
     private const int PhoneLabelWidthPx = 136;
     private const string PhoneQuery = "(max-width: 47.99em)";
     private const int MinLabelWidthPx = 96;
