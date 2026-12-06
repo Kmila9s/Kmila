@@ -398,8 +398,14 @@
         const pad = 8;
         ctx.fillStyle = on ? '#1a3d1a' : '#0a2510';
         roundRect(ctx, pad, pad, box.w - pad * 2, box.h - pad * 2, 3); ctx.fill();
-        // Rows of characters — read from .kviz-lcd__row containers
-        const rows = el.querySelectorAll('.kviz-lcd__row');
+        // Rows of characters — the screen is a grid of .kviz-lcd__cell, data-cols per row.
+        // (The dot-matrix panel mode has no screen: only the glass is painted.)
+        const screen = el.querySelector('.kviz-lcd__screen');
+        if (!screen) return;
+        const cols = parseInt(screen.dataset.cols, 10) || 1;
+        const cells = [...screen.querySelectorAll('.kviz-lcd__cell')].map(c => c.textContent || ' ');
+        const rows = [];
+        for (let i = 0; i < cells.length; i += cols) rows.push(cells.slice(i, i + cols).join(''));
         if (!rows.length) return;
         const rowH = (box.h - pad * 2) / rows.length;
         ctx.font = 'bold ' + Math.round(rowH * 0.6) + 'px monospace';
@@ -407,7 +413,7 @@
         ctx.textAlign = 'start';
         ctx.fillStyle = on ? '#7ee787' : 'rgba(255,255,255,0.25)';
         rows.forEach((row, i) => {
-            const text = (row.textContent || '').replace(/\s+/g, ' ').trim();
+            const text = row.trimEnd(); // keep the columns: the font is monospace
             ctx.fillText(text, pad + 6, pad + rowH * i + rowH / 2);
         });
     }

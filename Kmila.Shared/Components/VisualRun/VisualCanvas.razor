@@ -211,7 +211,7 @@
         // OK — worst case the delta is off by one frame at wrong scale.
         try
         {
-            var s = await JS.InvokeAsync<double>("kmilaGetTransformScale", ".visual-page__canvas-wrap");
+            var s = await JS.InvokeAsync<double>("kmilaGetTransformScale", ".vis-canvas");
             if (s > 0.01) _dragScale = s;
         }
         catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaGetTransformScale")) { /* JS unavailable in prerender/tests — fall back to 1.0 (already set). */ }
