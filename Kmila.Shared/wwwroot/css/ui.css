@@ -36,9 +36,19 @@
 }
 .k-badge.is-warn { background: var(--warn-bg); color: var(--warn); }
 .k-badge.is-err { background: var(--err-bg); color: var(--err); }
+/* Text only screen readers hear (never on something focusable). It sits at its containing block's
+   corner, not at its place in the flow: in the shell's scroller, with no positioned ancestor, that
+   place would stretch the document and let the window scroll into a blank area under a long page. */
 .k-sr-only {
-    position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px;
-    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px;
+    padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+/* Words a phone has no room for: screen readers still read them; from 48em on they show. */
+@media (max-width: 47.99em) {
+    .k-sr-only-narrow {
+        position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px;
+        padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+    }
 }
 .k-anchor { display: contents; }
 
@@ -214,6 +224,8 @@
 .k-seg--underline .k-seg__opt { border-radius: 0; padding: 0 0.6875rem; border-block-end: 0.125rem solid transparent; min-block-size: 2.25rem; }
 .k-seg--underline .k-seg__opt[aria-selected="true"] { background: transparent; border-block-end-color: var(--kmila-accent); }
 .k-seg--fill { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+/* Choices that may not fit a phone (filters, Ajustes): they wrap, every one stays in sight. */
+.k-seg--wrap { flex-wrap: wrap; max-inline-size: 100%; }
 
 /* ---------- KSwitch ---------- */
 .k-switch {

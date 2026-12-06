@@ -98,7 +98,7 @@
 
                 @if (_selected is { } sel)
                 {
-                    <article class="home-preview" aria-live="polite" data-testid="home-preview">
+                    <section class="home-preview" aria-live="polite" data-testid="home-preview">
                         <h2 class="home-preview__name">@sel.Name</h2>
                         @if (!string.IsNullOrWhiteSpace(sel.Description))
                         {
@@ -110,7 +110,7 @@
                                 <Icon Name="IconName.BoxArrowUpRight" /> <span>@Traductor.T("HOME_OPEN_PROJECT")</span>
                             </a>
                         </div>
-                    </article>
+                    </section>
                 }
             </div>
             <LearnContinue Class="home-learn" />
@@ -119,7 +119,7 @@
         {
             var last = _projects[0];
             <div class="home-simple">
-                <article class="home-continue" data-testid="home-continue">
+                <section class="home-continue" data-testid="home-continue">
                     <small class="home-continue__eyebrow">@Traductor.T("HOME_CONTINUE_EYEBROW")</small>
                     <h2 class="home-continue__name"><a href="@($"/editor/{last.Id}")">@last.Name</a></h2>
                     @if (!string.IsNullOrWhiteSpace(last.Description))
@@ -130,7 +130,7 @@
                     <a href="@($"/editor/{last.Id}")" class="kmila-btn kmila-btn--accent home-continue__open" data-testid="home-continue-open">
                         <Icon Name="IconName.BoxArrowUpRight" /> <span>@Traductor.T("HOME_OPEN_PROJECT")</span>
                     </a>
-                </article>
+                </section>
                 <LearnContinue Class="home-learn" />
             </div>
 
