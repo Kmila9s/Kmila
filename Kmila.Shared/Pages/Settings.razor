@@ -20,6 +20,7 @@
 @inject Kmila.Shared.Services.ReplayState Replay
 @inject SelectedFPGA SelectedFPGA
 @inject Kmila.Shared.Services.Ui.FpgaChoice Fpgas
+@inject Kmila.Shared.Services.Ui.UserPreferences Prefs
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject UiModeState ModeState
 @implements IDisposable
@@ -90,23 +91,18 @@
                     </div>
                 </div>
 
-                @* Welcome tour controls — wipes every kmila.tutorialSeen.* flag
-                   so per-route tours fire again next time the user visits each
-                   view. Useful both for replay and for QA. *@
+                @* Hints (KHint) that were closed come back where they were. *@
                 <div class="settings-row">
                     <div class="settings-row__label">
-                        <strong>@Traductor.T("SETTINGS_TUTORIAL_TITLE")</strong>
-                        <small>@Traductor.T("SETTINGS_TUTORIAL_HINT")</small>
+                        <strong>@Traductor.T("SETTINGS_HINTS_TITLE")</strong>
+                        <small>@Traductor.T("SETTINGS_HINTS_HINT")</small>
                     </div>
                     <div class="settings-row__control">
-                        <KmilaTooltip TextKey="SETTINGS_TUTORIAL_REPLAY_TIP">
-                            <button type="button"
-                                    class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                    @onclick="ResetTutorialsAsync">
-                                <Icon Name="IconName.ArrowCounterclockwise" />
-                                <span>@Traductor.T("SETTINGS_TUTORIAL_REPLAY")</span>
-                            </button>
-                        </KmilaTooltip>
+                        <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
+                                @onclick="ResetHintsAsync" data-testid="settings-hints-reset">
+                            <Icon Name="IconName.ArrowCounterclockwise" />
+                            <span>@Traductor.T("SETTINGS_HINTS_RESET")</span>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -163,7 +159,7 @@
         </section>
 
         @* --- Simulation --- *@
-        <section class="settings-card" data-tour="settings-simulation">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.CpuFill" />
@@ -1642,7 +1638,8 @@
         var code = System.IO.Path.GetFileNameWithoutExtension(saved);
         var display = UserAssetStore.ReadLanguageDisplayName(saved);
         Traductor.AddUserLanguage(display, code);
-        ToastService.Success(Traductor.T("SETTINGS_LANG_IMPORTED"), Traductor.T("COMMON_MESSAGE"));
+        ToastService.Success(Traductor.T("SETTINGS_LANG_IMPORTED_FMT",
+            Traductor.Place("NAV_SETTINGS", "SETTINGS_APPEARANCE_TITLE", "SETTINGS_LANGUAGE")), Traductor.T("COMMON_MESSAGE"));
     }
 
     private async Task DeleteFpga(string name)
@@ -1938,24 +1935,18 @@
     }
 
     /// <summary>
-    /// Clears every <c>kmila.tutorialSeen.*</c> flag in localStorage so the
-    /// per-route welcome tours fire again on subsequent visits. Fires a
-    /// toast on success; silent fallback if the JS engine is unreachable.
+    /// Shows every closed hint again and says how many; when this device's storage cannot be
+    /// reached it says so (SafeJs logged the reason).
     /// </summary>
-    private async Task ResetTutorialsAsync()
+    private async Task ResetHintsAsync()
     {
-        try
-        {
-            await JS.InvokeVoidAsync("kmilaTutorial.reset");
-            ToastService.Notify(Message(
-                Traductor.T("COMMON_MESSAGE"),
-                Traductor.T("SETTINGS_TUTORIAL_RESET_DONE"),
-                ToastType.Info));
-        }
-        catch (Exception ex)
-        {
-            ToastService.Failure(Traductor.T("ERR_OP_RESET_TUTORIALS"), ex);
-        }
+        var count = await Prefs.ResetHintsAsync();
+        if (count is null)
+            ToastService.Show(KmilaToastLevel.Danger, Traductor.T("SETTINGS_HINTS_RESET_FAILED"), Traductor.T("SETTINGS_HINTS_TITLE"));
+        else
+            ToastService.Show(KmilaToastLevel.Info,
+                count == 0 ? Traductor.T("SETTINGS_HINTS_NONE") : Traductor.T("SETTINGS_HINTS_RESET_DONE_FMT", count),
+                Traductor.T("SETTINGS_HINTS_TITLE"));
     }
 
     /// <summary>A board was picked in the FPGA row's picker: re-render to show it.</summary>

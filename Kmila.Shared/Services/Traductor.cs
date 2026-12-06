@@ -324,6 +324,14 @@ public class Traductor : IDisposable
     public string T(string key, params object[] args) => GetTraduction(key, args);
 
     /// <summary>
+    /// Where something is in the app, in the UI's own words («Ajustes › Simulación»): a message
+    /// that sends the person somewhere takes this as a parameter, so it never names a section
+    /// that was renamed or moved.
+    /// </summary>
+    /// <param name="keys">The keys of each step, outermost first (e.g. NAV_SETTINGS, SETTINGS_SIMULATION_TITLE).</param>
+    public string Place(params string[] keys) => string.Join(" › ", keys.Select(GetTraduction));
+
+    /// <summary>
     /// Initializes the translation service and loads the saved language preference.
     /// Should be called during application startup.
     /// </summary>

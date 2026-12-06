@@ -3,7 +3,7 @@
     page. Each page brings its own bar; TopBar, Breadcrumbs and the footer are gone.
     Kept from MainLayout: dir/lang for Arabic (RTL), the spinner until the translations are
     loaded (children never show raw keys), the toast host, the satisfaction prompt, the
-    unhandled-error bar and the per-route tours (until UI1-I replaces them with KHint).
+    unhandled-error bar. The route tours are gone: pages teach in place with KHint (UI1-I).
     After the first render it starts the theme (ThemeState), the Simple/Advanced mode
     (UiModeState) and the waveform style (WaveStyleState); at start it restores the target FPGA (FpgaChoice), which ProfileMenu did.
 *@
@@ -13,7 +13,6 @@
 @* Eagerly construct the auto-error-reporter so its AppLogStore subscription is live for the
    lifetime of the layout; DI instantiates it once per circuit / app session. *@
 @inject AutoErrorReporter AutoErrorReporter
-@inject Microsoft.Extensions.Logging.ILogger<AppShell> Logger
 @* Same pattern for the simulation coordinator: its constructor wires ProgramBuilder's
    progress and end events into Sim, and that bridge has to stay live whether or not the
    Editor is mounted (the rail's run indicator and the project cards depend on it). *@
@@ -91,8 +90,8 @@ else
     {
         if (_isLoading) return;
 
-        // First render after the loading spinner clears: theme, mode and waveform style (they
-        // need JS), then the per-route tour.
+        // First render after the loading spinner clears: theme, mode, waveform style and reading
+        // mode (they need JS).
         if (!_layoutReady)
         {
             _layoutReady = true;
@@ -101,132 +100,24 @@ else
             await WaveStyle.InitializeAsync();
             await Reading.InitializeAsync();
             NavigationManager.LocationChanged += OnRouteChanged;
-            await TryFireTourForCurrentRouteAsync();
         }
     }
 
-    /// <summary>
-    /// Per-route welcome tour. Fires the first time a user lands on each
-    /// major view (Home, Projects, Editor, Learn, Concepts, Practice,
-    /// Settings). Steps come from <see cref="TourCatalog"/>; the JS engine
-    /// owns the localStorage flag per tour, sets it on Skip/Finish, and
-    /// polls for the first step's DOM target up to ~1.5 s so we don't fire
-    /// before the page has hydrated.
-    /// </summary>
     private bool _layoutReady;
-    private string? _lastTourRoute;
-
-    private async void OnRouteChanged(object? sender,
-        Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
-    {
-        try { await TryFireTourForCurrentRouteAsync(); }
-        catch (Exception ex)
-        {
-            // The tour is optional: the page works without it.
-            Logger.LogWarning(ex, "[Tour] the tour for {Route} could not start: {Reason}", NavigationManager.Uri, ex.Message);
-        }
-
-        // Occasional satisfaction-survey invite. Low per-navigation probability
-        // on top of the component's own 24h rate-limit + dismiss/answered flags,
-        // so it stays rare and never nags. Non-blocking corner card.
-        // TryShowAsync only reads and writes settings, which log their own failure and never throw.
-        if (_satisfactionPrompt != null)
-            await _satisfactionPrompt.TryShowAsync(0.12);
-    }
-
     private SatisfactionPrompt? _satisfactionPrompt;
 
     /// <summary>
-    /// Resolves the current path to a <see cref="RouteTour"/>, checks the
-    /// JS-side seen flag, and fires <c>kmilaTutorial.startWhenReady</c> if
-    /// the user hasn't seen it. Bails out fast for routes with no tour
-    /// authored (e.g. /logs, /privacy, sub-routes that share the editor
-    /// tour).
+    /// An occasional satisfaction-survey invite on navigation: a low per-navigation probability on
+    /// top of the component's own 24 h rate limit and dismiss/answered flags, so it stays rare and
+    /// never nags. TryShowAsync only reads and writes settings, which log their own failure and
+    /// never throw.
     /// </summary>
-    private async Task TryFireTourForCurrentRouteAsync()
+    private async void OnRouteChanged(object? sender,
+        Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
-        var path = new Uri(NavigationManager.Uri).AbsolutePath;
-        if (string.Equals(path, _lastTourRoute, StringComparison.OrdinalIgnoreCase))
-            return; // avoid double-firing on same-route re-renders
-        _lastTourRoute = path;
-
-        var tour = TourCatalog.GetForRoute(path, Traductor.T);
-        if (tour == null) return;
-
-        try
-        {
-            var normalized = path.TrimEnd('/');
-            if (normalized.Length == 0) normalized = "/";
-            var isHome = normalized == "/";
-
-            var routeSeen   = await JS.InvokeAsync<bool>("kmilaTutorial.hasSeen", tour.StorageKey);
-            var welcomeSeen = await JS.InvokeAsync<bool>("kmilaTutorial.hasSeen", TourCatalog.WelcomeStorageKey);
-
-            // First-run orientation. A user who opens the app directly on a
-            // non-Home route (e.g. a shared /editor/... link) still gets a
-            // one-time "Welcome to Kmila" card, prepended to that view's tour so
-            // it flows straight into the view walkthrough. On Home the Home tour
-            // already opens with the welcome, so we just record it as delivered.
-            IReadOnlyList<TourStep> steps = tour.Steps;
-            if (!welcomeSeen)
-            {
-                if (isHome)
-                {
-                    await MarkTourSeenAsync(TourCatalog.WelcomeStorageKey);
-                }
-                else if (!routeSeen)
-                {
-                    var welcome = TourCatalog.Welcome(Traductor.T).Steps;
-                    var combined = new List<TourStep>(welcome.Count + tour.Steps.Count);
-                    combined.AddRange(welcome);
-                    combined.AddRange(tour.Steps);
-                    steps = combined;
-                    await MarkTourSeenAsync(TourCatalog.WelcomeStorageKey);
-                }
-            }
-
-            if (routeSeen) return; // this view has already introduced itself
-
-            // Brief delay so the route's components have a moment to mount
-            // before the engine starts polling for the first selector. The
-            // engine's own startWhenReady retries for ~1.5 s on top of this.
-            await Task.Delay(200);
-
-            var stepsPayload = new object[steps.Count];
-            for (int i = 0; i < steps.Count; i++)
-            {
-                var s = steps[i];
-                stepsPayload[i] = new { target = s.Target, title = s.Title, body = s.Body };
-            }
-
-            var labels = new
-            {
-                next    = Traductor.T("TUTORIAL_NEXT"),
-                back    = Traductor.T("TUTORIAL_BACK"),
-                skip    = Traductor.T("TUTORIAL_SKIP"),
-                finish  = Traductor.T("TUTORIAL_FINISH"),
-                stepOf  = Traductor.T("TUTORIAL_STEP_OF"),
-                disable = Traductor.T("TUTORIAL_DISABLE"),
-            };
-            var options = new { storageKey = tour.StorageKey };
-
-            await JS.InvokeVoidAsync("kmilaTutorial.startWhenReady",
-                stepsPayload, labels, options);
-        }
-        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaTutorial.hasSeen"))
-        {
-            // Tour engine not loaded, JS interop blocked, etc. Silent.
-        }
+        if (_satisfactionPrompt != null)
+            await _satisfactionPrompt.TryShowAsync(0.12);
     }
-
-    /// <summary>Records a tour's per-route flag as seen without opening it —
-    /// used to mark the one-time welcome delivered. Mirrors the localStorage key
-    /// the JS engine owns; silent if storage is unavailable.</summary>
-    private async Task MarkTourSeenAsync(string storageKey)
-    {
-        await SafeJs.TryInvokeVoidAsync("localStorage.setItem", storageKey, "1");
-    }
-
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
 

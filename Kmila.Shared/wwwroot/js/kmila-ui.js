@@ -433,10 +433,29 @@
     // ------------------------------------------------------------------
     // 5) Preferencias
     // ------------------------------------------------------------------
+    // Las claves que empiezan con prefix (se juntan antes de borrar: borrar mueve los índices).
+    function keysStartingWith(prefix) {
+        var found = [];
+        for (var i = 0; i < localStorage.length; i++) {
+            var k = localStorage.key(i);
+            if (k && k.indexOf(prefix) === 0) found.push(k);
+        }
+        return found;
+    }
+
     ui.prefs = {
-        removeRetired: function (keys) {
-            try { (keys || []).forEach(function (k) { localStorage.removeItem(k); }); }
+        removeRetired: function (keys, prefixes) {
+            try {
+                (keys || []).forEach(function (k) { localStorage.removeItem(k); });
+                (prefixes || []).forEach(function (p) { keysStartingWith(p).forEach(function (k) { localStorage.removeItem(k); }); });
+            }
             catch (e) { warn("borrar claves retiradas", e); }
+        },
+        // Borra las claves que empiezan con prefix y dice cuántas eran. Sin try: SafeJs registra el fallo.
+        removePrefix: function (prefix) {
+            var found = keysStartingWith(prefix);
+            found.forEach(function (k) { localStorage.removeItem(k); });
+            return found.length;
         }
     };
 

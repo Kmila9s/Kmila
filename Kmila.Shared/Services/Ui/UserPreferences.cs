@@ -24,18 +24,25 @@ public sealed record PrefKey(string Name)
     /// <summary>Whether the editor's timeline is folded.</summary>
     public static readonly PrefKey TimelineFolded = new("kmila-tl-folded");
 
+    /// <summary>What every dismissed hint's key starts with.</summary>
+    public const string HintPrefix = "kmila-hint.";
+
     /// <summary>A dismissed inline hint (<see cref="Components.Ui.KHint"/>) by its id.</summary>
-    public static PrefKey Hint(string id) => new("kmila-hint." + id);
+    public static PrefKey Hint(string id) => new(HintPrefix + id);
 
     /// <summary>
-    /// Keys of the interface that UI1 retired (the old advanced-mode switch and the bottom dock).
-    /// They are removed on each start so nothing reads a stale value.
+    /// Keys of the interface that UI1 retired (the old advanced-mode switch, the bottom dock and the
+    /// route tours' off switch). They are removed on each start so nothing reads a stale value.
     /// </summary>
     public static readonly IReadOnlyList<string> Retired =
     [
         "kmila-advanced-mode",
         "kmila-dock-snap", "kmila-dock-tab", "kmila-dock-height", "kmila-dock-collapsed",
+        "kmila.tutorialsDisabled",
     ];
+
+    /// <summary>Prefixes of retired keys that came one per item: the route tours' «seen» flags.</summary>
+    public static readonly IReadOnlyList<string> RetiredPrefixes = ["kmila.tutorialSeen."];
 }
 
 /// <summary>
@@ -56,6 +63,13 @@ public sealed class UserPreferences(SafeJs js)
     /// <summary>Removes <paramref name="key"/>.</summary>
     public Task RemoveAsync(PrefKey key) => js.TryInvokeVoidAsync("localStorage.removeItem", key.Name);
 
-    /// <summary>Removes the keys of retired interface (<see cref="PrefKey.Retired"/>).</summary>
-    public Task RemoveRetiredAsync() => js.TryInvokeVoidAsync("kmilaUi.prefs.removeRetired", PrefKey.Retired);
+    /// <summary>Removes the keys of retired interface (<see cref="PrefKey.Retired"/> and <see cref="PrefKey.RetiredPrefixes"/>).</summary>
+    public Task RemoveRetiredAsync() =>
+        js.TryInvokeVoidAsync("kmilaUi.prefs.removeRetired", PrefKey.Retired, PrefKey.RetiredPrefixes);
+
+    /// <summary>
+    /// Shows every dismissed hint again (Ajustes › Pistas): how many came back, or null when storage
+    /// could not be reached (SafeJs logged why).
+    /// </summary>
+    public Task<int?> ResetHintsAsync() => js.TryInvokeAsync<int?>("kmilaUi.prefs.removePrefix", PrefKey.HintPrefix);
 }

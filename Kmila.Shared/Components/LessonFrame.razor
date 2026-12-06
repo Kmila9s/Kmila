@@ -42,9 +42,13 @@
                 @ChildContent
 
                 <footer class="lesson-footer">
+                    @if (!Completed)
+                    {
+                        <KHint Id="lesson-complete" Icon="IconName.CheckCircle">@Traductor.T("HINT_LESSON_COMPLETE")</KHint>
+                    }
                     <div class="lesson-footer__row">
                         <KmilaTooltip TextKey="@(Completed ? "LEARN_MARK_INCOMPLETE_TIP" : "LEARN_MARK_COMPLETE_TIP")">
-                            <button type="button" data-tour="lesson-complete-btn" data-testid="lesson-complete"
+                            <button type="button" data-testid="lesson-complete"
                                     class="kmila-btn @(Completed ? "kmila-btn--ghost kmila-btn--primary" : "kmila-btn--success")"
                                     aria-pressed="@(Completed ? "true" : "false")"
                                     @onclick="OnToggleCompleted">

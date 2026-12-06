@@ -79,6 +79,7 @@
             {
                 <p class="lesson-page__subtitle">@_summary</p>
             }
+            <KHint Id="concept-exercise" Icon="IconName.PuzzleFill">@Traductor.T("HINT_CONCEPT_EXERCISE")</KHint>
             @if (!string.IsNullOrEmpty(_brief))
             {
                 <div class="lesson-markdown">
@@ -119,7 +120,7 @@
                         <Icon Name="IconName.ArrowCounterclockwise" />
                         <span>@Traductor.T("CONCEPTS_EXERCISE_RESET")</span>
                     </button>
-                    <button type="button" data-tour="exercise-run" class="kmila-btn kmila-btn--accent"
+                    <button type="button" class="kmila-btn kmila-btn--accent"
                             @onclick="RunAsync"
                             disabled="@_running">
                         @if (_running)
@@ -204,7 +205,7 @@
         <footer class="lesson-footer">
             <div class="lesson-footer__row">
                 <button type="button"
-                        data-tour="exercise-complete-btn" data-testid="lesson-complete"
+                        data-testid="lesson-complete"
                         class="kmila-btn @(_completed ? "kmila-btn--ghost kmila-btn--primary" : "kmila-btn--success")"
                         aria-pressed="@(_completed ? "true" : "false")"
                         @onclick="ToggleCompletedAsync">
