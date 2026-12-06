@@ -1,0 +1,52 @@
+@*
+    TransportBar (UI1-E): the step-by-step controls of a run (start, previous, play/pause, next,
+    the position and an optional close), with no state of its own. The timeline drives it from
+    ReplayState (ReplayTransport) and the Visual editor from its live run's frames; both look and
+    behave the same.
+*@
+
+<div class="ed-transport @Class" role="group" aria-label="@Label" data-testid="@TestId">
+    <button type="button" class="ed-icon-btn" @onclick="OnRestart" disabled="@(!CanBack)"
+            aria-label="@Traductor.T("CONCEPTS_PLAYER_RESTART")" title="@Traductor.T("CONCEPTS_PLAYER_RESTART")">
+        <Icon Name="IconName.SkipStart" />
+    </button>
+    <button type="button" class="ed-icon-btn" @onclick="OnBack" disabled="@(!CanBack)"
+            aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_BACK")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_BACK")">
+        <Icon Name="IconName.ChevronLeft" />
+    </button>
+    <button type="button" class="ed-icon-btn ed-icon-btn--play" @onclick="OnPlayPause" data-testid="@(TestId)-play"
+            aria-label="@Traductor.T(Playing ? "CONCEPTS_PLAYER_PAUSE" : "CONCEPTS_PLAYER_PLAY")"
+            title="@Traductor.T(Playing ? "CONCEPTS_PLAYER_PAUSE" : "CONCEPTS_PLAYER_PLAY")">
+        <Icon Name="@(Playing ? IconName.PauseFill : IconName.PlayFill)" />
+    </button>
+    <button type="button" class="ed-icon-btn" @onclick="OnForward" disabled="@(!CanForward)"
+            aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")">
+        <Icon Name="IconName.ChevronRight" />
+    </button>
+    <output class="ed-transport__time k-mono" aria-live="off" data-testid="@(TestId)-time">@Position</output>
+    @if (OnClose.HasDelegate)
+    {
+        <button type="button" class="ed-icon-btn" @onclick="OnClose"
+                aria-label="@Traductor.T("COMMON_CLOSE")" title="@Traductor.T("COMMON_CLOSE")">
+            <Icon Name="IconName.XLg" />
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public bool Playing { get; set; }
+    /// <summary>A step back (and the jump to the start) is possible.</summary>
+    [Parameter] public bool CanBack { get; set; } = true;
+    [Parameter] public bool CanForward { get; set; } = true;
+    /// <summary>Where the run stands: a time, a tick.</summary>
+    [Parameter] public string Position { get; set; } = string.Empty;
+    [Parameter] public EventCallback OnRestart { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback OnPlayPause { get; set; }
+    [Parameter] public EventCallback OnForward { get; set; }
+    /// <summary>Shown only when set: leaves the step-by-step view.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string TestId { get; set; } = "transport";
+}

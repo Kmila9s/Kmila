@@ -3,39 +3,20 @@
     controls of a finished run in the timeline's header: start, previous, play/pause, next and
     the step's time. It drives ReplayState's post-hoc replay, whose step the code editor
     (executing line), the schematic and the waveform cursor already follow. The first control
-    used enters the replay; ✕ leaves it. The Visual editor reuses it (UI1-E).
+    used enters the replay; ✕ leaves it. The controls are TransportBar, shared with the Visual
+    editor's live run (UI1-E).
 *@
 @implements IDisposable
 @inject ReplayState Replay
 
 @if (HasSteps)
 {
-    <div class="ed-transport @Class" role="group" aria-label="@Traductor.T("ED_STEP_BY_STEP")" data-testid="replay-transport">
-        <button type="button" class="ed-icon-btn" @onclick="Restart" aria-label="@Traductor.T("CONCEPTS_PLAYER_RESTART")" title="@Traductor.T("CONCEPTS_PLAYER_RESTART")">
-            <Icon Name="IconName.SkipStart" />
-        </button>
-        <button type="button" class="ed-icon-btn" @onclick="Back" disabled="@(Replay.IsReplayActive && Replay.ReplayIndex <= 0)"
-                aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_BACK")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_BACK")">
-            <Icon Name="IconName.ChevronLeft" />
-        </button>
-        <button type="button" class="ed-icon-btn ed-icon-btn--play" @onclick="PlayPause" data-testid="replay-play"
-                aria-label="@Traductor.T(Playing ? "CONCEPTS_PLAYER_PAUSE" : "CONCEPTS_PLAYER_PLAY")"
-                title="@Traductor.T(Playing ? "CONCEPTS_PLAYER_PAUSE" : "CONCEPTS_PLAYER_PLAY")">
-            <Icon Name="@(Playing ? IconName.PauseFill : IconName.PlayFill)" />
-        </button>
-        <button type="button" class="ed-icon-btn" @onclick="Forward" disabled="@(Replay.IsReplayActive && Replay.ReplayIndex >= Replay.ReplayCount - 1)"
-                aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")">
-            <Icon Name="IconName.ChevronRight" />
-        </button>
-        <output class="ed-transport__time k-mono" aria-live="off">@StepTime</output>
-        @if (Replay.IsReplayActive)
-        {
-            <button type="button" class="ed-icon-btn" @onclick="Replay.ReplayExit"
-                    aria-label="@Traductor.T("COMMON_CLOSE")" title="@Traductor.T("COMMON_CLOSE")">
-                <Icon Name="IconName.XLg" />
-            </button>
-        }
-    </div>
+    <TransportBar Class="@Class" Label="@Traductor.T("ED_STEP_BY_STEP")" TestId="replay-transport"
+                  Playing="Playing" Position="@StepTime"
+                  CanBack="@(!Replay.IsReplayActive || Replay.ReplayIndex > 0)"
+                  CanForward="@(!Replay.IsReplayActive || Replay.ReplayIndex < Replay.ReplayCount - 1)"
+                  OnRestart="Restart" OnBack="Back" OnPlayPause="PlayPause" OnForward="Forward"
+                  OnClose="@(Replay.IsReplayActive ? EventCallback.Factory.Create(this, Replay.ReplayExit) : default)" />
 }
 
 @code {
