@@ -23,8 +23,12 @@
 }
 
 .app-shell__main > .content {
+    /* The padding of every page; a KPageBar spans it to reach the top and both edges (UI1-G). */
+    --content-pad: clamp(0.75rem, 0.4rem + 1.5vw, 1.5rem);
+    --content-top: var(--space-5);
     flex: 1 0 auto;
-    padding-inline: clamp(0.75rem, 0.4rem + 1.5vw, 1.5rem);
+    padding-block-start: var(--content-top);
+    padding-inline: var(--content-pad);
     padding-block-end: env(safe-area-inset-bottom, 0);
 }
 
