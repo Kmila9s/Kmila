@@ -13,7 +13,6 @@
    var(--ctl-h); with a coarse pointer every button reaches var(--tap).
    ============================================================================ */
 
-
 /* ---------------------------------------------------------------------------
    .kmila-btn (general)
    --------------------------------------------------------------------------- */
@@ -75,7 +74,6 @@
 }
 @keyframes kmila-btn-spin { to { transform: rotate(1turn); } }
 
-
 /* --- Variants ------------------------------------------------------------ */
 
 /* The strong action of a screen (Simular, Crear proyecto, Guardar). */
@@ -108,13 +106,11 @@
 .kmila-btn--ghost.kmila-btn--accent:hover { background-color: var(--raised); color: var(--accent-text); border-color: transparent; }
 .kmila-btn--ghost.kmila-btn--danger { --kmila-btn-color: transparent; }
 
-
 /* --- Sizes --------------------------------------------------------------- */
 
 .kmila-btn--sm { min-block-size: 1.625rem; padding: 0 0.5rem; font-size: var(--fs-ui-xs); }
 .kmila-btn--md { min-block-size: var(--ctl-h); padding: 0 0.75rem; font-size: var(--fs-ui); }
 .kmila-btn--lg { min-block-size: 2.5rem; padding: 0 1.125rem; font-size: var(--fs-ui-md); }
-
 
 /* ---------------------------------------------------------------------------
    .kmila-btn-icon (icon-only)
@@ -175,7 +171,6 @@
 .kmila-btn-icon--sm { inline-size: 1.75rem; block-size: 1.75rem; font-size: var(--fs-ui); }
 .kmila-btn-icon--md { inline-size: var(--ctl-h); block-size: var(--ctl-h); font-size: var(--fs-ui-md); }
 .kmila-btn-icon--lg { inline-size: 2.5rem; block-size: 2.5rem; font-size: var(--fs-ui-lg); }
-
 
 /* ---------------------------------------------------------------------------
    .kmila-btn-tab (tabs · segmented rows)
@@ -263,7 +258,6 @@
 .kmila-btn-tab--lg { padding: 0 1rem; font-size: var(--fs-ui-md); }
 .kmila-btn-tab--lg::after { inset-inline: 1rem; }
 
-
 /* Touch: every button reaches the 44 px target with a coarse pointer (rule 27). */
 @media (pointer: coarse) {
     .kmila-btn, .kmila-btn--sm, .kmila-btn--md, .kmila-btn--lg,
@@ -272,7 +266,6 @@
         inline-size: var(--tap); block-size: var(--tap);
     }
 }
-
 
 /* ---------------------------------------------------------------------------
    Convenience layouts for tab-strip containers
@@ -286,7 +279,6 @@
     gap: var(--space-1);
     align-items: center;
 }
-
 
 /* ---------------------------------------------------------------------------
    Placement slots — proposal 2026-06-28 (button-placement overhaul)
@@ -339,125 +331,8 @@
     .kmila-slot-modal-footer > * { width: 100%; justify-content: center; }
 }
 
-/* slot/page-header-tools v2 — filter shelf (search + optional select integrated
-   into one tall bordered container) + actions cluster, separated. Below 768 px
-   the shelf takes a full row and the actions wrap right-aligned. */
-.kmila-slot-header-tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
-    gap: var(--space-3);
-}
-.kmila-slot-header-tools__filter {
-    flex: 1 1 17.5rem;
-    min-width: 0;
-    min-height: var(--tap);
-    display: flex;
-    align-items: stretch;
-    background: var(--surface-1);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-}
-.kmila-slot-header-tools__filter > * {
-    /* Integrate everything inside the shelf — no inner borders, no inner backgrounds. */
-    border-color: transparent !important;
-    background: transparent !important;
-    box-shadow: none !important;
-}
-.kmila-slot-header-tools__filter > input,
-.kmila-slot-header-tools__filter > label,
-.kmila-slot-header-tools__filter > .form-control {
-    flex: 1;
-    min-width: 0;
-}
-.kmila-slot-header-tools__filter > .form-select,
-.kmila-slot-header-tools__filter > select {
-    flex: 0 0 auto;
-    width: auto;
-    padding-right: var(--space-4);
-}
-.kmila-slot-header-tools__filter-divider {
-    align-self: stretch;
-    width: 1px;
-    background: var(--border-subtle);
-    margin: var(--space-1) 0;
-    flex-shrink: 0;
-}
-.kmila-slot-header-tools__actions {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    flex-shrink: 0;
-}
-@media (max-width: 48em) {
-    .kmila-slot-header-tools__filter { flex: 1 1 100%; }
-    .kmila-slot-header-tools__actions {
-        width: 100%;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-    }
-    /* Phase F fix (phone, 2026-06-28): without flex-wrap, three action buttons
-       collide and their labels clip mid-word ("Probar un ejem...", "Crear nuevo
-       pro..."). Wrap lets each button take its natural width and flow onto a
-       second row if needed. */
-    .kmila-slot-header-tools__actions .kmila-btn {
-        flex-shrink: 0;
-    }
-}
-
-/* slot/segmented-control — pill background unifies a row of .kmila-btn-tab buttons
-   so they read as a single segmented control rather than free-floating chips.
-   The 1 px border is doing the real work in light mode where --surface-3 (slate-100)
-   is too close to --surface-1 (slate-50) for the bg alone to define the group. */
-.kmila-slot-segmented {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1);
-    padding: 0.25rem;
-    background: var(--surface-3);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-}
-
-/* On phones the wrap onto a second line for one straggler chip (F-070 "Expert"
-   on Learn EN, F-073 "Fill the gap" on Practice EN, F-032 style) is ugly and
-   costs vertical space that's already scarce. Switch to a single-row scroll
-   like the text-size row in Settings (F-032). The `.catalog-filters__row`
-   parent's mask-image fade already signals scrollability on both LTR and
-   RTL, so the affordance is present. Real-device audit 2026-08-05 (F-070 R9). */
-@media (max-width: 30em) {
-    .kmila-slot-segmented {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
-    }
-    .kmila-slot-segmented::-webkit-scrollbar { display: none; }
-}
-
-/* F-055 (RTL segmented row) — the DOM-first button (`All` / `الكل`)
-   must render rightmost under `dir="rtl"` so R→L reading order matches
-   DOM order. Real-device audit 2026-08-05 tried candidate (a) explicit
-   `direction: rtl` and candidate (d) `direction: ltr` +
-   `flex-direction: row-reverse` — BOTH were confirmed no-ops on the
-   Xiaomi 13T Pro (Android 15 WebView) with the visible chip order
-   unchanged from the pre-fix baseline. Something in the ancestor chain
-   (possibly `.catalog-filters__row { overflow-x: auto }`, possibly
-   Chromium's flex-item placement under `<html dir="rtl">` on this
-   specific WebView build) is anchoring DOM-0 to the physical left AND
-   reversing DOM 1..N — a pattern no single flex property produces.
-   Left unstyled until DevTools remote-inspect (chrome://inspect on
-   desktop) can reveal the actual computed direction and identify what
-   is anchoring DOM-0. Shipping either candidate as-is risks LTR
-   regressions on other viewport widths for no RTL benefit. */
-
-/* Inline-toolbar / page-header-tools divider — a slim vertical rule that
-   separates one button cluster from another inside a single toolbar row.
-   Also doubles for the WaveformViewer toolbar (zoom/breakpoint vs exports). */
-.waveform-viewer__divider,
-.kmila-slot-toolbar-divider {
+/* The WaveformViewer toolbar's divider — a slim vertical rule between two button clusters. */
+.waveform-viewer__divider {
     display: inline-block;
     width: 1px;
     align-self: stretch;
@@ -466,13 +341,3 @@
     flex-shrink: 0;
 }
 
-/* Divider modifier that also acts as an elastic spacer: everything after it
-   in the flex row gets pushed to the row's trailing edge. Used to keep a
-   toolbar's "view controls" cluster hugging the right side even after the
-   primary cluster shrinks (see VisualPanel — after items collapsed into the
-   More dropdown, the row had leftover slack and the primary buttons drifted
-   from the left edge visually). `margin-inline-start` is RTL-aware so
-   Arabic keeps the same visual ordering (leading vs trailing edges swap). */
-.kmila-slot-toolbar-divider--pusher {
-    margin-inline-start: auto;
-}
