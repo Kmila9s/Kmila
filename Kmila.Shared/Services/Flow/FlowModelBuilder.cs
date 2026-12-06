@@ -15,6 +15,7 @@ public static class FlowModelBuilder
     /// <summary>The flow of one design unit.</summary>
     public static FlowUnit Unit(IrDesign design)
     {
+        using var load = design.Context.Enter(); // descriptions compile in the design's load (v3.2.7 C1)
         var items = new List<FlowItem>(design.Processes.Count);
         foreach (var process in design.Processes)
         {

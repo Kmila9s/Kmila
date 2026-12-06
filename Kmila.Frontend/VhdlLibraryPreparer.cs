@@ -116,14 +116,18 @@ internal static class VhdlLibraryPreparer
                 $"corresponding `use {first}.…` clause.");
         }
 
-        var compiled = await compiler
+        return await compiler
             .CompileAsync(requestedPackages, BuildExecutionMode.Linear, ct)
             .ConfigureAwait(false);
+    }
 
-        // Re-seed the type registry from this build's libraries only, so a
-        // previous project's type names don't leak into "did you mean" hints.
-        global::Parser.Services.UserTypeRegistry.Instance.Clear();
-
+    /// <summary>
+    /// Seeds the symbols of <paramref name="compiled"/> into the current load's registries (v3.2.7 C1: its own, so
+    /// another project's library names never leak into this one): subprogram names into <see cref="FunctionRegistry"/>,
+    /// type names into <see cref="Parser.Services.UserTypeRegistry"/> (the «did you mean» hints).
+    /// </summary>
+    public static void Seed(IEnumerable<CompiledLibrary> compiled)
+    {
         foreach (var lib in compiled)
         foreach (var sym in lib.Functions)
         {
@@ -143,6 +147,5 @@ internal static class VhdlLibraryPreparer
                     break;
             }
         }
-        return compiled;
     }
 }

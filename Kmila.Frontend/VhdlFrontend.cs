@@ -226,4 +226,8 @@ public sealed class VhdlFrontend : HdlFrontendBase
         LibraryCompiler.Services.LibraryCompiler? compiler, IReadOnlyList<string> sources,
         CancellationToken cancellationToken = default) =>
         VhdlLibraryPreparer.PrepareAsync(compiler, sources, cancellationToken);
+
+    /// <inheritdoc />
+    public override void SeedLibraries(IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> libraries) =>
+        VhdlLibraryPreparer.Seed(libraries);
 }

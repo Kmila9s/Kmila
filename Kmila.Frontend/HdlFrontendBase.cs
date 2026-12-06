@@ -68,6 +68,9 @@ public abstract class HdlFrontendBase : IHdlFrontend
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>?>(null);
 
+    /// <inheritdoc />
+    public virtual void SeedLibraries(IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> libraries) { }
+
     public void ScanSources(IEnumerable<string> files, Action<string>? log = null)
     {
         using var _ = EngineState.Enter();
@@ -103,6 +106,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         // Each load has its own registries (v3.2.7 C1): its result carries them.
         using var load = new Interpreter.Services.DesignContext().Enter();
         EngineState.Reset();
+        if (request.Libraries is { Count: > 0 } libraries) SeedLibraries(libraries);
 
         var sources = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
                       ?? (request.Root != null ? DiscoverSources(request.Root, request.Recursive) : []);

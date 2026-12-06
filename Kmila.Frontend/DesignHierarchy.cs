@@ -38,14 +38,19 @@ public sealed class DesignHierarchy
     /// Parses every HDL source of <paramref name="files"/> (each once) into one hierarchy; resources are
     /// estimated on <paramref name="fabric"/> (the device's; the generic fabric when null).
     /// </summary>
-    public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null)
+    public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null,
+        IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>? libraries = null)
     {
         var hierarchy = new DesignHierarchy(fabric);
         // A load of its own (v3.2.7 C1): the files are scanned (packages, entities, declared names) before each
         // is parsed, as the design load before it did; before C1 the parse read what that load left behind.
         var sources = HdlFiles(files).ToList();
         using var load = new Interpreter.Services.DesignContext().Enter();
-        foreach (var group in sources.GroupBy(Frontends.ForPath)) group.Key.ScanSources(group);
+        foreach (var group in sources.GroupBy(Frontends.ForPath))
+        {
+            if (libraries is { Count: > 0 }) group.Key.SeedLibraries(libraries); // the libraries the files import
+            group.Key.ScanSources(group);
+        }
         hierarchy.AddFiles(sources, cancellationToken);
         return hierarchy;
     }

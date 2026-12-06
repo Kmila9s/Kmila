@@ -98,9 +98,9 @@ public interface IHdlFrontend
     string? ResolveEntityName(IReadOnlyList<string> files, string entry);
 
     /// <summary>
-    /// Compiles and seeds the libraries <paramref name="sources"/> import so the
-    /// parser recognises their symbols. Library symbols survive
-    /// <see cref="EngineState.Reset"/>, so call this before <see cref="LoadDesign"/>.
+    /// Compiles the libraries <paramref name="sources"/> import. Pass them to the load
+    /// (<see cref="DesignRequest.Libraries"/>), which seeds their symbols into its own
+    /// registries so the parser recognises them (v3.2.7 C1: nothing is seeded globally).
     /// Returns the compiled libraries, or null when nothing needed compiling
     /// (languages without libraries always return null).
     /// </summary>
@@ -108,6 +108,12 @@ public interface IHdlFrontend
     Task<IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>?> PrepareLibrariesAsync(
         LibraryCompiler.Services.LibraryCompiler? compiler, IReadOnlyList<string> sources,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Seeds the symbols of <paramref name="libraries"/> (compiled by <see cref="PrepareLibrariesAsync"/>) into the
+    /// current load's registries; a language without libraries ignores them.
+    /// </summary>
+    void SeedLibraries(IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> libraries) { }
 
     /// <summary>
     /// Resets engine state, scans all <paramref name="files"/> so cross-file
@@ -145,6 +151,12 @@ public sealed record DesignRequest
 
     /// <summary>Recurse into sub-directories when discovering sources.</summary>
     public bool Recursive { get; init; } = true;
+
+    /// <summary>
+    /// The libraries the sources import, compiled by <see cref="IHdlFrontend.PrepareLibrariesAsync"/>: the load seeds
+    /// their symbols into its registries before it scans (null: none).
+    /// </summary>
+    public IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>? Libraries { get; init; }
 }
 
 /// <summary>Result of parsing one source text.</summary>

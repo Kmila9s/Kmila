@@ -270,6 +270,7 @@ public class ProgramBuilder : IDisposable
             {
                 Files = sources.Contains(filePath) ? sources : sources.Append(filePath).ToList(),
                 ParseTarget = filePath,
+                Libraries = compiled, // seeded into the load's own registries (v3.2.7 C1)
             });
             Design.ThrowIfFailed();
 
@@ -282,7 +283,7 @@ public class ProgramBuilder : IDisposable
             // The units of the whole project and how its instances resolve (generic maps applied):
             // the schematic, the entity cards and the utilization gauge share its netlists. What
             // it cannot read is a warning of the build, with the reason.
-            Hierarchy = DesignHierarchy.Load(sources, ct);
+            Hierarchy = DesignHierarchy.Load(sources, ct, libraries: compiled);
             Design.Diagnostics.AddRange(Hierarchy.Diagnostics);
 
             return true;
@@ -564,11 +565,11 @@ public class ProgramBuilder : IDisposable
         var sources = frontend.DiscoverSources(projectBasePath);
 
         // Resolve library `use` clauses across the project (same as a build).
-        await frontend.PrepareLibrariesAsync(_libraryCompiler, sources, _cts.Token).ConfigureAwait(false);
+        var libraries = await frontend.PrepareLibrariesAsync(_libraryCompiler, sources, _cts.Token).ConfigureAwait(false);
 
         // Clean state, scan every project source, parse the chosen testbench to
         // discover its entity name (so we don't rely on the file name).
-        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath });
+        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries });
         probe.ThrowIfFailed();
         var tbName = (probe.Top ?? probe.Entities.FirstOrDefault())?.Name
             ?? throw new InvalidOperationException("The selected testbench has no entity with an architecture.");
