@@ -307,12 +307,18 @@
 
     private async Task LoadAsync()
     {
+        // A reload after a language or progress change keeps the catalog on screen until the new
+        // figures are ready, instead of blanking it.
         var myEpoch = Interlocked.Increment(ref _loadEpoch);
-        _loading = true;
 
         var manifest = await Catalog.GetManifestAsync();
         var concepts = await Concepts.GetManifestAsync();
         if (myEpoch != _loadEpoch) return;
+
+        // First load: show the catalog before the progress arrives (it is read through JS). On the web
+        // the prerendered page already shows it; drawing the spinner here instead blanked it for a moment.
+        if (_loading)
+            Show(manifest, concepts, new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase));
 
         var moduleCompletion = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in manifest.Modules)
@@ -339,7 +345,13 @@
         foreach (var problem in LearnMap.Check(manifest.Modules))
             Log.LogWarning("[Learn] wwwroot/Learn/manifest.json: {Problem}; the map ignores that prerequisite", problem);
 
-        // Atomic swap: render never sees a half-loaded state.
+        Show(manifest, concepts, moduleCompletion, conceptCompletion, exerciseDone);
+    }
+
+    /// <summary>Puts a loaded catalog and its progress on screen in one swap: render never sees a half-loaded state.</summary>
+    private void Show(LessonManifest manifest, ConceptManifest concepts, Dictionary<string, int> moduleCompletion,
+        Dictionary<string, int> conceptCompletion, HashSet<string> exerciseDone)
+    {
         _manifest = manifest;
         _concepts = concepts;
         _moduleCompletion = moduleCompletion;
