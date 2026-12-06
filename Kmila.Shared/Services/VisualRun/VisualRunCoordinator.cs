@@ -311,16 +311,21 @@ public sealed class VisualRunCoordinator : IDisposable
                 // anything that lands on a port the user is also driving
                 // (shouldn't happen given _userDrivenPorts filter, but
                 // ordering is deliberate: user input is the last word).
-                // Writes from outside the design happen at the frame's instant.
-                engine.AdvanceTime(tick * FrameStepFs);
-                if (tick > 0 && (long)tick % CLOCK_HALF_PERIOD_TICKS == 0)
+                // The design's own instants since the last frame run at their exact time (v3.2.6 A: a delay is
+                // not rounded to the frame); writes from outside the design happen at the frame's instant.
+                await engine.RunUntilAsync(tick * FrameStepFs, ct).ConfigureAwait(false);
+                if (engine.EndRequest is null)
                 {
-                    foreach (var clk in _clockPorts)
-                        engine.ToggleClock(clk);
-                }
-                DrainInputsToPorts(engine);
+                    engine.AdvanceTime(tick * FrameStepFs);
+                    if (tick > 0 && (long)tick % CLOCK_HALF_PERIOD_TICKS == 0)
+                    {
+                        foreach (var clk in _clockPorts)
+                            engine.ToggleClock(clk);
+                    }
+                    DrainInputsToPorts(engine);
 
-                await engine.RunTimeStepAsync().ConfigureAwait(false);
+                    await engine.RunTimeStepAsync().ConfigureAwait(false);
+                }
 
                 SnapshotFrame(tick);
                 CurrentTick = tick;
