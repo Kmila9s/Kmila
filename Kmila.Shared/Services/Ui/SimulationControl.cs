@@ -81,7 +81,8 @@ public sealed class SimulationControl(
         log.Info($"{t.T("SIM_LOG_BUILDING")}: {target.FileName}");
         try
         {
-            var ok = await builder.BuildAsync(target);
+            // NoFpga was checked above: the estimates use the target's fabric (rule 28).
+            var ok = await builder.BuildAsync(target, fabric: fpga.FPGA!.FabricProfile());
             problems.Refresh();
             if (ok)
             {

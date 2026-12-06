@@ -95,6 +95,28 @@ public class ProgramBuilder : IDisposable
 
     /// <summary>The project's units and their instances, from the last build (null before one).</summary>
     public DesignHierarchy? Hierarchy { get; private set; }
+
+    /// <summary>The fabric <see cref="Hierarchy"/> estimates on (the target FPGA's at build time).</summary>
+    public Interpreter.Synthesis.FabricProfile? HierarchyFabric { get; private set; }
+    private IReadOnlyList<string> _hierarchySources = [];
+    private DesignHierarchy? _otherFabricHierarchy;
+    private Interpreter.Synthesis.FabricProfile? _otherFabric;
+
+    /// <summary>
+    /// The last build's hierarchy estimated on <paramref name="fabric"/>: the build's own when it used
+    /// that fabric; otherwise (the target FPGA changed after the build) the same sources read again
+    /// for it, kept until the next build or another fabric. Null before a build.
+    /// </summary>
+    public DesignHierarchy? HierarchyFor(Interpreter.Synthesis.FabricProfile fabric)
+    {
+        if (Hierarchy is null || Equals(HierarchyFabric, fabric)) return Hierarchy;
+        if (_otherFabricHierarchy is null || !Equals(_otherFabric, fabric))
+        {
+            _otherFabricHierarchy = DesignHierarchy.Load(_hierarchySources, fabric: fabric);
+            _otherFabric = fabric;
+        }
+        return _otherFabricHierarchy;
+    }
     /// <summary>
     /// The libraries compiled for the most recent build/run (packages and the
     /// functions/types they publish). Surfaced so the Editor's entity-scope
@@ -227,6 +249,7 @@ public class ProgramBuilder : IDisposable
     /// </summary>
     /// <param name="file">The project file to build.</param>
     /// <param name="ct">Token to cooperatively cancel the build.</param>
+    /// <param name="fabric">The target FPGA's fabric, for the resource estimates (the generic one when null).</param>
     /// <returns>True if the build was successful, otherwise false.</returns>
     /// <exception cref="OperationCanceledException">Thrown when the build is cancelled by the user.</exception>
     /// <remarks>
@@ -238,7 +261,7 @@ public class ProgramBuilder : IDisposable
     /// cleared on Blazor Server after F5 (singleton cache hit) and never
     /// cleared on MAUI BlazorWebView.
     /// </remarks>
-    public async Task<bool> BuildAsync(ProjectFile file, CancellationToken ct = default)
+    public async Task<bool> BuildAsync(ProjectFile file, CancellationToken ct = default, Interpreter.Synthesis.FabricProfile? fabric = null)
     {
         IsBuilding = true;
 
@@ -273,6 +296,7 @@ public class ProgramBuilder : IDisposable
             // entities, package subtypes, declared names), then parse the file
             // being built.
             Hierarchy = null;
+            _otherFabricHierarchy = null;
             DesignProjectId = file.Project?.Id ?? file.ProjectId;
             Design = frontend.LoadDesign(new DesignRequest
             {
@@ -290,7 +314,9 @@ public class ProgramBuilder : IDisposable
             // The units of the whole project and how its instances resolve (generic maps applied):
             // the schematic, the entity cards and the utilization gauge share its netlists. What
             // it cannot read is a warning of the build, with the reason.
-            Hierarchy = DesignHierarchy.Load(sources, ct);
+            Hierarchy = DesignHierarchy.Load(sources, ct, fabric);
+            HierarchyFabric = fabric ?? Interpreter.Synthesis.FabricProfile.Default;
+            _hierarchySources = sources.ToArray();
             Design.Diagnostics.AddRange(Hierarchy.Diagnostics);
 
             return true;

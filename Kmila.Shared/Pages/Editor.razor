@@ -462,7 +462,7 @@
             // is a warning of the build). Their IR objects are the hierarchy's, so the schematic
             // reuses its netlists.
             var hierarchy = Builder.Hierarchy ?? Kmila.Frontend.DesignHierarchy.Load(
-                _projectFiles.Select(DiskPathFor).OfType<string>());
+                _projectFiles.Select(DiskPathFor).OfType<string>(), fabric: SelectedFPGA.FPGA?.FabricProfile());
             foreach (var (unit, e) in hierarchy.Units)
             {
                 _unitOf.AddOrUpdate(e, unit);
