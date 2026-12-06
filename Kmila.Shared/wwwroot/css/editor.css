@@ -280,6 +280,10 @@ details[open] > .ed-tree__row::before { transform: rotate(45deg); }
     border-block-start: 1px solid var(--line);
     background: var(--panel);
 }
+/* Short screens: a pinned foot would cover half of a column this low, so it scrolls with the tree. */
+@media (max-height: 30em) {
+    .ed-tree__foot { position: static; }
+}
 .ed-res { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.125rem 0.5rem; color: var(--text-3); font-size: var(--fs-ui-xs); }
 .ed-res .k-mono { color: var(--text-2); }
 .ed-res__bar { block-size: 0.25rem; border-radius: 0.125rem; background: var(--raised); overflow: hidden; }
@@ -721,7 +725,8 @@ details[open] > .ed-tree__row::before { transform: rotate(45deg); }
     .ed-link,
     .ed-problems__item,
     .ed-configs__load,
-    .ed-circuit__build-btn { min-block-size: var(--tap); }
+    .ed-circuit__build-btn,
+    .ed-panes .editor-tab { min-block-size: var(--tap); }
     .ed-form input,
     .ed-form select,
     .ed-tree__scope select,

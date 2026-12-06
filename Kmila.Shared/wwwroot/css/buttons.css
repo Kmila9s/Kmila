@@ -212,10 +212,12 @@
 
 .kmila-btn-tab--accent  { --kmila-tab-color: var(--kmila-accent); }
 
-/* Touch: every button reaches the 44 px target with a coarse pointer (rule 27). */
-@media (pointer: coarse) {
+/* Touch: every button reaches the 44 px target on phones and with a coarse pointer (rule 27);
+   an icon-only button (its label hidden on phones) is also var(--tap) wide. */
+@media (pointer: coarse), (max-width: 47.99em) {
     .kmila-btn, .kmila-btn--sm, .kmila-btn--lg,
     .kmila-btn-tab { min-block-size: var(--tap); }
+    .kmila-btn { min-inline-size: var(--tap); }
     .kmila-btn-icon, .kmila-btn-icon--sm {
         inline-size: var(--tap); block-size: var(--tap);
     }

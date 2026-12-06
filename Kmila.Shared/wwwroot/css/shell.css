@@ -7,7 +7,7 @@
    ========================================================================== */
 
 .app-shell {
-    --bottom-bar-h: 3.5rem;
+    --bottom-bar-h: 3.75rem;
     display: grid;
     grid-template-columns: var(--rail-w) minmax(0, 1fr);
     min-block-size: 100dvh;
@@ -182,7 +182,9 @@
         position: fixed;
         inset-block: auto 0;
         inset-inline: 0;
-        block-size: auto;
+        /* The bar is exactly --bottom-bar-h tall, the space main reserves under its content. */
+        box-sizing: border-box;
+        block-size: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom, 0px));
         flex-direction: row;
         justify-content: space-around;
         gap: 0;

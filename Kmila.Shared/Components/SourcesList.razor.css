@@ -54,6 +54,10 @@
     text-decoration: none;
     overflow-wrap: anywhere;
 }
+/* Touch: the title link is a full-height target (rule 27). */
+@media (pointer: coarse), (max-width: 47.99em) {
+    a.sources-list__title { display: flex; align-items: center; min-block-size: var(--tap); }
+}
 a.sources-list__title:hover { color: var(--accent-text); text-decoration: underline; }
 a.sources-list__title:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.125rem; border-radius: var(--radius-s); }
 .sources-list__ext { flex: none; color: var(--text-3); font-size: var(--fs-ui-2xs); }
