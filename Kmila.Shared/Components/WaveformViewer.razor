@@ -19,6 +19,11 @@
         value stamped mid-plateau at each transition.
 
     A shared time ruler at the bottom marks ~12 labels across the X range.
+
+    UI1-D3: two drawing styles (WaveStyleState: Kmila's or the classic GTKWave/Surfer look),
+    chosen in the toolbar or in Settings. The trace geometry lives in WaveTraceGeometry, shared
+    with the exported image; the row height comes from the CSS token --wave-row-h, measured once
+    per style so the SVG never stretches its text.
 *@
 
 @using Kmila.Shared.Models
@@ -26,6 +31,7 @@
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject Kmila.Shared.Services.ReplayState Replay
 @inject Kmila.Shared.Services.SignalCursorBus Cursor
+@inject WaveStyleState WaveStyles
 @implements IDisposable
 
 @if (_compareTracks != null && _compareTracks.Count >= 2)
@@ -42,7 +48,8 @@
     var compareMaxNs = CurrentMaxNs();
     var compareTrackWidthPx = (int)Math.Clamp(
         _pxPerNs * Math.Max(1L, compareMaxNs), 200, 200_000);
-    <section class="waveform-viewer waveform-viewer--compare" aria-label="@Traductor.T("WAVEFORM_VIEWER")">
+    <section class="waveform-viewer waveform-viewer--compare @StyleClass" aria-label="@Traductor.T("WAVEFORM_VIEWER")">
+        <span class="waveform-viewer__probe" aria-hidden="true" @ref="_rowProbe"></span>
         <header class="waveform-viewer__toolbar">
             <div class="waveform-viewer__title">
                 <Icon Name="IconName.LayersHalf" />
@@ -182,7 +189,8 @@ else if (Data != null && Data.Signals.Count > 0)
     long contentWidthPx = ComputeContentWidthPx(maxNs);
     int visibleTrackPx = ComputeVisibleTrackPx();
     var (viewStartNs, viewEndNs) = GetViewBounds(maxNs, visibleTrackPx);
-    <section class="waveform-viewer" aria-label="@Traductor.T("WAVEFORM_VIEWER")">
+    <section class="waveform-viewer @StyleClass" aria-label="@Traductor.T("WAVEFORM_VIEWER")">
+        <span class="waveform-viewer__probe" aria-hidden="true" @ref="_rowProbe"></span>
         <header class="waveform-viewer__toolbar">
             <div class="waveform-viewer__title">
                 <Icon Name="IconName.Activity" />
@@ -257,6 +265,13 @@ else if (Data != null && Data.Signals.Count > 0)
 
                 <span class="waveform-viewer__divider" aria-hidden="true"></span>
 
+                @* Drawing style (UI1-D3): the same choice as Settings › Appearance. *@
+                <KmilaTooltip TextKey="WAVE_STYLE_TIP">
+                    <WaveStylePicker Class="waveform-style" TestId="wave-style" />
+                </KmilaTooltip>
+
+                <span class="waveform-viewer__divider" aria-hidden="true"></span>
+
                 <KmilaTooltip TextKey="WAVEFORM_EXPORT_IMAGE">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
                             @onclick="OpenExportModalAsync" disabled="@IsLive">
@@ -317,7 +332,7 @@ else if (Data != null && Data.Signals.Count > 0)
                     if (_hiddenSignals.Contains(signal.Name)) continue;
                     // Simple mode shows the ports only (the student's inputs and outputs).
                     if (PortsOnly && IsInternal(signal)) continue;
-                    var color  = GetSignalColor(signal);
+                    var color  = WaveTraceGeometry.ColorFor(signal, WaveStyles.Style);
                     var signalName = signal.Name;
                     var valueMode = IsValueMode(signal);
                     var isVector = signal.BitWidth > 1;
@@ -831,13 +846,17 @@ else if (Data != null && Data.Signals.Count > 0)
     // ─── Per-signal value/waveform mode ──────────────────────────────────
     // The "value column" shows every signal's value at the cursor (non-
     // destructive). Additionally each row can collapse to a value-only track
-    // via the per-row toggle. Numeric signals (integer / multi-bit bus) default
-    // to value-only since a stepped bus is usually read as a number; std_logic
-    // defaults to the waveform. _valueModeOverride records explicit user flips.
+    // via the per-row toggle. In Kmila's style numeric signals (integer /
+    // multi-bit bus) default to value-only since a stepped bus is usually read as
+    // a number; the classic style draws them as hexagons with the value inside, so
+    // there every row defaults to the waveform. std_logic always defaults to the
+    // waveform. _valueModeOverride records explicit user flips.
     private readonly Dictionary<string, bool> _valueModeOverride = new();
 
     private bool IsValueMode(WaveformSignal s)
-        => _valueModeOverride.TryGetValue(s.Name, out var v) ? v : (s.DataType != "std_logic");
+        => _valueModeOverride.TryGetValue(s.Name, out var v)
+            ? v
+            : WaveStyles.Style == WaveStyle.Kmila && s.DataType != "std_logic";
 
     private void ToggleValueMode(string name)
     {
@@ -1051,9 +1070,57 @@ else if (Data != null && Data.Signals.Count > 0)
         // (via OnCursorHover) or from the schematic clicking a wire. Only the
         // value column re-reads; the SVG traces are memoised so this stays cheap.
         Cursor.OnChange += OnCursorChanged;
+        WaveStyles.Changed += OnWaveStyleChanged;
     }
 
     private void OnCursorChanged() => InvokeAsync(StateHasChanged);
+
+    // ─── Drawing style (UI1-D3) ──────────────────────────────────────────
+
+    /// <summary>Row height in SVG units until the CSS token is measured (2.5rem at the default text size).</summary>
+    private const int DefaultRowHeightPx = 40;
+
+    /// <summary>The measured height of a trace row (--wave-row-h), the SVG's height.</summary>
+    private int RowHeightPx = DefaultRowHeightPx;
+
+    /// <summary>The style --wave-row-h was last measured for; null until the first measure.</summary>
+    private WaveStyle? _rowHeightStyle;
+
+    /// <summary>An invisible element sized by --wave-row-h, measured after render.</summary>
+    private ElementReference _rowProbe;
+
+    private string StyleClass => WaveStyles.Style == WaveStyle.Classic ? "is-classic" : "";
+
+    private void OnWaveStyleChanged()
+    {
+        ClearTraceCaches();
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Every memoised trace depends on the style and the row height.</summary>
+    private void ClearTraceCaches()
+    {
+        _traceCache.Clear();
+        _bitTraceCache.Clear();
+        _compareTraceCache.Clear();
+    }
+
+    /// <summary>
+    /// Reads --wave-row-h (rem in the CSS, so it follows the text size) once per style. The SVG
+    /// uses preserveAspectRatio="none", so drawing at the real height keeps its text unstretched.
+    /// </summary>
+    private async Task MeasureRowHeightAsync()
+    {
+        if (_rowHeightStyle == WaveStyles.Style || _rowProbe.Context is null) return;
+        var h = await SafeJs.TryInvokeAsync<double>("kmilaUi.blockSize", _rowProbe);
+        if (h <= 0) return; // not laid out yet: the next render tries again
+        _rowHeightStyle = WaveStyles.Style;
+        int px = Math.Clamp((int)Math.Round(h), 16, 96);
+        if (px == RowHeightPx) return;
+        RowHeightPx = px;
+        ClearTraceCaches();
+        StateHasChanged();
+    }
 
     /// <summary>
     /// JS hover callback: the pointer is over the chart at <paramref name="ns"/>
@@ -1150,6 +1217,8 @@ else if (Data != null && Data.Signals.Count > 0)
             }
             catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaAttachWaveformWindow")) { /* JS not ready — observer will retry on next render */ }
         }
+
+        await MeasureRowHeightAsync();
     }
 
     /// <summary>
@@ -1198,6 +1267,7 @@ else if (Data != null && Data.Signals.Count > 0)
     public void Dispose()
     {
         Cursor.OnChange -= OnCursorChanged;
+        WaveStyles.Changed -= OnWaveStyleChanged;
         _zoomDebounce?.Cancel();
         _zoomDebounce?.Dispose();
         if (_hoverId > 0)
@@ -1529,170 +1599,58 @@ else if (Data != null && Data.Signals.Count > 0)
     }
 
     /// <summary>
-    /// Builds the SVG path + optional value labels for a single signal's
-    /// step-function trace, clipped to the visible time window
-    /// [<paramref name="viewStartNs"/>, <paramref name="viewEndNs"/>].
-    /// In live mode that window slides with the simulation; in static
-    /// mode it spans the full run. Transitions outside the window are
-    /// skipped, and the entry-level into the window is taken from the
-    /// most recent transition at or before <paramref name="viewStartNs"/>
-    /// so a partially-clipped signal still starts at its real level
-    /// rather than re-baselining to whatever its first stored transition
-    /// happens to be. Returned as raw HTML so Blazor injects it without
+    /// The SVG of one signal's trace, clipped to the visible time window
+    /// [<paramref name="viewStartNs"/>, <paramref name="viewEndNs"/>] (in live mode
+    /// that window slides with the simulation; in static mode it spans the run).
+    /// The geometry is <see cref="WaveTraceGeometry"/>, in the chosen style, at the
+    /// measured row height. Returned as raw HTML so Blazor injects it without
     /// round-tripping through the component system.
     /// </summary>
     private string BuildTraceSvg(WaveformSignal signal, int widthPx, string color, long viewStartNs, long viewEndNs, WaveRadix radix)
     {
-        const int H = 40;         // row height in SVG units
-        const int PadY = 4;       // vertical padding so strokes don't clip
-        const double ValHi = PadY;
-        const double ValMid = H / 2.0;
-
+        int h = RowHeightPx;
+        var style = WaveStyles.Style;
+        var box = new TraceBox(0, 0, widthPx, h);
         var sb = new System.Text.StringBuilder();
-        sb.Append($"<svg class=\"waveform-svg\" viewBox=\"0 0 {widthPx} {H}\" preserveAspectRatio=\"none\" width=\"{widthPx}\" height=\"{H}\">");
+        sb.Append($"<svg class=\"waveform-svg\" viewBox=\"0 0 {widthPx} {h}\" preserveAspectRatio=\"none\" width=\"{widthPx}\" height=\"{h}\">");
+        if (style == WaveStyle.Classic)
+            WaveTraceGeometry.AppendGrid(sb, box, "var(--wave-grid)");
 
-        long spanNs = viewEndNs - viewStartNs;
-        if (spanNs <= 0 || signal.Transitions.Count == 0)
+        if (viewEndNs - viewStartNs <= 0 || signal.Transitions.Count == 0)
         {
             // Nothing to draw — render the baseline only so the row still
             // aligns visually with siblings.
-            sb.Append($"<line x1=\"0\" y1=\"{ValMid}\" x2=\"{widthPx}\" y2=\"{ValMid}\" stroke=\"var(--border-subtle)\" stroke-dasharray=\"2 4\" />");
+            sb.Append($"<line x1=\"0\" y1=\"{h / 2.0}\" x2=\"{widthPx}\" y2=\"{h / 2.0}\" stroke=\"var(--border-subtle)\" stroke-dasharray=\"2 4\" />");
             sb.Append("</svg>");
             return sb.ToString();
         }
 
-        double X(long ns) => (double)(ns - viewStartNs) / spanNs * widthPx;
-
-        // Windowed + decimated data for this viewport. GetWindow binary-searches
-        // the visible range and returns at most ~widthPx points (one per pixel
-        // column, min/max preserved), plus the entry level (last transition at or
-        // before viewStartNs) so a partially-clipped signal starts at its real
-        // value. This bounds render cost by pixel width instead of history length
-        // and replaces the former O(N) scan-from-0 (and the per-render
-        // Transitions.ToArray()/IndexOf) that stalled long runs. Visual only —
-        // the underlying transition data is untouched.
+        // Windowed + decimated data for this viewport: GetWindow binary-searches the
+        // visible range and returns about one point per pixel column (min/max kept),
+        // plus the entry level so a partially-clipped signal starts at its real value
+        // (via the on-disk archive for long runs). Render cost follows the pixel width,
+        // not the history length. Visual only — the transition data is untouched.
         var window = signal.GetWindow(viewStartNs, viewEndNs, widthPx);
-        var pts = window.Points;
-        bool haveEntry = window.HaveEntry;
-        // GetWindow already falls back to the signal's first transition when there
-        // is no entry level — via the on-disk archive for long runs (the in-memory
-        // Transitions[0] would then be the start of the recent window, not the run).
-        WaveformTransition entry = window.Entry;
-
-        if (signal.DataType == "std_logic")
-        {
-            // Proper SVG step-function: a single continuous subpath built
-            // from `L` commands only. Horizontal at current level, then
-            // vertical step (same x, new y), then horizontal at new level.
-            //
-            //   M x0 y0
-            //   L x1 y0       -- horizontal
-            //   L x1 y1       -- vertical step
-            //   L x2 y1       -- horizontal
-            //   ...
-            //
-            // The previous version used `M` for vertical steps, which closed
-            // the subpath and left the output literally looking like "-_-_-_"
-            // with no connecting verticals.
-            static double LevelY(double? v) => v.HasValue ? (v.Value >= 0.5 ? 4.0 : 36.0) : 20.0;
-
-            var solid  = new System.Text.StringBuilder();
-            var dashed = new System.Text.StringBuilder();
-
-            bool onDashed = !entry.Value.HasValue;
-            double curY = LevelY(entry.Value);
-            var target  = onDashed ? dashed : solid;
-            target.Append($"M 0 {curY:0.##} ");
-
-            for (int i = 0; i < pts.Count; i++)
-            {
-                var t  = pts[i];
-                double tx = X(t.TimeNs);
-                bool nextDashed = !t.Value.HasValue;
-                double nextY    = LevelY(t.Value);
-
-                // Horizontal segment to the transition's X at current level.
-                target.Append($"L {tx:0.##} {curY:0.##} ");
-
-                // Transition between solid (known) and dashed (unknown):
-                // pen-up on one path, pen-down on the other at the same point.
-                if (nextDashed != onDashed)
-                {
-                    var other = nextDashed ? dashed : solid;
-                    other.Append($"M {tx:0.##} {curY:0.##} ");
-                    target   = other;
-                    onDashed = nextDashed;
-                }
-
-                // Vertical step at the transition's X — same path, new Y.
-                if (!Equals(nextY, curY))
-                {
-                    target.Append($"L {tx:0.##} {nextY:0.##} ");
-                    curY = nextY;
-                }
-            }
-
-            // Extend to the right edge at the last level so the trace fills
-            // the whole row instead of ending mid-chart.
-            target.Append($"L {widthPx} {curY:0.##} ");
-
-            if (solid.Length > 0)
-                sb.Append($"<path d=\"{solid}\" fill=\"none\" stroke=\"{color}\" stroke-width=\"2\" stroke-linejoin=\"miter\" stroke-linecap=\"butt\" />");
-            if (dashed.Length > 0)
-                sb.Append($"<path d=\"{dashed}\" fill=\"none\" stroke=\"#f59e0b\" stroke-width=\"2\" stroke-dasharray=\"4 3\" />");
-        }
-        else
-        {
-            // Multi-bit signal: single horizontal line at mid-row, with
-            // diamond value markers (<===>) and a text label stamped inside
-            // each plateau. Mirrors the way GTKWave renders bus signals.
-            var d = new System.Text.StringBuilder();
-            d.Append($"M 0 {ValMid:0.##} ");
-            for (int i = 0; i < pts.Count; i++)
-            {
-                var t = pts[i];
-                double tx = X(t.TimeNs);
-                // A pinch at every transition (triangle marker).
-                d.Append($"L {tx - 3:0.##} {ValMid:0.##} ");
-                d.Append($"L {tx:0.##} {ValHi:0.##} ");
-                d.Append($"L {tx + 3:0.##} {ValMid:0.##} ");
-            }
-            d.Append($"L {widthPx} {ValMid:0.##}");
-            sb.Append($"<path d=\"{d}\" fill=\"none\" stroke=\"{color}\" stroke-width=\"2\" />");
-
-            // Value text in each plateau (skip if the plateau is too narrow
-            // to fit legibly — SVG text doesn't clip cleanly without extra
-            // clip paths, and a label wider than its plateau just looks wrong).
-            // The leading slice (left edge → first in-window point) uses the
-            // entry-level label; each subsequent point labels its own plateau.
-            static string LabelText(double midX, string label) =>
-                $"<text x=\"{midX:0.##}\" y=\"{20 + 4:0.##}\" text-anchor=\"middle\" font-size=\"10\" font-family=\"ui-monospace, Menlo, monospace\" fill=\"var(--text-strong)\">{System.Net.WebUtility.HtmlEncode(label)}</text>";
-
-            // Labels are formatted in the signal's effective radix (not the
-            // pre-baked hex), so cycling the base re-stamps every plateau.
-            if (haveEntry && entry.Label != null)
-            {
-                double txLead = 0;
-                double nextLead = pts.Count > 0 ? X(pts[0].TimeNs) : widthPx;
-                if (nextLead - txLead >= 24)
-                    sb.Append(LabelText((txLead + nextLead) / 2.0, FormatRadix(entry, signal, radix)));
-            }
-            for (int i = 0; i < pts.Count; i++)
-            {
-                var t = pts[i];
-                if (t.Label == null) continue;
-                double tx = X(t.TimeNs);
-                double nextX = (i + 1 < pts.Count) ? X(pts[i + 1].TimeNs) : widthPx;
-                double midX = (tx + nextX) / 2.0;
-                if (nextX - tx < 24) continue; // too narrow
-
-                sb.Append(LabelText(midX, FormatRadix(t, signal, radix)));
-            }
-        }
+        WaveTraceGeometry.AppendTrace(sb, style, signal, window.Entry, window.HaveEntry, window.Points,
+            viewStartNs, viewEndNs, box, ScreenPaint(color), t => TraceText(t, signal, radix));
 
         sb.Append("</svg>");
         return sb.ToString();
     }
+
+    /// <summary>
+    /// The text a trace writes for one value: a bus value in its effective base (so cycling the
+    /// base re-stamps every plateau), the metavalue of an undefined single bit (U, X, Z…), and
+    /// nothing for a known bit. Shared by the screen and the exported image.
+    /// </summary>
+    private static string? TraceText(WaveformTransition t, WaveformSignal signal, WaveRadix radix) =>
+        signal.DataType == "std_logic"
+            ? (t.Value.HasValue ? null : MetaLevel(t))
+            : (t.Label == null ? null : FormatRadix(t, signal, radix));
+
+    /// <summary>On-screen trace colours: the theme's tokens around the signal's own colour.</summary>
+    private static TracePaint ScreenPaint(string color) =>
+        new(Stroke: color, Text: "var(--text-strong)", Unknown: "#f59e0b", Error: "var(--err)");
 
     /// <summary>
     /// Shared time ruler across the bottom of the waveform grid. ~12 tick
@@ -1711,8 +1669,9 @@ else if (Data != null && Data.Signals.Count > 0)
         int widthPx,
         long maxNs)
     {
-        const int H = 40;
-        const double ValMid = 20.0;
+        int H = RowHeightPx;
+        double ValMid = H / 2.0;
+        double pad = H / 10.0;
 
         var sb = new System.Text.StringBuilder();
         sb.Append($"<svg class=\"waveform-svg\" viewBox=\"0 0 {widthPx} {H}\" preserveAspectRatio=\"none\" width=\"{widthPx}\" height=\"{H}\">");
@@ -1725,7 +1684,7 @@ else if (Data != null && Data.Signals.Count > 0)
         }
 
         double X(long ns) => (double)ns / maxNs * widthPx;
-        static double LevelY(double? v) => v.HasValue ? (v.Value >= 0.5 ? 4.0 : 36.0) : 20.0;
+        double LevelY(double? v) => v.HasValue ? (v.Value >= 0.5 ? pad : H - pad) : ValMid;
 
         foreach (var (track, sig) in picks)
         {
@@ -1791,7 +1750,7 @@ else if (Data != null && Data.Signals.Count > 0)
         // Density: aim for ~one label per 80 px so 10-char strings like
         // "1.23 µs" don't overlap on narrow mobile viewports. Clamp [2..12]
         // so the ruler still reads as a ruler at extremes.
-        int labelCount = Math.Clamp(widthPx / 80, 2, 12);
+        int labelCount = WaveTraceGeometry.TickCount(widthPx);
         for (int i = 0; i <= labelCount; i++)
         {
             double frac = (double)i / labelCount;
@@ -1805,20 +1764,6 @@ else if (Data != null && Data.Signals.Count > 0)
         return sb.ToString();
     }
 
-
-    /// <summary>Per-signal stroke colour — clock in green, inputs blue, outputs orange, vectors purple.</summary>
-    private static string GetSignalColor(WaveformSignal signal)
-    {
-        if (Kmila.Shared.Services.ClockPortPolicy.IsClockPortName(signal.Name))
-            return "#10b981"; // success
-        if (signal.BitWidth > 1) return "#a855f7"; // purple
-        return signal.PortType switch
-        {
-            "IN"  => "#3c82f6", // brand accent
-            "OUT" => "#f59e0b", // warning
-            _     => "#94a3b8"  // muted
-        };
-    }
 
     /// <summary>Exports the shown signals as VCD (the toolbar's button and the editor's ⋯ menu).</summary>
     public async Task HandleVcdExport()
@@ -2048,7 +1993,9 @@ else if (Data != null && Data.Signals.Count > 0)
                 string title = pages.Count == 1
                     ? $"{FormatRangeForTitle(startNs, endNs)}"
                     : $"{FormatRangeForTitle(startNs, endNs)}  ·  page {i + 1}/{pages.Count}";
-                string svg = WaveformExporter.BuildSvg(exportData, startNs, endNs, pageWidth, _showClock, title);
+                // The image follows the chosen style and each signal's number base, as on screen.
+                string svg = WaveformExporter.BuildSvg(exportData, startNs, endNs, pageWidth, _showClock, title,
+                    WaveStyles.Style, (sig, t) => TraceText(t, sig, EffectiveRadix(sig)));
 
                 string fileName = pages.Count == 1
                     ? $"{baseName}.{ext}"

@@ -5874,6 +5874,9 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
    ---------------------------------------------------------------------------- */
 
 .waveform-viewer {
+    /* Height of a trace row (UI1-D3). The viewer measures it (the probe below)
+       and draws its SVG at that height, so rem follows the text size. */
+    --wave-row-h: 2.5rem;
     display: flex;
     flex-direction: column;
     background-color: var(--surface-1);
@@ -5881,6 +5884,18 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     border-radius: var(--radius-lg);
     overflow: hidden;
     box-shadow: var(--shadow-1);
+}
+/* Classic style (GTKWave/Surfer look): compact rows; on touch they keep room for a finger. */
+.waveform-viewer.is-classic { --wave-row-h: 1.625rem; }
+@media (pointer: coarse) {
+    .waveform-viewer.is-classic { --wave-row-h: 2.25rem; }
+}
+.waveform-viewer__probe {
+    position: absolute;
+    inline-size: 0;
+    block-size: var(--wave-row-h);
+    visibility: hidden;
+    pointer-events: none;
 }
 
 /* Banner shown on the Waveforms tab when the user opened a saved run while a
@@ -5917,6 +5932,10 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     background-color: var(--surface-2);
     border-bottom: 1px solid var(--border-subtle);
     min-height: 44px;
+    /* The viewer is a fixed-height column (the editor's timeline): without this the
+       toolbar shrank to its min-height and its wrapped second row covered the first
+       signal rows on phones (UI1-D3). */
+    flex-shrink: 0;
     /* In Spanish + dark themes the title gets long ("Visualizador de formas
        de onda · N señales") and the export/zoom buttons used to push off the
        card edge with no wrap fallback. Let the toolbar wrap onto a second
@@ -6113,7 +6132,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .waveform-row {
     display: flex;
     align-items: stretch;
-    min-height: 44px;
+    min-height: calc(var(--wave-row-h, 2.5rem) + 0.25rem);
     border-bottom: 1px solid var(--border-subtle);
 }
 .waveform-row:last-child { border-bottom: none; }
@@ -6191,7 +6210,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
        the visible time window are skipped by BuildTraceSvg. */
 }
 
-.waveform-svg          { display: block; height: 40px; width: 100%; }
+.waveform-svg          { display: block; height: var(--wave-row-h, 2.5rem); width: 100%; }
 .waveform-svg--ruler   { height: 22px; }
 
 /* Click-to-hide affordance on signal labels: cursor changes, the small
@@ -6262,7 +6281,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .waveform-row__value-track {
     display: flex;
     align-items: center;
-    height: 40px;
+    height: var(--wave-row-h, 2.5rem);
     padding-left: var(--space-2);
 }
 .waveform-value-readout {
@@ -6380,6 +6399,10 @@ button.waveform-value-readout:focus-visible {
 /* Expanded bit rows: one std_logic wave per bit, indented + muted under their
    parent bus. A left inset rule signals the nesting; the label keeps the same
    160px sticky width so every track SVG stays column-aligned with the parent. */
+/* Classic rows are as tall as their trace: the label column gives up its vertical padding. */
+.is-classic .waveform-row:not(.waveform-row--ruler) { min-height: var(--wave-row-h); }
+.is-classic .waveform-row__label { padding-block: 0; }
+
 .waveform-row--bit .waveform-row__label {
     padding-left: var(--space-4);
     box-shadow: inset 2px 0 0 var(--border-default);
@@ -7437,11 +7460,23 @@ button.waveform-value-readout:focus-visible {
         flex-wrap: wrap;
         gap: 0.25rem;
     }
-    .waveform-viewer__actions .kmila-btn--sm > span:not(.spinner-border) {
+    /* Icon-only buttons; the number-base button keeps its «#» (it has no icon,
+       and hiding every span left it empty). */
+    .waveform-viewer__actions .kmila-btn--sm > span:not(.spinner-border):not(.waveform-radix-btn__hash) {
         display: none;
     }
+    .waveform-viewer__actions .waveform-viewer__divider { display: none; }
     .waveform-viewer__actions .kmila-btn--sm {
         padding-inline: var(--space-2);
+    }
+    /* The style picker shows its icons only (the names stay for screen readers). */
+    .waveform-viewer__actions .waveform-style .k-seg__opt > span {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 
     /* Flow toolbar had NO phone treatment (unlike schematic/waveform/visual),

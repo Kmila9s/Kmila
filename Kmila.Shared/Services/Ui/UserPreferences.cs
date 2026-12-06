@@ -12,6 +12,9 @@ public sealed record PrefKey(string Name)
     /// <summary>Interface mode: <c>simple</c> or <c>advanced</c> (read before first paint by kmila-shared-head.js).</summary>
     public static readonly PrefKey Mode = new("kmila-ui-mode");
 
+    /// <summary>How the waveforms are drawn: <c>kmila</c> or <c>classic</c> (<see cref="WaveStyleState"/>).</summary>
+    public static readonly PrefKey WaveStyle = new("kmila-wave-style");
+
     /// <summary>Whether the editor's timeline is folded.</summary>
     public static readonly PrefKey TimelineFolded = new("kmila-tl-folded");
 

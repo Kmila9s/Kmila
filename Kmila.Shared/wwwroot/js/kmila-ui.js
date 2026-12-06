@@ -9,7 +9,8 @@
         temas construidos con los mismos tokens de tokens.css.
      4) kmilaUi.mode — data-mode="simple|advanced" en <html>.
      4b) kmilaUi.matches — si una media query de CSS se cumple ahora (C# decide
-        con los mismos cortes que las hojas de estilo).
+        con los mismos cortes que las hojas de estilo); kmilaUi.blockSize — el
+        alto medido de un elemento (C# dibuja con el tamaño que fijó el CSS).
      5) kmilaUi.prefs — limpieza de claves retiradas.
      6) kmilaUi.code — el Monaco del Editor: clic en una señal, aviso en línea
         (zona de vista bajo la línea del problema) e ir a una línea.
@@ -351,6 +352,9 @@
     // 4b) Media queries
     /** Si la media query se cumple ahora: el código C# usa los mismos cortes que el CSS. */
     ui.matches = function (query) { return !!(window.matchMedia && window.matchMedia(query).matches); };
+
+    /** El alto que el CSS le dio a un elemento (p. ej. una sonda con un token en rem); 0 si no hay elemento. */
+    ui.blockSize = function (el) { return el && el.getBoundingClientRect ? el.getBoundingClientRect().height : 0; };
 
     // ------------------------------------------------------------------
     // 5) Preferencias

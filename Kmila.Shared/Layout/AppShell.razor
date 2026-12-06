@@ -4,8 +4,8 @@
     Kept from MainLayout: dir/lang for Arabic (RTL), the spinner until the translations are
     loaded (children never show raw keys), the toast host, the satisfaction prompt, the
     unhandled-error bar and the per-route tours (until UI1-I replaces them with KHint).
-    After the first render it starts the theme (ThemeState) and the Simple/Advanced mode
-    (UiModeState); at start it restores the target FPGA (FpgaChoice), which ProfileMenu did.
+    After the first render it starts the theme (ThemeState), the Simple/Advanced mode
+    (UiModeState) and the waveform style (WaveStyleState); at start it restores the target FPGA (FpgaChoice), which ProfileMenu did.
 *@
 @inherits LayoutComponentBase
 @implements IDisposable
@@ -21,6 +21,7 @@
 @inject Kmila.Shared.Services.ReplayState Replay
 @inject ThemeState Theme
 @inject UiModeState Mode
+@inject WaveStyleState WaveStyle
 @inject FpgaChoice Fpgas
 
 @if (!_isLoading)
@@ -89,13 +90,14 @@ else
     {
         if (_isLoading) return;
 
-        // First render after the loading spinner clears: theme and mode (they need JS),
-        // then the per-route tour.
+        // First render after the loading spinner clears: theme, mode and waveform style (they
+        // need JS), then the per-route tour.
         if (!_layoutReady)
         {
             _layoutReady = true;
             await Theme.InitializeAsync();
             await Mode.InitializeAsync();
+            await WaveStyle.InitializeAsync();
             NavigationManager.LocationChanged += OnRouteChanged;
             await TryFireTourForCurrentRouteAsync();
         }
