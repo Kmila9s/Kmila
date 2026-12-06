@@ -16,10 +16,6 @@ public sealed class ProjectBundleExport(ProjectBundleService bundles, IFileExpor
         try
         {
             var json = await bundles.ExportAsync(project);
-            var bytes = System.Text.Encoding.UTF8.GetByteCount(json);
-            if (bytes > ProjectBundleService.MaxPackageBytes)
-                toast.Warning(t.T("BUNDLE_TOO_BIG_TO_IMPORT_FMT", bytes / (1024 * 1024), ProjectBundleService.MaxPackageBytes / (1024 * 1024)),
-                    project.Name, durationMs: 0);
             var result = await export.SaveTextAsync(ExportCategory.Projects,
                 ExportFileName.Safe(project.Name, "project") + ".kmila", "application/json", json);
             toast.Exported(t, result, t.T("BUNDLE_EXPORTED_FMT", project.Name));

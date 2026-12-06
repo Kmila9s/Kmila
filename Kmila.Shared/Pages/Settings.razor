@@ -1623,41 +1623,46 @@
         ToastService.Exported(Traductor, result, Traductor.T("SETTINGS_TEMPLATE_DOWNLOADED"));
     }
 
+    /// <summary>
+    /// Reads a picked file and imports it as <paramref name="kind"/>; the saved path, or null after
+    /// saying why not. No size cap (user decision, 2026-12-05): the file's own size is the only
+    /// bound. A rejected file says what is wrong and where (rule 25); a read that fails says why.
+    /// </summary>
+    private async Task<string?> ImportUserAssetAsync(UserAssetKind kind, IBrowserFile? file)
+    {
+        if (file == null) return null;
+        try
+        {
+            using var src = file.OpenReadStream(maxAllowedSize: file.Size);
+            var result = await UserAssets.ImportAsync(kind, src, file.Name);
+            if (result.SavedPath is null)
+                ToastService.Danger($"{file.Name}: {result.Describe(Traductor)}", Traductor.T("SETTINGS_IMPORT_FAILED"), durationMs: 10000);
+            return result.SavedPath;
+        }
+        catch (Exception ex)
+        {
+            ToastService.Failure(Traductor.T("ERR_OP_READ_IMPORT"), ex, file.Name);
+            return null;
+        }
+    }
+
     private async Task OnFpgaImportAsync(InputFileChangeEventArgs e)
     {
-        var file = e.File;
-        if (file == null) return;
-        // 2 MB cap — FPGA device JSONs are tiny (~2-3 KB), anything larger is
-        // almost certainly wrong and we don't want to buffer unbounded.
-        using var src = file.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
-        var saved = await UserAssets.ImportFpgaAsync(src, file.Name);
-        if (saved != null) await Fpgas.ReloadAsync();
-        ToastService.Notify(saved != null
-            ? Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_FPGA_IMPORTED"), ToastType.Success)
-            : Message(Traductor.T("COMMON_ERROR"), Traductor.T("SETTINGS_IMPORT_FAILED"), ToastType.Danger));
+        if (await ImportUserAssetAsync(UserAssetKind.Fpga, e.File) is null) return;
+        await Fpgas.ReloadAsync();
+        ToastService.Success(Traductor.T("SETTINGS_FPGA_IMPORTED"), Traductor.T("COMMON_MESSAGE"));
     }
 
     private async Task OnLangImportAsync(InputFileChangeEventArgs e)
     {
-        var file = e.File;
-        if (file == null) return;
-        // 512 KB cap — dictionary files are a few hundred keys; very rarely
-        // more than 50 KB even when fully translated.
-        using var src = file.OpenReadStream(maxAllowedSize: 512 * 1024);
-        var saved = await UserAssets.ImportLanguageAsync(src, file.Name);
-        if (saved != null)
-        {
-            // Register the new language into the picker so the user doesn't
-            // have to restart to see it.
-            var code = System.IO.Path.GetFileNameWithoutExtension(saved);
-            var display = UserAssetStore.ReadLanguageDisplayName(saved);
-            Traductor.AddUserLanguage(display, code);
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_LANG_IMPORTED"), ToastType.Success));
-        }
-        else
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), Traductor.T("SETTINGS_IMPORT_FAILED"), ToastType.Danger));
-        }
+        var saved = await ImportUserAssetAsync(UserAssetKind.Language, e.File);
+        if (saved is null) return;
+        // Register the new language into the picker so the user doesn't
+        // have to restart to see it.
+        var code = System.IO.Path.GetFileNameWithoutExtension(saved);
+        var display = UserAssetStore.ReadLanguageDisplayName(saved);
+        Traductor.AddUserLanguage(display, code);
+        ToastService.Success(Traductor.T("SETTINGS_LANG_IMPORTED"), Traductor.T("COMMON_MESSAGE"));
     }
 
     private async Task DeleteFpga(string name)
@@ -1685,20 +1690,13 @@
     /// </summary>
     private async Task OnLibraryImportAsync(InputFileChangeEventArgs e)
     {
-        var file = e.File;
-        if (file == null) return;
-        // 4 MB cap — VHDL packages are usually well under 100 KB even when
-        // extensively documented; anything bigger probably isn't a library.
-        using var src = file.OpenReadStream(maxAllowedSize: 4 * 1024 * 1024);
-        var saved = await UserAssets.ImportLibraryAsync(src, file.Name);
         // Resolver re-sync happens automatically via the
         // UserAssetStore.OnChange subscription wired up in Program.cs /
         // MauiProgram.cs — Import / Delete fire OnChange, which calls
         // SyncResolver, so the next build sees the new state without an
         // app restart.
-        ToastService.Notify(saved != null
-            ? Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_LIB_IMPORTED"), ToastType.Success)
-            : Message(Traductor.T("COMMON_ERROR"), Traductor.T("SETTINGS_IMPORT_FAILED"), ToastType.Danger));
+        if (await ImportUserAssetAsync(UserAssetKind.Library, e.File) is null) return;
+        ToastService.Success(Traductor.T("SETTINGS_LIB_IMPORTED"), Traductor.T("COMMON_MESSAGE"));
     }
 
     private void DeleteLibrary(string name)

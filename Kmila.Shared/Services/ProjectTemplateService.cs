@@ -284,7 +284,7 @@ public sealed class ProjectTemplateService
         }
 
         // Library auto-import: concatenate the variant's library files and hand to
-        // UserAssetStore. ImportLibraryAsync fires OnChange → SyncResolver,
+        // UserAssetStore. ImportAsync fires OnChange → SyncResolver,
         // so the new library is visible to LibraryCompiler on the next build
         // without an app restart.
         if (variant.IsLibrary && registerAsLibrary)
@@ -358,14 +358,15 @@ public sealed class ProjectTemplateService
         try
         {
             using var ms = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(combined));
-            var saved = await _userAssets.ImportLibraryAsync(ms, importFileName);
-            if (saved is null)
+            var result = await _userAssets.ImportAsync(UserAssetKind.Library, ms, importFileName);
+            if (result.SavedPath is null)
             {
-                _logger.LogWarning("[ProjectTemplate] UserAssetStore rejected library {Name}", importFileName);
+                _logger.LogWarning("[ProjectTemplate] UserAssetStore rejected library {Name}: {Failure} {Detail}",
+                    importFileName, result.Failure, result.Detail);
             }
             else
             {
-                _logger.LogInformation("[ProjectTemplate] Registered library {Path}", saved);
+                _logger.LogInformation("[ProjectTemplate] Registered library {Path}", result.SavedPath);
             }
         }
         catch (Exception ex)

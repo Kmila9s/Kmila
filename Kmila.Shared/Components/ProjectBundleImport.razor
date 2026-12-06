@@ -53,8 +53,6 @@
 
     [Parameter] public string? TestId { get; set; } = "bundle-import";
 
-    private const long MaxBytes = ProjectBundleService.MaxPackageBytes;
-
     private static int _seq;
     private readonly string _titleId = "bundle-import-title-" + Interlocked.Increment(ref _seq);
     private string? _json;
@@ -67,15 +65,12 @@
     {
         var file = e.File;
         _error = null;
-        if (file.Size > MaxBytes)
-        {
-            _error = Traductor.T("BUNDLE_ERR_TOO_BIG_FMT", file.Name, file.Size / (1024 * 1024), MaxBytes / (1024 * 1024));
-            return;
-        }
         _busy = true;
         try
         {
-            using var stream = file.OpenReadStream(maxAllowedSize: MaxBytes);
+            // No size cap (user decision, 2026-12-05): a package is read whole, whatever its size.
+            // Only the device's memory can stop it, and then the failure says so (catch below).
+            using var stream = file.OpenReadStream(maxAllowedSize: file.Size);
             using var reader = new StreamReader(stream);
             var json = await reader.ReadToEndAsync();
             var (name, problem) = ProjectBundleService.Peek(json);

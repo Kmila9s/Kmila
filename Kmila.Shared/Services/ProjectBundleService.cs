@@ -21,12 +21,6 @@ public class ProjectBundleService
     /// </summary>
     public const int SchemaVersion = 2;
 
-    /// <summary>
-    /// Largest package that import reads (256 MB), and so the size export warns about: recorded runs
-    /// keep whole waveforms, and a long counter run already makes a package of ~70 MB.
-    /// </summary>
-    public const long MaxPackageBytes = 256L * 1024 * 1024;
-
     private readonly ApplicationDbContext _db;
     private readonly Projects _projects;
     private readonly ProjectFiles _files;
@@ -211,16 +205,6 @@ public class ProjectBundleService
         return (bundle?.Project?.Name, problem);
     }
 
-    /// <summary>
-    /// The parser's reason without its own «| LineNumber: n | BytePositionInLine: m» tail, which
-    /// counts from 0 and would contradict the line and position shown (counted from 1).
-    /// </summary>
-    private static string ParserReason(string message)
-    {
-        var tail = message.IndexOf(" | LineNumber:", StringComparison.Ordinal);
-        return (tail > 0 ? message[..tail] : message).TrimEnd('.', ' ');
-    }
-
     /// <summary>The one parser of a package: the bundle with its project, or the reason there is none.</summary>
     private static (Bundle? Bundle, BundleImportResult? Problem) Parse(string json)
     {
@@ -231,10 +215,8 @@ public class ProjectBundleService
         }
         catch (JsonException ex)
         {
-            // JsonException counts lines and bytes from 0; people count from 1.
-            var line = (ex.LineNumber ?? 0) + 1;
-            var position = (ex.BytePositionInLine ?? 0) + 1;
-            return (null, BundleImportResult.Failed(BundleImportFailure.NotJson, ParserReason(ex.Message), line, position));
+            var at = JsonBreak.From(ex);
+            return (null, BundleImportResult.Failed(BundleImportFailure.NotJson, at.Reason, at.Line, at.Position));
         }
         if (bundle?.Project == null || string.IsNullOrWhiteSpace(bundle.Project.Name))
             return (null, BundleImportResult.Failed(BundleImportFailure.NoProject));
