@@ -13,7 +13,7 @@
     sidebar's recents), then by creation date. Nuevo, Importar and «Abrir un ejemplo» in the bar;
     each row opens its project and carries Exportar, Detalles and Eliminar in its ⋯ menu.
 *@
-<section class="prj projects-page" data-testid="projects-page">
+<section class="prj" data-testid="projects-page">
     <KPageBar Title="@Traductor.T("NAV_PROJECTS")" Class="projects-header" TestId="projects-bar">
         <Meta>
             @if (!_loading && _projects.Count > 0)
@@ -27,12 +27,12 @@
                 <Icon Name="IconName.BoxArrowInDown" />
                 <span>@Traductor.T("PROJECTS_IMPORT")</span>
             </button>
-            <button type="button" class="kmila-btn kmila-btn--ghost prj-bar__btn projects-examples" @onclick="() => _examplesOpen = true"
+            <button type="button" class="kmila-btn kmila-btn--ghost prj-bar__btn" @onclick="() => _examplesOpen = true"
                     data-testid="projects-examples">
                 <Icon Name="IconName.Grid" />
                 <span>@Traductor.T("HOME_OPEN_EXAMPLE")</span>
             </button>
-            <button type="button" class="kmila-btn kmila-btn--accent prj-bar__btn prj-bar__btn--cta projects-cta" @onclick="OpenNewProject"
+            <button type="button" class="kmila-btn kmila-btn--accent prj-bar__btn prj-bar__btn--cta" @onclick="OpenNewProject"
                     data-testid="projects-new">
                 <Icon Name="IconName.PlusLg" />
                 <span>@Traductor.T("PROJECTS_NEW")</span>
@@ -46,7 +46,7 @@
             <ul class="prj-list" aria-busy="true" role="list">
                 @for (var i = 0; i < 5; i++)
                 {
-                    <li class="prj-row prj-row--skeleton project-card--skeleton" aria-hidden="true"></li>
+                    <li class="prj-row prj-row--skeleton" aria-hidden="true"></li>
                 }
             </ul>
         }
@@ -69,14 +69,15 @@
         }
         else
         {
-            <label class="learn-hero__search prj__search projects-search">
+            <label class="learn-hero__search prj__search">
                 <Icon Name="IconName.Search" />
                 <input type="search" class="form-control" placeholder="@Traductor.T("PROJECTS_SEARCH_PLACEHOLDER")"
                        aria-label="@Traductor.T("PROJECTS_SEARCH_PLACEHOLDER")" @bind="_filter" @bind:event="oninput"
                        data-testid="projects-search" />
                 @if (!string.IsNullOrEmpty(_filter))
                 {
-                    <button type="button" class="learn-hero__search-clear projects-search__clear" @onclick="() => _filter = string.Empty"
+                    <button type="button" class="learn-hero__search-clear" @onclick="() => _filter = string.Empty"
+                            data-testid="projects-search-clear"
                             aria-label="@Traductor.T("COMMON_CLEAR")" title="@Traductor.T("COMMON_CLEAR")">
                         <Icon Name="IconName.XLg" />
                     </button>
@@ -96,7 +97,7 @@
             }
             else
             {
-                <ul class="prj-list projects-grid" role="list" data-testid="projects-list">
+                <ul class="prj-list" role="list" data-testid="projects-list">
                     @foreach (var p in Filtered)
                     {
                         var project = p;
@@ -107,11 +108,11 @@
                         var isPaused = isRunning && (isVisualMode ? (visualCoord?.IsPaused ?? false) : Sim.State == SimState.Paused);
                         var pct = (int)Math.Round(Sim.Progress);
                         <li>
-                            <div class="prj-row project-card @(isRunning ? "project-card--running is-running" : "")" data-testid="project-row-@project.Id">
-                                <a href="@($"/editor/{project.Id}")" class="prj-row__link project-card__link">
+                            <div class="prj-row @(isRunning ? "is-running" : "")" data-testid="project-row-@project.Id">
+                                <a href="@($"/editor/{project.Id}")" class="prj-row__link">
                                     <span class="prj-row__icon" aria-hidden="true"><Icon Name="IconName.FileEarmarkCode" /></span>
                                     <span class="prj-row__main">
-                                        <span class="prj-row__name project-card__name">@project.Name</span>
+                                        <span class="prj-row__name">@project.Name</span>
                                         <span class="prj-row__desc @(string.IsNullOrWhiteSpace(project.Description) ? "is-muted" : "")">
                                             @(string.IsNullOrWhiteSpace(project.Description) ? Traductor.T("PROJECTS_NO_DESCRIPTION") : project.Description)
                                         </span>
@@ -129,19 +130,19 @@
                                     </span>
                                     @if (isPaused)
                                     {
-                                        <button type="button" class="ed-icon-btn project-card__action" @onclick="OnResumeSimulation"
+                                        <button type="button" class="ed-icon-btn" @onclick="OnResumeSimulation"
                                                 aria-label="@Traductor.T("SIM_RESUME")" title="@Traductor.T("SIM_RESUME")">
                                             <Icon Name="IconName.PlayFill" />
                                         </button>
                                     }
                                     else
                                     {
-                                        <button type="button" class="ed-icon-btn project-card__action" @onclick="OnPauseSimulation"
+                                        <button type="button" class="ed-icon-btn" @onclick="OnPauseSimulation"
                                                 aria-label="@Traductor.T("SIM_PAUSE")" title="@Traductor.T("SIM_PAUSE")">
                                             <Icon Name="IconName.PauseFill" />
                                         </button>
                                     }
-                                    <button type="button" class="ed-icon-btn project-card__action project-card__action--danger" @onclick="OnStopSimulation"
+                                    <button type="button" class="ed-icon-btn" @onclick="OnStopSimulation"
                                             aria-label="@Traductor.T("SIM_STOP")" title="@Traductor.T("SIM_STOP")">
                                         <Icon Name="IconName.StopFill" />
                                     </button>
@@ -164,7 +165,7 @@
                                                    TestId="@($"project-export-{project.Id}")">@Traductor.T("ED_EXPORT_PROJECT")</KMenuItem>
                                         <KMenuSeparator />
                                         <KMenuItem Icon="IconName.Trash" Danger="true" Disabled="isRunning" OnClick="() => RemoveProjectAsync(project)"
-                                                   Class="project-card__action--danger" TestId="@($"project-remove-{project.Id}")">@Traductor.T("PROJECTS_REMOVE")</KMenuItem>
+                                                   TestId="@($"project-remove-{project.Id}")">@Traductor.T("PROJECTS_REMOVE")</KMenuItem>
                                     </ChildContent>
                                 </KMenu>
 

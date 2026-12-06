@@ -31,7 +31,7 @@ else
                 @onclick="() => OnPickFpga.InvokeAsync()" data-testid="sim-settings-fpga"
                 aria-label="@Traductor.T(NoFpga ? "RUNBAR_FPGA_REQUIRED" : "RUNBAR_FPGA_CHANGE")">
             <Icon Name="@(NoFpga ? IconName.ExclamationTriangle : IconName.Cpu)" />
-            <span>@(NoFpga ? Traductor.T("RUNBAR_SELECT_FPGA_FIRST") : SelectedFPGA.FPGA.Model)</span>
+            <span data-testid="sim-settings-fpga-model">@(NoFpga ? Traductor.T("RUNBAR_SELECT_FPGA_FIRST") : SelectedFPGA.FPGA.Model)</span>
             <Icon Name="IconName.ChevronRight" Class="ed-form__caret" />
         </button>
     </div>
@@ -45,7 +45,7 @@ else
         <label class="ed-form__field">
             <span class="ed-form__label">@Traductor.T("ED_UNIT")</span>
             <select value="@Sim.Scale.ToString()" disabled="@Busy" @onchange="OnScaleChanged"
-                    aria-label="@Traductor.T("SIM_SCALE")">
+                    aria-label="@Traductor.T("SIM_SCALE")" data-testid="sim-settings-scale">
                 @foreach (var s in Scales)
                 {
                     <option value="@s.ToString()">@UnitLabel(s)</option>
@@ -58,7 +58,7 @@ else
         <label class="ed-form__field">
             <span class="ed-form__label">@Traductor.T("RUNBAR_CLOCK_LABEL")</span>
             <input type="number" min="1" step="1" inputmode="numeric" value="@ClockMhz" disabled="@(Busy || NoFpga)"
-                   @onchange="OnClockChanged" data-testid="sim-settings-clock"
+                   @onchange="OnClockChanged" data-testid="sim-settings-clock" data-custom="@(Sim.ClockIsCustom ? "true" : "false")"
                    title="@Traductor.T(Sim.ClockIsCustom ? "RUNBAR_CLOCK_CUSTOM_TOOLTIP" : "RUNBAR_CLOCK_DEFAULT_TOOLTIP")" />
         </label>
         <div class="ed-form__field ed-form__unit">
@@ -68,7 +68,7 @@ else
     </div>
     @if (Sim.ClockIsCustom)
     {
-        <button type="button" class="ed-link" @onclick="ResetClock" disabled="@Busy">
+        <button type="button" class="ed-link" @onclick="ResetClock" disabled="@Busy" data-testid="sim-settings-clock-reset">
             <Icon Name="IconName.ArrowCounterclockwise" /> @Traductor.T("RUNBAR_CLOCK_RESET")
         </button>
     }
