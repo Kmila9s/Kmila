@@ -15,7 +15,12 @@
 # target (UseMaui is false there). Publish the .csproj, never the .sln.
 
 # ─────────────────────────── build stage ───────────────────────────
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# --platform=$BUILDPLATFORM: the SDK always runs natively on the build host
+# (e.g. an ARM64 homelab) even when building linux/amd64. The publish output
+# is portable IL (framework-dependent, UseAppHost=false, no RID; native deps
+# such as SQLite ship under runtimes/<rid>/), so the same /app/publish serves
+# every target platform and only the light runtime stage runs per platform.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # 1) Restore layer: copy only the .csproj files of the dependency closure
