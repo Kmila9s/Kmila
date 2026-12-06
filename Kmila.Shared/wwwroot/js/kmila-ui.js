@@ -15,7 +15,8 @@
         kmilaUi.scrollToEnd — una lista que crece muestra su última fila.
      4c) kmilaUi.listbox — una lista de opciones movida con ↑ ↓ Inicio Fin.
      5) kmilaUi.prefs — limpieza de claves retiradas.
-     5b) kmilaUi.workbench — los divisores de la mesa del Editor (UI2-A).
+     5b) kmilaUi.workbench — la mesa del Editor (UI2-A): divisores, mover paneles por su pestaña
+         (vista previa del destino; pulsación larga en táctil) y paneles flotantes.
      6) kmilaUi.code — el Monaco del Editor: clic en una señal, aviso en línea
         (zona de vista bajo la línea del problema) e ir a una línea.
    Las medidas que calcula este archivo son del momento (posición de un
@@ -384,11 +385,11 @@
     /**
      * Un arrastre de puntero (divisores de la mesa, columna de nombres de las ondas): mueve sin
      * pasar por .NET y avisa una vez al soltar. opts.onMove(ev) en cada movimiento, opts.onEnd(ev)
-     * al soltar, opts.onCancel() con Esc o pointercancel; opts.axis "row" (cursor col-resize) o
-     * "column" (row-resize) pone la clase del cursor en <body> mientras dura.
+     * al soltar, opts.onCancel() con Esc o pointercancel; opts.axis "row" (cursor col-resize),
+     * "column" (row-resize) o "move" (grabbing) pone la clase del cursor en <body> mientras dura.
      */
     ui.pointerDrag = function (down, opts) {
-        var cls = opts.axis === "column" ? "kmila-row-resizing" : "kmila-col-resizing";
+        var cls = opts.axis === "column" ? "kmila-row-resizing" : opts.axis === "move" ? "kmila-moving" : "kmila-col-resizing";
         function done() {
             window.removeEventListener("pointermove", move);
             window.removeEventListener("pointerup", up);
@@ -408,8 +409,200 @@
         window.addEventListener("keydown", key, true);
     };
 
+    // ---- Mesa (UI2-A4): mover un panel por su pestaña ----------------------------------------
+
+    function wbRtl(root) { return getComputedStyle(root).direction === "rtl"; }
+
+    function wbHeadOf(root, panel) {
+        return Array.prototype.find.call(root.querySelectorAll(":scope > .wb-head"), function (h) { return h.dataset.active === panel; }) || null;
+    }
+
+    // The box a stack fills (its header and the open panel's body), as client coordinates.
+    function wbStackRect(root, head) {
+        var hr = head.getBoundingClientRect();
+        var body = root.querySelector(':scope > .wb-panel[data-panel="' + head.dataset.active + '"]:not([hidden])');
+        var br = body ? body.getBoundingClientRect() : hr;
+        return { left: Math.min(hr.left, br.left), top: hr.top, right: Math.max(hr.right, br.right), bottom: Math.max(hr.bottom, br.bottom) };
+    }
+
     /**
-     * La mesa del Editor (UI2-A): los divisores. Un divisor se arrastra con una línea guía (nada se
+     * Where a panel dragged to (x, y) would land: { kind, target, edge, box, frac }. Over a stack:
+     * its middle adds a tab, its outer quarter splits it on that side. Over the canvas: its edges
+     * send the panel to that zone, the rest floats it there. Null over anything else.
+     */
+    function wbDropAt(root, panel, x, y) {
+        var r = root.getBoundingClientRect(), rtl = wbRtl(root);
+        var hit = document.elementFromPoint(x, y);
+        var el = hit && hit.closest ? hit.closest(".wb-head, .wb-panel, .wb-canvas") : null;
+        if (!el || el.parentElement !== root) return null;
+        if (el.classList.contains("wb-canvas")) {
+            var c = el.getBoundingClientRect();
+            var fx = (x - c.left) / c.width, fy = (y - c.top) / c.height;
+            var startSide = rtl ? "Right" : "Left", endSide = rtl ? "Left" : "Right";
+            if (fx < 0.2) return { kind: "zone", target: startSide, edge: "Center", box: { left: c.left, top: c.top, right: c.left + c.width * 0.25, bottom: c.bottom } };
+            if (fx > 0.8) return { kind: "zone", target: endSide, edge: "Center", box: { left: c.right - c.width * 0.25, top: c.top, right: c.right, bottom: c.bottom } };
+            if (fy > 0.75) return { kind: "zone", target: "Bottom", edge: "Center", box: { left: c.left, top: c.bottom - c.height * 0.3, right: c.right, bottom: c.bottom } };
+            var w = r.width * 0.32, h = r.height * 0.42;
+            var left = Math.min(Math.max(x - w / 2, r.left), r.right - w), top = Math.min(Math.max(y - h / 2, r.top), r.bottom - h);
+            return {
+                kind: "float", target: "", edge: "Center", box: { left: left, top: top, right: left + w, bottom: top + h },
+                frac: { x: (rtl ? r.right - (left + w) : left - r.left) / r.width, y: (top - r.top) / r.height, w: w / r.width, h: h / r.height }
+            };
+        }
+        var head = el.classList.contains("wb-head") ? el : wbHeadOf(root, el.dataset.panel);
+        if (!head) return null;
+        var s = wbStackRect(root, head), target = head.dataset.active;
+        if (el === head) return { kind: "panel", target: target, edge: "Center", box: s };
+        var b = el.getBoundingClientRect();
+        var px = (x - b.left) / b.width, py = (y - b.top) / b.height;
+        var near = Math.min(px, 1 - px, py, 1 - py);
+        if (near > 0.25) return { kind: "panel", target: target, edge: "Center", box: s };
+        var midX = (s.left + s.right) / 2, midY = (b.top + b.bottom) / 2;
+        if (near === px) return { kind: "panel", target: target, edge: rtl ? "End" : "Start", box: { left: s.left, top: s.top, right: midX, bottom: s.bottom } };
+        if (near === 1 - px) return { kind: "panel", target: target, edge: rtl ? "Start" : "End", box: { left: midX, top: s.top, right: s.right, bottom: s.bottom } };
+        if (near === py) return { kind: "panel", target: target, edge: "Top", box: { left: s.left, top: s.top, right: s.right, bottom: midY } };
+        return { kind: "panel", target: target, edge: "Bottom", box: { left: s.left, top: midY, right: s.right, bottom: s.bottom } };
+    }
+
+    /**
+     * A tab of a stack is the handle of its panel: dragging it (with a mouse past a few pixels, with
+     * a finger after holding it) shows where it would land and, on release, tells .NET once. A
+     * drag never also picks the tab; Esc cancels.
+     */
+    function initPanelDrag(root, dotnet) {
+        root.addEventListener("contextmenu", function (ev) {
+            if (ev.target.closest && ev.target.closest(".wb-head .k-seg__opt")) ev.preventDefault();
+        });
+        root.addEventListener("pointerdown", function (down) {
+            var tab = down.target.closest && down.target.closest(".wb-head .k-seg__opt");
+            if (!tab || !root.contains(tab) || down.button !== 0) return;
+            var head = tab.closest(".wb-head");
+            var tabs = Array.prototype.slice.call(head.querySelectorAll(".k-seg__opt"));
+            var panel = (head.dataset.panels || "").split(" ")[tabs.indexOf(tab)];
+            if (!panel) return;
+            var touch = down.pointerType !== "mouse", x0 = down.clientX, y0 = down.clientY, started = false;
+            var hold = touch ? setTimeout(function () { begin(down); }, 450) : 0;
+            function stop() {
+                clearTimeout(hold);
+                window.removeEventListener("pointermove", wait);
+                window.removeEventListener("pointerup", stop);
+                window.removeEventListener("pointercancel", stop);
+            }
+            function wait(ev) {
+                var far = Math.hypot(ev.clientX - x0, ev.clientY - y0);
+                if (touch) { if (far > 8) stop(); return; }
+                if (far > 6) { stop(); begin(ev); }
+            }
+            window.addEventListener("pointermove", wait);
+            window.addEventListener("pointerup", stop);
+            window.addEventListener("pointercancel", stop);
+
+            function begin(ev) {
+                if (started) return;
+                started = true;
+                stop();
+                if (touch && navigator.vibrate) { try { navigator.vibrate(10); } catch (_) { /* sin vibración */ } }
+                var r = root.getBoundingClientRect();
+                var preview = document.createElement("div");
+                preview.className = "wb-drop";
+                preview.hidden = true;
+                root.appendChild(preview);
+                var drop = null;
+                function at(e) {
+                    drop = wbDropAt(root, panel, e.clientX, e.clientY);
+                    preview.hidden = !drop;
+                    if (!drop) return;
+                    var b = drop.box;
+                    preview.style.left = (b.left - r.left) + "px";
+                    preview.style.top = (b.top - r.top) + "px";
+                    preview.style.width = (b.right - b.left) + "px";
+                    preview.style.height = (b.bottom - b.top) + "px";
+                }
+                // The click that ends a drag must not also pick the tab.
+                function swallow(e) { e.stopPropagation(); e.preventDefault(); }
+                at(ev);
+                ui.pointerDrag(ev, {
+                    axis: "move",
+                    onMove: at,
+                    onCancel: function () { preview.remove(); },
+                    onEnd: function (e) {
+                        at(e);
+                        preview.remove();
+                        window.addEventListener("click", swallow, true);
+                        setTimeout(function () { window.removeEventListener("click", swallow, true); }, 0);
+                        if (!drop) return;
+                        var f = drop.frac || { x: 0, y: 0, w: 0, h: 0 };
+                        dotnet.invokeMethodAsync("OnPanelDrop", panel, drop.kind, drop.target, drop.edge, f.x, f.y, f.w, f.h)
+                            .catch(function (err) { warn("workbench: el panel «" + panel + "» no llegó a su lugar nuevo", err); });
+                    }
+                });
+            }
+        }, true);
+    }
+
+    /**
+     * A floating panel moves by its header (not by its tab or buttons) and is resized from the grip
+     * at its end corner. While dragging only its box moves (no .NET call per frame); on release the
+     * box is told to .NET in fractions of the workbench. Esc puts it back.
+     */
+    function initFloats(root, dotnet) {
+        root.addEventListener("pointerdown", function (down) {
+            if (down.button !== 0 || !down.target.closest) return;
+            var grip = down.target.closest(".wb-float-grip");
+            var head = grip ? null : down.target.closest(".wb-head--float");
+            if (!grip && (!head || down.target.closest(".k-seg__opt, button, a, input, select"))) return;
+            var panel = grip ? grip.dataset.panel : head.dataset.active;
+            var body = root.querySelector(':scope > .wb-panel[data-panel="' + panel + '"]');
+            var frame = root.querySelector(':scope > .wb-float-frame[data-panel="' + panel + '"]');
+            head = head || wbHeadOf(root, panel);
+            if (!body || !head) return;
+            var r = root.getBoundingClientRect(), rtl = wbRtl(root);
+            var hr = head.getBoundingClientRect(), br = body.getBoundingClientRect();
+            var parts = [head, body].concat(frame ? [frame] : []);
+            var saved = parts.map(function (p) { return p.getAttribute("style"); });
+            var x0 = down.clientX, y0 = down.clientY, box = null;
+            function restore() { parts.forEach(function (p, i) { p.setAttribute("style", saved[i] || ""); }); }
+            function at(e) {
+                var dx = e.clientX - x0, dy = e.clientY - y0;
+                var left = hr.left, top = hr.top, w = hr.width, h = br.bottom - hr.top;
+                if (grip) {
+                    var minW = r.width * 0.15, minH = r.height * 0.15;
+                    if (rtl) { var nw = Math.max(minW, w - dx); left = hr.right - nw; w = nw; }
+                    else w = Math.max(minW, w + dx);
+                    h = Math.max(minH, h + dy);
+                } else {
+                    left = Math.min(Math.max(left + dx, r.left), r.right - w);
+                    top = Math.min(Math.max(top + dy, r.top), r.bottom - h);
+                }
+                box = { left: left, top: top, w: w, h: h };
+                var headH = hr.height;
+                [[head, headH, 0], [body, h - headH, headH]].concat(frame ? [[frame, h, 0]] : []).forEach(function (p) {
+                    p[0].style.left = (left - r.left) + "px";
+                    p[0].style.right = "auto";
+                    p[0].style.insetInlineStart = "";
+                    p[0].style.top = (top - r.top + p[2]) + "px";
+                    p[0].style.width = w + "px";
+                    p[0].style.height = p[1] + "px";
+                });
+            }
+            ui.pointerDrag(down, {
+                axis: grip ? "row" : "move",
+                onMove: at,
+                onCancel: restore,
+                onEnd: function () {
+                    restore();
+                    if (!box) return;
+                    var fx = (rtl ? r.right - (box.left + box.w) : box.left - r.left) / r.width;
+                    dotnet.invokeMethodAsync("OnFloatBox", panel, fx, (box.top - r.top) / r.height, box.w / r.width, box.h / r.height)
+                        .catch(function (err) { warn("workbench: el panel flotante «" + panel + "» no guardó su lugar", err); });
+                }
+            });
+        }, true);
+    }
+
+    /**
+     * La mesa del Editor (UI2-A): los divisores, mover paneles por su pestaña y los paneles
+     * flotantes (ver initPanelDrag e initFloats). Un divisor se arrastra con una línea guía (nada se
      * reacomoda mientras se mueve, así Monaco y las ondas no se redibujan en cada cuadro) y al
      * soltar se avisa una vez a .NET con el valor: el tamaño de la zona (fracción del ancho o del
      * alto de la mesa) o la parte de la primera de las dos piezas que separa. Esc cancela.
@@ -418,6 +611,8 @@
         init: function (root, dotnet) {
             if (!root || root._kmilaWb) return;
             root._kmilaWb = true;
+            initPanelDrag(root, dotnet);
+            initFloats(root, dotnet);
             root.addEventListener("pointerdown", function (ev) {
                 var div = ev.target.closest && ev.target.closest(".wb-div");
                 if (!div || !root.contains(div) || ev.button !== 0) return;

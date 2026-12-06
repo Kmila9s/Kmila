@@ -458,7 +458,7 @@
     .k-pagebar__back { min-block-size: var(--tap); }
 }
 
-/* ---------- kmilaUi.pointerDrag: while a divider is dragged ----------
+/* ---------- kmilaUi.pointerDrag: while a divider, a panel or a floating panel is dragged ----------
    The cursor stays the resize one and nothing gets selected, even over SVG strokes or buttons. */
 .kmila-col-resizing,
 .kmila-col-resizing * {
@@ -469,6 +469,12 @@
 .kmila-row-resizing,
 .kmila-row-resizing * {
     cursor: ns-resize !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+}
+.kmila-moving,
+.kmila-moving * {
+    cursor: grabbing !important;
     user-select: none !important;
     -webkit-user-select: none !important;
 }

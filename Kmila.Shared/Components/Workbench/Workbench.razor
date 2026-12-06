@@ -36,7 +36,7 @@
         @foreach (var id in Ordered)
         {
             var place = Place(id);
-            <section @key="id" class="wb-panel @(place?.Floating == true ? "wb-panel--float" : "")" data-panel="@id"
+            <section @key="id" class="wb-panel @Panels[id].Class @(place?.Floating == true ? "wb-panel--float" : "")" data-panel="@id"
                      style="@(place is { } p ? p.Box.Body.Style : null)" hidden="@(place is null)"
                      role="region" aria-label="@Title(id)">
                 @Panels[id].Body
@@ -46,6 +46,13 @@
         {
             <WorkbenchStackHead @key="stack.Key" Box="stack" Panels="Panels" View="View"
                                 Fold="@(stack.Zone == WbZone.Bottom && stack == FirstBottom)" />
+            @if (stack.Floating)
+            {
+                @* The resize grip, over the floating panel's box (its content scrolls, the grip stays in the corner). *@
+                <div @key="@("grip:" + stack.Key)" class="wb-float-frame" style="@stack.Box.Style" data-panel="@stack.Active" aria-hidden="true">
+                    <span class="wb-float-grip" data-panel="@stack.Active"></span>
+                </div>
+            }
         }
         @foreach (var d in _frame.Dividers)
         {
@@ -169,6 +176,51 @@
         {
             // The layout changed under the drag (a panel moved or hid meanwhile): nothing to resize.
             Logger.LogWarning(ex, "A workbench divider ({Kind}, zone {Zone}, path {Path}, part {Index}) was released at {Value}, but the arrangement no longer has it; nothing was resized.", kind, zone, path, index, value);
+        }
+    });
+
+    /// <summary>
+    /// A panel was dragged by its tab and released over a stack (<paramref name="kind"/> "panel":
+    /// a tab of <paramref name="target"/>'s stack, or a new stack on its <paramref name="edge"/>), the
+    /// canvas's edge ("zone": <paramref name="target"/> names it) or the canvas ("float": the box in
+    /// fractions of the workbench).
+    /// </summary>
+    [JSInvokable]
+    public Task OnPanelDrop(string panel, string kind, string target, string edge, double x, double y, double w, double h) => InvokeAsync(() =>
+    {
+        try
+        {
+            WbDrop drop = kind switch
+            {
+                "panel" => new WbDropPanel(target, Enum.Parse<WbEdge>(edge)),
+                "zone" => new WbDropZone(Enum.Parse<WbZone>(target), Enum.Parse<WbEdge>(edge)),
+                "float" => new WbDropFloat(x, y, w, h),
+                _ => throw new ArgumentException($"Unknown drop kind '{kind}'.", nameof(kind)),
+            };
+            if (Wb.Maximized is not null) Wb.SetMaximized(null);
+            Wb.Apply(l => WorkbenchOps.Move(l, panel, drop, Wb.Registry));
+            Wb.Reveal(panel);
+        }
+        catch (ArgumentException ex)
+        {
+            // The arrangement changed under the drag (the target hid or moved meanwhile): the panel stays where it was.
+            Logger.LogWarning(ex, "The panel '{Panel}' was dropped on {Kind} '{Target}' ({Edge}), but the arrangement no longer allows it; it stays where it was.", panel, kind, target, edge);
+            ToastService.Warning(Traductor.T("WB_DROP_FAILED_FMT", Title(panel)), Traductor.T("WB_PANELS"), 6000);
+        }
+    });
+
+    /// <summary>A floating panel was moved or resized to this box (fractions of the workbench).</summary>
+    [JSInvokable]
+    public Task OnFloatBox(string panel, double x, double y, double w, double h) => InvokeAsync(() =>
+    {
+        try
+        {
+            Wb.Apply(l => WorkbenchOps.SetFloat(l, panel, x, y, w, h, Wb.Registry));
+        }
+        catch (ArgumentException ex)
+        {
+            // It was docked or hidden while being dragged: nothing to move.
+            Logger.LogWarning(ex, "The floating panel '{Panel}' was released at ({X}, {Y}, {W} × {H}), but it no longer floats; nothing was moved.", panel, x, y, w, h);
         }
     });
 

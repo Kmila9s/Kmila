@@ -8,7 +8,8 @@
 @inject EditorUiState UiState
 
 <header class="wb-head @(Box.Floating ? "wb-head--float" : "") @(Box.Folded ? "is-folded" : "")" style="@Style"
-        data-zone="@(Box.Zone?.ToString().ToLowerInvariant() ?? "float")">
+        data-zone="@(Box.Zone?.ToString().ToLowerInvariant() ?? "float")"
+        data-panels="@string.Join(" ", Box.Panels)" data-active="@Box.Active">
     <KSegmented TValue="string" Variant="KSegVariant.Underline" Class="wb-head__tabs"
                 Label="@Traductor.T("WB_PANELS")" Options="TabOptions"
                 Value="Box.Active" ValueChanged="PickAsync" TestId="@StackTestId">
@@ -52,7 +53,36 @@
             <KMenuItem Icon="@(Maximized ? IconName.FullscreenExit : IconName.Fullscreen)" OnClick="ToggleMax">
                 @Traductor.T(Maximized ? "WB_RESTORE" : "WB_MAXIMIZE")
             </KMenuItem>
-            @Menu?.Invoke(Box.Active)
+            <KMenuSeparator />
+            @foreach (var (zone, key, icon) in Zones)
+            {
+                if (zone == Box.Zone && !Box.Floating) continue;
+                var z = zone;
+                <KMenuItem Icon="icon" TestId="@($"wb-move-{Box.Active}-{z.ToString().ToLowerInvariant()}")" OnClick="() => Move(new WbDropZone(z))">
+                    @Traductor.T(key)
+                </KMenuItem>
+            }
+            @if (Other is { } other)
+            {
+                <KMenuItem Icon="IconName.LayoutSplit" TestId="@($"wb-split-{Box.Active}-end")" OnClick="() => Move(new WbDropPanel(other, WbEdge.End))">
+                    @Traductor.T("WB_SPLIT_END")
+                </KMenuItem>
+                <KMenuItem Icon="IconName.LayoutSplit" TestId="@($"wb-split-{Box.Active}-bottom")" OnClick="() => Move(new WbDropPanel(other, WbEdge.Bottom))">
+                    @Traductor.T("WB_SPLIT_BOTTOM")
+                </KMenuItem>
+            }
+            @if (Box.Floating)
+            {
+                <KMenuItem Icon="IconName.BoxArrowInDown" TestId="@($"wb-dock-{Box.Active}")" OnClick="Dock">
+                    @Traductor.T("WB_DOCK")
+                </KMenuItem>
+            }
+            else
+            {
+                <KMenuItem Icon="IconName.WindowStack" TestId="@($"wb-float-{Box.Active}")" OnClick="() => Move(new WbDropFloat(0.3, 0.15, 0.4, 0.55))">
+                    @Traductor.T("WB_FLOAT")
+                </KMenuItem>
+            }
         </ChildContent>
     </KMenu>
 </header>
@@ -69,9 +99,6 @@
 
     /// <summary>This header folds the bottom zone (the first stack of the bottom).</summary>
     [Parameter] public bool Fold { get; set; }
-
-    /// <summary>More items for the ⋯ menu, for the open panel (moving it: UI2-A4).</summary>
-    [Parameter] public RenderFragment<string>? Menu { get; set; }
 
     private bool Maximized => Wb.Maximized == Box.Active;
 
@@ -96,6 +123,31 @@
     private Task ToggleFoldAsync() => UiState.SetFoldedAsync(!UiState.Folded);
 
     private void ToggleMax() => Wb.SetMaximized(Maximized ? null : Box.Active);
+
+    private static readonly (WbZone Zone, string Key, IconName Icon)[] Zones =
+    [
+        (WbZone.Left, "WB_MOVE_LEFT", IconName.LayoutSidebar),
+        (WbZone.Right, "WB_MOVE_RIGHT", IconName.LayoutSidebarReverse),
+        (WbZone.Bottom, "WB_MOVE_BOTTOM", IconName.LayoutSplit),
+    ];
+
+    // Another panel of this stack, to split the open one off beside it.
+    private string? Other => Box.Floating ? null : Box.Panels.FirstOrDefault(p => p != Box.Active);
+
+    // Moves the open panel (from the menu: the keyboard's way to do what dragging its tab does).
+    private void Move(WbDrop drop)
+    {
+        var panel = Box.Active;
+        if (Maximized) Wb.SetMaximized(null);
+        Wb.Apply(l => WorkbenchOps.Move(l, panel, drop, Wb.Registry));
+        Wb.Reveal(panel);
+    }
+
+    // A floating panel goes back to its own zone.
+    private void Dock()
+    {
+        if (Wb.Registry.Find(Box.Active) is { } p) Move(new WbDropZone(p.DefaultZone));
+    }
 
     private void Hide()
     {
