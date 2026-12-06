@@ -44,9 +44,9 @@ como bloques. Así que puedes:
 
 ## Compilar y simular desde bloques
 
-No necesitas volver a la pestaña Código para probar: los botones **Compilar** y
-**Ejecutar** de la barra de ejecución funcionan igual aquí. Kmila convierte tus
-bloques a VHDL y lo simula. Todo lo de la simulación se explica en el
+No necesitas volver a la vista Código para probar: **Simular** (o F5) en la
+barra del editor funciona igual aquí, y en modo avanzado también
+**⋯ › Revisar sintaxis**. Kmila convierte tus bloques a VHDL y lo simula. Todo lo de la simulación se explica en el
 [Capítulo 6](06-simulacion.md).
 
 ---

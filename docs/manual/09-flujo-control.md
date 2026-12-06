@@ -7,7 +7,8 @@
 El **diagrama de flujo** muestra la **lógica** de tu código como un diagrama: por
 dónde «pasa» la ejecución, qué decisiones toma (`if`, `elsif`) y en qué orden
 ocurren las cosas dentro de cada proceso. Es muy útil para **entender o depurar**
-el comportamiento, sin leer línea por línea. Lo abres en la pestaña **Flujo**.
+el comportamiento, sin leer línea por línea. Lo abres en la vista **Circuito**
+del editor (modo avanzado), con **Flujo** elegido.
 
 ![El diagrama de flujo con sus partes señaladas](img/kmila_flujo_control_escritorio.png)
 
