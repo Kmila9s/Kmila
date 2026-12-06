@@ -7,22 +7,24 @@ namespace Kmila.Shared.Services.Workbench;
 /// A length of the workbench: a percentage of its size, plus a number of stack headers
 /// (<c>var(--wb-head)</c>), plus some of each zone's size (<c>var(--wb-left)</c>,
 /// <c>var(--wb-right)</c>, <c>var(--wb-bottom)</c>, which the workbench sets with the arrangement's
-/// fraction and a floor in rem). Linear, so a part of a zone is exact without a pixel (rule 29).
+/// fraction and a floor in rem), plus some of the gutter a divider sits in (<c>var(--wb-gap)</c>).
+/// Linear, so a part of a zone is exact without a pixel (rule 29).
 /// </summary>
-public readonly record struct WbLen(double Pct, double Heads = 0, double Left = 0, double Right = 0, double Bottom = 0)
+public readonly record struct WbLen(double Pct, double Heads = 0, double Left = 0, double Right = 0, double Bottom = 0, double Gaps = 0)
 {
     /// <summary>The length as a CSS value.</summary>
     public string Css
     {
         get
         {
-            if (Heads == 0 && Left == 0 && Right == 0 && Bottom == 0) return F(Pct) + "%";
+            if (Heads == 0 && Left == 0 && Right == 0 && Bottom == 0 && Gaps == 0) return F(Pct) + "%";
             var terms = new List<string>();
             if (Pct != 0) terms.Add(F(Pct) + "%");
             Add(Heads, "--wb-head");
             Add(Left, "--wb-left");
             Add(Right, "--wb-right");
             Add(Bottom, "--wb-bottom");
+            Add(Gaps, "--wb-gap");
             return $"calc({string.Join(" + ", terms)})";
 
             void Add(double k, string name)
@@ -44,10 +46,13 @@ public readonly record struct WbLen(double Pct, double Heads = 0, double Left = 
     };
 
     public static WbLen operator +(WbLen a, WbLen b) =>
-        new(a.Pct + b.Pct, a.Heads + b.Heads, a.Left + b.Left, a.Right + b.Right, a.Bottom + b.Bottom);
+        new(a.Pct + b.Pct, a.Heads + b.Heads, a.Left + b.Left, a.Right + b.Right, a.Bottom + b.Bottom, a.Gaps + b.Gaps);
     public static WbLen operator -(WbLen a, WbLen b) => a + b * -1;
     public static WbLen operator *(WbLen a, double k) =>
-        new(a.Pct * k, a.Heads * k, a.Left * k, a.Right * k, a.Bottom * k);
+        new(a.Pct * k, a.Heads * k, a.Left * k, a.Right * k, a.Bottom * k, a.Gaps * k);
+
+    /// <summary>Half the gutter a divider sits in: what each side of the divider gives up.</summary>
+    public static WbLen HalfGap => new(0, Gaps: 0.5);
 
     private static string F(double v) => Math.Round(v, 4).ToString(CultureInfo.InvariantCulture);
 }
@@ -64,9 +69,23 @@ public readonly record struct WbRect(WbLen X, WbLen Y, WbLen W, WbLen H)
     /// <summary>The first header-high strip of the box.</summary>
     public WbRect Head => this with { H = new(0, 1) };
 
+    /// <summary>The box less half a gutter on each side that has a divider (<paramref name="g"/>).</summary>
+    public WbRect Inset(WbGaps g)
+    {
+        var h = WbLen.HalfGap;
+        var x = g.Start ? X + h : X;
+        var w = W - (g.Start ? h : new(0)) - (g.End ? h : new(0));
+        var y = g.Top ? Y + h : Y;
+        var hh = H - (g.Top ? h : new(0)) - (g.Bottom ? h : new(0));
+        return new WbRect(x, y, w, hh);
+    }
+
     /// <summary>The box under its header.</summary>
     public WbRect Body => this with { Y = Y + new WbLen(0, 1), H = H - new WbLen(0, 1) };
 }
+
+/// <summary>The sides of a box that face a divider (and so leave half its gutter).</summary>
+public readonly record struct WbGaps(bool Start = false, bool End = false, bool Top = false, bool Bottom = false);
 
 /// <summary>A stack on show: its box, its panels on show (in tab order) and the one that is open.</summary>
 public sealed record WbStackBox(WbRect Box, IReadOnlyList<string> Panels, string Active, WbZone? Zone, bool Floating, bool Folded)
@@ -171,13 +190,26 @@ public static class WorkbenchGeometry
             [WbZone.Right] = new(full - right, new(0), right, top),
             [WbZone.Bottom] = new(new(0), top, full, bottom),
         };
+        foreach (var z in zoneRects.Keys)
+            if (ZoneHas(z)) zonesShown.Add(z);
+
+        // Each divider sits in a gutter: what it separates gives up half of it on that side, so
+        // the strip to grab never lies over a control.
+        var hasLeft = zonesShown.Contains(WbZone.Left);
+        var hasRight = zonesShown.Contains(WbZone.Right);
+        var hasBottom = zonesShown.Contains(WbZone.Bottom) && !bottomFolded;
+        var zoneGaps = new Dictionary<WbZone, WbGaps>
+        {
+            [WbZone.Left] = new(End: true, Bottom: hasBottom),
+            [WbZone.Right] = new(Start: true, Bottom: hasBottom),
+            [WbZone.Bottom] = new(Top: hasBottom),
+        };
 
         foreach (var (zone, root) in layout.Zones)
         {
-            if (!ZoneHas(zone)) continue;
-            zonesShown.Add(zone);
+            if (!zonesShown.Contains(zone)) continue;
             var folded = zone == WbZone.Bottom && bottomFolded;
-            Place(root, zoneRects[zone], zone, [], folded);
+            Place(root, zoneRects[zone], zone, [], folded, zoneGaps[zone]);
         }
 
         // The zones' dividers, on the canvas's edges (a thin strip the stylesheet centres on the line).
@@ -189,6 +221,7 @@ public static class WorkbenchGeometry
             dividers.Add(new WbDivider(new WbRect(new(0), top, full, new(0)), WbDividerKind.Zone, WbAxis.Column, WbZone.Bottom, [], 0, layout.Sizes[WbZone.Bottom]));
 
         var canvas = new WbRect(left, new(0), full - left - right, top);
+        var canvasGaps = new WbGaps(Start: hasLeft, End: hasRight, Bottom: hasBottom);
         WbRect? beside = null;
         if (layout.Canvas.Beside is { } b && b != view)
         {
@@ -196,18 +229,21 @@ public static class WorkbenchGeometry
             if (layout.Canvas.Axis == WbAxis.Row)
             {
                 var w = canvas.W * share;
-                beside = canvas with { X = canvas.X + w, W = canvas.W - w };
-                canvas = canvas with { W = w };
-                dividers.Add(new WbDivider(new WbRect(beside.Value.X, canvas.Y, new(0), canvas.H), WbDividerKind.Canvas, WbAxis.Row, null, [], 0, share));
+                var second = canvas with { X = canvas.X + w, W = canvas.W - w };
+                dividers.Add(new WbDivider(new WbRect(second.X, canvas.Y, new(0), canvas.H), WbDividerKind.Canvas, WbAxis.Row, null, [], 0, share));
+                beside = second.Inset(canvasGaps with { Start = true });
+                canvas = (canvas with { W = w }).Inset(canvasGaps with { End = true });
             }
             else
             {
                 var h = canvas.H * share;
-                beside = canvas with { Y = canvas.Y + h, H = canvas.H - h };
-                canvas = canvas with { H = h };
-                dividers.Add(new WbDivider(new WbRect(canvas.X, beside.Value.Y, canvas.W, new(0)), WbDividerKind.Canvas, WbAxis.Column, null, [], 0, share));
+                var second = canvas with { Y = canvas.Y + h, H = canvas.H - h };
+                dividers.Add(new WbDivider(new WbRect(canvas.X, second.Y, canvas.W, new(0)), WbDividerKind.Canvas, WbAxis.Column, null, [], 0, share));
+                beside = second.Inset(canvasGaps with { Top = true });
+                canvas = (canvas with { H = h }).Inset(canvasGaps with { Bottom = true });
             }
         }
+        else canvas = canvas.Inset(canvasGaps);
 
         foreach (var f in layout.Floats)
             if (Shown(f.Panel))
@@ -216,14 +252,16 @@ public static class WorkbenchGeometry
 
         return new WorkbenchFrame(canvas, beside, stacks, dividers, cells, zonesShown);
 
-        void Place(WbNode node, WbRect box, WbZone zone, List<int> path, bool folded)
+        // The cells keep the whole part (the script measures them to turn a drag into shares); the
+        // stacks take the part less its gutters.
+        void Place(WbNode node, WbRect box, WbZone zone, List<int> path, bool folded, WbGaps gaps)
         {
             cells[WorkbenchFrame.CellId(zone, path)] = box;
             switch (node)
             {
                 case WbStack s:
                     var on = s.Panels.Where(Shown).ToList();
-                    if (on.Count > 0) stacks.Add(new WbStackBox(box, on, active(on), zone, false, folded));
+                    if (on.Count > 0) stacks.Add(new WbStackBox(box.Inset(gaps), on, active(on), zone, false, folded));
                     break;
                 case WbSplit sp:
                     // Only the parts with something on show take room; their shares are scaled up.
@@ -234,6 +272,7 @@ public static class WorkbenchGeometry
                     if (folded && sp.Axis == WbAxis.Column && parts.Count > 1) parts = [parts[0]];
                     var total = parts.Sum(i => sp.Sizes[i]);
                     var offset = 0.0;
+                    bool DividerAfter(int n) => n < parts.Count - 1 && !folded && parts[n + 1] == parts[n] + 1;
                     for (var n = 0; n < parts.Count; n++)
                     {
                         var i = parts[n];
@@ -241,9 +280,14 @@ public static class WorkbenchGeometry
                         var child = sp.Axis == WbAxis.Row
                             ? box with { X = box.X + box.W * offset, W = box.W * share }
                             : box with { Y = box.Y + box.H * offset, H = box.H * share };
-                        Place(sp.Children[i], child, zone, [.. path, i], folded);
+                        var before = n > 0 && DividerAfter(n - 1);
+                        var after = DividerAfter(n);
+                        var childGaps = sp.Axis == WbAxis.Row
+                            ? gaps with { Start = n == 0 ? gaps.Start : before, End = n == parts.Count - 1 ? gaps.End : after }
+                            : gaps with { Top = n == 0 ? gaps.Top : before, Bottom = n == parts.Count - 1 ? gaps.Bottom : after };
+                        Place(sp.Children[i], child, zone, [.. path, i], folded, childGaps);
                         offset += share;
-                        if (n < parts.Count - 1 && !folded && parts[n + 1] == i + 1)
+                        if (DividerAfter(n))
                         {
                             var line = sp.Axis == WbAxis.Row
                                 ? new WbRect(box.X + box.W * offset, box.Y, new(0), box.H)
