@@ -97,7 +97,7 @@
                     if (Comp.Bindings.TryGetValue(name, out var p) && !string.IsNullOrEmpty(p))
                         parts.Add(p);
                 }
-                return parts.Count > 0 ? string.Join(" · ", parts) : "(unwired)";
+                return parts.Count > 0 ? string.Join(" · ", parts) : Traductor.T("VIS_UNWIRED");
             }
             var wired = 0;
             foreach (var ch in new[] { 'r', 'g', 'b' })
@@ -105,7 +105,7 @@
                     for (int c = 0; c < 3; c++)
                         if (Comp.Bindings.TryGetValue($"{ch}{r}{c}", out var pp) && !string.IsNullOrEmpty(pp))
                             wired++;
-            return $"{wired}/27 wired";
+            return Traductor.T("VIS_WIRED_COUNT", wired, 27);
         }
     }
 

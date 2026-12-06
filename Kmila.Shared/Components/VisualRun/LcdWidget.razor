@@ -53,7 +53,7 @@
     }
     else
     {
-        <div class="kviz-lcd__screen" style="grid-template-columns: repeat(@Cols, 14px);">
+        <div class="kviz-lcd__screen" data-cols="@Cols" style="grid-template-columns: repeat(@Cols, 14px);">
             @{
                 var text = CurrentText();
             }
@@ -437,13 +437,13 @@
                 var wiredPanel = 0;
                 foreach (var b in Comp.Bindings.Values)
                     if (!string.IsNullOrEmpty(b)) wiredPanel++;
-                return $"{wiredPanel}/{GlassRows + GlassCols} wired";
+                return Traductor.T("VIS_WIRED_COUNT", wiredPanel, GlassRows + GlassCols);
             }
             var w = 0;
             foreach (var b in Comp.Bindings.Values)
                 if (!string.IsNullOrEmpty(b)) w++;
             int total = Mode == "raw-8bit" ? 11 : 7; // RS+RW+E + 8|4 data
-            return $"{w}/{total} wired";
+            return Traductor.T("VIS_WIRED_COUNT", w, total);
         }
     }
 

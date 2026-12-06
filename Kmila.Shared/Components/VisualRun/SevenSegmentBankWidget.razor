@@ -132,7 +132,7 @@
                 {
                     string seg = Comp.Bindings.GetValueOrDefault("seg") ?? "";
                     string sel = Comp.Bindings.GetValueOrDefault("sel") ?? "";
-                    if (string.IsNullOrEmpty(seg) && string.IsNullOrEmpty(sel)) return "(unwired)";
+                    if (string.IsNullOrEmpty(seg) && string.IsNullOrEmpty(sel)) return Traductor.T("VIS_UNWIRED");
                     return $"seg={(string.IsNullOrEmpty(seg) ? "—" : seg)} sel={(string.IsNullOrEmpty(sel) ? "—" : sel)}";
                 }
                 int wired = 0, total = 7 + Digits;
@@ -140,7 +140,7 @@
                     if (!string.IsNullOrEmpty(Comp.Bindings.GetValueOrDefault(pin))) wired++;
                 for (int d = 0; d < Digits; d++)
                     if (!string.IsNullOrEmpty(Comp.Bindings.GetValueOrDefault($"an{d}"))) wired++;
-                return $"{wired}/{total} wired";
+                return Traductor.T("VIS_WIRED_COUNT", wired, total);
             }
             if (Mode == "raw" && Wiring == "explicit")
             {
@@ -148,11 +148,11 @@
                 for (int d = 0; d < Digits; d++)
                     foreach (var s in new[] { "a", "b", "c", "d", "e", "f", "g" })
                         if (!string.IsNullOrEmpty(Comp.Bindings.GetValueOrDefault(KvizWidgetCatalog.BankDigitPin(d, s)))) wiredPins++;
-                return wiredPins == 0 ? "(unwired)" : $"{wiredPins}/{7 * Digits} wired";
+                return wiredPins == 0 ? Traductor.T("VIS_UNWIRED") : Traductor.T("VIS_WIRED_COUNT", wiredPins, 7 * Digits);
             }
             if (Comp.Bindings.TryGetValue("value", out var p) && !string.IsNullOrEmpty(p))
                 return p;
-            return "(unwired)";
+            return Traductor.T("VIS_UNWIRED");
         }
     }
 

@@ -28,7 +28,7 @@
     private string Label => Comp.Config.GetString("label", "BTN");
 
     private string PortLabel =>
-        Comp.Bindings.TryGetValue("out", out var p) && !string.IsNullOrEmpty(p) ? p : "(unwired)";
+        Comp.Bindings.TryGetValue("out", out var p) && !string.IsNullOrEmpty(p) ? p : Traductor.T("VIS_UNWIRED");
 
     private async Task HandlePointerDown(Microsoft.AspNetCore.Components.Web.PointerEventArgs e)
     {

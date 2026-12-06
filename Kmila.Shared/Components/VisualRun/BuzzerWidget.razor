@@ -133,11 +133,11 @@
             if (Mode == "signal")
             {
                 return Comp.Bindings.TryGetValue("signal", out var p) && !string.IsNullOrEmpty(p)
-                    ? p : "(unwired)";
+                    ? p : Traductor.T("VIS_UNWIRED");
             }
             var fp = Comp.Bindings.TryGetValue("freq_hz", out var f) ? f : null;
             var en = Comp.Bindings.TryGetValue("enable", out var e) ? e : null;
-            if (string.IsNullOrEmpty(fp) && string.IsNullOrEmpty(en)) return "(unwired)";
+            if (string.IsNullOrEmpty(fp) && string.IsNullOrEmpty(en)) return Traductor.T("VIS_UNWIRED");
             return $"{fp ?? "?"} · {en ?? "?"}";
         }
     }

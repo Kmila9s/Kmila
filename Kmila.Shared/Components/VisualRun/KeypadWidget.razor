@@ -190,14 +190,14 @@
             {
                 var k = Comp.Bindings.TryGetValue("key", out var kp) ? kp : null;
                 var p = Comp.Bindings.TryGetValue("pressed", out var pp) ? pp : null;
-                if (string.IsNullOrEmpty(k) && string.IsNullOrEmpty(p)) return "(unwired)";
+                if (string.IsNullOrEmpty(k) && string.IsNullOrEmpty(p)) return Traductor.T("VIS_UNWIRED");
                 return $"{k ?? "?"} · {p ?? "?"}";
             }
             var (inC, outC) = KvizWidgetCatalog.PinCountsByDir(Comp, AdvancedMode);
             int wired = 0;
             foreach (var b in Comp.Bindings.Values)
                 if (!string.IsNullOrEmpty(b)) wired++;
-            return $"{wired}/{inC + outC} wired";
+            return Traductor.T("VIS_WIRED_COUNT", wired, inC + outC);
         }
     }
 
