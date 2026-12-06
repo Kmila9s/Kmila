@@ -3950,49 +3950,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     margin: 0;
 }
 
-.learn-hero__progress {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
-    max-width: 520px;
-}
-
-.learn-hero__progress-track {
-    position: relative;
-    width: 100%;
-    height: 10px;
-    background-color: var(--surface-0);
-    border-radius: var(--radius-pill);
-    overflow: hidden;
-    border: 1px solid var(--border-subtle);
-}
-
-.learn-hero__progress-fill {
-    position: absolute;
-    inset: 0 auto 0 0;
-    background: linear-gradient(90deg, var(--success) 0%, var(--kmila-accent) 100%);
-    border-radius: var(--radius-pill);
-    transition: width var(--duration-slow) var(--ease-standard);
-}
-
-.learn-hero__progress-meta {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    font-size: var(--fs-sm);
-}
-
-.learn-hero__progress-count {
-    font-family: var(--font-mono);
-    font-weight: var(--fw-bold);
-    color: var(--text-strong);
-}
-
-.learn-hero__progress-label {
-    color: var(--text-muted);
-}
-
 /* ---------------------------------------------------------------------------
    Catalog filter chips (Learn + Practice).
 
@@ -4085,20 +4042,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     gap: var(--space-4);
 }
 
-/* Bimestre sub-header inside an asignatura track ("By asignatura" grouping). */
-.learn-subtrack__header {
-    font-size: var(--fs-md);
-    font-weight: var(--fw-semibold);
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    margin: var(--space-4) 0 var(--space-3);
-}
-.learn-subtrack__header:first-of-type {
-    margin-top: 0;
-}
-
-.learn-card {
+.practice-page .learn-card {
     position: relative;
     display: grid;
     grid-template-rows: auto 1fr auto;
@@ -4115,8 +4059,8 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
                 border-color var(--duration-fast) var(--ease-standard);
 }
 
-.learn-card:hover,
-.learn-card:focus-visible {
+.practice-page .learn-card:hover,
+.practice-page .learn-card:focus-visible {
     transform: translateY(-2px);
     border-color: var(--kmila-accent);
     box-shadow: var(--shadow-2);
@@ -4124,7 +4068,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     color: inherit;
 }
 
-.learn-card__icon {
+.practice-page .learn-card__icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -4134,13 +4078,13 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     font-size: var(--fs-lg);
 }
 
-.learn-card__icon--success { background-color: rgba(16, 185, 129, 0.12); color: var(--success); }
-.learn-card__icon--primary { background-color: color-mix(in srgb, var(--kmila-accent) 12%, transparent); color: var(--kmila-accent); }
-.learn-card__icon--info    { background-color: rgba(14, 165, 233, 0.12); color: var(--info); }
-.learn-card__icon--warning { background-color: rgba(245, 158, 11, 0.14); color: var(--warning); }
-.learn-card__icon--danger  { background-color: rgba(239, 68, 68, 0.12);  color: var(--danger); }
+.practice-page .learn-card__icon--success { background-color: rgba(16, 185, 129, 0.12); color: var(--success); }
+.practice-page .learn-card__icon--primary { background-color: color-mix(in srgb, var(--kmila-accent) 12%, transparent); color: var(--kmila-accent); }
+.practice-page .learn-card__icon--info    { background-color: rgba(14, 165, 233, 0.12); color: var(--info); }
+.practice-page .learn-card__icon--warning { background-color: rgba(245, 158, 11, 0.14); color: var(--warning); }
+.practice-page .learn-card__icon--danger  { background-color: rgba(239, 68, 68, 0.12);  color: var(--danger); }
 
-.learn-card__title {
+.practice-page .learn-card__title {
     font-size: var(--fs-md);
     font-weight: var(--fw-bold);
     color: var(--text-strong);
@@ -4148,14 +4092,14 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     line-height: 1.3;
 }
 
-.learn-card__summary {
+.practice-page .learn-card__summary {
     color: var(--text-muted);
     font-size: var(--fs-sm);
     line-height: 1.5;
     margin: 0;
 }
 
-.learn-card__meta {
+.practice-page .learn-card__meta {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -4164,7 +4108,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     color: var(--text-muted);
 }
 
-.learn-card__count {
+.practice-page .learn-card__count {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
@@ -4188,31 +4132,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .learn-card__chip--intermediate { background: rgba(14, 165, 233, 0.15); color: var(--info); }
 .learn-card__chip--advanced     { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
 .learn-card__chip--expert       { background: rgba(239, 68, 68, 0.15);  color: var(--danger); }
-
-.learn-card__progress-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding: 2px var(--space-2);
-    border-radius: var(--radius-pill);
-    background-color: rgba(16, 185, 129, 0.12);
-    color: var(--success);
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    font-weight: var(--fw-bold);
-}
-
-.learn-card__bar {
-    position: absolute;
-    inset: auto 0 0 0;
-    height: 3px;
-    background-color: var(--surface-0);
-}
-.learn-card__bar-fill {
-    height: 100%;
-    background: linear-gradient(90deg, var(--success) 0%, var(--kmila-accent) 100%);
-    transition: width var(--duration-slow) var(--ease-standard);
-}
 
 .learn-empty {
     display: flex;
@@ -4241,35 +4160,8 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 }
 
 
-/* ============================================================================
-   Lesson (/learn/{module}/{lesson}) — single lesson view
-   ============================================================================ */
-
-.lesson-page {
-    display: grid;
-    gap: var(--space-5);
-    /* Force the implicit single-column track to ignore intrinsic content
-       width so wide children (long <pre> ASCII art, mermaid SVGs, wide
-       tables) don't blow up the column and clip the prose `<p>`s. */
-    grid-template-columns: minmax(0, 1fr);
-}
-
-/* Backlog #12: chrome, players (ExecutionPlayer / GateAnimator /
-   FsmAnimator), Blockly board, sample CTA, and footer span the full
-   content area like every other route. Only the prose elements below
-   re-impose a ~72ch reading column so long sentences stay legible on
-   wide monitors. */
-.lesson-markdown,
-.lesson-body > h1,
-.lesson-page__subtitle,
-.lesson-fallback-banner {
-    /* `min(72ch, 100%)` keeps the desktop reading column at ~72ch while
-       guaranteeing we never overflow a narrow mobile viewport (where
-       72ch can be 2× the device width). */
-    max-width: min(72ch, 100%);
-    margin-inline: auto;
-}
-
+/* PracticeView chrome (crumb and chips) until UI1-H moves it to KPageBar. The lesson
+   pages (UI1-G) are styled in learn.css. */
 .lesson-page__chrome {
     display: flex;
     flex-direction: column;
@@ -4296,321 +4188,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-}
-
-.lesson-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding: 3px var(--space-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--fs-2xs);
-    font-family: var(--font-mono);
-    font-weight: var(--fw-semibold);
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    background-color: var(--surface-1);
-    color: var(--text-muted);
-    border: 1px solid var(--border-subtle);
-}
-
-.lesson-chip--kind { color: var(--kmila-accent); border-color: color-mix(in srgb, var(--kmila-accent) 30%, transparent); }
-.lesson-chip--time { color: var(--text-muted); }
-.lesson-chip--done {
-    color: var(--success);
-    border-color: rgba(16, 185, 129, 0.3);
-    background-color: rgba(16, 185, 129, 0.10);
-}
-.lesson-chip--asignatura {
-    color: var(--info);
-    border-color: rgba(14, 165, 233, 0.3);
-    background-color: rgba(14, 165, 233, 0.08);
-}
-.lesson-chip--bimestre { color: var(--text-muted); }
-
-/* "Fuentes" block under a lesson body. Sits on a divider so it reads as the
-   lesson's closing reference section, like a chapter's "Referencias". */
-.lesson-sources {
-    margin-top: var(--space-2);
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--border-subtle);
-}
-
-.lesson-body {
-    display: grid;
-    gap: var(--space-4);
-    min-width: 0;
-    grid-template-columns: minmax(0, 1fr);
-}
-.lesson-body > * { min-width: 0; }
-
-.lesson-markdown {
-    color: var(--text-body);
-    line-height: 1.7;
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-.lesson-markdown h1 {
-    font-size: clamp(1.6rem, 1.3rem + 1.2vw, 2.2rem);
-    font-weight: var(--fw-bold);
-    color: var(--text-strong);
-    margin: 0 0 var(--space-4);
-    letter-spacing: var(--tracking-tight);
-    border-bottom: 1px solid var(--border-subtle);
-    padding-bottom: var(--space-3);
-    /* Long lesson titles ("Number systems: bits, hex, two's complement")
-       wrap to the next line on narrow mobile viewports instead of clipping
-       past the card edge. `overflow-wrap` doesn't inherit so it has to be
-       declared on the leaf element. */
-    overflow-wrap: anywhere;
-}
-.lesson-markdown h2 {
-    font-size: var(--fs-xl);
-    font-weight: var(--fw-bold);
-    color: var(--text-strong);
-    margin: var(--space-5) 0 var(--space-2);
-}
-.lesson-markdown h3 {
-    font-size: var(--fs-lg);
-    font-weight: var(--fw-semibold);
-    color: var(--text-strong);
-    margin: var(--space-4) 0 var(--space-2);
-}
-.lesson-markdown p, .lesson-markdown ul, .lesson-markdown ol {
-    margin: 0 0 var(--space-3);
-}
-.lesson-markdown ul, .lesson-markdown ol {
-    padding-left: 1.4rem;
-}
-.lesson-markdown li {
-    margin-bottom: var(--space-1);
-}
-.lesson-markdown code {
-    font-family: var(--font-mono);
-    font-size: 0.92em;
-    padding: 2px 6px;
-    background-color: var(--surface-2);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    color: var(--kmila-accent);
-}
-.lesson-markdown pre {
-    padding: var(--space-3);
-    background-color: var(--surface-2);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    overflow-x: auto;
-    margin: var(--space-3) 0;
-    /* Preserve tabs, spaces, and line breaks exactly — critical for
-       ASCII-art diagrams (box-drawing, truth tables, pipelined-CPU
-       schematics) that rely on column alignment. Also force identifiers
-       to stay whole (no mid-token wrap like `STD_LOGIC_1164.ALL;` → next
-       line) by pinning the break-policy explicitly — the lesson card's
-       narrower mobile column otherwise inherits anywhere-wrap rules. */
-    white-space: pre;
-    word-break: keep-all;
-    overflow-wrap: normal;
-    tab-size: 4;
-}
-.lesson-markdown pre code,
-.lesson-markdown pre code * {
-    /* Re-assert inside the syntax-highlighted spans that kmilaColorizeLessonCode
-       injects — without this the highlighter's wrappers re-enable word-break
-       from inherited container styles. */
-    word-break: keep-all;
-    overflow-wrap: normal;
-    white-space: pre;
-}
-.lesson-markdown pre code {
-    background: transparent;
-    border: none;
-    padding: 0;
-    color: var(--text-body);
-    font-size: var(--fs-sm);
-    line-height: 1.55;
-    font-family: var(--font-mono);
-    /* Turn off stylistic ligatures/contextual alternates — they break the
-       apparent width of box-drawing characters in JetBrains Mono. */
-    font-variant-ligatures: none;
-    font-feature-settings: "liga" 0, "calt" 0;
-}
-.lesson-markdown blockquote {
-    margin: var(--space-3) 0;
-    padding: var(--space-2) var(--space-3);
-    background-color: var(--surface-1);
-    border-left: 3px solid var(--kmila-accent);
-    border-radius: 0 var(--radius-md) var(--radius-md) 0;
-    color: var(--text-muted);
-}
-.lesson-markdown table {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-    margin: var(--space-4) 0;
-    font-size: var(--fs-sm);
-    background-color: var(--surface-1);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    box-shadow: var(--shadow-1);
-}
-.lesson-markdown th, .lesson-markdown td {
-    padding: var(--space-2) var(--space-3);
-    border-bottom: 1px solid var(--border-subtle);
-    text-align: left;
-    vertical-align: top;
-}
-.lesson-markdown tr:last-child td { border-bottom: none; }
-.lesson-markdown tbody tr:nth-child(even) td {
-    background-color: var(--surface-2);
-}
-.lesson-markdown td code,
-.lesson-markdown th code {
-    /* Table cells usually contain opcodes, hex literals, or signal names —
-       emphasise monospace and keep the colour consistent with surrounding. */
-    font-size: 0.95em;
-}
-.lesson-markdown th {
-    background-color: var(--surface-2);
-    font-weight: var(--fw-semibold);
-    color: var(--text-strong);
-}
-
-.lesson-sample-cta {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: linear-gradient(135deg, color-mix(in srgb, var(--kmila-accent) 8%, transparent) 0%, var(--surface-1) 100%);
-    border: 1px solid color-mix(in srgb, var(--kmila-accent) 28%, transparent);
-    border-radius: var(--radius-lg);
-}
-
-.lesson-sample-cta__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border-radius: var(--radius-md);
-    background-color: color-mix(in srgb, var(--kmila-accent) 15%, transparent);
-    color: var(--kmila-accent);
-    font-size: var(--fs-lg);
-}
-
-.lesson-sample-cta__body h3 {
-    font-size: var(--fs-md);
-    font-weight: var(--fw-bold);
-    color: var(--text-strong);
-    margin: 0 0 var(--space-1);
-}
-
-.lesson-sample-cta__body p {
-    color: var(--text-muted);
-    font-size: var(--fs-sm);
-    margin: 0;
-}
-
-.lesson-sample-cta__btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    white-space: nowrap;
-}
-
-.lesson-missing {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-3);
-    background-color: rgba(245, 158, 11, 0.1);
-    color: var(--warning);
-    border: 1px solid rgba(245, 158, 11, 0.3);
-    border-radius: var(--radius-md);
-    font-size: var(--fs-sm);
-}
-
-.lesson-fallback-banner {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-4);
-    padding: var(--space-2) var(--space-3);
-    background-color: var(--kmila-accent-soft);
-    color: var(--kmila-accent);
-    border: 1px solid var(--kmila-accent);
-    border-radius: var(--radius-md);
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-medium);
-}
-
-.lesson-footer {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--border-subtle);
-    /* Align the action/nav row to the same reading column as .lesson-markdown
-       (min(72ch,100%), centered) so the "Mark as complete" button matches the
-       prose width instead of spanning the full page — fixes the giant-button-
-       under-narrow-text mismatch. `min(72ch,100%)` keeps it safe on mobile. */
-    width: 100%;
-    max-width: min(72ch, 100%);
-    margin-inline: auto;
-}
-
-.lesson-footer__nav {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-3);
-}
-
-.lesson-nav-btn {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    background-color: var(--surface-1);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    color: inherit;
-    text-decoration: none;
-    transition: border-color var(--duration-fast) var(--ease-standard);
-}
-
-.lesson-nav-btn:hover {
-    border-color: var(--kmila-accent);
-    color: inherit;
-    text-decoration: none;
-}
-
-.lesson-nav-btn small {
-    display: block;
-    color: var(--text-muted);
-    font-size: var(--fs-2xs);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-wide);
-}
-
-.lesson-nav-btn span {
-    font-weight: var(--fw-semibold);
-    color: var(--text-strong);
-    font-size: var(--fs-sm);
-}
-
-.lesson-nav-btn--next { justify-content: flex-end; text-align: right; }
-.lesson-nav-btn--disabled { visibility: hidden; }
-
-@media (max-width: 640px) {
-    .lesson-sample-cta {
-        grid-template-columns: 1fr;
-        text-align: center;
-    }
-    .lesson-sample-cta__icon { margin: 0 auto; }
-    .lesson-sample-cta__btn { justify-self: stretch; justify-content: center; }
-
-    .lesson-footer__nav { grid-template-columns: 1fr; }
 }
 
 
@@ -5482,76 +5059,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
 
 /* Learn hero: "continue where you left off" CTA banner */
-.learn-hero__continue {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3);
-    margin-top: var(--space-4);
-    padding: var(--space-2) var(--space-4);
-    background: linear-gradient(135deg, color-mix(in srgb, var(--kmila-accent) 12%, transparent) 0%, var(--surface-2) 100%);
-    border: 1px solid color-mix(in srgb, var(--kmila-accent) 30%, transparent);
-    border-radius: var(--radius-lg);
-    color: inherit;
-    text-decoration: none;
-    box-shadow: var(--shadow-1);
-    transition: transform var(--duration-fast) var(--ease-standard),
-                border-color var(--duration-fast) var(--ease-standard);
-}
-
-.learn-hero__continue:hover {
-    transform: translateY(-1px);
-    border-color: var(--kmila-accent);
-    color: inherit;
-    text-decoration: none;
-}
-
-.learn-hero__continue-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--kmila-accent);
-    font-size: var(--fs-xl);
-    flex-shrink: 0;
-}
-
-.learn-hero__continue-body {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.learn-hero__continue-body small {
-    color: var(--text-muted);
-    font-size: var(--fs-2xs);
-    font-weight: var(--fw-semibold);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-wide);
-}
-
-.learn-hero__continue-body strong {
-    color: var(--text-strong);
-    font-size: var(--fs-md);
-    font-weight: var(--fw-bold);
-    line-height: 1.3;
-}
-
-.learn-hero__continue-module {
-    font-size: var(--fs-xs);
-    color: var(--text-muted);
-    margin-top: 2px;
-}
-
-.learn-hero__continue-chevron {
-    color: var(--kmila-accent);
-    margin-left: var(--space-3);
-    flex-shrink: 0;
-}
-
-[dir="rtl"] .learn-hero__continue-chevron {
-    margin-left: 0;
-    margin-right: var(--space-3);
-    transform: scaleX(-1);
-}
 
 
 /* ----------------------------------------------------------------------------
@@ -5843,52 +5350,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
 
 /* Learn hero: search field and clear button */
-.learn-hero__search {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
-    max-width: 420px;
-    background-color: var(--surface-0);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 0 var(--space-2) 0 var(--space-3);
-    color: var(--text-muted);
-}
-
-.learn-hero__search:focus-within {
-    border-color: var(--kmila-accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--kmila-accent) 15%, transparent);
-}
-
-.learn-hero__search input[type="search"] {
-    flex: 1 1 auto;
-    border: none;
-    background: transparent;
-    color: var(--text-strong);
-    font-size: var(--fs-sm);
-    padding: var(--space-2) 0;
-}
-.learn-hero__search input[type="search"]:focus { outline: none; box-shadow: none; }
-
-/* Hide the native clear cross — we render our own when needed. */
-.learn-hero__search input[type="search"]::-webkit-search-cancel-button { display: none; }
-.learn-hero__search input[type="search"]::-webkit-search-decoration { display: none; }
-
-.learn-hero__search-clear {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    border-radius: var(--radius-xs);
-}
-.learn-hero__search-clear:hover { background-color: var(--surface-2); color: var(--text-strong); }
 
 
 /* Sidebar nav item: progress badge (used for Learn "3/27") */
@@ -6045,6 +5506,10 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
+    /* Between the compact layout (@container wfv below) and a row that fits, wrap
+       rather than run past the card's edge (long locales, UI1-G). */
+    flex-wrap: wrap;
+    justify-content: flex-end;
 }
 
 .waveform-viewer__body {
@@ -6145,7 +5610,57 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     flex-direction: column;
     height: 100%;
     overflow: hidden;
-    contain: inline-size;
+    /* A size container (it already had inline-size containment): the toolbar below
+       compacts by the viewer's width. Its fixed-position helpers (tooltip bubble,
+       drag ghosts) live on <body>, so the layout containment does not trap them. */
+    container: wfv / inline-size;
+}
+@container wfv (max-width: 40em) {
+    /* A narrow viewer (a phone, a lesson's «Try it» column, a slim dock): stack
+       the toolbar deterministically — title row on top, action row on the
+       bottom — instead of relying on flex-wrap. It asks the viewer's own width,
+       not the viewport's, so one rule serves every host (UI1-G; was a
+       max-width: 640.98px media query that missed the side column). The wrap layout
+       was placing the action row's buttons over the first signal row because
+       the wrapped flex line's height didn't reliably extend the toolbar's
+       intrinsic height (audit 2026-06-16). Stacking + collapsing Imagen/VCD
+       to icon-only keeps the toolbar compact and stops the overlap. */
+    .waveform-viewer__toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--space-2);
+        flex-wrap: nowrap;
+        /* Reserve vertical space for both stacked rows. Without this floor
+           the toolbar's intrinsic height didn't always include the action
+           cluster's wrapped buttons and the first signal row could slide
+           up underneath them (audit 2026-06-16). */
+        min-height: 5.5rem;
+    }
+    .waveform-viewer__title { flex: 0 0 auto; }
+    .waveform-viewer__actions {
+        flex: 0 0 auto;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+    /* Icon-only buttons; the number-base button keeps its «#» (it has no icon,
+       and hiding every span left it empty). */
+    .waveform-viewer__actions .kmila-btn--sm > span:not(.spinner-border):not(.waveform-radix-btn__hash) {
+        display: none;
+    }
+    .waveform-viewer__actions .waveform-viewer__divider { display: none; }
+    .waveform-viewer__actions .kmila-btn--sm {
+        padding-inline: var(--space-2);
+    }
+    /* The style picker shows its icons only (the names stay for screen readers). */
+    .waveform-viewer__actions .waveform-style .k-seg__opt > span {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 .waveform-viewer__body {
     width: 100%;
@@ -7495,48 +7010,6 @@ button.waveform-value-readout:focus-visible {
         flex-wrap: wrap;
         row-gap: var(--space-1);
     }
-    /* Phones: stack the toolbar deterministically — title row on top, action
-       row on the bottom — instead of relying on flex-wrap. The wrap layout
-       was placing the action row's buttons over the first signal row because
-       the wrapped flex line's height didn't reliably extend the toolbar's
-       intrinsic height (audit 2026-06-16). Stacking + collapsing Imagen/VCD
-       to icon-only keeps the toolbar compact and stops the overlap. */
-    .waveform-viewer__toolbar {
-        flex-direction: column;
-        align-items: stretch;
-        gap: var(--space-2);
-        flex-wrap: nowrap;
-        /* Reserve vertical space for both stacked rows. Without this floor
-           the toolbar's intrinsic height didn't always include the action
-           cluster's wrapped buttons and the first signal row could slide
-           up underneath them (audit 2026-06-16). */
-        min-height: 88px;
-    }
-    .waveform-viewer__title { flex: 0 0 auto; }
-    .waveform-viewer__actions {
-        flex: 0 0 auto;
-        justify-content: flex-end;
-        flex-wrap: wrap;
-        gap: 0.25rem;
-    }
-    /* Icon-only buttons; the number-base button keeps its «#» (it has no icon,
-       and hiding every span left it empty). */
-    .waveform-viewer__actions .kmila-btn--sm > span:not(.spinner-border):not(.waveform-radix-btn__hash) {
-        display: none;
-    }
-    .waveform-viewer__actions .waveform-viewer__divider { display: none; }
-    .waveform-viewer__actions .kmila-btn--sm {
-        padding-inline: var(--space-2);
-    }
-    /* The style picker shows its icons only (the names stay for screen readers). */
-    .waveform-viewer__actions .waveform-style .k-seg__opt > span {
-        position: absolute;
-        inline-size: 1px;
-        block-size: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-    }
 
     /* Flow toolbar had NO phone treatment (unlike schematic/waveform/visual),
        so at <=640px its single nowrap flex row overflowed and the dock panel's
@@ -7827,7 +7300,6 @@ button.waveform-value-readout:focus-visible {
 
 
 /* ── Markdown / Lesson: horizontal-scroll containment ─────────────────────── */
-.lesson-markdown pre,
 .markdown-content pre {
     overflow-x: auto;
     max-width: 100%;
@@ -7841,7 +7313,6 @@ button.waveform-value-readout:focus-visible {
    (audit 2026-06-16). Restore `display: table` + `width: 100%` so columns
    distribute across the available width. Long words still won't break
    mid-character (see cell rule below). */
-.lesson-markdown table,
 .markdown-content table {
     width: 100%;
     max-width: 100%;
@@ -7849,22 +7320,17 @@ button.waveform-value-readout:focus-visible {
     word-break: normal;
     overflow-wrap: normal;
 }
-.lesson-markdown table th,
-.lesson-markdown table td,
 .markdown-content table th,
 .markdown-content table td {
     /* Prevent letter-wrapping inside cells — break at word boundaries only. */
     word-break: keep-all;
     overflow-wrap: break-word;
 }
-.lesson-markdown img,
 .markdown-content img {
     max-width: 100%;
     height: auto;
 }
 @media (max-width: 575.98px) {
-    .lesson-markdown { font-size: var(--fs-sm); }
-    .lesson-markdown pre,
     .markdown-content pre {
         font-size: var(--fs-xs);
         padding: var(--space-3);
@@ -9430,28 +8896,6 @@ body:has(.modal-backdrop.show) .kmila-topbar {
     font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
 
-/* Lesson figure card — frames an embedded interactive anatomy animation (an
-   <iframe> to a language-neutral drawing under /_content/Kmila.Shared/anatomia/).
-   Mirrors .kmila-gate-canvas so figures read as one family with the gate/fsm
-   players; the explanatory text lives in the surrounding Markdown, not here. */
-.lesson-figure {
-    margin: var(--space-3) auto;
-    background-color: var(--surface-2);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: var(--space-2);
-    overflow: hidden;
-}
-
-.lesson-figure iframe {
-    width: 100%;
-    aspect-ratio: 16 / 10;   /* matches the figure's 640x400 drawing; responsive, no fixed px */
-    height: auto;
-    border: 0;
-    display: block;
-    background: transparent;
-    color-scheme: normal;
-}
 
 /* Wires: thin lines that fade between "carrying 0" (cold) and "carrying 1"
    (hot). Each unique source-node id gets its own HSL hue (mirrors the
@@ -10896,8 +10340,14 @@ body:has(.modal-backdrop.show) .kmila-topbar {
         bottom: calc(148px + env(safe-area-inset-bottom, 0px));
         inset-inline-start: var(--space-2);
         inset-inline-end: auto;
+        /* UI1-G: at 390 wide its buttons ran past the screen's edge; they wrap instead. */
+        max-inline-size: calc(100% - 2 * var(--space-2));
+        flex-wrap: wrap;
+        border-radius: var(--radius-lg);
     }
     .kmila-block-toolbar__btn { width: 40px; height: 40px; font-size: 1.05rem; }
+    /* The separators are decoration: without them the row fits a 390-wide card in one line. */
+    .kmila-block-toolbar__sep { display: none; }
 }
 
 /* Long-press affordance — toggled by the kmila-blocks engine on touch
@@ -14126,292 +13576,4 @@ html[data-kmila-kbd="open"] #blazor-error-ui {
 }
 
 
-/* ==========================================================================
-   Lesson index — searchable table of contents (Components/LessonIndex.razor)
-   Used on /learn, /concepts and inside every lesson page. Global (not scoped)
-   because scoped CSS does not ship in the MAUI head.
-   ========================================================================== */
 
-.lesson-page__crumb-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    flex-wrap: wrap;
-}
-
-.learn-hero__search-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    flex-wrap: wrap;
-    margin-top: var(--space-3);
-}
-.learn-hero__search-row > .learn-hero__search { margin-top: 0; flex: 1 1 260px; }
-
-.lesson-index-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 36px;
-    padding: var(--space-1) var(--space-3);
-    background-color: var(--surface-1);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-pill);
-    color: var(--text-strong);
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-semibold);
-    cursor: pointer;
-    transition: border-color var(--duration-fast) var(--ease-standard),
-                background-color var(--duration-fast) var(--ease-standard);
-}
-.lesson-index-trigger:hover { border-color: var(--kmila-accent); color: var(--kmila-accent); }
-.lesson-index-trigger:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
-.lesson-index-trigger__pos {
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    color: var(--text-muted);
-    padding: 1px var(--space-2);
-    border-radius: var(--radius-pill);
-    background-color: var(--surface-3);
-}
-.lesson-index-trigger__kbd {
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    color: var(--text-muted);
-    background: transparent;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-xs, 4px);
-    padding: 0 5px;
-    line-height: 1.5;
-}
-
-.lesson-index-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-modal);
-    background-color: rgba(15, 23, 42, 0.45);
-    animation: lesson-index-fade var(--duration-base) var(--ease-standard);
-}
-
-.lesson-index {
-    position: fixed;
-    inset-block: 0;
-    inset-inline-end: 0;
-    z-index: calc(var(--z-modal) + 1);
-    width: min(420px, 100vw);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background-color: var(--surface-0);
-    border-inline-start: 1px solid var(--border-subtle);
-    box-shadow: var(--shadow-3);
-    animation: lesson-index-in var(--duration-slow) var(--ease-decelerate);
-}
-[dir="rtl"] .lesson-index { animation-name: lesson-index-in-rtl; }
-
-@keyframes lesson-index-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes lesson-index-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes lesson-index-in-rtl { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
-
-.lesson-index__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-.lesson-index__header h2 {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0;
-    font-size: var(--fs-md);
-    font-weight: var(--fw-bold);
-    color: var(--text-strong);
-}
-.lesson-index__close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    cursor: pointer;
-}
-.lesson-index__close:hover { background-color: var(--surface-3); color: var(--text-strong); }
-
-.lesson-index__header,
-.lesson-index .lesson-index__search { flex: none; }
-.lesson-index__search { margin-top: 0; max-width: none; }
-
-.lesson-index__list {
-    flex: 1 1 auto;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    margin-inline: calc(-1 * var(--space-2));
-    padding-inline: var(--space-2);
-}
-
-.lesson-index__group + .lesson-index__group { margin-top: var(--space-2); }
-
-.lesson-index__group-head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    width: 100%;
-    padding: var(--space-2);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-sm);
-    color: var(--text-strong);
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-bold);
-    text-align: start;
-    cursor: pointer;
-}
-.lesson-index__group-head:hover:not(:disabled) { background-color: var(--surface-1); }
-.lesson-index__group-head:disabled { cursor: default; opacity: 1; }
-.lesson-index__chevron { color: var(--text-muted); flex: none; }
-[dir="rtl"] .lesson-index__group:not(.lesson-index__group--open) .lesson-index__chevron { transform: scaleX(-1); }
-.lesson-index__group-title { flex: 1 1 auto; min-width: 0; }
-.lesson-index__group-count {
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    font-weight: var(--fw-semibold);
-    color: var(--text-muted);
-}
-
-.lesson-index__items {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    padding-inline-start: var(--space-2);
-}
-
-.lesson-index__item,
-.catalog-hits__item {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-2);
-    border-radius: var(--radius-sm);
-    color: var(--text-strong);
-    font-size: var(--fs-sm);
-    text-decoration: none;
-    border-inline-start: 2px solid transparent;
-}
-.lesson-index__item:hover,
-.lesson-index__item:focus-visible,
-.catalog-hits__item:hover,
-.catalog-hits__item:focus-visible {
-    background-color: var(--surface-1);
-    color: var(--text-strong);
-    text-decoration: none;
-    outline: none;
-}
-.lesson-index__item:focus-visible,
-.catalog-hits__item:focus-visible { box-shadow: var(--shadow-focus); }
-
-.lesson-index__item--current {
-    background-color: color-mix(in srgb, var(--kmila-accent) 12%, transparent);
-    border-inline-start-color: var(--kmila-accent);
-    font-weight: var(--fw-semibold);
-}
-.lesson-index__item--current .lesson-index__num { color: var(--kmila-accent); }
-
-.lesson-index__num {
-    flex: none;
-    min-width: 2ch;
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    font-weight: var(--fw-semibold);
-    color: var(--text-muted);
-}
-.lesson-index__body {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-.lesson-index__summary {
-    color: var(--text-muted);
-    font-size: var(--fs-2xs);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.lesson-index__item mark {
-    padding: 0 1px;
-    border-radius: 2px;
-    background-color: color-mix(in srgb, var(--kmila-accent) 28%, transparent);
-    color: inherit;
-}
-.lesson-index__check { flex: none; color: var(--bs-success, #16a34a); }
-
-.lesson-index__empty {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-4) var(--space-2);
-    color: var(--text-muted);
-    font-size: var(--fs-sm);
-}
-
-/* Footer shortcut under Prev/Next: "Jump to any lesson · 21 / 29" */
-.lesson-footer__index {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    align-self: center;
-    padding: var(--space-1) var(--space-3);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-pill);
-    color: var(--text-muted);
-    font-size: var(--fs-sm);
-    cursor: pointer;
-}
-.lesson-footer__index:hover { color: var(--kmila-accent); background-color: var(--surface-1); }
-.lesson-footer__index-pos { font-family: var(--font-mono); font-size: var(--fs-2xs); }
-
-/* Catalog: direct links to lessons matching the search */
-.catalog-hits__count {
-    font-family: var(--font-mono);
-    font-size: var(--fs-sm);
-    color: var(--text-muted);
-    font-weight: var(--fw-semibold);
-}
-.catalog-hits__list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: var(--space-2);
-}
-.catalog-hits__item {
-    background-color: var(--surface-2);
-    border: 1px solid var(--border-subtle);
-}
-.catalog-hits__item:hover { border-color: var(--kmila-accent); }
-.catalog-hits__body {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-.catalog-hits__body small { color: var(--text-muted); font-size: var(--fs-2xs); }
-.catalog-hits__chevron { flex: none; color: var(--text-muted); }
-[dir="rtl"] .catalog-hits__chevron { transform: scaleX(-1); }
-
-@media (max-width: 560px) {
-    .lesson-index { width: 100vw; border-inline-start: none; }
-    .lesson-index-trigger__kbd { display: none; }
-}
-@media (hover: none) {
-    .lesson-index-trigger__kbd { display: none; }
-}
