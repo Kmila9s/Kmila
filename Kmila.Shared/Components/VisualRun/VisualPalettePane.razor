@@ -1,0 +1,17 @@
+@namespace Kmila.Shared.Components.VisualRun
+@using Kmila.Shared.Services.VisualRun
+@inherits VisualSessionPane
+
+@*
+    VisualPalettePane (UI2-A3): the Visual's widget palette, wherever it is drawn (the Visual
+    panel's own drawer, or the «Widgets» panel of the editor's workbench). It adds widgets
+    through the session's host, the Visual panel.
+*@
+
+@if (Session.Host is { } host)
+{
+    <WidgetPalette OnSelected="host.AddWidget"
+                   OnDragStart="host.BeginWidgetDrag"
+                   OnDragEnd="host.EndWidgetDrag"
+                   Disabled="host.Running" />
+}

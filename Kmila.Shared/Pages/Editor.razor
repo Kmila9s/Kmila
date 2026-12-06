@@ -151,6 +151,8 @@
                         <Kmila.Shared.Components.VisualRun.VisualPanel @ref="_visualPanel"
                             ProjectId="@ProjectId"
                             EmbeddedMode="true"
+                            Session="_visual"
+                            SidePanelsOutside="Wb.Zoned"
                             IsActiveTab="@(UiState.View == EditorView.Visual)" />
                     </div>
                 }
@@ -219,6 +221,9 @@
 
     // ---- Workbench panels (UI2-A): each one declared once; the workbench places them ----
 
+    // The timeline's panels keep the class they had in its band (the page objects find them by it).
+    private const string TimelinePanelClass = "ed-tl__panel";
+
     /// <summary>The panels the editor has now: Simple has the tree and the waves; Advanced all of its own.</summary>
     private IReadOnlyDictionary<string, WbPanelContent> WorkbenchPanels
     {
@@ -227,13 +232,20 @@
             var panels = new Dictionary<string, WbPanelContent>
             {
                 [WbPanelIds.Design] = new(DesignPanel),
-                [WbPanelIds.Waves] = new(WavesPanel, Actions: StatusPanel, TabTestId: "timeline-tab-waves", StackTestId: "timeline-tabs"),
+                [WbPanelIds.Waves] = new(WavesPanel, Actions: StatusPanel, TabTestId: "timeline-tab-waves", StackTestId: "timeline-tabs", Class: TimelinePanelClass),
             };
             if (Mode.IsAdvanced)
             {
                 panels[WbPanelIds.Inspector] = new(InspectorPanel);
-                panels[WbPanelIds.Problems] = new(ProblemsPanel, Badge: ProblemsBadgePanel, TabTestId: "timeline-tab-problems");
-                panels[WbPanelIds.Output] = new(OutputPanelBody, TabTestId: "timeline-tab-output");
+                panels[WbPanelIds.Problems] = new(ProblemsPanel, Badge: ProblemsBadgePanel, TabTestId: "timeline-tab-problems", Class: TimelinePanelClass);
+                panels[WbPanelIds.Output] = new(OutputPanelBody, TabTestId: "timeline-tab-output", Class: TimelinePanelClass);
+            }
+            // The Visual's palette and inspector are workbench panels only where the workbench has
+            // zones; elsewhere they stay the Visual's own drawers (UI2-A3).
+            if (Wb.Zoned && _visualVisited)
+            {
+                panels[WbPanelIds.Widgets] = new(VisualWidgetsPanel);
+                panels[WbPanelIds.VisualInspector] = new(VisualInspectorPanel);
             }
             return panels;
         }
@@ -252,6 +264,25 @@
         </Files>
     </DesignTree>
     </text>;
+
+    // The link between the Visual view and its side panels in the workbench (UI2-A3).
+    private readonly Kmila.Shared.Services.VisualRun.VisualSession _visual = new();
+    private bool _zoned;
+
+    private RenderFragment VisualWidgetsPanel => @<div class="vis-pane"><Kmila.Shared.Components.VisualRun.VisualPalettePane Session="_visual" /></div>;
+
+    private RenderFragment VisualInspectorPanel => @<div class="vis-pane"><Kmila.Shared.Components.VisualRun.VisualInspectorPane Session="_visual" /></div>;
+
+    // The workbench started or stopped laying out zones: the Visual hands its side panels over or takes them back.
+    private void OnWorkbenchChanged()
+    {
+        if (Wb.Zoned == _zoned) return;
+        _zoned = Wb.Zoned;
+        InvokeAsync(StateHasChanged);
+    }
+
+    // A widget was just added: connecting it is next, so its inspector comes to the front.
+    private void OnVisualInspectorWanted() => Wb.Reveal(WbPanelIds.VisualInspector);
 
     private RenderFragment InspectorPanel => @<text>
     <EditorInspector Design="@BuiltDesign?.Ir" Waveform="_waveformData"
@@ -663,6 +694,8 @@
         Builder.OnReport                  += OnSimulationReport;
         // Long-run watchdog: tell the user WHY a run stopped by itself.
         Builder.OnRunWatchdogStopped      += OnRunWatchdogStopped;
+        Wb.Changed                        += OnWorkbenchChanged;
+        _visual.InspectorWanted           += OnVisualInspectorWanted;
         // OnProgressAdvanced is owned by SimulationCoordinator (singleton/
         // per-circuit) so progress keeps flowing into Sim even when the
         // Editor isn't mounted. Editor only needs to react to UI-relevant
@@ -3813,6 +3846,8 @@ end architecture behavioral;",
         Builder.OnSimulationError         -= OnSimulationError;
         Builder.OnReport                  -= OnSimulationReport;
         Builder.OnRunWatchdogStopped      -= OnRunWatchdogStopped;
+        Wb.Changed                        -= OnWorkbenchChanged;
+        _visual.InspectorWanted           -= OnVisualInspectorWanted;
         _autoCommitTimer?.Dispose();
         // OnProgressAdvanced subscription lives on SimulationCoordinator now.
         Builder.OnEngineReady             -= OnEngineReadyForLiveReplay;

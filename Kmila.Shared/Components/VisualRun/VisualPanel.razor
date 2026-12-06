@@ -1,5 +1,6 @@
 @namespace Kmila.Shared.Components.VisualRun
 @implements IAsyncDisposable
+@implements IVisualSessionHost
 @using Kmila.Shared.Models
 @using Kmila.Shared.Repositories
 @using Kmila.Shared.Services.VisualRun
@@ -28,7 +29,7 @@
     so the canvas survives view switches and the run pauses while hidden.
 *@
 
-<section class="vis @(EmbeddedMode ? "vis--embedded" : "") @(_isFullscreen ? "is-fullscreen" : "")"
+<section class="vis @(EmbeddedMode ? "vis--embedded" : "") @(SidePanelsOutside ? "vis--outside" : "") @(_isFullscreen ? "is-fullscreen" : "")"
          data-testid="visual-panel" data-tick="@ShownTick" data-speed="@SpeedLabel"
          data-bps="@string.Join(",", _breakpoints)" data-scrub-pct="@ScrubPercent">
     @if (!EmbeddedMode)
@@ -41,7 +42,7 @@
     }
 
     <div class="vis-bar @(Running ? "is-running" : null)" role="toolbar" aria-label="@Traductor.T("VISUAL_TOOLBAR")">
-        @if (!Running)
+        @if (!Running && !SidePanelsOutside)
         {
             <button type="button" class="ed-icon-btn vis-bar__pal" @onclick="() => _palOpen = true"
                     aria-label="@Traductor.T("VISUAL_PALETTE_TITLE")" title="@Traductor.T("VISUAL_PALETTE_TITLE")"
@@ -140,11 +141,14 @@
             </button>
         </span>
 
-        <button type="button" class="ed-icon-btn vis-bar__insp" @onclick="() => _inspOpen = true"
-                aria-label="@Traductor.T("VISUAL_INSPECTOR")" title="@Traductor.T("VISUAL_INSPECTOR")"
-                aria-expanded="@(_inspOpen ? "true" : "false")" data-testid="visual-inspector-toggle">
-            <Icon Name="IconName.LayoutSidebarReverse" />
-        </button>
+        @if (!SidePanelsOutside)
+        {
+            <button type="button" class="ed-icon-btn vis-bar__insp" @onclick="() => _inspOpen = true"
+                    aria-label="@Traductor.T("VISUAL_INSPECTOR")" title="@Traductor.T("VISUAL_INSPECTOR")"
+                    aria-expanded="@(_inspOpen ? "true" : "false")" data-testid="visual-inspector-toggle">
+                <Icon Name="IconName.LayoutSidebarReverse" />
+            </button>
+        }
 
         <KMenu Label="@Traductor.T("VISUAL_MORE")" Placement="bottom-end" Class="vis-more">
             <Trigger Context="pop">
@@ -194,13 +198,15 @@
     }
 
     <div class="vis-work">
-        <KDrawer @bind-Open="_palOpen" Side="start" InlineFrom="xl" Title="@Traductor.T("VISUAL_PALETTE_TITLE")"
-                 Label="@Traductor.T("VISUAL_PALETTE_LABEL")" Class="vis-pal-col" TestId="visual-palette">
-            <WidgetPalette OnSelected="OnPaletteSelected"
-                           OnDragStart="OnPaletteDragStart"
-                           OnDragEnd="OnPaletteDragEnd"
-                           Disabled="Running" />
-        </KDrawer>
+        @* The palette and the inspector are the Visual's own drawers and columns, or panels of the
+           editor's workbench (SidePanelsOutside); both draw through the session (UI2-A3). *@
+        @if (!SidePanelsOutside)
+        {
+            <KDrawer @bind-Open="_palOpen" Side="start" InlineFrom="xl" Title="@Traductor.T("VISUAL_PALETTE_TITLE")"
+                     Label="@Traductor.T("VISUAL_PALETTE_LABEL")" Class="vis-pal-col" TestId="visual-palette">
+                <VisualPalettePane Session="Sess" />
+            </KDrawer>
+        }
 
         <div class="vis-main">
             @* The pan-zoom handle (kmilaAttachPanZoom) moves and scales everything in .vis-canvas
@@ -243,28 +249,20 @@
                 <div class="vis-selbar" data-testid="visual-selbar">
                     <Icon Name="@KvizWidgetKinds.IconOf(cur.Type)" />
                     <span class="vis-selbar__name">@KvizWidgetKinds.DisplayName(cur, Mode.IsAdvanced, Traductor.T)</span>
-                    <button type="button" class="kmila-btn vis-selbar__open" @onclick="() => _inspOpen = true" data-testid="visual-selbar-open">
+                    <button type="button" class="kmila-btn vis-selbar__open" @onclick="OpenInspector" data-testid="visual-selbar-open">
                         @Traductor.T("VISUAL_INSP_OPEN")
                     </button>
                 </div>
             }
         </div>
 
-        <KDrawer @bind-Open="_inspOpen" Side="bottom" InlineFrom="lg" Title="@Traductor.T("VISUAL_INSPECTOR")"
-                 Label="@Traductor.T("VISUAL_INSPECTOR")" Class="vis-insp-col" TestId="visual-inspector">
-            <VisualInspector Doc="_doc"
-                             Selected="Selected"
-                             Entity="_entity"
-                             Advanced="Mode.IsAdvanced"
-                             Running="Running"
-                             LiveValue="_liveValue"
-                             EmptyHint="@EmptyHintText"
-                             OnChanged="MarkDirty"
-                             OnDelete="RemoveSelected"
-                             OnDeselect="() => _selectedId = null"
-                             OnPick="PickWidgetAsync"
-                             OnSwitchDefaultChanged="id => _switchStates.Remove(id)" />
-        </KDrawer>
+        @if (!SidePanelsOutside)
+        {
+            <KDrawer @bind-Open="_inspOpen" Side="bottom" InlineFrom="lg" Title="@Traductor.T("VISUAL_INSPECTOR")"
+                     Label="@Traductor.T("VISUAL_INSPECTOR")" Class="vis-insp-col" TestId="visual-inspector">
+                <VisualInspectorPane Session="Sess" />
+            </KDrawer>
+        }
     </div>
 </section>
 
@@ -320,6 +318,19 @@
 
     /// <summary>Mounted inside the Editor (its top bar runs and stops it); false on /visual/{id}.</summary>
     [Parameter] public bool EmbeddedMode { get; set; }
+
+    /// <summary>
+    /// The link for side panels drawn elsewhere (the editor's workbench); without one the panel
+    /// keeps its own. The panel attaches itself as the session's host.
+    /// </summary>
+    [Parameter] public VisualSession? Session { get; set; }
+
+    /// <summary>The palette and the inspector are panels of the editor's workbench: no drawers or columns here.</summary>
+    [Parameter] public bool SidePanelsOutside { get; set; }
+
+    private readonly VisualSession _ownSession = new();
+    private VisualSession? _attached;
+    private VisualSession Sess => Session ?? _ownSession;
 
     // Editor.razor keeps the VisualPanel mounted (hidden) while another view shows, so the
     // canvas survives view switches; it drives this from its view. Going hidden pauses a running
@@ -430,6 +441,13 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (!ReferenceEquals(_attached, Sess))
+        {
+            if (_attached is not null) _attached.Detach(this);
+            _attached = Sess;
+            _attached.Attach(this);
+        }
+
         // A view switch on the same project only flips IsActiveTab; it is handled before the
         // project check.
         if (IsActiveTab != _lastIsActiveTab)
@@ -917,12 +935,20 @@
     /// drawer closes; below the inspector's column width the inspector opens on it, because
     /// connecting it is the next step.
     /// </summary>
-    private void OnPaletteSelected(string widgetType)
+    public void AddWidget(string widgetType)
     {
         if (Spawn(widgetType) is not { } added) return;
         _selectedId = added.Id;
         _palOpen = false;
-        _inspOpen = true;
+        OpenInspector();
+        StateHasChanged();
+    }
+
+    // The inspector comes into view: the Visual's own sheet, or the workbench's panel.
+    private void OpenInspector()
+    {
+        if (SidePanelsOutside) Sess.WantInspector();
+        else _inspOpen = true;
     }
 
     private KvizComponent? Spawn(string widgetType)
@@ -943,14 +969,14 @@
     // Blazor's DataTransfer has no SetData/GetData, so the dragged type waits here for the drop.
     private string? _paletteDraggedType;
 
-    private void OnPaletteDragStart(string widgetType)
+    public void BeginWidgetDrag(string widgetType)
     {
         if (Running) return;
         _paletteDraggedType = widgetType;
     }
 
     // Cleared on every drag end, before or after the drop, so a stale type never spawns.
-    private void OnPaletteDragEnd() => _paletteDraggedType = null;
+    public void EndWidgetDrag() => _paletteDraggedType = null;
 
     private void OnCanvasDrop(Microsoft.AspNetCore.Components.Web.DragEventArgs e)
     {
@@ -1062,9 +1088,10 @@
     private void OnSelectedIdChanged(string? id) => _selectedId = id;
 
     // A widget picked in the inspector's list: selected and brought into view.
-    private async Task PickWidgetAsync(KvizComponent c)
+    public async Task PickAsync(KvizComponent c)
     {
         _selectedId = c.Id;
+        StateHasChanged();
         if (_panZoomId <= 0) return;
         // Only the position is known, not the widget's size: a generous box keeps it inside the view.
         const int approxW = 220;
@@ -1074,7 +1101,7 @@
                 new { padding = 60 });
     }
 
-    private void RemoveSelected()
+    public void RemoveSelected()
     {
         if (_selectedId == null || Running) return;
         _switchStates.Remove(_selectedId);
@@ -1082,7 +1109,35 @@
         _doc.Components.RemoveAll(c => c.Id == _selectedId);
         _selectedId = null;
         MarkDirty();
+        StateHasChanged();
     }
+
+    public void Deselect()
+    {
+        _selectedId = null;
+        StateHasChanged();
+    }
+
+    public void Edited()
+    {
+        MarkDirty();
+        StateHasChanged();
+    }
+
+    public void SwitchDefaultChanged(string widgetId)
+    {
+        _switchStates.Remove(widgetId);
+        StateHasChanged();
+    }
+
+    // ── The session's view of the canvas (IVisualSessionHost) ──────────────
+
+    KvizDoc IVisualSessionHost.Doc => _doc;
+    KvizComponent? IVisualSessionHost.Selected => Selected;
+    Entity? IVisualSessionHost.Entity => _entity;
+    bool IVisualSessionHost.Running => Running;
+    Func<string, string>? IVisualSessionHost.LiveValue => _liveValue;
+    string IVisualSessionHost.EmptyHint => EmptyHintText;
 
     // Every change ends here: the previous snapshot goes to undo, redo is cleared, the canvas
     // re-fits its widgets and the change is queued for saving.
@@ -1395,6 +1450,8 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Side panels drawn elsewhere are not this panel's children: they draw again with it.
+        if (SidePanelsOutside) Sess.NotifyChanged();
         if (!_panZoomAttached)
         {
             _panZoomId = await SafeJs.TryInvokeAsync<int>("kmilaAttachPanZoom",
@@ -1448,6 +1505,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _attached?.Detach(this);
         Traductor.StaticOnLangChanged -= OnLanguageChanged;
         Mode.Changed -= OnModeChanged;
         StopRepaintTicker();
