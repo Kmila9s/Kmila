@@ -34,129 +34,9 @@
     <link rel="stylesheet" href="_content/Kmila.Shared/lib/bootstrap-icons/bootstrap-icons.min.css">
     <link href="_content/Blazor.Bootstrap/blazor.bootstrap.css" rel="stylesheet" />
 
-    @* Mermaid diagrams — Markdown lessons with ```mermaid fenced blocks get
-       rewritten to <pre class="mermaid"> which this script auto-initializes.
-       kmilaMermaidRun is exposed so pages that render Markdown after the first
-       paint (LessonView, etc.) can re-scan the DOM on navigation. *@
-    <script type="module">
-        import mermaid from '/_content/Kmila.Shared/lib/mermaid/mermaid.esm.min.mjs';
-        // Pull live token values from the document so Mermaid blends with
-        // the kmila palette in BOTH light and dark themes. Default Mermaid
-        // theme renders pale-yellow boxes that clash with the rest of the
-        // app (see audit 2026-06-14, finding A-12).
-        const cssVar = (name, fallback) => {
-            const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-            return v || fallback;
-        };
-        const kmilaMermaidConfig = () => {
-            const dark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
-            return {
-                startOnLoad: false,
-                securityLevel: 'strict',
-                theme: 'base',
-                // Top-level htmlLabels governs NODE labels (mermaid's labelHelper
-                // reads getConfig().htmlLabels, not flowchart.htmlLabels — which
-                // only governs edge labels). Both must be false or node/card text
-                // renders in a <foreignObject> that the export sanitiser strips,
-                // leaving empty boxes. See flowchart.htmlLabels below.
-                htmlLabels: false,
-                // Big control-flow diagrams hit Mermaid's default ceilings
-                // (maxEdges:500, maxTextSize:50000) and fall back to a "Syntax
-                // error" box. Raise them so large designs render. flowchart.
-                // useMaxWidth:false stops Mermaid from shrinking wide diagrams
-                // to the column width (they became tiny/cut); the viewer's
-                // pan-zoom handles size instead.
-                maxEdges: 2000,
-                maxTextSize: 200000,
-                flowchart: {
-                    useMaxWidth: false,
-                    // htmlLabels:false renders labels as native SVG <text> rather
-                    // than HTML in a <foreignObject>. The PNG/SVG export sanitiser
-                    // strips every foreignObject (a WebKit canvas-taint source),
-                    // which was deleting ALL label text from exports — empty boxes,
-                    // no sí/no edge labels. Native <text> survives serialisation
-                    // and never taints the canvas, so exports keep their text.
-                    htmlLabels: false,
-                    nodeSpacing: 40,
-                    rankSpacing: 50,
-                    padding: 12,
-                },
-                themeVariables: {
-                    fontFamily: cssVar('--font-sans', 'system-ui, sans-serif'),
-                    background: cssVar('--surface-1', dark ? '#0f172a' : '#ffffff'),
-                    primaryColor: cssVar('--surface-2', dark ? '#1e293b' : '#f1f5f9'),
-                    primaryTextColor: cssVar('--text-strong', dark ? '#f8fafc' : '#0f172a'),
-                    primaryBorderColor: cssVar('--kmila-accent', '#1f57c4'),
-                    lineColor: cssVar('--text-muted', dark ? '#94a3b8' : '#64748b'),
-                    secondaryColor: cssVar('--surface-3', dark ? '#334155' : '#e2e8f0'),
-                    tertiaryColor: cssVar('--surface-2', dark ? '#1e293b' : '#f8fafc'),
-                    textColor: cssVar('--text-default', dark ? '#e2e8f0' : '#1e293b'),
-                },
-            };
-        };
-        mermaid.initialize(kmilaMermaidConfig());
-        // Mermaid replaces pre.mermaid's innerHTML with the rendered SVG on
-        // first run, which DESTROYS the original source. Re-running on a
-        // theme switch then tries to parse the SVG markup as mermaid syntax
-        // and fails — the diagram silently disappears. Stash the source in a
-        // data attribute the first time we see each pre so we can restore it
-        // before re-rendering. (Backlog #7.)
-        //
-        // v11.15.0 code-splits diagram grammars into lazy chunks. `mermaid.run`
-        // by itself can race the first `import()` for the flowchart chunk on
-        // hydration — the pre exists in the DOM but the parser isn't loaded
-        // yet, so every diagram falls to the "Syntax error / version 11.15.0"
-        // fallback. Awaiting `mermaid.parse(src)` before `run` forces the
-        // chunk import to resolve first. Single-flight + pending flag
-        // coalesces overlapping calls from the load handler, LessonView's
-        // OnAfterRender, and the theme-swap observer during hydration.
-        let mermaidRunning = false;
-        let mermaidPending = false;
-        window.kmilaMermaidRun = async function () {
-            if (mermaidRunning) { mermaidPending = true; return; }
-            mermaidRunning = true;
-            try {
-                do {
-                    mermaidPending = false;
-                    await new Promise(r => requestAnimationFrame(r));
-                    const nodes = Array.from(document.querySelectorAll('pre.mermaid:not([data-processed])'));
-                    for (const el of nodes) {
-                        if (!el.hasAttribute('data-kmila-mermaid-src')) {
-                            el.setAttribute('data-kmila-mermaid-src', el.textContent || '');
-                        }
-                    }
-                    for (const el of nodes) {
-                        const src = el.getAttribute('data-kmila-mermaid-src') || '';
-                        try {
-                            await mermaid.parse(src);
-                            await mermaid.run({ nodes: [el] });
-                            el.removeAttribute('data-kmila-mermaid-error');
-                        } catch (e) {
-                            console.warn('[mermaid]', e, src.slice(0, 80));
-                            el.removeAttribute('data-processed');
-                            // Mark the node so the export path (and any debugging)
-                            // can tell "render failed" apart from "still rendering"
-                            // instead of silently leaving raw text behind.
-                            el.setAttribute('data-kmila-mermaid-error', (e && e.message) ? e.message : 'render error');
-                        }
-                    }
-                } while (mermaidPending);
-            } finally {
-                mermaidRunning = false;
-            }
-        };
-        // Re-theme on Bootstrap theme changes so dark-mode diagrams don't glow.
-        new MutationObserver(() => {
-            mermaid.initialize(kmilaMermaidConfig());
-            document.querySelectorAll('pre.mermaid').forEach(el => {
-                var src = el.getAttribute('data-kmila-mermaid-src');
-                if (src !== null) el.textContent = src;
-                el.removeAttribute('data-processed');
-            });
-            window.kmilaMermaidRun();
-        }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
-        window.addEventListener('load', () => window.kmilaMermaidRun());
-    </script>
+    @* Mermaid diagrams (lessons, concepts, the editor's control flow): one module for the three hosts,
+       Kmila.Shared/wwwroot/js/kmila-mermaid.mjs (it exposes kmilaMermaidRun and kmilaMermaidError). *@
+    <script type="module" src="_content/Kmila.Shared/js/kmila-mermaid.mjs?v=1"></script>
     @* ╔═══════════════════════════════════════════════════════════════════╗
        ║   SHARED DESIGN STYLESHEETS — KEEP THIS BLOCK IDENTICAL TO         ║
        ║   Kmila/wwwroot/index.html. When you add/remove a sheet here,     ║
@@ -166,11 +46,11 @@
        ╚═══════════════════════════════════════════════════════════════════╝ *@
     <link rel="stylesheet" href="_content/Kmila.Shared/css/tokens.css?v=9" />
     <link rel="stylesheet" href="_content/Kmila.Shared/app.css?v=10" />
-    <link rel="stylesheet" href="_content/Kmila.Shared/css/pages.css?v=66" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/pages.css?v=67" />
     <link rel="stylesheet" href="_content/Kmila.Shared/css/buttons.css?v=15" />
     <link rel="stylesheet" href="_content/Kmila.Shared/css/ui.css?v=3" />
     <link rel="stylesheet" href="_content/Kmila.Shared/css/shell.css?v=1" />
-    <link rel="stylesheet" href="_content/Kmila.Shared/css/editor.css?v=2" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/editor.css?v=3" />
     <link rel="stylesheet" href="Kmila.Web.styles.css" />
     <link rel="icon" type="image/png" href="_content/Kmila.Shared/favicon.png" />
     <HeadOutlet @rendermode="InteractiveServer" />
@@ -223,7 +103,7 @@
          language) and after editor.main.js (provides colorizeElement). -->
     <script src="_content/Kmila.Shared/js/lesson-code.js?v=20261113a"></script>
     <!-- Kmila app utilities (file download, etc.) -->
-    <script src="_content/Kmila.Shared/js/app.js?v=20261205b"></script>
+    <script src="_content/Kmila.Shared/js/app.js?v=20261205c"></script>
     <script src="_content/Kmila.Shared/js/kmila-ui.js?v=4"></script>
     <!-- Visual Runtime canvas rasteriser (§6 Items 1+2). Bespoke pure-2D
          painter for the 12 widget families — no html2canvas, no CSS

@@ -582,6 +582,9 @@ window.downloadFile = function (fileName, content) {
                     for (let i = 0; i < 200 && !svg; i++) {       // ~10s ceiling
                         await new Promise(function (r) { setTimeout(r, 50); });
                         svg = root.querySelector(sel);
+                        // Mermaid gave up (kmila-mermaid.mjs keeps the reason on the <pre>): stop waiting.
+                        const pre = root.querySelector('pre.mermaid');
+                        if (!svg && pre && pre.hasAttribute('data-kmila-mermaid-error')) break;
                     }
                 }
             }
