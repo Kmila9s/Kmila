@@ -58,11 +58,14 @@
     <link rel="stylesheet" href="_content/Kmila.Shared/css/visual.css?v=6" />
     <link rel="stylesheet" href="Kmila.Web.styles.css" />
     <link rel="icon" type="image/png" href="_content/Kmila.Shared/favicon.png" />
-    <HeadOutlet @rendermode="InteractiveServer" />
+    <HeadOutlet @rendermode="InteractiveOnly" />
 </head>
 
 <body>
-    <Routes @rendermode="InteractiveServer" />
+    @* No prerender, like the MAUI and Wasm heads: a prerendered page was drawn once, then blanked by
+       AppShell while the interactive circuit loaded translations, the database and the FPGA, then
+       drawn again (a flash on every full load, and every startup step ran twice). *@
+    <Routes @rendermode="InteractiveOnly" />
     <!-- Vendored Bootstrap JS, Chart.js + datalabels plugin, SortableJS, and Blazor.Bootstrap.
          All under Kmila.Shared/wwwroot/lib/ for offline (Android WebView, Mac Catalyst). -->
     <script src="_content/Kmila.Shared/lib/bootstrap/bootstrap.bundle.min.js"></script>
@@ -231,5 +234,10 @@
 
     <script src="_framework/blazor.web.js"></script>
 </body>
+
+@code {
+    /// <summary>Interactive server rendering without the prerendered first pass.</summary>
+    private static readonly Microsoft.AspNetCore.Components.Web.InteractiveServerRenderMode InteractiveOnly = new(prerender: false);
+}
 
 </html>
