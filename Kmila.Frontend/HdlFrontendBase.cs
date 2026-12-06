@@ -100,6 +100,8 @@ public abstract class HdlFrontendBase : IHdlFrontend
     {
         var log = new List<string>();
         using var _ = EngineState.Enter(cancellationToken);
+        // Each load has its own registries (v3.2.7 C1): its result carries them.
+        using var load = new Interpreter.Services.DesignContext().Enter();
         EngineState.Reset();
 
         var sources = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
@@ -175,6 +177,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         IReadOnlyList<string> files, CancellationToken cancellationToken = default)
     {
         using var _ = EngineState.Enter(cancellationToken);
+        using var load = new Interpreter.Services.DesignContext().Enter();
         EngineState.Reset();
         var existing = files.Where(File.Exists).ToList();
         ScanCore(existing, null);

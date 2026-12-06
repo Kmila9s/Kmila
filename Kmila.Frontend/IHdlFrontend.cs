@@ -153,6 +153,7 @@ public sealed class ParsedUnit
     internal ParsedUnit(string source, List<Entity> entities, List<Diagnostic> diagnostics, ExceptionDispatchInfo? error)
     {
         Source = source; Entities = entities; Diagnostics = diagnostics; _error = error;
+        Context = Interpreter.Services.DesignContext.Current; // built inside the load that parsed it
         // An elaborated text locates its errors in the files the user wrote (G82).
         LineMap = Interpreter.Services.ElaborationLineMap.Parse(source);
         if (LineMap is null) return;
@@ -181,7 +182,14 @@ public sealed class ParsedUnit
     /// architecture, its interface): what the engine, the stimulus builder, the harness, synthesis
     /// and the flow diagrams read. Lowered once per unit (the front-end keeps the description).
     /// </summary>
-    public IrDesign IrOf(Entity unit) => _lower(unit, LineMap);
+    public IrDesign IrOf(Entity unit)
+    {
+        using var load = Context.Enter();
+        return _lower(unit, LineMap);
+    }
+
+    /// <summary>The load that parsed this unit (v3.2.7 C1): the registries its lowering and runs read.</summary>
+    public Interpreter.Services.DesignContext Context { get; }
 
     /// <summary>The text that was parsed.</summary>
     public string Source { get; }
@@ -213,6 +221,11 @@ public sealed class DesignResult
     private readonly Exception? _setupError;
 
     public HdlLanguage Language { get; }
+
+    /// <summary>The load's registries (v3.2.7 C1): those of its unit, or the ones the load created when nothing was parsed.</summary>
+    public Interpreter.Services.DesignContext Context => Unit?.Context ?? _context;
+
+    private readonly Interpreter.Services.DesignContext _context = Interpreter.Services.DesignContext.Current;
 
     /// <summary>Every user source that was scanned.</summary>
     public IReadOnlyList<string> Sources { get; }

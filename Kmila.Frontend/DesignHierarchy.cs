@@ -41,7 +41,12 @@ public sealed class DesignHierarchy
     public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null)
     {
         var hierarchy = new DesignHierarchy(fabric);
-        hierarchy.AddFiles(files, cancellationToken);
+        // A load of its own (v3.2.7 C1): the files are scanned (packages, entities, declared names) before each
+        // is parsed, as the design load before it did; before C1 the parse read what that load left behind.
+        var sources = HdlFiles(files).ToList();
+        using var load = new Interpreter.Services.DesignContext().Enter();
+        foreach (var group in sources.GroupBy(Frontends.ForPath)) group.Key.ScanSources(group);
+        hierarchy.AddFiles(sources, cancellationToken);
         return hierarchy;
     }
 
@@ -53,13 +58,18 @@ public sealed class DesignHierarchy
     {
         var hierarchy = Of(Frontends.For(design.Language), design.Unit
             ?? throw new ArgumentException($"the design of {design.SourcePath ?? "no source"} did not parse: it has no hierarchy", nameof(design)), fabric);
-        hierarchy.AddFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal)), default);
+        using var load = design.Context.Enter(); // the other sources parse in the load that scanned them (v3.2.7 C1)
+        hierarchy.AddFiles(HdlFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal))), default);
         return hierarchy;
     }
 
+    /// <summary>The HDL sources of <paramref name="files"/>, each once.</summary>
+    private static IEnumerable<string> HdlFiles(IEnumerable<string> files) =>
+        files.Where(f => !string.IsNullOrWhiteSpace(f) && HdlLanguages.IsHdlSource(f)).Distinct();
+
     private void AddFiles(IEnumerable<string> files, CancellationToken cancellationToken)
     {
-        foreach (var file in files.Where(f => !string.IsNullOrWhiteSpace(f) && HdlLanguages.IsHdlSource(f)).Distinct())
+        foreach (var file in files)
         {
             var frontend = Frontends.ForPath(file);
             var unit = frontend.ParseFile(file, cancellationToken);
@@ -130,7 +140,8 @@ public sealed class DesignHierarchy
         if (_specialized.TryGetValue(key, out var known)) return known;
 
         var specialized = child;
-        var unit = u.Frontend.SpecializeUnit(u.Unit.Source, u.Entity.Name, generics);
+        ParsedUnit? unit;
+        using (u.Unit.Context.Enter()) unit = u.Frontend.SpecializeUnit(u.Unit.Source, u.Entity.Name, generics); // in its unit's load (C1)
         string where = $"instance \"{instance.Label}\" (line {instance.SourceLine}) of \"{u.Entity.Name}\" with {string.Join(", ", generics.Select(g => $"{g.Key} => {g.Value}"))}";
         if (unit is { Error: { } error })
             _diagnostics.Add(Warning(null, instance.SourceLine, $"{where}: the specialized unit does not analyse ({error.Message}); it counts with its default generics"));

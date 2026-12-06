@@ -265,6 +265,8 @@ public sealed class VisualRunCoordinator : IDisposable
 
     private async Task LoopAsync(CancellationToken ct)
     {
+        // The run reads the registries of the load its design comes from (v3.2.7 C1).
+        using var designScope = _design.Context.Enter();
         try
         {
             var engine = new DeltaCycleEngine();
