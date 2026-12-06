@@ -141,6 +141,10 @@
             {
                 <div class="ed-view ed-view--circuit" hidden="@(UiState.View != EditorView.Circuit)">
                     <CircuitView @ref="_circuit"
+                                 Design="BuiltDesign"
+                                 Shown="@(UiState.View == EditorView.Circuit)"
+                                 Busy="@(Sim.State is SimState.Building or SimState.Running)"
+                                 OnBuild="OnBuildRequested"
                                  Candidates="SchematicCandidates"
                                  Selected="SelectedSchematicEntity"
                                  SelectedChanged="e => _schematicEntity = e"
@@ -1635,13 +1639,9 @@
         }
         finally
         {
-            // Refresh the Circuit view so the flowchart reflects the latest parse (or clears).
-            try { if (_circuit != null) await _circuit.RefreshAsync(); }
-            catch (Exception ex)
-            {
-                // The Flow view keeps its previous diagram; the build result itself is unaffected.
-                Logger.LogWarning(ex, "[Editor] the Flow view could not be refreshed after the build: {Reason}", ex.Message);
-            }
+            // The Circuit view follows the new design through its parameters; a schematic that
+            // failed to draw gets another chance with it.
+            _circuit?.Refresh();
             StateHasChanged();
         }
     }
@@ -2293,6 +2293,33 @@ end architecture behavioral;",
                              StringComparison.OrdinalIgnoreCase));
     }
 
+    // Same query as editor.css's «little height» block (landscape phones).
+    private const string ShortScreenQuery = "(max-height: 32.5em)";
+    private bool _foldedForCircuit;
+
+    /// <summary>
+    /// On a landscape phone the circuit's two bars and the open timeline take the whole height and
+    /// leave no canvas to drag or zoom (rule 27). Entering Circuit there folds the timeline to its
+    /// header (a tab opens it again); leaving Circuit gives it back as it was. This fold is not
+    /// remembered: the user's own choice stays the stored one.
+    /// </summary>
+    private async Task FitCircuitToShortScreenAsync(EditorView previous, EditorView view)
+    {
+        if (view == EditorView.Circuit)
+        {
+            // A failed query is logged by SafeJs and leaves the timeline as it is.
+            if (UiState.Folded || !await SafeJs.TryAsync("kmilaUi.matches", async () => await JS.InvokeAsync<bool>("kmilaUi.matches", ShortScreenQuery))) return;
+            _foldedForCircuit = true;
+            await UiState.SetFoldedAsync(true, remember: false);
+        }
+        else if (previous == EditorView.Circuit && _foldedForCircuit)
+        {
+            _foldedForCircuit = false;
+            // Unfolded by the user meanwhile (a tab, the fold button): nothing to give back.
+            if (UiState.Folded) await UiState.SetFoldedAsync(false, remember: false);
+        }
+    }
+
     /// <summary>
     /// Switches the canvas's view (EditorUiState.View). Code and Blocks sync with each other on
     /// the switch in Auto sync mode. Monaco and the block canvas are re-measured when they
@@ -2305,6 +2332,7 @@ end architecture behavioral;",
         // Circuit exists only in Advanced.
         if (view == EditorView.Circuit && !Mode.IsAdvanced) view = EditorView.Code;
         UiState.SetView(view);
+        await FitCircuitToShortScreenAsync(previous, view);
         // The Visual panel mounts on its first visit and stays mounted afterwards.
         if (view == EditorView.Visual) _visualVisited = true;
         StateHasChanged();

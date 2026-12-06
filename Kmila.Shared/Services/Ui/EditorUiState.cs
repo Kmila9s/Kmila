@@ -117,13 +117,16 @@ public sealed class EditorUiState(UserPreferences prefs, UiModeState mode)
         Changed?.Invoke();
     }
 
-    /// <summary>Folds or unfolds the timeline and remembers it on this device.</summary>
-    public async Task SetFoldedAsync(bool folded)
+    /// <summary>
+    /// Folds or unfolds the timeline. The user's choice is remembered on this device; a fold the
+    /// layout makes for its own sake (<paramref name="remember"/> false) is not.
+    /// </summary>
+    public async Task SetFoldedAsync(bool folded, bool remember = true)
     {
         if (folded == Folded) return;
         Folded = folded;
         Changed?.Invoke();
-        await prefs.SetAsync(PrefKey.TimelineFolded, folded ? "1" : "0");
+        if (remember) await prefs.SetAsync(PrefKey.TimelineFolded, folded ? "1" : "0");
     }
 
     /// <summary>Opens or closes the design tree's drawer.</summary>

@@ -7,12 +7,14 @@
     structures inside processes. Edges are control-flow (sequential within a
     process; parallel "fan-out" from architecture root to processes).
 
-    Source of data: <c>Builder.Design.Entities</c>, populated by the build
-    pipeline. We render after each build (and when the parent component
-    notifies us via Refresh()). The output is a Mermaid <c>flowchart TB</c>
-    string injected as <pre class="mermaid"> — the page-level mermaid@11
-    instance (loaded from CDN in App.razor / index.html for lessons) picks
-    it up via window.kmilaMermaidRun.
+    Source of data: the <c>Design</c> parameter, the built design of the open
+    project (the editor passes it; a new build is a new object, so the diagram
+    follows it). The output is a Mermaid <c>flowchart TB</c> string injected as
+    <pre class="mermaid">, drawn by window.kmilaMermaidRun (kmila-mermaid.mjs).
+    It is drawn only while <c>Visible</c> (UI1-D3): Mermaid measures with getBBox
+    and inside a hidden view everything measures 0, which broke the diagram (no
+    pan, no zoom). Pan and zoom attach when it is shown; if Mermaid cannot draw
+    it, the reason is shown above the source.
 
     Why Mermaid and not custom SVG: the schematic already does ad-hoc SVG
     layout for gate-level detail. For a teaching-flow view, Mermaid's
@@ -21,7 +23,6 @@
     least sees the structure as text.
 *@
 @implements IDisposable
-@inject ProgramBuilder Builder
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Logging.ILogger<FlowDiagramViewer> Log
 
@@ -98,14 +99,14 @@
                     <Icon Name="@(_isFullscreen ? IconName.FullscreenExit : IconName.ArrowsFullscreen)" />
                 </button>
             </KmilaTooltip>
-            <KmilaTooltip TextKey="FLOW_REFRESH">
-                <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                        @onclick="OnRefreshClicked"
-                        aria-label="@Traductor.T("FLOW_REFRESH")">
-                    <Icon Name="IconName.ArrowClockwise" />
-                </button>
-            </KmilaTooltip>
         </header>
+        @if (_renderError is not null)
+        {
+            <p class="flow-diagram__error" role="alert" data-testid="flow-render-error">
+                <Icon Name="IconName.ExclamationTriangle" />
+                <span><strong>@Traductor.T("FLOW_DRAW_FAILED")</strong> @_renderError</span>
+            </p>
+        }
         <div class="flow-diagram__body">
             @* mermaid auto-detects pre.mermaid and replaces with SVG. The
                key= forces a fresh DOM node when the source changes so we
@@ -116,18 +117,16 @@
 </div>
 
 @code {
-    /// <summary>
-    /// Forces a re-render with a fresh source string. Editor calls this after
-    /// each Build so the diagram reflects the most recently parsed design.
-    /// </summary>
-    public async Task RefreshAsync()
-    {
-        _mermaidSource = BuildMermaidSource();
-        _renderKey = Guid.NewGuid();
-        StateHasChanged();
-        await KickMermaidAsync();
-    }
+    /// <summary>The built design of the open project; null before the first build.</summary>
+    [Parameter] public Kmila.Frontend.DesignResult? Design { get; set; }
 
+    /// <summary>Whether the diagram is on screen (the Circuit view, on Flow). It is drawn only then.</summary>
+    [Parameter] public bool Visible { get; set; }
+
+    private object? _shownDesign;
+    private bool _wasVisible;
+    private bool _drawPending;
+    private string? _renderError;
     private string _mermaidSource = string.Empty;
     private int _entityCount;
     private Guid _renderKey = Guid.NewGuid();
@@ -142,37 +141,53 @@
     protected override void OnInitialized()
     {
         Traductor.StaticOnLangChanged += OnLangChanged;
-        // Populate from whatever is already in the Builder. The Editor only
-        // calls RefreshAsync from RunBuildAsync's finally — but if the user
-        // navigates to the Flow tab AFTER a successful build (the common
-        // case: build, look at entities, then click Flow), this component
-        // mounts FRESH with an empty source and falls into the empty state.
-        // Reading the Builder on init keeps the diagram in sync for that
-        // navigation path.
-        _mermaidSource = BuildMermaidSource();
     }
 
     /// <summary>
-    /// First render after mount we need to kick mermaid so the inline pre.mermaid
-    /// gets converted to SVG. Subsequent renders that change _mermaidSource
-    /// already kick it from RefreshAsync.
+    /// A new design (a build) gives a new source; becoming visible asks for a draw. Nothing is
+    /// drawn here: the &lt;pre&gt; must be in the DOM, and visible, first (OnAfterRenderAsync).
+    /// </summary>
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(Design, _shownDesign))
+        {
+            _shownDesign = Design;
+            _mermaidSource = BuildMermaidSource();
+            _renderKey = Guid.NewGuid();
+            _renderError = null;
+            _drawPending = true;
+        }
+        if (Visible && !_wasVisible) _drawPending = true;
+        _wasVisible = Visible;
+    }
+
+    /// <summary>
+    /// Draws the diagram once it is visible, then attaches pan and zoom to it. Only when the
+    /// diagram changed (new _renderKey) or there is no live handle: Blazor re-renders after every
+    /// toolbar click, and a blind re-attach runs fitOnAttach, which would undo the user's zoom.
     /// </summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && !string.IsNullOrEmpty(_mermaidSource))
-            await KickMermaidAsync();
-        // Only (re)attach when the diagram actually changed (new _renderKey) or
-        // we don't have a live handle yet. Blazor re-renders this component after
-        // EVERY event handler — including each toolbar zoom click — and a blind
-        // re-attach here runs fitOnAttach, which would snap the view back to the
-        // fitted scale and wipe out the zoom/pan the user just applied (the
-        // "zoom buttons don't work" bug). A genuine new render bumps _renderKey,
-        // so a fresh diagram still re-fits.
-        if (_panZoomId <= 0 || _attachedKey != _renderKey)
-        {
-            await AttachPanZoomAsync();
-            if (_panZoomId > 0) _attachedKey = _renderKey;
-        }
+        if (!_drawPending || !Visible || string.IsNullOrEmpty(_mermaidSource)) return;
+        _drawPending = false;
+        await KickMermaidAsync();
+        if (_panZoomId > 0 && _attachedKey == _renderKey) return;
+        await AttachPanZoomAsync();
+        if (_panZoomId > 0) _attachedKey = _renderKey;
+        else await ReadRenderErrorAsync();
+    }
+
+    /// <summary>
+    /// Pan and zoom did not attach because there is no drawing: shows Mermaid's reason (kept on the
+    /// &lt;pre&gt; by kmila-mermaid.mjs) instead of a canvas that does not move (rule 25).
+    /// </summary>
+    private async Task ReadRenderErrorAsync()
+    {
+        var reason = await SafeJs.TryInvokeAsync<string?>("kmilaMermaidError", ".flow-diagram__body");
+        if (string.IsNullOrEmpty(reason) || reason == _renderError) return;
+        _renderError = reason;
+        Log.LogWarning("[Flow] Mermaid could not draw the control flow of {Units} unit(s): {Reason}", _entityCount, reason);
+        StateHasChanged();
     }
 
     private int _panZoomId = -1;
@@ -276,9 +291,6 @@
         }
     }
 
-    /// <summary>Manual refresh button — reads whatever the Builder has now.</summary>
-    private async Task OnRefreshClicked() => await RefreshAsync();
-
     /// <summary>
     /// Serializes the mermaid-rendered SVG on the JS side, then writes the
     /// payload through <see cref="IFileExportService"/>. On MAUI that lands
@@ -367,8 +379,8 @@
     /// Draws the design's flow (the IR's, as on screen) with <see cref="Kmila.Shared.Services.Flow.PlantUmlFlowRenderer"/> and
     /// writes the resulting <c>.puml</c> payload. Unlike SVG/PNG this path
     /// doesn't depend on Mermaid having rendered — the emitter reads the
-    /// Builder directly, so it works even if the on-screen diagram isn't
-    /// ready yet (CDN blocked, theme switch mid-flight, etc.).
+    /// design directly, so it works even if the on-screen diagram isn't
+    /// ready yet or Mermaid could not draw it.
     /// </summary>
     private async Task ExportUmlAsync()
     {
@@ -413,7 +425,7 @@
     /// </summary>
     private Kmila.Shared.Services.Flow.FlowDiagram? CurrentFlow()
     {
-        var design = Builder?.Design;
+        var design = Design;
         if (design?.Unit is not { } unit || design.Entities.Count == 0) return null;
         return Kmila.Shared.Services.Flow.FlowModelBuilder.Build(design.Entities.Select(unit.IrOf));
     }
