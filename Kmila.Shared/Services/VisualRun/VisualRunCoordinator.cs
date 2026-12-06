@@ -12,10 +12,10 @@ namespace Kmila.Shared.Services.VisualRun;
 // engine — no parallel sim motor.
 //
 // Loop shape per tick:
-//   1) engine.AdvanceTime(tick * FrameStepFs); drain InputStateMap and the auto-clock
-//      into the bound input ports with engine.Deposit — a change is an event the
-//      engine propagates in the time step.
-//   2) await engine.RunTimeStepAsync();
+//   1-2) await engine.RunInstantAsync(tick * FrameStepFs, …): the design's own instants
+//      since the last frame at their exact time, then, at the frame's instant, the
+//      auto-clock and InputStateMap drained into the bound input ports with
+//      engine.Deposit — a change is an event the engine propagates in the time step.
 //   3) Snapshot output ports + push into FrameRing; raise OnFrame.
 //   4) Speed-throttle (delay or yield).
 //
@@ -313,19 +313,15 @@ public sealed class VisualRunCoordinator : IDisposable
                 // ordering is deliberate: user input is the last word).
                 // The design's own instants since the last frame run at their exact time (v3.2.6 A: a delay is
                 // not rounded to the frame); writes from outside the design happen at the frame's instant.
-                await engine.RunUntilAsync(tick * FrameStepFs, ct).ConfigureAwait(false);
-                if (engine.EndRequest is null)
+                await engine.RunInstantAsync(tick * FrameStepFs, () =>
                 {
-                    engine.AdvanceTime(tick * FrameStepFs);
                     if (tick > 0 && (long)tick % CLOCK_HALF_PERIOD_TICKS == 0)
                     {
                         foreach (var clk in _clockPorts)
                             engine.ToggleClock(clk);
                     }
                     DrainInputsToPorts(engine);
-
-                    await engine.RunTimeStepAsync().ConfigureAwait(false);
-                }
+                }, ct).ConfigureAwait(false);
 
                 SnapshotFrame(tick);
                 CurrentTick = tick;

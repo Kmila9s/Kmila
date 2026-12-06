@@ -51,13 +51,6 @@ public static class TimeScaleExtensions
     public static long NsPerUnit(this TimeScale scale) => scale.FsPerUnit() / Interpreter.Models.PhysicalTime.FsPerNs;
 
     /// <summary>The scale a UI, CLI or API names by its letters (<c>US</c>, <c>ms</c>, …); nanoseconds for any other text.</summary>
-    public static TimeScale Parse(string? name) => name?.ToUpperInvariant() switch
-    {
-        "US" => TimeScale.US,
-        "MS" => TimeScale.MS,
-        "S"  => TimeScale.S,
-        "M"  => TimeScale.M,
-        "H"  => TimeScale.H,
-        _    => TimeScale.NS,
-    };
+    public static TimeScale Parse(string? name) =>
+        !int.TryParse(name, out _) && Enum.TryParse<TimeScale>(name, ignoreCase: true, out var scale) ? scale : TimeScale.NS;
 }
