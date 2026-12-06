@@ -24,6 +24,9 @@ public sealed record PrefKey(string Name)
     /// <summary>Whether the editor's timeline is folded.</summary>
     public static readonly PrefKey TimelineFolded = new("kmila-tl-folded");
 
+    /// <summary>The editor workbench's saved arrangement for every project (UI2-A; JSON, <see cref="Workbench.WorkbenchLayoutJson"/>).</summary>
+    public static readonly PrefKey Workbench = new("kmila-workbench");
+
     /// <summary>What every dismissed hint's key starts with.</summary>
     public const string HintPrefix = "kmila-hint.";
 

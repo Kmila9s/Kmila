@@ -20,6 +20,8 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<SimulationControl>();
         services.AddScoped<EditorSelection>();
         services.AddScoped<EditorUiState>();
+        services.AddSingleton(Workbench.WorkbenchPanelRegistry.CreateDefault());
+        services.AddScoped<Workbench.WorkbenchState>();
         services.AddScoped<SimulationConfigurations>();
         services.AddScoped<FpgaChoice>();
         services.AddScoped<LanguageChoice>();
