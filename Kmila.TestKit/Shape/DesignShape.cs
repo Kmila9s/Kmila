@@ -32,7 +32,7 @@ public static class DesignShape
         sections[$"{item}/flow"] = flow;
         int flowLines = flow.Count(ch => ch == '\n');
 
-        var hierarchy = DesignHierarchy.Of(Frontends.For(design.Language), design.Unit!);
+        var hierarchy = HierarchyOf(design);
         foreach (var entity in design.Entities)
         {
             string key = $"{item}/{entity.Name}";
@@ -71,14 +71,31 @@ public static class DesignShape
     /// </summary>
     public static int Luts(Entity entity, DesignResult design) => Hierarchical(entity, design).LUTs;
 
+    /// <summary>
+    /// Where the LUTs of <paramref name="entity"/>'s own netlist come from (its instances not broken down):
+    /// <c>lutcheck --why</c> (v3.2.6 L0).
+    /// </summary>
+    public static string LutBreakdown(Entity entity, DesignResult design)
+    {
+        var hierarchy = HierarchyOf(design);
+        var ir = design.Unit!.IrOf(entity);
+        string self = ResourceEstimator.LutsOf(hierarchy.NetlistOf(ir), Fabric).ToString();
+        return hierarchy.Aggregates(ir) ? $"self {self} (+ instances)" : self;
+    }
+
     private static ResourceUsage Hierarchical(Entity entity, DesignResult design)
     {
         var ir = design.Unit!.IrOf(entity);
-        var hierarchy = Hierarchies.GetValue(design, d => DesignHierarchy.Of(Frontends.For(d.Language), d.Unit!));
+        var hierarchy = HierarchyOf(design);
         return hierarchy.HierarchicalOf(ir);
     }
 
-    // One hierarchy per loaded design: the entities of a file share their children's syntheses.
+    // The fabric the shape and the oracles estimate on: the one yosys synth_ice40 maps to (v3.2.6 L1).
+    private static Interpreter.Synthesis.FabricProfile Fabric => Interpreter.Synthesis.FabricProfile.Ice40Hx;
+
+    // One hierarchy per loaded design (its children in other sources included): the entities of a file share their children's syntheses.
+    private static DesignHierarchy HierarchyOf(DesignResult design) => Hierarchies.GetValue(design, d => DesignHierarchy.Of(d, Fabric));
+
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DesignResult, DesignHierarchy> Hierarchies = new();
 
     private static string Format(ResourceUsage r) =>

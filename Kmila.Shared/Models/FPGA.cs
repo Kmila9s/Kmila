@@ -67,4 +67,19 @@ public class FPGA
     /// <example>["TQG144", "CSG225", "FTG256"]</example>
     [JsonPropertyName("package_options")]
     public List<string>? PackageOptions { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the family's fabric offers the technology mapping (LUT inputs, carry chain,
+    /// flip-flop control pins, block RAM, multipliers). Null in a device without the block.
+    /// </summary>
+    [JsonPropertyName("fabric")]
+    public FPGAFabric? Fabric { get; set; }
+
+    /// <summary>
+    /// The fabric profile the resource estimate uses for this device: its <see cref="Fabric"/> block,
+    /// or the generic profile (<see cref="Interpreter.Synthesis.FabricProfile.Default"/>) when it has none.
+    /// </summary>
+    /// <returns>The device's fabric profile.</returns>
+    public Interpreter.Synthesis.FabricProfile FabricProfile() =>
+        Fabric?.ToProfile(Family) ?? Interpreter.Synthesis.FabricProfile.Default;
 }

@@ -30,6 +30,7 @@ public static class FitCommand
 
         var fpga = p.Get("fpga");
         Kmila.Shared.Models.FPGAResources? device = null;
+        Interpreter.Synthesis.FabricProfile? fabric = null;
         string? deviceName = null;
         if (!string.IsNullOrWhiteSpace(fpga))
         {
@@ -45,6 +46,12 @@ public static class FitCommand
                 return Task.FromResult(1);
             }
             device = spec.Resources;
+            try { fabric = spec.FabricProfile(); }
+            catch (InvalidOperationException ex)
+            {
+                Console.Error.WriteLine($"kmila fit: {ex.Message}");
+                return Task.FromResult(1);
+            }
             deviceName = fpga;
         }
 
@@ -53,10 +60,11 @@ public static class FitCommand
         catch (Exception ex) { CliError.Write("fit", ex, top); return Task.FromResult(1); }
 
         // The whole design: a structural top (its logic in port-mapped children) counts its
-        // subtree, each child specialized by its generic map.
+        // subtree, each child specialized by its generic map, mapped to the device's fabric
+        // (LUT inputs, flip-flop pins, block RAM, multipliers; the generic profile without --fpga).
         var files = new List<string> { top };
         files.AddRange(extras);
-        var hierarchy = Kmila.Frontend.DesignHierarchy.Load(files);
+        var hierarchy = Kmila.Frontend.DesignHierarchy.Load(files, fabric: fabric);
         foreach (var d in hierarchy.Diagnostics)
             Console.Error.WriteLine($"kmila fit: {d.Format(top)}");
         Interpreter.Synthesis.ResourceUsage res;
