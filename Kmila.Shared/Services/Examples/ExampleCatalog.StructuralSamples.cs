@@ -1,4 +1,4 @@
-namespace Kmila.Shared.Pages;
+namespace Kmila.Shared.Services.Examples;
 
 // Multi-component (structural / port map) gallery examples (2026-10-06).
 //
@@ -16,7 +16,7 @@ namespace Kmila.Shared.Pages;
 //   • Each sample ships a testbench (via ExtraFiles) that drives the inputs so
 //     the Waveform viewer shows the truth table; the .kviz wires switches to the
 //     inputs and LEDs to the outputs for the Visual tab.
-public partial class ProjectsView
+public static partial class ExampleCatalog
 {
     // ===================================================================
     // 1. Half-adders -> full adder by components

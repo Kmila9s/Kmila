@@ -167,6 +167,8 @@ public static class Program
         builder.Services.AddScoped<SimulationSnapshotStore>();
         builder.Services.AddScoped<ProjectBundleService>();
         builder.Services.AddScoped<UserSampleService>();
+        // Opens a built-in example as a new project (Inicio and Proyectos).
+        builder.Services.AddScoped<Kmila.Shared.Services.Examples.ExampleProjectFactory>();
 
         // File export — browser anchor-download via JS interop.
         builder.Services.AddScoped<IFileExportService, BrowserFileExportService>();

@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Kmila.Shared.Pages;
+namespace Kmila.Shared.Services.Examples;
 
 // Ring 5 (2026-07-14) capstone gallery example — the CPU calculator design
 // authored during the full audit (Rings 1-4). 15 VHDL files ship as
@@ -8,11 +8,11 @@ namespace Kmila.Shared.Pages;
 // Kmila.Shared.csproj) and load at pick time via GetManifestResourceStream.
 //
 // Inlining the ~70 KB VHDL corpus as C# string constants would bloat
-// ProjectsView.razor without buying anything — resources keep the file
+// ExampleCatalog.cs without buying anything — resources keep the file
 // lean while matching how the other examples ship (all-in-project).
 
 /// <summary>Projects gallery page; this partial supplies the capstone calculator example's embedded VHDL corpus.</summary>
-public partial class ProjectsView
+public static partial class ExampleCatalog
 {
     // File order matters for the Editor's file list. `calc_top.vhd` is
     // the top-level entity so it lands first (users see it selected by

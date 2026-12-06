@@ -1,10 +1,10 @@
-namespace Kmila.Shared.Pages;
+namespace Kmila.Shared.Services.Examples;
 
 // Ready-to-run VHDL testbenches for the converted pure-VHDL gallery examples
 // (2026-10-06). Each catalog example that was rebuilt as raw VHDL ships its
 // own `*_tb.vhd` via ExampleDef.ExtraFiles so the Waveform viewer has pre-filled
 // stimulus out of the box (Workbench / Testbench stimulus mode) — mirroring the
-// contador-9 / contador-9999 reference in ProjectsView.Counters.cs.
+// contador-9 / contador-9999 reference in ExampleCatalog.Counters.cs.
 //
 // Convention (same as the counters):
 //   • 20 ns clock period (50 MHz-style) from a `clk_gen` process.
@@ -15,7 +15,7 @@ namespace Kmila.Shared.Pages;
 //     exactly like the counters.
 //   • Dividers in the designs are sim-scaled (small constants, real board value
 //     noted in a header comment) so the trace advances within a short run.
-public partial class ProjectsView
+public static partial class ExampleCatalog
 {
     // ---------------- Demo board ----------------
     private const string DEMO_BOARD_TB =

@@ -331,6 +331,8 @@ public sealed class Program
         builder.Services.AddScoped<ProjectBundleService>();
         // User-authored samples (import-as-sample gallery entries).
         builder.Services.AddScoped<UserSampleService>();
+        // Opens a built-in example as a new project (Inicio and Proyectos).
+        builder.Services.AddScoped<Kmila.Shared.Services.Examples.ExampleProjectFactory>();
 
         // Cross-platform file export — Web target delegates to the JS
         // anchor-tag download helpers (kmila-shared-head.js). MAUI targets

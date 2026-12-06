@@ -245,7 +245,9 @@ public class ProjectBundleService
         /// <summary>The database refused the new project; the detail is its reason.</summary>
         ProjectNotCreated,
         /// <summary>Something else failed while writing the project; the detail is the exception's message (the trace is in the log).</summary>
-        Error
+        Error,
+        /// <summary>A saved example («Your examples») has no package left to import; the detail is its title.</summary>
+        SampleMissing
     }
 
     /// <summary>
@@ -273,6 +275,7 @@ public class ProjectBundleService
             BundleImportFailure.NotJson => t.T("BUNDLE_ERR_NOT_JSON_FMT", Line, Position, Detail ?? string.Empty),
             BundleImportFailure.NoProject => t.T("BUNDLE_ERR_NO_PROJECT"),
             BundleImportFailure.ProjectNotCreated => t.T("BUNDLE_ERR_NOT_CREATED_FMT", Detail ?? string.Empty),
+            BundleImportFailure.SampleMissing => t.T("BUNDLE_ERR_SAMPLE_MISSING_FMT", Detail ?? string.Empty),
             _ => t.T("BUNDLE_ERR_FAILED_FMT", Detail ?? string.Empty),
         };
     }

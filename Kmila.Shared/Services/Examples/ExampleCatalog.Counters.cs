@@ -1,4 +1,4 @@
-namespace Kmila.Shared.Pages;
+namespace Kmila.Shared.Services.Examples;
 
 // Counter gallery examples (2026-09-23) — two "real" designs contributed by
 // the user: a 0-9 single seven-segment counter and a 0-9999 four-digit
@@ -13,7 +13,7 @@ namespace Kmila.Shared.Pages;
 //
 // Each design also ships a ready-to-run VHDL testbench (contador_*_tb.vhd) so
 // Workbench mode has pre-filled stimulus out of the box.
-public partial class ProjectsView
+public static partial class ExampleCatalog
 {
     // ---------------- Contador 0-9 (single 7-segment) ----------------
 
