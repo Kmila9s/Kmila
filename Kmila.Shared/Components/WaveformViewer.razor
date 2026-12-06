@@ -368,7 +368,7 @@ else if (Data != null && Data.Signals.Count > 0)
                                    the pointer is over the chip. *@
                                 <KmilaTooltip TextKey="@PortTypeTipKey(signal.PortType)" Placement="Right">
                                     <span class="waveform-signal-chip waveform-signal-chip--@signal.PortType.ToLowerInvariant()"
-                                          title="">@signal.PortType</span>
+                                          title="">@PortTypeChip(signal.PortType)</span>
                                 </KmilaTooltip>
                                 <span class="waveform-signal-name" title="@signal.Name">@signal.Name</span>
                                 @if (signal.BitWidth > 1)
@@ -1263,6 +1263,13 @@ else if (Data != null && Data.Signals.Count > 0)
         "INOUT" => "WAVEFORM_PORT_INOUT_TIP",
         _       => "WAVEFORM_PORT_INTERNAL_TIP",
     };
+
+    /// <summary>
+    /// The chip's text: the direction as written (IN, OUT, INOUT), with INTERNAL shortened to INT so the
+    /// signal's name keeps its room in the label column; the tooltip explains it in full.
+    /// </summary>
+    private static string PortTypeChip(string? portType) =>
+        string.Equals(portType, "INTERNAL", StringComparison.OrdinalIgnoreCase) ? "INT" : portType ?? string.Empty;
 
     public void Dispose()
     {
