@@ -1537,8 +1537,10 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .port-moment__grid-head,
 .port-moment__row {
     display: grid;
-    grid-template-columns: 90px 80px 1fr 32px;
-    gap: var(--space-2);
+    /* Fluid columns: the card lives in the editor's narrow inspector, where fixed
+       90/80 px columns plus the value field overflowed the card. */
+    grid-template-columns: minmax(3.75rem, 1fr) minmax(4.5rem, auto) minmax(2.5rem, 1fr) 1.5rem;
+    gap: var(--space-1);
     align-items: center;
 }
 
@@ -1678,7 +1680,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
         display: none;
     }
     .port-moment__row {
-        grid-template-columns: 1fr 80px 32px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 5rem) 2rem;
         grid-template-areas:
             "value scale remove"
             "time  time  time";
