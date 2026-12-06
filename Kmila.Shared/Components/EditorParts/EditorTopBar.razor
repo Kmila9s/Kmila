@@ -125,6 +125,10 @@
                 <KMenuItem Icon="IconName.BoxArrowUp" Detail=".kmila" OnClick="() => OnExportProject.InvokeAsync()" TestId="editor-more-export-project">@Traductor.T("ED_EXPORT_PROJECT")</KMenuItem>
                 <KMenuItem Icon="IconName.BoxArrowInDown" OnClick="() => OnImportProject.InvokeAsync()" TestId="editor-more-import-project">@Traductor.T("ED_IMPORT_PROJECT")</KMenuItem>
                 <KMenuSeparator />
+                @if (Mode.IsAdvanced)
+                {
+                    <KMenuItem Icon="IconName.LayoutThreeColumns" OnClick="() => OnWorkbenchView.InvokeAsync()" TestId="editor-more-view">@Traductor.T("WB_VIEW")</KMenuItem>
+                }
                 <KMenuItem Icon="IconName.Keyboard" OnClick="() => OnShortcuts.InvokeAsync()" TestId="editor-more-keys">@Traductor.T("SHORTCUTS_TITLE")</KMenuItem>
                 <KMenuSeparator />
                 <KSwitch Icon="IconName.Sliders" Label="@Traductor.T("ED_MODE_ADVANCED")" Title="@Traductor.T("ED_MODE_ADVANCED_TIP")"
@@ -163,6 +167,8 @@
     [Parameter] public EventCallback OnExportVcd { get; set; }
     [Parameter] public EventCallback OnExportImage { get; set; }
     [Parameter] public EventCallback OnShortcuts { get; set; }
+    /// <summary>⋯ › Vista: what the workbench shows (Advanced).</summary>
+    [Parameter] public EventCallback OnWorkbenchView { get; set; }
     /// <summary>⋯ › Project details: the drawer that renames the project.</summary>
     [Parameter] public EventCallback OnProjectDetails { get; set; }
     /// <summary>⋯ › Export project: the whole project as a .kmila package.</summary>

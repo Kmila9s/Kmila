@@ -1,0 +1,105 @@
+@*
+    WorkbenchStackHead (UI2-A): the header of a stack of the wide workbench. Its panels' tabs
+    (the open one is the one used last), the open panel's own controls (the run's status for the
+    waves), the fold of the bottom zone, maximize, and the stack's ⋯ menu (hide the panel in this
+    view, maximize). Placed by the workbench over the stack's first header-high strip.
+*@
+@inject WorkbenchState Wb
+@inject EditorUiState UiState
+
+<header class="wb-head @(Box.Floating ? "wb-head--float" : "") @(Box.Folded ? "is-folded" : "")" style="@Style"
+        data-zone="@(Box.Zone?.ToString().ToLowerInvariant() ?? "float")">
+    <KSegmented TValue="string" Variant="KSegVariant.Underline" Class="wb-head__tabs"
+                Label="@Traductor.T("WB_PANELS")" Options="TabOptions"
+                Value="Box.Active" ValueChanged="PickAsync" TestId="@StackTestId">
+        <Badge Context="id">@(Content(id)?.Badge)</Badge>
+    </KSegmented>
+
+    @if (!Box.Folded && Content(Box.Active)?.Actions is { } actions)
+    {
+        <div class="wb-head__actions">@actions</div>
+    }
+    <span class="wb-head__fill"></span>
+
+    @if (Fold)
+    {
+        <button type="button" class="ed-icon-btn wb-head__fold" @onclick="ToggleFoldAsync" data-testid="timeline-fold"
+                aria-expanded="@(UiState.Folded ? "false" : "true")"
+                aria-label="@Traductor.T(UiState.Folded ? "ED_TL_UNFOLD" : "ED_TL_FOLD")" title="@Traductor.T(UiState.Folded ? "ED_TL_UNFOLD" : "ED_TL_FOLD")">
+            <Icon Name="IconName.ChevronDown" />
+        </button>
+    }
+    @if (!Box.Folded)
+    {
+        <button type="button" class="ed-icon-btn" @onclick="ToggleMax" data-testid="@($"wb-max-{Box.Active}")"
+                aria-pressed="@(Maximized ? "true" : "false")"
+                aria-label="@Traductor.T(Maximized ? "WB_RESTORE" : "WB_MAXIMIZE")" title="@Traductor.T(Maximized ? "WB_RESTORE" : "WB_MAXIMIZE")">
+            <Icon Name="@(Maximized ? IconName.FullscreenExit : IconName.Fullscreen)" />
+        </button>
+    }
+    <KMenu Label="@Traductor.T("WB_PANEL_MENU_FMT", Title(Box.Active))" Placement="bottom-end">
+        <Trigger Context="pop">
+            <button type="button" class="ed-icon-btn" @onclick="pop.Toggle" data-testid="@($"wb-menu-{Box.Active}")"
+                    aria-haspopup="menu" aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id"
+                    aria-label="@Traductor.T("WB_PANEL_MENU_FMT", Title(Box.Active))" title="@Traductor.T("WB_PANEL_MENU_FMT", Title(Box.Active))">
+                <Icon Name="IconName.ThreeDots" />
+            </button>
+        </Trigger>
+        <ChildContent>
+            <KMenuItem Icon="IconName.EyeSlash" TestId="@($"wb-hide-{Box.Active}")" OnClick="Hide">
+                @Traductor.T("WB_HIDE_IN_VIEW")
+            </KMenuItem>
+            <KMenuItem Icon="@(Maximized ? IconName.FullscreenExit : IconName.Fullscreen)" OnClick="ToggleMax">
+                @Traductor.T(Maximized ? "WB_RESTORE" : "WB_MAXIMIZE")
+            </KMenuItem>
+            @Menu?.Invoke(Box.Active)
+        </ChildContent>
+    </KMenu>
+</header>
+
+@code {
+    /// <summary>The stack this header belongs to.</summary>
+    [Parameter, EditorRequired] public WbStackBox Box { get; set; } = default!;
+
+    /// <summary>The panels' content (badges, header controls, test ids).</summary>
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, WbPanelContent> Panels { get; set; } = default!;
+
+    /// <summary>The view on show (hiding is per view).</summary>
+    [Parameter] public EditorView View { get; set; }
+
+    /// <summary>This header folds the bottom zone (the first stack of the bottom).</summary>
+    [Parameter] public bool Fold { get; set; }
+
+    /// <summary>More items for the ⋯ menu, for the open panel (moving it: UI2-A4).</summary>
+    [Parameter] public RenderFragment<string>? Menu { get; set; }
+
+    private bool Maximized => Wb.Maximized == Box.Active;
+
+    // The header strip; a folded zone shows only its headers, so they keep the whole strip.
+    private string Style => Box.Box.Head.Style;
+
+    private string? StackTestId => Box.Panels.Select(id => Content(id)?.StackTestId).FirstOrDefault(t => t is not null);
+
+    private WbPanelContent? Content(string id) => Panels.GetValueOrDefault(id);
+
+    private string Title(string id) => Wb.Registry.Find(id) is { } p ? Traductor.T(p.TitleKey) : id;
+
+    private IReadOnlyList<KOption<string>> TabOptions =>
+        Box.Panels.Select(id => new KOption<string>(id, Title(id), Wb.Registry.Find(id)?.Icon, Content(id)?.TabTestId)).ToList();
+
+    private async Task PickAsync(string id)
+    {
+        Wb.Reveal(id);
+        if (Box.Folded) await UiState.SetFoldedAsync(false);
+    }
+
+    private Task ToggleFoldAsync() => UiState.SetFoldedAsync(!UiState.Folded);
+
+    private void ToggleMax() => Wb.SetMaximized(Maximized ? null : Box.Active);
+
+    private void Hide()
+    {
+        if (Maximized) Wb.SetMaximized(null);
+        Wb.Apply(l => WorkbenchOps.SetShown(l, View, Box.Active, false, Wb.Registry));
+    }
+}

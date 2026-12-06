@@ -3,15 +3,14 @@
     the column at the end of the editor that shows what is selected. With nothing selected it
     shows the simulation (a summary, or its form while editing), the stimuli and the
     step-by-step settings; with a signal, its summary; with a problem, what, where and the way
-    to its line. A column from 64em up, a drawer below (KDrawer InlineFrom="lg").
+    to its line. Only the content: the workbench (UI2-A) places it in a zone or in a drawer.
 *@
 @implements IDisposable
 @inject EditorUiState UiState
 @inject EditorSelection Selection
 @inject SimulationParameters Sim
 
-<KDrawer Open="UiState.InspectorOpen" OpenChanged="UiState.SetInspectorOpen" Side="end" InlineFrom="lg"
-         Title="@Traductor.T("ED_INSPECTOR")" Label="@Traductor.T("ED_INSPECTOR")" Class="ed-insp" TestId="inspector">
+<div class="ed-insp__content" data-testid="inspector">
     <div aria-live="polite">
         @switch (Selection.Current)
         {
@@ -80,7 +79,7 @@
                 break;
         }
     </div>
-</KDrawer>
+</div>
 
 @code {
     /// <summary>The built design (types and readers of a signal).</summary>

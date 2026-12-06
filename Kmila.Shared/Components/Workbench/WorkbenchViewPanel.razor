@@ -1,0 +1,73 @@
+@*
+    WorkbenchViewPanel (UI2-A; ⋯ › Vista, Advanced): what the workbench shows. The panels of the
+    view on show, each with a switch (hiding is per view: the tree can go from Visual and stay in
+    Code), the ready-made arrangements, and going back to the saved one. Changes are a draft until
+    the arrangement is saved.
+*@
+@implements IDisposable
+@inject WorkbenchState Wb
+
+<div class="wb-view" data-testid="wb-view">
+    <section class="wb-view__sec">
+        <h3 class="ed-panel-title">@Traductor.T("WB_VIEW_PANELS_FMT", Traductor.T(ViewKey))</h3>
+        <div class="wb-view__list">
+            @foreach (var p in Wb.Registry.All.Where(p => p.In(View)))
+            {
+                var panel = p;
+                <KSwitch Icon="panel.Icon" Label="@Traductor.T(panel.TitleKey)"
+                         Checked="WorkbenchOps.IsShown(Wb.Layout, View, panel.Id, Wb.Registry)"
+                         CheckedChanged="on => Wb.Apply(l => WorkbenchOps.SetShown(l, View, panel.Id, on, Wb.Registry))"
+                         TestId="@($"wb-show-{panel.Id}")" />
+            }
+        </div>
+        <p class="ed-hint">@Traductor.T("WB_VIEW_PANELS_HINT")</p>
+    </section>
+
+    <section class="wb-view__sec">
+        <h3 class="ed-panel-title">@Traductor.T("WB_PRESETS")</h3>
+        <div class="wb-view__presets">
+            @foreach (var preset in Enum.GetValues<WbPreset>())
+            {
+                var p = preset;
+                <button type="button" class="kmila-btn kmila-btn--sm" @onclick="() => Wb.UsePreset(p)" data-testid="@($"wb-preset-{p.ToString().ToLowerInvariant()}")">
+                    @Traductor.T(WorkbenchPresets.TitleKey(p))
+                </button>
+            }
+        </div>
+    </section>
+
+    <section class="wb-view__sec">
+        @if (Wb.IsDirty)
+        {
+            <p class="ed-hint" data-testid="wb-draft">@Traductor.T("WB_DRAFT")</p>
+            <div class="ed-btn-row">
+                <button type="button" class="kmila-btn kmila-btn--sm" @onclick="Wb.Revert" data-testid="wb-revert">
+                    <Icon Name="IconName.ArrowCounterclockwise" /> @Traductor.T("WB_REVERT")
+                </button>
+            </div>
+        }
+        else
+        {
+            <p class="ed-hint">@Traductor.T("WB_SAVED_STATE")</p>
+        }
+    </section>
+</div>
+
+@code {
+    /// <summary>The view whose panels are listed.</summary>
+    [Parameter] public EditorView View { get; set; }
+
+    private string ViewKey => View switch
+    {
+        EditorView.Blocks => "EDITOR_VIEW_BLOCKS",
+        EditorView.Circuit => "ED_VIEW_CIRCUIT",
+        EditorView.Visual => "EDITOR_VIEW_VISUAL",
+        _ => "EDITOR_VIEW_CODE",
+    };
+
+    protected override void OnInitialized() => Wb.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Wb.Changed -= OnChanged;
+}

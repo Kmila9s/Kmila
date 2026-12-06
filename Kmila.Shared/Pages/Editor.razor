@@ -5,6 +5,7 @@
 @inject SimulationParameters Sim
 @inject BuildLog Log
 @inject EditorUiState UiState
+@inject WorkbenchState Wb
 @inject UiModeState Mode
 @inject EditorSelection Selection
 @inject ProblemsList Problems
@@ -36,199 +37,126 @@
                   OnViewChanged="SwitchViewAsync" OnRun="OnRunRequested" OnCheck="OnBuildRequested"
                   OnSave="OnSaveFile" OnNewFile="ShowCreateFileModalAsync" OnToggleSplit="ToggleSplitAsync"
                   OnPickFpga="OpenFpgaPickerAsync" OnExportVcd="ExportVcdAsync" OnExportImage="ExportImageAsync"
-                  OnShortcuts="() => _shortcutsOpen = true"
+                  OnShortcuts="() => _shortcutsOpen = true" OnWorkbenchView="() => _viewOpen = true"
                   OnProjectDetails="() => _detailsOpen = true" OnExportProject="ExportProjectAsync"
                   OnImportProject="() => _importOpen = true" />
 
-    <div class="ed-main">
-        <DesignTree Designs="ScopedDesigns" Top="@BuiltDesign?.Ir" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
-                    Waveform="_waveformData" OnGoToLine="GoToLineAsync">
-            <Files>
-                <FilesCard @ref="_filesCard"
-                           OnProjectFileClicked="OnProjectFileOpened"
-                           OnProjectFileRemoved="OnFileRemoved"
-                           OnNewFileRequested="ShowCreateFileInAsync"
-                           OnEntryPointChanged="OnEntryPointChangedAsync"
-                           Project="_project" />
-            </Files>
-        </DesignTree>
+    <Workbench Class="ed-main" View="UiState.View" Panels="WorkbenchPanels" TimelineStatus="StatusPanel">
+        <Canvas>
+            <section class="ed-canvas" aria-label="@Traductor.T("EDITOR_VIEW_SWITCH")">
+                @* Code: one or two panes, each with its tab strip and Monaco. Hidden (not unmounted)
+                   on the other views, so Monaco keeps its cursor, scroll and breakpoints. A click in a
+                   pane focuses it: new files open there. *@
+                <div class="ed-view ed-view--code" hidden="@(UiState.View != EditorView.Code)">
+                    <div class="ed-panes @(IsSplit ? "is-split" : "")">
+                        @for (int p = 0; p < _panes.Count; p++)
+                        {
+                            var paneIdx = p;
+                            var pane = _panes[paneIdx];
+                            var paneIsFocused = paneIdx == _focusedPaneIndex;
+                            var paneIsMarkdown = pane.ActiveTab?.IsMarkdown ?? false;
 
-        <section class="ed-canvas" aria-label="@Traductor.T("EDITOR_VIEW_SWITCH")">
-            @* Code: one or two panes, each with its tab strip and Monaco. Hidden (not unmounted)
-               on the other views, so Monaco keeps its cursor, scroll and breakpoints. A click in a
-               pane focuses it: new files open there. *@
-            <div class="ed-view ed-view--code" hidden="@(UiState.View != EditorView.Code)">
-                <div class="ed-panes @(IsSplit ? "is-split" : "")">
-                    @for (int p = 0; p < _panes.Count; p++)
+                            @* @key anchors the diff to the pane, so unsplitting gives pane A the space back. *@
+                            <section @key="paneIdx"
+                                     class="editor-pane @(paneIsFocused ? "is-focused" : "")"
+                                     @onclick="() => SetFocusedPane(paneIdx)">
+
+                                <EditorTabStrip Tabs="pane.Tabs"
+                                                ActiveIndex="pane.ActiveIndex"
+                                                PaneIndex="paneIdx"
+                                                OnTabSelect="@((int idx) => ActivateTabAsync(idx, paneIdx))"
+                                                OnTabClose="@((int idx) => CloseTabAsync(idx, paneIdx))"
+                                                OnTabMove="HandleTabMoveAsync" />
+
+                                @if (paneIsMarkdown)
+                                {
+                                    <div class="editor-split">
+                                        <div class="editor-split__pane">
+                                            <div class="editor-split__header">
+                                                <Icon Name="IconName.Eye" />
+                                                <span>@Traductor.T("EDITOR_MD_PREVIEW")</span>
+                                            </div>
+                                            <div class="editor-markdown">
+                                                @Kmila.Shared.Services.MarkdownRenderer.Render(pane.ActiveTab?.MarkdownPreview ?? string.Empty)
+                                            </div>
+                                        </div>
+                                        <div class="editor-split__pane">
+                                            <div class="editor-split__header">
+                                                <Icon Name="IconName.Code" />
+                                                <span>@Traductor.T("EDITOR_MD_SOURCE")</span>
+                                            </div>
+                                            <StandaloneCodeEditor @ref="pane.Monaco"
+                                                CssClass="editor-monaco"
+                                                ConstructionOptions="EditorConstructionOptions"
+                                                OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
+                                                OnDidChangeCursorPosition="OnCursorPositionChanged"
+                                                OnDidChangeModelContent="OnModelContentChanged"
+                                                OnKeyDown="OnEditorKeyDown" />
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <StandaloneCodeEditor @ref="pane.Monaco"
+                                        CssClass="editor-monaco"
+                                        ConstructionOptions="EditorConstructionOptions"
+                                        OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
+                                        OnDidChangeCursorPosition="OnCursorPositionChanged"
+                                        OnDidChangeModelContent="OnModelContentChanged"
+                                        OnKeyDown="OnEditorKeyDown" />
+                                }
+                            </section>
+                        }
+                    </div>
+                    @* `dir="ltr"` keeps "Ln 1 · Col 1" reading left to right in Arabic. *@
+                    @if (_openedFile is not null)
                     {
-                        var paneIdx = p;
-                        var pane = _panes[paneIdx];
-                        var paneIsFocused = paneIdx == _focusedPaneIndex;
-                        var paneIsMarkdown = pane.ActiveTab?.IsMarkdown ?? false;
-
-                        @* @key anchors the diff to the pane, so unsplitting gives pane A the space back. *@
-                        <section @key="paneIdx"
-                                 class="editor-pane @(paneIsFocused ? "is-focused" : "")"
-                                 @onclick="() => SetFocusedPane(paneIdx)">
-
-                            <EditorTabStrip Tabs="pane.Tabs"
-                                            ActiveIndex="pane.ActiveIndex"
-                                            PaneIndex="paneIdx"
-                                            OnTabSelect="@((int idx) => ActivateTabAsync(idx, paneIdx))"
-                                            OnTabClose="@((int idx) => CloseTabAsync(idx, paneIdx))"
-                                            OnTabMove="HandleTabMoveAsync" />
-
-                            @if (paneIsMarkdown)
-                            {
-                                <div class="editor-split">
-                                    <div class="editor-split__pane">
-                                        <div class="editor-split__header">
-                                            <Icon Name="IconName.Eye" />
-                                            <span>@Traductor.T("EDITOR_MD_PREVIEW")</span>
-                                        </div>
-                                        <div class="editor-markdown">
-                                            @Kmila.Shared.Services.MarkdownRenderer.Render(pane.ActiveTab?.MarkdownPreview ?? string.Empty)
-                                        </div>
-                                    </div>
-                                    <div class="editor-split__pane">
-                                        <div class="editor-split__header">
-                                            <Icon Name="IconName.Code" />
-                                            <span>@Traductor.T("EDITOR_MD_SOURCE")</span>
-                                        </div>
-                                        <StandaloneCodeEditor @ref="pane.Monaco"
-                                            CssClass="editor-monaco"
-                                            ConstructionOptions="EditorConstructionOptions"
-                                            OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
-                                            OnDidChangeCursorPosition="OnCursorPositionChanged"
-                                            OnDidChangeModelContent="OnModelContentChanged"
-                                            OnKeyDown="OnEditorKeyDown" />
-                                    </div>
-                                </div>
-                            }
-                            else
-                            {
-                                <StandaloneCodeEditor @ref="pane.Monaco"
-                                    CssClass="editor-monaco"
-                                    ConstructionOptions="EditorConstructionOptions"
-                                    OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
-                                    OnDidChangeCursorPosition="OnCursorPositionChanged"
-                                    OnDidChangeModelContent="OnModelContentChanged"
-                                    OnKeyDown="OnEditorKeyDown" />
-                            }
-                        </section>
+                        <div class="ed-pos k-mono" dir="ltr" aria-live="off">
+                            <span>@_currentLanguage</span>
+                            <span>@Traductor.T("EDITOR_LINE_ABBR") @_cursorLine · @Traductor.T("EDITOR_COL_ABBR") @_cursorColumn</span>
+                        </div>
                     }
                 </div>
-                @* `dir="ltr"` keeps "Ln 1 · Col 1" reading left to right in Arabic. *@
-                @if (_openedFile is not null)
+
+                @* Blocks (backlog #16): always mounted so the workspace survives view switches.
+                   Run and Check from here emit VHDL into the active buffer first (SyncBlocksToCodeAsync). *@
+                <div class="ed-view ed-view--blocks" hidden="@(UiState.View != EditorView.Blocks)">
+                    <BlockEditor @ref="_vhdlBlockEditor"
+                                 Toolbox="@VhdlBlockEmitter.ToolboxJson"
+                                 OnChange="OnBlockWorkspaceChanged" />
+                </div>
+
+                @* Circuit (Advanced): the schematic and the control flow of the current scope. *@
+                @if (Mode.IsAdvanced)
                 {
-                    <div class="ed-pos k-mono" dir="ltr" aria-live="off">
-                        <span>@_currentLanguage</span>
-                        <span>@Traductor.T("EDITOR_LINE_ABBR") @_cursorLine · @Traductor.T("EDITOR_COL_ABBR") @_cursorColumn</span>
+                    <div class="ed-view ed-view--circuit" hidden="@(UiState.View != EditorView.Circuit)">
+                        <CircuitView @ref="_circuit"
+                                     Design="BuiltDesign"
+                                     Shown="@(UiState.View == EditorView.Circuit)"
+                                     Busy="@(Sim.State is SimState.Building or SimState.Running)"
+                                     OnBuild="OnBuildRequested"
+                                     Candidates="SchematicCandidates"
+                                     Selected="SelectedSchematicEntity"
+                                     SelectedChanged="e => _schematicEntity = e"
+                                     DesignOf="DesignOf"
+                                     Waveform="_waveformData" />
                     </div>
                 }
-            </div>
 
-            @* Blocks (backlog #16): always mounted so the workspace survives view switches.
-               Run and Check from here emit VHDL into the active buffer first (SyncBlocksToCodeAsync). *@
-            <div class="ed-view ed-view--blocks" hidden="@(UiState.View != EditorView.Blocks)">
-                <BlockEditor @ref="_vhdlBlockEditor"
-                             Toolbox="@VhdlBlockEmitter.ToolboxJson"
-                             OnChange="OnBlockWorkspaceChanged" />
-            </div>
-
-            @* Circuit (Advanced): the schematic and the control flow of the current scope. *@
-            @if (Mode.IsAdvanced)
-            {
-                <div class="ed-view ed-view--circuit" hidden="@(UiState.View != EditorView.Circuit)">
-                    <CircuitView @ref="_circuit"
-                                 Design="BuiltDesign"
-                                 Shown="@(UiState.View == EditorView.Circuit)"
-                                 Busy="@(Sim.State is SimState.Building or SimState.Running)"
-                                 OnBuild="OnBuildRequested"
-                                 Candidates="SchematicCandidates"
-                                 Selected="SelectedSchematicEntity"
-                                 SelectedChanged="e => _schematicEntity = e"
-                                 DesignOf="DesignOf"
-                                 Waveform="_waveformData" />
-                </div>
-            }
-
-            @* Visual: mounted on the first visit (it parses the entity and loads the .kviz), then
-               kept so the canvas survives view switches; IsActiveTab pauses its loop while hidden. *@
-            @if (_visualVisited)
-            {
-                <div class="ed-view ed-view--visual" hidden="@(UiState.View != EditorView.Visual)">
-                    <Kmila.Shared.Components.VisualRun.VisualPanel @ref="_visualPanel"
-                        ProjectId="@ProjectId"
-                        EmbeddedMode="true"
-                        IsActiveTab="@(UiState.View == EditorView.Visual)" />
-                </div>
-            }
-        </section>
-
-        @* The Visual view has its own inspector (the selected widget's connections and settings). *@
-        @if (Mode.IsAdvanced && UiState.View != EditorView.Visual)
-        {
-            <EditorInspector Design="@BuiltDesign?.Ir" Waveform="_waveformData"
-                             OnGoToLine="GoToLineAsync" OnGoToProblem="GoToProblemAsync" OnShowInWaves="ShowWaves">
-                <Simulation Context="editing">
-                    <SimSettings Summary="@(!editing)"
-                                 OnPickFpga="OpenFpgaPickerAsync"
-                                 EntryPointFileName="@_entryPointName"
-                                 ActiveFileName="@_openedFile?.FileName"
-                                 CurrentRunTarget="@_runTargetMode"
-                                 SelectableFiles="@EntryPointCandidates"
-                                 OnEntryPointChosen="OnEntryPointChosenAsync"
-                                 OnRunTargetSelected="OnRunTargetSelectedAsync" />
-                </Simulation>
-                <Stimuli>
-                    <PortsPanel Design="BuiltDesign" OnBuildRequested="OnBuildRequested" VhdlFiles="@_vhdlFilePaths" />
-                </Stimuli>
-            </EditorInspector>
-        }
-    </div>
-
-    <EditorTimeline HasWaves="HasWaves" ProjectId="_projectId"
-                    OnLoadSnapshot="LoadSnapshotAsync" OnCompare="OpenCompareAsync" OnProblemPicked="GoToProblemAsync">
-        <Waves>
-            @if (_compareSnapshots != null && _compareSnapshots.Count >= 2)
-            {
-                <WaveformViewer @ref="_waveViewer"
-                                Snapshots="_compareSnapshots"
-                                OnClearCompare="ClearCompare"
-                                OnExportVcd="HandleVcdExport" />
-            }
-            else if (_waveformData != null && _waveformData.Signals.Count > 0)
-            {
-                @if (_liveMergeSuspended && LiveRunOwnsThisProject)
+                @* Visual: mounted on the first visit (it parses the entity and loads the .kviz), then
+                   kept so the canvas survives view switches; IsActiveTab pauses its loop while hidden. *@
+                @if (_visualVisited)
                 {
-                    <div class="waveform-saved-banner" role="status">
-                        <Icon Name="IconName.InfoCircle" />
-                        <span>@Traductor.T("EDITOR_VIEWING_SAVED_LIVE")</span>
-                        <button type="button" class="kmila-btn kmila-btn--accent kmila-btn--sm" @onclick="ReturnToLiveRun"
-                                title="@Traductor.T("EDITOR_RETURN_TO_LIVE_TIP")">
-                            <Icon Name="IconName.Broadcast" />
-                            <span>@Traductor.T("EDITOR_RETURN_TO_LIVE")</span>
-                        </button>
+                    <div class="ed-view ed-view--visual" hidden="@(UiState.View != EditorView.Visual)">
+                        <Kmila.Shared.Components.VisualRun.VisualPanel @ref="_visualPanel"
+                            ProjectId="@ProjectId"
+                            EmbeddedMode="true"
+                            IsActiveTab="@(UiState.View == EditorView.Visual)" />
                     </div>
                 }
-                <WaveformViewer @ref="_waveViewer"
-                                Data="_waveformData"
-                                IsLive="@(!_liveMergeSuspended && Replay.IsLiveActive)"
-                                PortsOnly="@(!Mode.IsAdvanced)"
-                                SelectedSignal="@Selection.SignalName"
-                                OnSignalPicked="OnWaveSignalPicked"
-                                OnExportVcd="HandleVcdExport" />
-            }
-            else
-            {
-                @* The run ended without signals; the usual cause is no stimulus on any input. *@
-                <KEmptyState Icon="IconName.ExclamationTriangle" Title="@Traductor.T("EDITOR_WAVE_NO_DATA")">
-                    <p>@Traductor.T("EDITOR_WAVE_NO_DATA_HINT")</p>
-                </KEmptyState>
-            }
-        </Waves>
-    </EditorTimeline>
+            </section>
+        </Canvas>
+    </Workbench>
 
     <SignalCard @ref="_signalCard" Design="@BuiltDesign?.Ir" Waveform="_waveformData"
                 OnGoToLine="GoToLineAsync" OnShowInWaves="ShowWaves" />
@@ -237,6 +165,11 @@
         <FpgaPicker OnPicked="_ => _fpgaDrawerOpen = false" />
     </KDrawer>
 
+    <KDrawer @bind-Open="_viewOpen" Side="end" Title="@Traductor.T("WB_VIEW")" TestId="editor-view-drawer">
+        <div class="ed-drawer-pad">
+            <WorkbenchViewPanel View="UiState.View" />
+        </div>
+    </KDrawer>
     <KDrawer @bind-Open="_shortcutsOpen" Side="end" Title="@Traductor.T("SHORTCUTS_TITLE")" TestId="editor-shortcuts-drawer">
         <ShortcutsList />
     </KDrawer>
@@ -283,6 +216,119 @@
 <Modal @ref="_multiUseLargeModal" Size="ModalSize.Large" />
 <ConfirmDialog @ref="_closeTabDialog" />
 @code {
+
+    // ---- Workbench panels (UI2-A): each one declared once; the workbench places them ----
+
+    /// <summary>The panels the editor has now: Simple has the tree and the waves; Advanced all of its own.</summary>
+    private IReadOnlyDictionary<string, WbPanelContent> WorkbenchPanels
+    {
+        get
+        {
+            var panels = new Dictionary<string, WbPanelContent>
+            {
+                [WbPanelIds.Design] = new(DesignPanel),
+                [WbPanelIds.Waves] = new(WavesPanel, Actions: StatusPanel, TabTestId: "timeline-tab-waves", StackTestId: "timeline-tabs"),
+            };
+            if (Mode.IsAdvanced)
+            {
+                panels[WbPanelIds.Inspector] = new(InspectorPanel);
+                panels[WbPanelIds.Problems] = new(ProblemsPanel, Badge: ProblemsBadgePanel, TabTestId: "timeline-tab-problems");
+                panels[WbPanelIds.Output] = new(OutputPanelBody, TabTestId: "timeline-tab-output");
+            }
+            return panels;
+        }
+    }
+
+    private RenderFragment DesignPanel => @<text>
+    <DesignTree Designs="ScopedDesigns" Top="@BuiltDesign?.Ir" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
+                Waveform="_waveformData" OnGoToLine="GoToLineAsync">
+        <Files>
+            <FilesCard @ref="_filesCard"
+                       OnProjectFileClicked="OnProjectFileOpened"
+                       OnProjectFileRemoved="OnFileRemoved"
+                       OnNewFileRequested="ShowCreateFileInAsync"
+                       OnEntryPointChanged="OnEntryPointChangedAsync"
+                       Project="_project" />
+        </Files>
+    </DesignTree>
+    </text>;
+
+    private RenderFragment InspectorPanel => @<text>
+    <EditorInspector Design="@BuiltDesign?.Ir" Waveform="_waveformData"
+                     OnGoToLine="GoToLineAsync" OnGoToProblem="GoToProblemAsync" OnShowInWaves="ShowWaves">
+        <Simulation Context="editing">
+            <SimSettings Summary="@(!editing)"
+                         OnPickFpga="OpenFpgaPickerAsync"
+                         EntryPointFileName="@_entryPointName"
+                         ActiveFileName="@_openedFile?.FileName"
+                         CurrentRunTarget="@_runTargetMode"
+                         SelectableFiles="@EntryPointCandidates"
+                         OnEntryPointChosen="OnEntryPointChosenAsync"
+                         OnRunTargetSelected="OnRunTargetSelectedAsync" />
+        </Simulation>
+        <Stimuli>
+            <PortsPanel Design="BuiltDesign" OnBuildRequested="OnBuildRequested" VhdlFiles="@_vhdlFilePaths" />
+        </Stimuli>
+    </EditorInspector>
+    </text>;
+
+    private RenderFragment StatusPanel => @<TimelineStatus HasWaves="HasWaves" ProjectId="_projectId"
+                                                          OnLoadSnapshot="LoadSnapshotAsync" OnCompare="OpenCompareAsync"
+                                                          OnProblemPicked="GoToProblemAsync" />;
+
+    private RenderFragment ProblemsPanel => @<TimelineProblems OnProblemPicked="GoToProblemAsync" />;
+
+    private RenderFragment ProblemsBadgePanel => @<ProblemsBadge />;
+
+    private RenderFragment OutputPanelBody => @<OutputPanel />;
+
+    private RenderFragment WavesPanel => @<text>
+        @if (!HasWaves)
+        {
+            <KEmptyState Icon="IconName.Activity" Title="@Traductor.T("ED_NO_WAVES_TITLE")">
+                <p>@Traductor.T("ED_TIMELINE_IDLE")</p>
+            </KEmptyState>
+        }
+        else
+        {
+            @if (_compareSnapshots != null && _compareSnapshots.Count >= 2)
+            {
+                <WaveformViewer @ref="_waveViewer"
+                                Snapshots="_compareSnapshots"
+                                OnClearCompare="ClearCompare"
+                                OnExportVcd="HandleVcdExport" />
+            }
+            else if (_waveformData != null && _waveformData.Signals.Count > 0)
+            {
+                @if (_liveMergeSuspended && LiveRunOwnsThisProject)
+                {
+                    <div class="waveform-saved-banner" role="status">
+                        <Icon Name="IconName.InfoCircle" />
+                        <span>@Traductor.T("EDITOR_VIEWING_SAVED_LIVE")</span>
+                        <button type="button" class="kmila-btn kmila-btn--accent kmila-btn--sm" @onclick="ReturnToLiveRun"
+                                title="@Traductor.T("EDITOR_RETURN_TO_LIVE_TIP")">
+                            <Icon Name="IconName.Broadcast" />
+                            <span>@Traductor.T("EDITOR_RETURN_TO_LIVE")</span>
+                        </button>
+                    </div>
+                }
+                <WaveformViewer @ref="_waveViewer"
+                                Data="_waveformData"
+                                IsLive="@(!_liveMergeSuspended && Replay.IsLiveActive)"
+                                PortsOnly="@(!Mode.IsAdvanced)"
+                                SelectedSignal="@Selection.SignalName"
+                                OnSignalPicked="OnWaveSignalPicked"
+                                OnExportVcd="HandleVcdExport" />
+            }
+            else
+            {
+                @* The run ended without signals; the usual cause is no stimulus on any input. *@
+                <KEmptyState Icon="IconName.ExclamationTriangle" Title="@Traductor.T("EDITOR_WAVE_NO_DATA")">
+                    <p>@Traductor.T("EDITOR_WAVE_NO_DATA_HINT")</p>
+                </KEmptyState>
+            }
+        }
+    </text>;
     /// <summary>
     /// Gets or sets the project identifier.
     /// </summary>
@@ -295,6 +341,7 @@
     private WaveformViewer? _waveViewer;
     private SignalCard? _signalCard;
     private bool _shortcutsOpen;
+    private bool _viewOpen;
     private bool _detailsOpen;
     private bool _importOpen;
     private Modal _multiUseModal = new();
@@ -1064,6 +1111,8 @@
         _project = await Projects.GetByAsync(_projectId);
         // A new project starts on the code view with nothing selected and no problems.
         UiState.Reset();
+        // The arrangement shaped and not saved is a draft: opening a project shows the saved one (UI2-A).
+        Wb.Revert();
         Selection.Clear();
         Problems.Clear();
 

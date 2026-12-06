@@ -3,7 +3,7 @@
     editor. Simple: the project's files. Advanced: the files, then the design: each entity with
     its ports, signals and processes (a port or signal selects it; a process goes to its line),
     which entities (the scope), and at the foot the resources the built top uses of the target
-    FPGA. A column from 48em up, a drawer below (KDrawer InlineFrom="md").
+    FPGA. Only the content: the workbench (UI2-A) places it in a zone or in a drawer.
 *@
 @implements IDisposable
 @inject EditorUiState UiState
@@ -12,9 +12,7 @@
 @inject SignalCursorBus Cursor
 @inject Microsoft.Extensions.Logging.ILogger<DesignTree> Logger
 
-<KDrawer Open="UiState.TreeOpen" OpenChanged="UiState.SetTreeOpen" Side="start" InlineFrom="md"
-         Title="@Traductor.T(Mode.IsAdvanced ? "ED_TREE_DESIGN" : "EDITOR_FILES")"
-         Label="@Traductor.T(Mode.IsAdvanced ? "ED_TREE_DESIGN" : "EDITOR_FILES")" Class="ed-tree" TestId="design-tree">
+<div class="ed-tree__content" data-testid="design-tree">
     <div class="ed-tree__files">
         @Files
     </div>
@@ -101,7 +99,7 @@
             }
         </div>
     }
-</KDrawer>
+</div>
 
 @code {
     /// <summary>The project's files (FilesCard, owned by the editor page).</summary>
