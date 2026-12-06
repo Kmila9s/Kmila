@@ -20,7 +20,11 @@ public static class ResourceReport
         public string Status => Fraction is not { } f ? "-" : f > 1.0 ? "OVER" : f >= 0.8 ? "WARN" : "ok";
     }
 
-    /// <summary>Builds the comparison rows. <paramref name="device"/> may be null (estimate-only).</summary>
+    /// <summary>
+    /// Builds the comparison rows. <paramref name="device"/> may be null (estimate-only). <paramref name="used"/>
+    /// comes from the device's fabric profile, so its block RAMs are the device's own blocks (4 Kbit EBR,
+    /// 9 Kbit M9K, 18/36 Kbit BRAM) and compare with <see cref="FPGAResources.MemoryBlocks"/> as they are.
+    /// </summary>
     public static List<Row> Build(ResourceUsage used, FPGAResources? device)
     {
         return new List<Row>
