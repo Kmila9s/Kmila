@@ -116,12 +116,13 @@ public sealed class WorkbenchState(UserPreferences prefs, WorkbenchPanelRegistry
 
     /// <summary>
     /// Whether the home panel draws <paramref name="section"/> in <paramref name="view"/> (UI2-A5):
-    /// the view shows it and, where the workbench lays out zones, the arrangement left it at home.
+    /// the canvas shows it (with the view beside, UI2-A6) and, where the workbench lays out zones,
+    /// the arrangement left it at home.
     /// Not <paramref name="arranged"/> (Simple, which stays as it comes): always.
     /// </summary>
     public bool ShowsAtHome(string section, EditorView view, bool arranged) =>
         !arranged
-        || (WorkbenchOps.IsShown(Layout, view, section, registry)
+        || (WorkbenchOps.IsShown(Layout, view, Zoned ? WorkbenchOps.BesideOf(Layout, view) : null, section, registry)
             && (!Zoned || WorkbenchOps.IsAtHome(Layout, section, registry)));
 
     /// <summary>Set by the workbench when it starts or stops laying out zones.</summary>

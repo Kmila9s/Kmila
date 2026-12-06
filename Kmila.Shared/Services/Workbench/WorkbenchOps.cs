@@ -61,8 +61,23 @@ public static class WorkbenchOps
 
     /// <summary>Whether <paramref name="view"/> shows <paramref name="panel"/>: the view has it and does not hide it.</summary>
     public static bool IsShown(WorkbenchLayout layout, EditorView view, string panel, WorkbenchPanelRegistry registry) =>
-        registry.Find(panel)?.In(view) == true
-        && !(layout.Hidden.TryGetValue(view, out var hidden) && hidden.Contains(panel));
+        IsShown(layout, view, null, panel, registry);
+
+    /// <summary>
+    /// Whether the canvas, showing <paramref name="view"/> and <paramref name="beside"/> next to it
+    /// (UI2-A6), shows <paramref name="panel"/>. The main view rules the panels it has; a panel only
+    /// the second view has (the Visual's palette beside the code) follows what that view hides.
+    /// </summary>
+    public static bool IsShown(WorkbenchLayout layout, EditorView view, EditorView? beside, string panel, WorkbenchPanelRegistry registry)
+    {
+        if (registry.Find(panel) is not { } p) return false;
+        EditorView? rules = p.In(view) ? view : beside is { } b && b != view && p.In(b) ? b : null;
+        return rules is { } r && !(layout.Hidden.TryGetValue(r, out var hidden) && hidden.Contains(panel));
+    }
+
+    /// <summary>The view shown beside <paramref name="view"/>, or none (none set, or it is the same view).</summary>
+    public static EditorView? BesideOf(WorkbenchLayout layout, EditorView view) =>
+        layout.Canvas.Beside is { } b && b != view ? b : null;
 
     /// <summary>
     /// Whether <paramref name="section"/> is drawn inside its home: the arrangement does not place

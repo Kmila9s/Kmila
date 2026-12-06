@@ -2,7 +2,8 @@
     EditorTopBar (UI1; replaces the RunBar, the view tabs and the file bar): the editor's one bar.
     Start: the drawer button of the design tree (phones), Projects › project name and the saved
     state (a button that saves while there are changes). Middle: the canvas views (Circuit only
-    in Advanced). End: the simulation chip (Simple: FPGA · duration · clock, its settings in a
+    in Advanced). End: where the workbench lays out zones, the menu that opens a second view beside
+    the first (UI2-A6); the simulation chip (Simple: FPGA · duration · clock, its settings in a
     popover), the inspector's drawer button (Advanced, narrow screens), Simulate F5 (Stop while
     this project's run is active) and ⋯ with the rest of the actions (also the project: details,
     export and import of its .kmila package) and the mode switch.
@@ -12,6 +13,7 @@
 @inject UiModeState Mode
 @inject SimulationControl SimControl
 @inject SimulationParameters Sim
+@inject WorkbenchState Wb
 
 <header class="ed-top" data-testid="editor-topbar">
     <div class="ed-top__start">
@@ -48,6 +50,42 @@
     </KSegmented>
 
     <div class="ed-top__end">
+        @if (Wb.Zoned)
+        {
+            <KMenu Label="@Traductor.T("WB_BESIDE")" Placement="bottom-end" Class="ed-top__beside">
+                <Trigger Context="pop">
+                    <button type="button" class="ed-icon-btn" @onclick="pop.Toggle" data-testid="editor-beside"
+                            aria-haspopup="menu" aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id"
+                            aria-pressed="@(UiState.Beside is null ? "false" : "true")"
+                            aria-label="@Traductor.T("WB_BESIDE")" title="@Traductor.T("WB_BESIDE")">
+                        <Icon Name="@(Wb.Layout.Canvas.Axis == WbAxis.Column && UiState.Beside is not null ? IconName.ViewStacked : IconName.LayoutSplit)" />
+                    </button>
+                </Trigger>
+                <ChildContent>
+                    @foreach (var option in ViewOptions.Where(o => o.Value != UiState.View))
+                    {
+                        var view = option.Value;
+                        <KMenuItem Checked="@(UiState.Beside == view)" TestId="@($"editor-beside-{view.ToString().ToLowerInvariant()}")"
+                                   OnClick="() => SetBeside(view)">
+                            @Traductor.T("WB_BESIDE_VIEW_FMT", option.Label)
+                        </KMenuItem>
+                    }
+                    @if (UiState.Beside is not null)
+                    {
+                        var below = Wb.Layout.Canvas.Axis == WbAxis.Row;
+                        <KMenuSeparator />
+                        <KMenuItem Icon="@(below ? IconName.ViewStacked : IconName.LayoutSplit)" TestId="editor-beside-axis"
+                                   OnClick="() => SetAxis(below ? WbAxis.Column : WbAxis.Row)">
+                            @Traductor.T(below ? "WB_BESIDE_BELOW" : "WB_BESIDE_SIDE")
+                        </KMenuItem>
+                        <KMenuItem Icon="IconName.XLg" TestId="editor-beside-close" OnClick="() => SetBeside(null)">
+                            @Traductor.T("WB_BESIDE_CLOSE")
+                        </KMenuItem>
+                    }
+                </ChildContent>
+            </KMenu>
+        }
+
         @if (!Mode.IsAdvanced)
         {
             <KPopover Class="k-pop--form ed-simpop" Label="@Traductor.T("ED_SIM_SETTINGS")" Placement="bottom-end" Sheet="true" @ref="_simPop">
@@ -181,7 +219,7 @@
 
     // A Visual run shows Stop in the Visual view (its widgets run there); a signal run, in every view.
     private bool RunningHere => SimControl.IsActive && SimControl.RunningProjectId == ProjectId
-        && (!SimControl.IsVisualRun || UiState.View == EditorView.Visual);
+        && (!SimControl.IsVisualRun || UiState.Shows(EditorView.Visual));
 
     private string FpgaText => SimControl.NoFpga ? Traductor.T("RUNBAR_SELECT_FPGA_FIRST") : SelectedFPGA.FPGA.Model;
     private string Duration => $"{Sim.Time} {SimSettings.UnitLabel(Sim.Scale)}";
@@ -199,6 +237,7 @@
     protected override void OnInitialized()
     {
         UiState.Changed += OnChanged;
+        Wb.Changed += OnChanged;
         Mode.Changed += OnChanged;
         Sim.OnChange += OnChanged;
         SelectedFPGA.OnFPGAChange += OnChanged;
@@ -206,6 +245,11 @@
     }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    // A second view beside the main one, or none (UI2-A6): part of the arrangement, a draft until saved.
+    private void SetBeside(EditorView? view) => Wb.Apply(l => WorkbenchOps.SetBeside(l, view, Wb.Registry));
+
+    private void SetAxis(WbAxis axis) => Wb.Apply(l => WorkbenchOps.SetCanvasSplit(l, l.Canvas.Split, axis, Wb.Registry));
 
     private Task SetAdvancedAsync(bool advanced) => Mode.SetAsync(advanced ? UiMode.Advanced : UiMode.Simple);
 
@@ -220,6 +264,7 @@
     public void Dispose()
     {
         UiState.Changed -= OnChanged;
+        Wb.Changed -= OnChanged;
         Mode.Changed -= OnChanged;
         Sim.OnChange -= OnChanged;
         SelectedFPGA.OnFPGAChange -= OnChanged;

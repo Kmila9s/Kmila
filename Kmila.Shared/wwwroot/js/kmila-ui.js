@@ -436,7 +436,10 @@
         var el = hit && hit.closest ? hit.closest(".wb-head, .wb-panel, .wb-canvas") : null;
         if (!el || el.parentElement !== root) return null;
         if (el.classList.contains("wb-canvas")) {
-            var c = el.getBoundingClientRect();
+            // The canvas covers the workbench and places its views (UI2-A6): its room is its cell.
+            var cell = document.getElementById("wb-cell-canvas");
+            if (!cell) return null;
+            var c = cell.getBoundingClientRect();
             var fx = (x - c.left) / c.width, fy = (y - c.top) / c.height;
             var startSide = rtl ? "Right" : "Left", endSide = rtl ? "Left" : "Right";
             if (fx < 0.2) return { kind: "zone", target: startSide, edge: "Center", box: { left: c.left, top: c.top, right: c.left + c.width * 0.25, bottom: c.bottom } };
@@ -551,6 +554,22 @@
     }
 
     /**
+     * With two views on the canvas (UI2-A6), a click or the focus in the one the user is not working
+     * in ([data-wb-view] without [data-focused]) makes it the one: .NET is told once per change.
+     */
+    function initViewFocus(root, dotnet) {
+        function into(ev) {
+            var v = ev.target.closest && ev.target.closest("[data-wb-view]");
+            if (!v || !root.contains(v) || v.hasAttribute("data-focused")) return;
+            v.setAttribute("data-focused", "");
+            dotnet.invokeMethodAsync("OnCanvasFocus", v.dataset.wbView)
+                .catch(function (err) { warn("workbench: la vista «" + v.dataset.wbView + "» no quedó como la de trabajo", err); });
+        }
+        root.addEventListener("pointerdown", into, true);
+        root.addEventListener("focusin", into, true);
+    }
+
+    /**
      * A floating panel moves by its header (not by its tab or buttons) and is resized from the grip
      * at its end corner. While dragging only its box moves (no .NET call per frame); on release the
      * box is told to .NET in fractions of the workbench. Esc puts it back.
@@ -623,6 +642,7 @@
             root._kmilaWb = true;
             initPanelDrag(root, dotnet);
             initFloats(root, dotnet);
+            initViewFocus(root, dotnet);
             root.addEventListener("pointerdown", function (ev) {
                 var div = ev.target.closest && ev.target.closest(".wb-div");
                 if (!div || !root.contains(div) || ev.button !== 0) return;

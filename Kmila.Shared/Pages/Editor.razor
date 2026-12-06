@@ -41,13 +41,14 @@
                   OnProjectDetails="() => _detailsOpen = true" OnExportProject="ExportProjectAsync"
                   OnImportProject="() => _importOpen = true" />
 
-    <Workbench Class="ed-main" View="UiState.View" Panels="WorkbenchPanels" TimelineStatus="StatusPanel">
-        <Canvas>
+    <Workbench Class="ed-main" View="UiState.View" Panels="WorkbenchPanels" TimelineStatus="StatusPanel" OnViewFocused="FocusViewAsync">
+        <Canvas Context="place">
             <section class="ed-canvas" aria-label="@Traductor.T("EDITOR_VIEW_SWITCH")">
                 @* Code: one or two panes, each with its tab strip and Monaco. Hidden (not unmounted)
                    on the other views, so Monaco keeps its cursor, scroll and breakpoints. A click in a
                    pane focuses it: new files open there. *@
-                <div class="ed-view ed-view--code" hidden="@(UiState.View != EditorView.Code)">
+                <div class="ed-view ed-view--code" hidden="@(!UiState.Shows(EditorView.Code))" style="@place.StyleOf(EditorView.Code)"
+                     data-wb-view="@EditorView.Code" data-focused="@(UiState.Focused == EditorView.Code)">
                     <div class="ed-panes @(IsSplit ? "is-split" : "")">
                         @for (int p = 0; p < _panes.Count; p++)
                         {
@@ -120,7 +121,8 @@
 
                 @* Blocks (backlog #16): always mounted so the workspace survives view switches.
                    Run and Check from here emit VHDL into the active buffer first (SyncBlocksToCodeAsync). *@
-                <div class="ed-view ed-view--blocks" hidden="@(UiState.View != EditorView.Blocks)">
+                <div class="ed-view ed-view--blocks" hidden="@(!UiState.Shows(EditorView.Blocks))" style="@place.StyleOf(EditorView.Blocks)"
+                     data-wb-view="@EditorView.Blocks" data-focused="@(UiState.Focused == EditorView.Blocks)">
                     <BlockEditor @ref="_vhdlBlockEditor"
                                  Toolbox="@VhdlBlockEmitter.ToolboxJson"
                                  OnChange="OnBlockWorkspaceChanged" />
@@ -129,10 +131,11 @@
                 @* Circuit (Advanced): the schematic and the control flow of the current scope. *@
                 @if (Mode.IsAdvanced)
                 {
-                    <div class="ed-view ed-view--circuit" hidden="@(UiState.View != EditorView.Circuit)">
+                    <div class="ed-view ed-view--circuit" hidden="@(!UiState.Shows(EditorView.Circuit))" style="@place.StyleOf(EditorView.Circuit)"
+                         data-wb-view="@EditorView.Circuit" data-focused="@(UiState.Focused == EditorView.Circuit)">
                         <CircuitView @ref="_circuit"
                                      Design="BuiltDesign"
-                                     Shown="@(UiState.View == EditorView.Circuit)"
+                                     Shown="@UiState.Shows(EditorView.Circuit)"
                                      Busy="@(Sim.State is SimState.Building or SimState.Running)"
                                      OnBuild="OnBuildRequested"
                                      Candidates="SchematicCandidates"
@@ -147,13 +150,14 @@
                    kept so the canvas survives view switches; IsActiveTab pauses its loop while hidden. *@
                 @if (_visualVisited)
                 {
-                    <div class="ed-view ed-view--visual" hidden="@(UiState.View != EditorView.Visual)">
+                    <div class="ed-view ed-view--visual" hidden="@(!UiState.Shows(EditorView.Visual))" style="@place.StyleOf(EditorView.Visual)"
+                         data-wb-view="@EditorView.Visual" data-focused="@(UiState.Focused == EditorView.Visual)">
                         <Kmila.Shared.Components.VisualRun.VisualPanel @ref="_visualPanel"
                             ProjectId="@ProjectId"
                             EmbeddedMode="true"
                             Session="_visual"
                             SidePanelsOutside="Wb.Zoned"
-                            IsActiveTab="@(UiState.View == EditorView.Visual)" />
+                            IsActiveTab="@UiState.Shows(EditorView.Visual)" />
                     </div>
                 }
             </section>
@@ -317,17 +321,30 @@
     // The link between the Visual view and its side panels in the workbench (UI2-A3).
     private readonly Kmila.Shared.Services.VisualRun.VisualSession _visual = new();
     private bool _zoned;
+    private EditorView? _beside;
 
     private RenderFragment VisualWidgetsPanel => @<div class="vis-pane"><Kmila.Shared.Components.VisualRun.VisualPalettePane Session="_visual" /></div>;
 
     private RenderFragment VisualInspectorPanel => @<div class="vis-pane"><Kmila.Shared.Components.VisualRun.VisualInspectorPane Session="_visual" /></div>;
 
-    // The workbench started or stopped laying out zones: the Visual hands its side panels over or takes them back.
+    // The workbench started or stopped laying out zones (the Visual hands its side panels over or
+    // takes them back), or another view went beside the main one (UI2-A6): it mounts, is measured
+    // and, in Auto sync, gets what the main view holds (Code and Blocks side by side).
     private void OnWorkbenchChanged()
     {
-        if (Wb.Zoned == _zoned) return;
+        var beside = UiState.Beside;
+        if (Wb.Zoned == _zoned && beside == _beside) return;
         _zoned = Wb.Zoned;
-        InvokeAsync(StateHasChanged);
+        var opened = beside is { } b && b != _beside ? b : (EditorView?)null;
+        _beside = beside;
+        if (opened == EditorView.Visual) _visualVisited = true;
+        InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            if (opened is not { } v) return;
+            await SyncOnLeaveAsync(UiState.View, v);
+            await MeasureAsync(v);
+        });
     }
 
     // A widget was just added: connecting it is next, so its inspector comes to the front.
@@ -1160,7 +1177,7 @@
     {
         if (await UiState.RevealAsync(tab, switchMode) is { } view)
         {
-            await SwitchViewAsync(view);
+            await RevealViewAsync(view);
             // The Circuit view mounts with this render; the flow opens after it (OnAfterRenderAsync).
             _pendingFlow = tab == EditorTab.Flow;
         }
@@ -1884,7 +1901,7 @@
     /// regardless of the project's entry-point or Run-target mode.</summary>
     private async Task OnBuildRequested()
     {
-        if (UiState.View == EditorView.Blocks)
+        if (UiState.Focused == EditorView.Blocks)
         {
             await SyncBlocksToCodeAsync();
         }
@@ -1899,7 +1916,7 @@
     private async Task OnRunRequested()
     {
         // The Visual view runs the design with its widgets: no stimulus, and no FPGA needed.
-        if (UiState.View == EditorView.Visual && _visualPanel is not null)
+        if (UiState.Focused == EditorView.Visual && _visualPanel is not null)
         {
             await _visualPanel.StartRunAsync();
             return;
@@ -1921,7 +1938,7 @@
             var runTarget = await ResolveRunTargetAsync();
             // Blocks-mode Run always rebuilds: the blocks may have changed while the build
             // state still says built, because Monaco's content has not changed yet.
-            var fromBlocks = UiState.View == EditorView.Blocks;
+            var fromBlocks = UiState.Focused == EditorView.Blocks;
             if (fromBlocks) await SyncBlocksToCodeAsync();
             if ((fromBlocks || SimControl.NeedsBuild(runTarget)) && !await RunBuildAsync(runTarget)) return;
         }
@@ -1954,9 +1971,9 @@
                 // Save. Last-save-wins across the two views.
                 if (_editorSyncMode == EditorSyncMode.Manual && _crossEditorSyncDirty)
                 {
-                    if (UiState.View == EditorView.Blocks)
+                    if (UiState.Focused == EditorView.Blocks)
                         await SyncBlocksToCodeAsync();
-                    else if (UiState.View == EditorView.Code)
+                    else if (UiState.Focused == EditorView.Code)
                         await SyncCodeToBlocksAsync();
                     _crossEditorSyncDirty = false;
                 }
@@ -2451,40 +2468,71 @@ end architecture behavioral;",
     }
 
     /// <summary>
-    /// Switches the canvas's view (EditorUiState.View). Code and Blocks sync with each other on
-    /// the switch in Auto sync mode. Monaco and the block canvas are re-measured when they
-    /// become visible: they were laid out while hidden.
+    /// Switches the canvas's main view (EditorUiState.View). The view that was beside it (UI2-A6)
+    /// trades places with the old main view, so both stay on show. Code and Blocks sync with each
+    /// other when the user moves from one to the other in Auto sync mode. A view that comes on
+    /// show is measured again: it was laid out while hidden.
     /// </summary>
     private async Task SwitchViewAsync(EditorView view)
     {
         var previous = UiState.View;
+        var from = UiState.Focused;
         if (previous == view) return;
         // Circuit exists only in Advanced.
         if (view == EditorView.Circuit && !Mode.IsAdvanced) view = EditorView.Code;
+        if (view == UiState.Beside) Wb.Apply(l => WorkbenchOps.SetBeside(l, previous, Wb.Registry));
         UiState.SetView(view);
+        // A swap: the old main view went beside, already on show (nothing to mount or sync).
+        _beside = UiState.Beside;
         await FitCanvasToShortScreenAsync(previous, view);
         // The Visual panel mounts on its first visit and stays mounted afterwards.
         if (view == EditorView.Visual) _visualVisited = true;
         StateHasChanged();
+        await SyncOnLeaveAsync(from, view);
+        await MeasureAsync(view);
+    }
 
-        // Cross-editor sync on a view switch, gated by the Editor sync mode setting
-        // (2026-07-06). Auto: every Code↔Blocks switch propagates (Blocks→Code emits the
-        // workspace as VHDL, Code→Blocks parses the buffer into blocks; unsupported constructs
-        // stay raw blocks). Manual: the other view waits for an explicit Save.
-        if (_editorSyncMode == EditorSyncMode.Auto)
+    /// <summary>
+    /// Brings <paramref name="view"/> to the user: the one to work in when it is already on show
+    /// (beside the main one), otherwise the main view.
+    /// </summary>
+    private Task RevealViewAsync(EditorView view) =>
+        UiState.Shows(view) ? FocusViewAsync(view) : SwitchViewAsync(view);
+
+    /// <summary>The user went into <paramref name="view"/>, one of the two on show (UI2-A6): it becomes the one to work in.</summary>
+    private async Task FocusViewAsync(EditorView view)
+    {
+        var from = UiState.Focused;
+        if (from == view) return;
+        UiState.SetFocused(view);
+        StateHasChanged();
+        await SyncOnLeaveAsync(from, view);
+    }
+
+    /// <summary>
+    /// Cross-editor sync when the user moves from <paramref name="from"/> to <paramref name="to"/>,
+    /// gated by the Editor sync mode setting (2026-07-06). Auto: every Code↔Blocks move propagates
+    /// (Blocks→Code emits the workspace as VHDL, Code→Blocks parses the buffer into blocks;
+    /// unsupported constructs stay raw blocks). Manual: the other view waits for an explicit Save.
+    /// </summary>
+    private async Task SyncOnLeaveAsync(EditorView from, EditorView to)
+    {
+        if (_editorSyncMode != EditorSyncMode.Auto) return;
+        if (from == EditorView.Blocks && to == EditorView.Code)
         {
-            if (previous == EditorView.Blocks && view == EditorView.Code)
-            {
-                await SyncBlocksToCodeAsync();
-                _crossEditorSyncDirty = false;
-            }
-            else if (previous == EditorView.Code && view == EditorView.Blocks)
-            {
-                await SyncCodeToBlocksAsync();
-                _crossEditorSyncDirty = false;
-            }
+            await SyncBlocksToCodeAsync();
+            _crossEditorSyncDirty = false;
         }
+        else if (from == EditorView.Code && to == EditorView.Blocks)
+        {
+            await SyncCodeToBlocksAsync();
+            _crossEditorSyncDirty = false;
+        }
+    }
 
+    /// <summary>Lays out <paramref name="view"/> again now that it is on show (Monaco and the block canvas were measured while hidden).</summary>
+    private async Task MeasureAsync(EditorView view)
+    {
         if (view == EditorView.Code)
         {
             try
@@ -2507,8 +2555,8 @@ end architecture behavioral;",
     /// <summary>The view whose content waits for a manual sync (Manual sync mode), marked in the bar.</summary>
     private EditorView? StaleView =>
         _editorSyncMode != EditorSyncMode.Manual || !_crossEditorSyncDirty ? null
-        : UiState.View == EditorView.Code ? EditorView.Blocks
-        : UiState.View == EditorView.Blocks ? EditorView.Code
+        : UiState.Focused == EditorView.Code ? EditorView.Blocks
+        : UiState.Focused == EditorView.Blocks ? EditorView.Code
         : null;
 
     /// <summary>The timeline has something for its Waves panel (a run, a saved run, a comparison or an empty run's notice).</summary>
@@ -2531,7 +2579,7 @@ end architecture behavioral;",
     private async Task GoToLineAsync(int line)
     {
         if (line <= 0) return;
-        await SwitchViewAsync(EditorView.Code);
+        await RevealViewAsync(EditorView.Code);
         UiState.SetTreeOpen(false);
         UiState.SetInspectorOpen(false);
         await SafeJs.TryInvokeAsync<bool>("kmilaUi.code.revealLine", line);

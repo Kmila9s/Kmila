@@ -65,8 +65,25 @@ public sealed class EditorUiState(UserPreferences prefs, UiModeState mode, Workb
 {
     private bool _foldLoaded;
 
-    /// <summary>What the canvas shows.</summary>
+    private EditorView? _focused;
+
+    /// <summary>What the canvas shows (the view the top bar picks; with a second view beside it, the main one).</summary>
     public EditorView View { get; private set; } = EditorView.Code;
+
+    /// <summary>
+    /// The view shown beside <see cref="View"/> (UI2-A6), or none: only where the workbench lays
+    /// out zones (Advanced, wide enough), as the arrangement says.
+    /// </summary>
+    public EditorView? Beside => workbench.Zoned ? Workbench.WorkbenchOps.BesideOf(workbench.Layout, View) : null;
+
+    /// <summary>
+    /// The view the user works in: what Run, Check and Save act on and sync from. With one view
+    /// on show, that one; with two, the one last clicked or focused.
+    /// </summary>
+    public EditorView Focused => _focused is { } f && Shows(f) ? f : View;
+
+    /// <summary>Whether <paramref name="view"/> is on show (the main view or the one beside it).</summary>
+    public bool Shows(EditorView view) => view == View || view == Beside;
 
     /// <summary>
     /// The open timeline panel: of the three, the one used last (the workbench keeps that, so a
@@ -126,6 +143,15 @@ public sealed class EditorUiState(UserPreferences prefs, UiModeState mode, Workb
     {
         if (view == View) return;
         View = view;
+        _focused = view;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Records the view the user works in, of the two on show (the editor page syncs code and blocks first).</summary>
+    public void SetFocused(EditorView view)
+    {
+        if (view == Focused || !Shows(view)) return;
+        _focused = view;
         Changed?.Invoke();
     }
 

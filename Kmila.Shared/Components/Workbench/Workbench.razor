@@ -10,7 +10,10 @@
     default zone: the start one a column from 48em and a drawer below, the end one a drawer,
     the bottom one the timeline band. What each view hides stays hidden.
 
-    The canvas is always the first child, so switching between wide and narrow keeps it.
+    The canvas is always the first child, so switching between wide and narrow keeps it. Wide, it
+    covers the workbench and its views go to their boxes (WbCanvasPlaces): the view the top bar
+    picks, and the one the arrangement puts beside it (UI2-A6). Clicking or focusing one of two
+    views makes it the one the user works in (OnViewFocused).
 *@
 @implements IAsyncDisposable
 @inject WorkbenchState Wb
@@ -19,8 +22,8 @@
 @inject Microsoft.Extensions.Logging.ILogger<Workbench> Logger
 
 <div class="wb @Class @(Wide ? "wb--wide" : "wb--compact") @(Wb.Maximized is not null && Wide ? "is-maximized" : "")" style="@(Wide ? WorkbenchGeometry.ZoneSizes(Wb.Layout) : null)" @ref="_root" data-testid="workbench">
-    <div class="wb-canvas" style="@(Wide ? _frame?.Canvas.Style : null)" hidden="@(Wide && Wb.Maximized is not null && _frame?.Stacks.Count == 1 && _frame.Stacks[0].Panels[0] == Wb.Maximized)">
-        @Canvas
+    <div class="wb-canvas @(Wide ? "wb-canvas--placed" : null) @(Places.Beside is not null ? "wb-canvas--two" : null)" hidden="@(Wide && Wb.Maximized is not null && _frame?.Stacks.Count == 1 && _frame.Stacks[0].Panels[0] == Wb.Maximized)">
+        @Canvas(Places)
     </div>
 
     @if (!_ready)
@@ -64,7 +67,7 @@
                  aria-label="@DividerLabel(d)"
                  data-kind="@d.Kind.ToString().ToLowerInvariant()" data-axis="@(d.Axis == WbAxis.Row ? "row" : "column")"
                  data-zone="@(d.Zone?.ToString() ?? "")" data-path="@string.Join(".", d.Path)" data-index="@d.Index"
-                 data-a="@(d.Kind == WbDividerKind.Canvas ? "canvas-main" : d.CellA)" data-b="@(d.Kind == WbDividerKind.Canvas ? "canvas-beside" : d.CellB)"
+                 data-a="@(d.Kind == WbDividerKind.Canvas ? WorkbenchFrame.CanvasMainCell : d.CellA)" data-b="@(d.Kind == WbDividerKind.Canvas ? WorkbenchFrame.CanvasBesideCell : d.CellB)"
                  @onkeydown="e => OnDividerKey(e, d)"></div>
         }
     }
@@ -86,8 +89,11 @@
 </div>
 
 @code {
-    /// <summary>The canvas (the editor's four views).</summary>
-    [Parameter, EditorRequired] public RenderFragment Canvas { get; set; } = default!;
+    /// <summary>The canvas (the editor's four views), given where each view on show goes.</summary>
+    [Parameter, EditorRequired] public RenderFragment<WbCanvasPlaces> Canvas { get; set; } = default!;
+
+    /// <summary>A click or the focus went into one of the two views on show (UI2-A6).</summary>
+    [Parameter] public EventCallback<EditorView> OnViewFocused { get; set; }
 
     /// <summary>The panels the editor has to show now, by id (a panel missing here is not drawn).</summary>
     [Parameter, EditorRequired] public IReadOnlyDictionary<string, WbPanelContent> Panels { get; set; } = default!;
@@ -113,6 +119,10 @@
     private bool Wide => Mode.IsAdvanced && _wideScreen;
 
     // A section at home is drawn by its home panel, not as a panel of its own (UI2-A5).
+    private WbCanvasPlaces Places => Wide && _frame is not null
+        ? new(View, _frame.Canvas.Style, _frame.Beside is null ? null : WorkbenchOps.BesideOf(Wb.Layout, View), _frame.Beside?.Style)
+        : new(View, null, null, null);
+
     private IEnumerable<string> Ordered => Wb.Registry.All
         .Where(p => Panels.ContainsKey(p.Id) && !WorkbenchOps.IsAtHome(Wb.Layout, p.Id, Wb.Registry))
         .Select(p => p.Id);
@@ -210,6 +220,14 @@
             Logger.LogWarning(ex, "The panel '{Panel}' was dropped on {Kind} '{Target}' ({Edge}), but the arrangement no longer allows it; it stays where it was.", panel, kind, target, edge);
             ToastService.Warning(Traductor.T("WB_DROP_FAILED_FMT", Title(panel)), Traductor.T("WB_PANELS"), 6000);
         }
+    });
+
+    /// <summary>A click or the focus went into the canvas's view <paramref name="view"/> (one of two on show).</summary>
+    [JSInvokable]
+    public Task OnCanvasFocus(string view) => InvokeAsync(async () =>
+    {
+        if (Enum.TryParse<EditorView>(view, out var v)) await OnViewFocused.InvokeAsync(v);
+        else Logger.LogWarning("The canvas reported a focus in the view '{View}', which the editor does not have; the focus stays where it was.", view);
     });
 
     /// <summary>A floating panel was moved or resized to this box (fractions of the workbench).</summary>

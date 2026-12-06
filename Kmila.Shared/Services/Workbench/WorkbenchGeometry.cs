@@ -130,6 +130,13 @@ public sealed record WorkbenchFrame(
 {
     /// <summary>The id of the box of a split's part.</summary>
     public static string CellId(WbZone? zone, IReadOnlyList<int> path) => $"{zone}:{string.Join(".", path)}";
+
+    /// <summary>The cell of the canvas's whole room.</summary>
+    public const string CanvasCell = "canvas";
+    /// <summary>The cell of the main view's part of the canvas, with a second view beside it.</summary>
+    public const string CanvasMainCell = "canvas-main";
+    /// <summary>The cell of the second view's part of the canvas.</summary>
+    public const string CanvasBesideCell = "canvas-beside";
 }
 
 /// <summary>
@@ -159,7 +166,8 @@ public static class WorkbenchGeometry
         Func<string, bool> has, Func<IReadOnlyList<string>, string> active,
         bool bottomFolded, string? maximized)
     {
-        bool Shown(string id) => has(id) && WorkbenchOps.IsShown(layout, view, id, registry);
+        var besideView = WorkbenchOps.BesideOf(layout, view);
+        bool Shown(string id) => has(id) && WorkbenchOps.IsShown(layout, view, besideView, id, registry);
 
         var stacks = new List<WbStackBox>();
         var dividers = new List<WbDivider>();
@@ -223,13 +231,18 @@ public static class WorkbenchGeometry
         var canvas = new WbRect(left, new(0), full - left - right, top);
         var canvasGaps = new WbGaps(Start: hasLeft, End: hasRight, Bottom: hasBottom);
         WbRect? beside = null;
-        if (layout.Canvas.Beside is { } b && b != view)
+        // The canvas's whole room (what a panel dropped on the canvas measures), and with a second
+        // view its two parts (what its divider measures), before their gutters.
+        cells[WorkbenchFrame.CanvasCell] = canvas.Inset(canvasGaps);
+        if (besideView is not null)
         {
             var share = layout.Canvas.Split;
             if (layout.Canvas.Axis == WbAxis.Row)
             {
                 var w = canvas.W * share;
                 var second = canvas with { X = canvas.X + w, W = canvas.W - w };
+                cells[WorkbenchFrame.CanvasMainCell] = canvas with { W = w };
+                cells[WorkbenchFrame.CanvasBesideCell] = second;
                 dividers.Add(new WbDivider(new WbRect(second.X, canvas.Y, new(0), canvas.H), WbDividerKind.Canvas, WbAxis.Row, null, [], 0, share));
                 beside = second.Inset(canvasGaps with { Start = true });
                 canvas = (canvas with { W = w }).Inset(canvasGaps with { End = true });
@@ -238,6 +251,8 @@ public static class WorkbenchGeometry
             {
                 var h = canvas.H * share;
                 var second = canvas with { Y = canvas.Y + h, H = canvas.H - h };
+                cells[WorkbenchFrame.CanvasMainCell] = canvas with { H = h };
+                cells[WorkbenchFrame.CanvasBesideCell] = second;
                 dividers.Add(new WbDivider(new WbRect(canvas.X, second.Y, canvas.W, new(0)), WbDividerKind.Canvas, WbAxis.Column, null, [], 0, share));
                 beside = second.Inset(canvasGaps with { Top = true });
                 canvas = (canvas with { H = h }).Inset(canvasGaps with { Bottom = true });

@@ -217,6 +217,14 @@ button.ed-saved:hover { background: var(--raised); color: var(--text); }
 .wb-cell,
 .wb-div { position: absolute; }
 .wb-cell { visibility: hidden; pointer-events: none; }
+/* The canvas covers the workbench and places its views (UI2-A6): each view on show goes to its
+   box, so a second view beside the first moves nothing out of its parent. Clicks pass through
+   the canvas to whatever lies under it, and reach only the views. */
+.wb-canvas--placed { inset: 0; pointer-events: none; }
+.wb-canvas--placed > .ed-canvas { background: none; }
+.wb-canvas--placed .ed-view { position: absolute; pointer-events: auto; background: var(--canvas); }
+/* Two views: the one the user works in (Run, Check and Save act on it) has a thin ring. */
+.wb-canvas--two .ed-view[data-focused] { box-shadow: inset 0 0 0 1px var(--focus); }
 .wb-panel {
     display: flex;
     flex-direction: column;
