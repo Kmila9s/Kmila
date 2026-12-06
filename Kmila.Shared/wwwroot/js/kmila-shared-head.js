@@ -49,10 +49,16 @@
             "data-mode",
             localStorage.getItem("kmila-ui-mode") === "advanced" ? "advanced" : "simple"
         );
+        // UI1-G: the lessons' reading mode (a centred column); ReadingModeState owns it afterwards.
+        document.documentElement.setAttribute(
+            "data-reading",
+            localStorage.getItem("kmila-reading") === "on" ? "on" : "off"
+        );
     } catch (_) {
         // localStorage may be unavailable in some embeds: dark + Simple, the defaults.
         document.documentElement.setAttribute("data-bs-theme", "dark");
         document.documentElement.setAttribute("data-mode", "simple");
+        document.documentElement.setAttribute("data-reading", "off");
     }
 
 

@@ -22,6 +22,7 @@
 @inject ThemeState Theme
 @inject UiModeState Mode
 @inject WaveStyleState WaveStyle
+@inject ReadingModeState Reading
 @inject FpgaChoice Fpgas
 
 @if (!_isLoading)
@@ -98,6 +99,7 @@ else
             await Theme.InitializeAsync();
             await Mode.InitializeAsync();
             await WaveStyle.InitializeAsync();
+            await Reading.InitializeAsync();
             NavigationManager.LocationChanged += OnRouteChanged;
             await TryFireTourForCurrentRouteAsync();
         }
