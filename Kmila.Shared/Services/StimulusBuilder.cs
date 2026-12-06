@@ -122,10 +122,5 @@ public static class StimulusBuilder
     }
 
     /// <summary>The time <paramref name="time"/> <paramref name="timeScale"/> (NS, US, MS, S, M, H; NS by default) in femtoseconds.</summary>
-    private static long FsOf(int time, string timeScale) =>
-        time * PhysicalTime.UnitFs[timeScale.ToUpperInvariant() switch
-        {
-            "US" => "us", "MS" => "ms", "S" => "sec", "M" => "min", "H" => "hr",
-            _ => "ns",
-        }];
+    private static long FsOf(int time, string timeScale) => time * TimeScaleExtensions.Parse(timeScale).FsPerUnit();
 }

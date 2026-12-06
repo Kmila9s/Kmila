@@ -33,15 +33,31 @@ public enum TimeScale : int
 /// <summary>Conversions of <see cref="TimeScale"/>.</summary>
 public static class TimeScaleExtensions
 {
-    /// <summary>Nanoseconds in one unit of <paramref name="scale"/>.</summary>
-    public static long NsPerUnit(this TimeScale scale) => scale switch
+    /// <summary>
+    /// Femtoseconds in one unit of <paramref name="scale"/>: read from VHDL's own table of time units
+    /// (<see cref="Interpreter.Models.PhysicalTime.UnitFs"/>, v3.2.6 A: one table of units).
+    /// </summary>
+    public static long FsPerUnit(this TimeScale scale) => Interpreter.Models.PhysicalTime.UnitFs[scale switch
     {
-        TimeScale.NS => 1L,
-        TimeScale.US => 1_000L,
-        TimeScale.MS => 1_000_000L,
-        TimeScale.S  => 1_000_000_000L,
-        TimeScale.M  => 60_000_000_000L,
-        TimeScale.H  => 3_600_000_000_000L,
-        _            => 1L,
+        TimeScale.US => "us",
+        TimeScale.MS => "ms",
+        TimeScale.S  => "sec",
+        TimeScale.M  => "min",
+        TimeScale.H  => "hr",
+        _            => "ns",
+    }];
+
+    /// <summary>Nanoseconds in one unit of <paramref name="scale"/>.</summary>
+    public static long NsPerUnit(this TimeScale scale) => scale.FsPerUnit() / Interpreter.Models.PhysicalTime.FsPerNs;
+
+    /// <summary>The scale a UI, CLI or API names by its letters (<c>US</c>, <c>ms</c>, …); nanoseconds for any other text.</summary>
+    public static TimeScale Parse(string? name) => name?.ToUpperInvariant() switch
+    {
+        "US" => TimeScale.US,
+        "MS" => TimeScale.MS,
+        "S"  => TimeScale.S,
+        "M"  => TimeScale.M,
+        "H"  => TimeScale.H,
+        _    => TimeScale.NS,
     };
 }
