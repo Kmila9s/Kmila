@@ -1,35 +1,16 @@
-using Interpreter.Services;
-
 namespace Kmila.Frontend;
 
 /// <summary>
-/// The only place that resets the engine's process-global registries.
-/// Every design load starts from this clean, deterministic state.
+/// The lock that still serialises design loads (v3.2.7 C1: each load has its own registries, its
+/// <see cref="Interpreter.Services.DesignContext"/>, so nothing is reset any more; the lock goes in C7,
+/// once the rest of the shared state — the evaluation scope, the run's singletons — is per run too).
 /// </summary>
 public static class EngineState
 {
     private static readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>
-    /// Clears per-design state. Library symbols (function entries tagged with
-    /// a package name, and <see cref="Parser.Services.UserTypeRegistry"/>) are
-    /// owned by the library step and survive, exactly as before.
-    /// </summary>
-    public static void Reset()
-    {
-        EntityRegistry.Instance.Clear();
-        PackageRegistry.Instance.Clear();
-        FunctionRegistry.Instance.Clear();
-        SkipDiagnosticLog.Instance.Clear();
-        ReservedNames.Instance.Clear();
-        GenericPackages.Clear();
-        global::Parser.Services.ParseProfile.Reset();
-    }
-
-    /// <summary>
-    /// Serialises design loads: the registries are process-global, so two
-    /// concurrent loads (e.g. two web sessions) would otherwise interleave
-    /// their reset/scan/parse steps.
+    /// Serialises design loads until C7 removes the remaining shared state.
     /// </summary>
     public static IDisposable Enter(CancellationToken cancellationToken = default)
     {

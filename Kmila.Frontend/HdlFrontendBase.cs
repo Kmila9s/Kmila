@@ -105,7 +105,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
         using var _ = EngineState.Enter(cancellationToken);
         // Each load has its own registries (v3.2.7 C1): its result carries them.
         using var load = new Interpreter.Services.DesignContext().Enter();
-        EngineState.Reset();
         if (request.Libraries is { Count: > 0 } libraries) SeedLibraries(libraries);
 
         var sources = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
@@ -182,7 +181,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
     {
         using var _ = EngineState.Enter(cancellationToken);
         using var load = new Interpreter.Services.DesignContext().Enter();
-        EngineState.Reset();
         var existing = files.Where(File.Exists).ToList();
         ScanCore(existing, null);
         return existing.Select(f => (f, Parse(File.ReadAllText(f), existing, cancellationToken))).ToList();

@@ -192,7 +192,8 @@ public sealed class HeadlessSimulator
         // F-G-08 pass 5 (2026-07-22): parse-side hot-path counters (env-gated).
         if (Parser.Services.ParseProfile.Enabled)
         {
-            var profileLine = Parser.Services.ParseProfile.Summarize();
+            string profileLine;
+            using (config.Design.Context.Enter()) profileLine = Parser.Services.ParseProfile.Summarize(); // the load's counters (v3.2.7 C1)
             log.Add($"[diag] {profileLine}");
             if (phaseTrace) Console.Error.WriteLine(profileLine);
         }
