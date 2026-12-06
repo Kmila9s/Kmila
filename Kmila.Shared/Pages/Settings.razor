@@ -218,6 +218,7 @@
                             <input type="checkbox"
                                    class="form-check-input"
                                    role="switch"
+                                   aria-label="@Traductor.T("SETTINGS_LIVE_REPLAY_TITLE")"
                                    checked="@_liveReplayDuringRun"
                                    @onchange="OnLiveReplayChanged" />
                         </label>
@@ -233,6 +234,7 @@
                             <input type="checkbox"
                                    class="form-check-input"
                                    role="switch"
+                                   aria-label="@Traductor.T("SETTINGS_DIDACTIC_INITIAL_TITLE")"
                                    checked="@_didacticInitialValues"
                                    @onchange="OnDidacticInitialValuesChanged" />
                         </label>
@@ -697,12 +699,13 @@
                         <small>@Traductor.T("SETTINGS_VC_PRIVATE_HINT")</small>
                     </div>
                     <div class="settings-row__control">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox"
+                        <label class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch"
                                    id="vc-private-scope"
+                                   aria-label="@Traductor.T("SETTINGS_VC_PRIVATE_TITLE")"
                                    checked="@_privateScopeEnabled"
                                    @onchange="OnPrivateScopeToggledAsync" />
-                        </div>
+                        </label>
                     </div>
                 </div>
 
@@ -742,12 +745,13 @@
                             <small>@Traductor.T("SETTINGS_AUTO_REPORT_HINT")</small>
                         </div>
                         <div class="settings-row__control">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox"
+                            <label class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch"
                                        id="auto-report"
+                                       aria-label="@Traductor.T("SETTINGS_AUTO_REPORT_TITLE")"
                                        checked="@_autoReportEnabled"
                                        @onchange="OnAutoReportToggledAsync" />
-                            </div>
+                            </label>
                         </div>
                     </div>
 
@@ -906,6 +910,7 @@
                             <input type="checkbox"
                                    class="form-check-input"
                                    role="switch"
+                                   aria-label="@Traductor.T("SETTINGS_LOCALAPI_ENABLE")"
                                    disabled="@(!LocalApi.IsPlatformSupported)"
                                    checked="@_localApiEnabled"
                                    @onchange="OnLocalApiEnabledChanged" />
@@ -945,6 +950,7 @@
                             <input type="checkbox"
                                    class="form-check-input"
                                    role="switch"
+                                   aria-label="@Traductor.T("SETTINGS_LOCALAPI_LAN")"
                                    checked="@_localApiBindLan"
                                    @onchange="OnLocalApiBindLanChanged" />
                         </label>
