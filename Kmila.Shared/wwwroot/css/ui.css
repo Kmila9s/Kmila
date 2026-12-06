@@ -136,6 +136,24 @@
 [dir="rtl"] .k-drawer--end { transform: translateX(-100%); }
 .k-drawer--bottom { inset-inline: 0; inset-block-end: 0; max-block-size: 85dvh; border-block-start: 1px solid var(--line-strong); border-radius: var(--radius-pop) var(--radius-pop) 0 0; transform: translateY(100%); padding-block-end: env(safe-area-inset-bottom); }
 .k-drawer.is-open { transform: none; }
+/* A short, wide screen (a phone on its side): a bottom sheet would cover it, so it opens from the end
+   and the work stays in sight. Before the InlineFrom rules, so a column still wins. */
+@media (max-height: 32.5em) and (min-width: 40em) {
+    .k-drawer--bottom {
+        inset-block: 0;
+        inset-inline: auto 0;
+        /* Wider than a side drawer: a sheet holds work (code and waves, a widget's wiring). */
+        inline-size: min(30rem, 60vw);
+        max-block-size: none;
+        border-block-start: 0;
+        border-inline-start: 1px solid var(--line-strong);
+        border-radius: 0;
+        padding-block-end: 0;
+        transform: translateX(100%);
+    }
+    [dir="rtl"] .k-drawer--bottom { transform: translateX(-100%); }
+    .k-drawer--bottom.is-open { transform: none; }
+}
 .k-drawer__head {
     display: flex;
     align-items: center;
@@ -157,6 +175,10 @@
 @media (min-width: 64em) {
     .k-drawer--inline-lg { position: static; visibility: visible; transform: none; box-shadow: none; transition: none; z-index: auto; inline-size: auto; border: 0; }
     .k-drawer--inline-lg .k-drawer__close, .k-scrim--inline-lg { display: none; }
+}
+@media (min-width: 75em) {
+    .k-drawer--inline-xl { position: static; visibility: visible; transform: none; box-shadow: none; transition: none; z-index: auto; inline-size: auto; border: 0; }
+    .k-drawer--inline-xl .k-drawer__close, .k-scrim--inline-xl { display: none; }
 }
 
 /* ---------- KSegmented ---------- */

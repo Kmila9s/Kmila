@@ -1,6 +1,6 @@
 @*
     KDrawer (UI1): a side drawer or bottom sheet with a scrim, trapped focus, Esc and Android
-    Back (the layer stack of kmila-ui.js). With InlineFrom = "md" (48em) or "lg" (64em) the
+    Back (the layer stack of kmila-ui.js). With InlineFrom = "md" (48em), "lg" (64em) or "xl" (75em) the
     same element is a plain column from that width up and a drawer below it; that is how the
     design tree and the inspector move from columns to drawers without being rendered twice.
 *@
@@ -44,7 +44,7 @@
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
     /// <summary>start, end or bottom (logical: start is the right side in Arabic).</summary>
     [Parameter] public string Side { get; set; } = "start";
-    /// <summary>"md" (48em) or "lg" (64em): a plain column from that width up, a drawer below it. Null: always a drawer.</summary>
+    /// <summary>"md" (48em), "lg" (64em) or "xl" (75em): a plain column from that width up, a drawer below it. Null: always a drawer.</summary>
     [Parameter] public string? InlineFrom { get; set; }
     [Parameter] public string? Title { get; set; }
     [Parameter] public RenderFragment? Head { get; set; }
@@ -72,7 +72,7 @@
     public Task CloseFromJs(string reason) => InvokeAsync(CloseAsync);
 
     /// <summary>The width from which the drawer is a column (InlineFrom), as a media query length.</summary>
-    private string? InlineWidth => InlineFrom switch { "md" => "48em", "lg" => "64em", _ => null };
+    private string? InlineWidth => InlineFrom switch { "md" => "48em", "lg" => "64em", "xl" => "75em", _ => null };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
