@@ -49,7 +49,7 @@
                         {
                             <Icon Name="@(s <= _bestStars ? IconName.StarFill : IconName.Star)" />
                         }
-                        <span class="visually-hidden">@Traductor.T("CONCEPTS_EXERCISE_BEST"): @_bestStars / 3</span>
+                        <span class="k-sr-only">@Traductor.T("CONCEPTS_EXERCISE_BEST"): @_bestStars / 3</span>
                     </span>
                 }
             }
@@ -58,22 +58,22 @@
 
     @if (_loading)
     {
-        <div class="learn-empty">
+        <div class="learn-loading" role="status" aria-label="@Traductor.T("COMMON_LOADING")">
             <Spinner Type="SpinnerType.Border" Color="SpinnerColor.Primary" />
         </div>
     }
     else if (_exercise == null || _payload == null)
     {
-        <div class="learn-empty">
-            <div class="learn-empty__icon"><Icon Name="IconName.PuzzleFill" /></div>
-            <h2>@Traductor.T("CONCEPTS_EXERCISE_NOT_FOUND")</h2>
-            <p>@Traductor.T("CONCEPTS_EXERCISE_NOT_FOUND_BODY")</p>
-            <a class="kmila-btn kmila-btn--accent" href="/learn#pistas">@Traductor.T("CONCEPTS_BACK_CATALOG")</a>
-        </div>
+        <KEmptyState Icon="IconName.PuzzleFill" Title="@Traductor.T("CONCEPTS_EXERCISE_NOT_FOUND")" Alert="true" TestId="exercise-not-found">
+            <ChildContent>@Traductor.T("CONCEPTS_EXERCISE_NOT_FOUND_BODY")</ChildContent>
+            <Actions>
+                <a class="kmila-btn kmila-btn--accent" href="/learn#pistas">@Traductor.T("CONCEPTS_BACK_CATALOG")</a>
+            </Actions>
+        </KEmptyState>
     }
     else
     {
-        <article class="lesson-body">
+        <div class="lesson-body" data-testid="lesson-body">
             <h1>@_title</h1>
             @if (!string.IsNullOrEmpty(_summary))
             {
@@ -199,7 +199,7 @@
                     </div>
                 }
             </div>
-        </article>
+        </div>
 
         <footer class="lesson-footer">
             <div class="lesson-footer__row">

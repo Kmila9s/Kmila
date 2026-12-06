@@ -4,7 +4,7 @@
     the one place that shows progress) and which modules are worth finishing first; those links jump
     to that module's card on the same page.
 *@
-<article class="learn-card learn-card--@Variant @StateClass" id="@AnchorId">
+<div class="learn-card learn-card--@Variant @StateClass" id="@AnchorId">
     <a class="learn-card__link" href="@Href" data-testid="@TestId">
         <span class="learn-card__icon" aria-hidden="true"><Icon Name="Glyph" /></span>
         <span class="learn-card__body">
@@ -28,6 +28,7 @@
                 @StateLabel
             </span>
         }
+        @Extra
     </div>
     @if (Requires.Count > 0)
     {
@@ -50,7 +51,7 @@
             <span></span>
         </div>
     }
-</article>
+</div>
 
 @code {
     /// <summary>Where the card leads: the module's first lesson, or where the student stopped.</summary>
@@ -80,6 +81,12 @@
 
     [Parameter] public LearnCardState State { get; set; }
 
+    /// <summary>The state's words when the page has its own («Solved» for an exercise); null keeps Learn's.</summary>
+    [Parameter] public string? StateText { get; set; }
+
+    /// <summary>More facts at the end of the card's meta row (an exercise that needs another engine).</summary>
+    [Parameter] public RenderFragment? Extra { get; set; }
+
     /// <summary>The modules worth finishing first, each with whether it is done.</summary>
     [Parameter] public IReadOnlyList<LearnRequirement> Requires { get; set; } = [];
 
@@ -101,7 +108,7 @@
         _ => string.Empty,
     };
 
-    private string? StateLabel => State switch
+    private string? StateLabel => State is LearnCardState.NotStarted ? null : StateText ?? State switch
     {
         LearnCardState.Done => Traductor.T("LEARN_STATE_DONE"),
         LearnCardState.InProgress => Traductor.T("LEARN_STATE_IN_PROGRESS"),

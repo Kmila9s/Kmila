@@ -70,8 +70,8 @@
             </div>
             <div class="learn-progress" role="group" aria-label="@Traductor.T("LEARN_YOUR_PROGRESS")" data-testid="learn-progress">
                 <span class="learn-progress__title">@Traductor.T("LEARN_YOUR_PROGRESS")</span>
-                @Meter(Traductor.T("LEARN_PROGRESS_LESSONS"), _lessonsDone, _lessonsTotal)
-                @Meter(Traductor.T("LEARN_PROGRESS_CONCEPTS"), _conceptsDone, _conceptsTotal)
+                <ProgressMeter Label="@Traductor.T("LEARN_PROGRESS_LESSONS")" Done="_lessonsDone" Total="_lessonsTotal" />
+                <ProgressMeter Label="@Traductor.T("LEARN_PROGRESS_CONCEPTS")" Done="_conceptsDone" Total="_conceptsTotal" />
             </div>
         </div>
 
@@ -212,7 +212,7 @@
                                     {
                                         <span class="learn-row__done" title="@Traductor.T("CONCEPTS_DONE")">
                                             <Icon Name="IconName.CheckCircleFill" />
-                                            <span class="visually-hidden">@Traductor.T("CONCEPTS_DONE")</span>
+                                            <span class="k-sr-only">@Traductor.T("CONCEPTS_DONE")</span>
                                         </span>
                                     }
                                 </a>
@@ -448,16 +448,6 @@
                    Requires="requires"
                    AnchorId="@LearnMap.AnchorOf(m.Id)"
                    TestId="@($"learn-card-{m.Id}")" />
-    };
-
-    private RenderFragment Meter(string label, int done, int total) => __builder =>
-    {
-        var fraction = total == 0 ? 0 : (double)done / total;
-        <div class="learn-meter">
-            <span class="learn-meter__label">@label</span>
-            <span class="learn-meter__count" dir="ltr">@done / @total</span>
-            <span class="learn-meter__bar" style="--p: @fraction.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" aria-hidden="true"><span></span></span>
-        </div>
     };
 
     /// <summary>The modules <paramref name="m"/> builds on, as cards on this page; unknown ids are left out (logged by LoadAsync).</summary>
