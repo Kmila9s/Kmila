@@ -247,23 +247,72 @@
                 panels[WbPanelIds.Widgets] = new(VisualWidgetsPanel);
                 panels[WbPanelIds.VisualInspector] = new(VisualInspectorPanel);
             }
+            // The sections can be panels of their own only where the workbench has zones (UI2-A5);
+            // the workbench draws those the arrangement takes out of their home.
+            if (Wb.Zoned)
+                foreach (var (id, body) in TreeSections.Concat(InspectorSections))
+                    panels[id] = new(body);
             return panels;
         }
     }
 
-    private RenderFragment DesignPanel => @<text>
-    <DesignTree Designs="ScopedDesigns" Top="@BuiltDesign?.Ir" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
-                Waveform="_waveformData" OnGoToLine="GoToLineAsync">
-        <Files>
-            <FilesCard @ref="_filesCard"
-                       OnProjectFileClicked="OnProjectFileOpened"
-                       OnProjectFileRemoved="OnFileRemoved"
-                       OnNewFileRequested="ShowCreateFileInAsync"
-                       OnEntryPointChanged="OnEntryPointChangedAsync"
-                       Project="_project" />
-        </Files>
-    </DesignTree>
-    </text>;
+    private RenderFragment DesignPanel => @<DesignTree Designs="ScopedDesigns" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
+                                                   Waveform="_waveformData" OnGoToLine="GoToLineAsync"
+                                                   Files="FilesSection" Resources="ResourcesSection" />;
+
+    // ---- Sections (UI2-A5): each declared once; drawn in its home, or on a panel of its own ----
+
+    /// <summary>The tree's sections, Advanced only (Simple's tree is just its files, always at home).</summary>
+    private IReadOnlyDictionary<string, RenderFragment> TreeSections => new Dictionary<string, RenderFragment>
+    {
+        [WbPanelIds.Files] = FilesSection,
+        [WbPanelIds.Resources] = ResourcesSection,
+    };
+
+    /// <summary>The inspector's sections.</summary>
+    private IReadOnlyDictionary<string, RenderFragment> InspectorSections => new Dictionary<string, RenderFragment>
+    {
+        [WbPanelIds.Selection] = SelectionSection,
+        [WbPanelIds.Problem] = ProblemSection,
+        [WbPanelIds.Simulation] = SimulationSection,
+        [WbPanelIds.Stimuli] = StimuliSection,
+        [WbPanelIds.Steps] = StepsSection,
+    };
+
+    private RenderFragment FilesSection => @<FilesCard @ref="_filesCard"
+                                                       OnProjectFileClicked="OnProjectFileOpened"
+                                                       OnProjectFileRemoved="OnFileRemoved"
+                                                       OnNewFileRequested="ShowCreateFileInAsync"
+                                                       OnEntryPointChanged="OnEntryPointChangedAsync"
+                                                       Project="_project">
+        <HeadStart><WbSectionGrip Id="@WbPanelIds.Files" /></HeadStart>
+    </FilesCard>;
+
+    private RenderFragment ResourcesSection => @<DesignResources Top="@BuiltDesign?.Ir" />;
+
+    private RenderFragment SelectionSection => @<InspectorSignal Design="@BuiltDesign?.Ir" Waveform="_waveformData"
+                                                                 OnGoToLine="GoToLineAsync" OnShowInWaves="ShowWaves" />;
+
+    private RenderFragment ProblemSection => @<InspectorProblem OnGoToProblem="GoToProblemAsync" />;
+
+    private RenderFragment SimulationSection => @<InspectorSimulation>
+        <Simulation Context="editing">
+            <SimSettings Summary="@(!editing)"
+                         OnPickFpga="OpenFpgaPickerAsync"
+                         EntryPointFileName="@_entryPointName"
+                         ActiveFileName="@_openedFile?.FileName"
+                         CurrentRunTarget="@_runTargetMode"
+                         SelectableFiles="@EntryPointCandidates"
+                         OnEntryPointChosen="OnEntryPointChosenAsync"
+                         OnRunTargetSelected="OnRunTargetSelectedAsync" />
+        </Simulation>
+    </InspectorSimulation>;
+
+    private RenderFragment StimuliSection => @<InspectorSection Id="@WbPanelIds.Stimuli">
+        <PortsPanel Design="BuiltDesign" OnBuildRequested="OnBuildRequested" VhdlFiles="@_vhdlFilePaths" />
+    </InspectorSection>;
+
+    private RenderFragment StepsSection => @<InspectorSection Id="@WbPanelIds.Steps"><BreakpointsPanel /></InspectorSection>;
 
     // The link between the Visual view and its side panels in the workbench (UI2-A3).
     private readonly Kmila.Shared.Services.VisualRun.VisualSession _visual = new();
@@ -284,24 +333,7 @@
     // A widget was just added: connecting it is next, so its inspector comes to the front.
     private void OnVisualInspectorWanted() => Wb.Reveal(WbPanelIds.VisualInspector);
 
-    private RenderFragment InspectorPanel => @<text>
-    <EditorInspector Design="@BuiltDesign?.Ir" Waveform="_waveformData"
-                     OnGoToLine="GoToLineAsync" OnGoToProblem="GoToProblemAsync" OnShowInWaves="ShowWaves">
-        <Simulation Context="editing">
-            <SimSettings Summary="@(!editing)"
-                         OnPickFpga="OpenFpgaPickerAsync"
-                         EntryPointFileName="@_entryPointName"
-                         ActiveFileName="@_openedFile?.FileName"
-                         CurrentRunTarget="@_runTargetMode"
-                         SelectableFiles="@EntryPointCandidates"
-                         OnEntryPointChosen="OnEntryPointChosenAsync"
-                         OnRunTargetSelected="OnRunTargetSelectedAsync" />
-        </Simulation>
-        <Stimuli>
-            <PortsPanel Design="BuiltDesign" OnBuildRequested="OnBuildRequested" VhdlFiles="@_vhdlFilePaths" />
-        </Stimuli>
-    </EditorInspector>
-    </text>;
+    private RenderFragment InspectorPanel => @<EditorInspector Sections="InspectorSections" />;
 
     private RenderFragment StatusPanel => @<TimelineStatus HasWaves="HasWaves" ProjectId="_projectId"
                                                           OnLoadSnapshot="LoadSnapshotAsync" OnCompare="OpenCompareAsync"

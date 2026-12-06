@@ -64,6 +64,25 @@ public static class WorkbenchOps
         registry.Find(panel)?.In(view) == true
         && !(layout.Hidden.TryGetValue(view, out var hidden) && hidden.Contains(panel));
 
+    /// <summary>
+    /// Whether <paramref name="section"/> is drawn inside its home: the arrangement does not place
+    /// it (UI2-A5). Not a section: false.
+    /// </summary>
+    public static bool IsAtHome(WorkbenchLayout layout, string section, WorkbenchPanelRegistry registry) =>
+        registry.Find(section)?.IsSection == true && Locate(layout, section) is null;
+
+    /// <summary>Takes <paramref name="section"/> back into its home (it stops being a panel of its own).</summary>
+    public static WorkbenchLayout SendHome(WorkbenchLayout layout, string section, WorkbenchPanelRegistry registry)
+    {
+        RequireKnown(section, registry);
+        if (registry.Find(section)!.Home is null)
+            throw new ArgumentException($"The panel '{section}' is not a section of another panel, so it has no home to go back to.", nameof(section));
+        if (Locate(layout, section) is null) return layout;
+        var l = WorkbenchLayoutJson.Clone(layout);
+        Detach(l, section);
+        return Normalize(l, registry);
+    }
+
     /// <summary>The stacks of a tree, in reading order.</summary>
     public static IEnumerable<WbStack> Stacks(WbNode node) => node switch
     {
@@ -209,7 +228,8 @@ public static class WorkbenchOps
 
     /// <summary>
     /// Makes <paramref name="layout"/> whole, in place, and returns it: unknown and repeated
-    /// panels out, every registered panel in (in its default zone), no empty stack or one-child
+    /// panels out, every registered panel in (in its default zone; a section left out stays in its
+    /// home), no empty stack or one-child
     /// split, nested splits on the same axis flattened, shares and sizes within their limits,
     /// and every collection in a fixed order (so equal layouts write equal JSON).
     /// </summary>
@@ -234,7 +254,7 @@ public static class WorkbenchOps
 
         foreach (var p in registry.All)
         {
-            if (!seen.Add(p.Id)) continue;
+            if (p.IsSection || !seen.Add(p.Id)) continue;
             if (zones.TryGetValue(p.DefaultZone, out var root)) Stacks(root).First().Panels.Add(p.Id);
             else zones[p.DefaultZone] = Stack(p.Id);
         }

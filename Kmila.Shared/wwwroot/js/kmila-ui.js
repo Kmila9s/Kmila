@@ -465,20 +465,28 @@
     }
 
     /**
-     * A tab of a stack is the handle of its panel: dragging it (with a mouse past a few pixels, with
-     * a finger after holding it) shows where it would land and, on release, tells .NET once. A
-     * drag never also picks the tab; Esc cancels.
+     * A tab of a stack is the handle of its panel, and the grip of a section drawn inside its home
+     * (.wb-grip[data-wb-drag], UI2-A5) the handle of that section: dragging it (with a mouse past a
+     * few pixels, with a finger after holding it) shows where it would land and, on release, tells
+     * .NET once. A drag never also picks the tab or presses the grip; Esc cancels.
      */
+    var WB_HANDLE = ".wb-head .k-seg__opt, .wb-grip[data-wb-drag]";
+
+    function wbHandlePanel(handle) {
+        if (handle.dataset.wbDrag) return handle.dataset.wbDrag;
+        var head = handle.closest(".wb-head");
+        var tabs = Array.prototype.slice.call(head.querySelectorAll(".k-seg__opt"));
+        return (head.dataset.panels || "").split(" ")[tabs.indexOf(handle)];
+    }
+
     function initPanelDrag(root, dotnet) {
         root.addEventListener("contextmenu", function (ev) {
-            if (ev.target.closest && ev.target.closest(".wb-head .k-seg__opt")) ev.preventDefault();
+            if (ev.target.closest && ev.target.closest(WB_HANDLE)) ev.preventDefault();
         });
         root.addEventListener("pointerdown", function (down) {
-            var tab = down.target.closest && down.target.closest(".wb-head .k-seg__opt");
-            if (!tab || !root.contains(tab) || down.button !== 0) return;
-            var head = tab.closest(".wb-head");
-            var tabs = Array.prototype.slice.call(head.querySelectorAll(".k-seg__opt"));
-            var panel = (head.dataset.panels || "").split(" ")[tabs.indexOf(tab)];
+            var handle = down.target.closest && down.target.closest(WB_HANDLE);
+            if (!handle || !root.contains(handle) || down.button !== 0) return;
+            var panel = wbHandlePanel(handle);
             if (!panel) return;
             var touch = down.pointerType !== "mouse", x0 = down.clientX, y0 = down.clientY, started = false;
             var hold = touch ? setTimeout(function () { begin(down); }, 450) : 0;
@@ -530,6 +538,8 @@
                         preview.remove();
                         window.addEventListener("click", swallow, true);
                         setTimeout(function () { window.removeEventListener("click", swallow, true); }, 0);
+                        // A finger held on a section's grip and lifted where it was: nothing moves.
+                        if (handle.dataset.wbDrag && Math.hypot(e.clientX - x0, e.clientY - y0) < 8) return;
                         if (!drop) return;
                         var f = drop.frac || { x: 0, y: 0, w: 0, h: 0 };
                         dotnet.invokeMethodAsync("OnPanelDrop", panel, drop.kind, drop.target, drop.edge, f.x, f.y, f.w, f.h)

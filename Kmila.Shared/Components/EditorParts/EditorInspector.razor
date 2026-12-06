@@ -4,107 +4,60 @@
     shows the simulation (a summary, or its form while editing), the stimuli and the
     step-by-step settings; with a signal, its summary; with a problem, what, where and the way
     to its line. Only the content: the workbench (UI2-A) places it in a zone or in a drawer.
+
+    UI2-A5: each of those is a section (its content given by the editor, the same that a panel
+    of its own shows). The inspector draws those the arrangement leaves at home and the view
+    shows; a selected signal or problem at home takes the inspector, as before.
 *@
 @implements IDisposable
 @inject EditorUiState UiState
 @inject EditorSelection Selection
-@inject SimulationParameters Sim
+@inject WorkbenchState Wb
 
 <div class="ed-insp__content" data-testid="inspector">
     <div aria-live="polite">
-        @switch (Selection.Current)
+        @if (Selection.Current is SignalSelection && Home(WbPanelIds.Selection))
         {
-            case SignalSelection s:
-                <section class="ed-insp__sec">
-                    <div class="ed-insp__head">
-                        <h3 class="ed-panel-title">@Traductor.T("ED_SIGNAL")</h3>
-                        <button type="button" class="ed-link" @onclick="Selection.Clear">@Traductor.T("ED_CLEAR_SELECTION")</button>
-                    </div>
-                    <SignalSummary Name="@s.Name" Design="Design" Waveform="Waveform"
-                                   OnGoToLine="OnGoToLine" OnShowInWaves="OnShowInWaves" />
-                </section>
-                break;
-
-            case ProblemSelection p:
-                var problem = p.Problem;
-                <section class="ed-insp__sec" data-testid="inspector-problem">
-                    <div class="ed-insp__head">
-                        <h3 class="ed-panel-title">@Traductor.T("ED_PROBLEM")</h3>
-                        <button type="button" class="ed-link" @onclick="Selection.Clear">@Traductor.T("ED_CLEAR_SELECTION")</button>
-                    </div>
-                    <p class="ed-diag-what @(problem.IsError ? "is-error" : "")">
-                        <Icon Name="@(problem.IsError ? IconName.XOctagon : IconName.ExclamationTriangle)" />
-                        <span>@problem.Diagnostic.Message</span>
-                    </p>
-                    <p class="k-mono ed-diag-where">@problem.Where</p>
-                    <p class="ed-diag-p k-mono">@problem.Text</p>
-                    @if (problem.Diagnostic.PositionKnown)
-                    {
-                        <div class="ed-btn-row">
-                            <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--accent"
-                                    @onclick="() => OnGoToProblem.InvokeAsync(problem)">
-                                @Traductor.T("ED_GO_TO_LINE_FMT", problem.Line)
-                            </button>
-                        </div>
-                    }
-                </section>
-                break;
-
-            default:
-                <section class="ed-insp__sec" data-testid="inspector-simulation">
-                    <div class="ed-insp__head">
-                        <h3 class="ed-panel-title">@Traductor.T("ED_SIMULATION")</h3>
-                        <button type="button" class="ed-link" @onclick="() => UiState.SetEditingSimulation(!UiState.EditingSimulation)"
-                                data-testid="inspector-sim-edit">
-                            @Traductor.T(UiState.EditingSimulation ? "ED_DONE" : "ED_EDIT")
-                        </button>
-                    </div>
-                    @Simulation?.Invoke(UiState.EditingSimulation)
-                    @if (UiState.EditingSimulation)
-                    {
-                        <SavedConfigurations />
-                    }
-                </section>
-                <section class="ed-insp__sec">
-                    <h3 class="ed-panel-title">@Traductor.T("ED_STIMULI")</h3>
-                    @Stimuli
-                </section>
-                <section class="ed-insp__sec">
-                    <h3 class="ed-panel-title">@Traductor.T("ED_STEP_BY_STEP")</h3>
-                    <BreakpointsPanel />
-                </section>
+            @Section(WbPanelIds.Selection)
+        }
+        else if (Selection.Current is ProblemSelection && Home(WbPanelIds.Problem))
+        {
+            @Section(WbPanelIds.Problem)
+        }
+        else
+        {
+            @foreach (var id in Overview)
+            {
+                @Section(id)
+            }
+            @if (Selection.Current is null)
+            {
                 <section class="ed-insp__sec">
                     <KHint Id="editor-inspector-select" Icon="IconName.HandIndex">@Traductor.T("ED_SELECT_HINT")</KHint>
                 </section>
-                break;
+            }
         }
     </div>
 </div>
 
 @code {
-    /// <summary>The built design (types and readers of a signal).</summary>
-    [Parameter] public Interpreter.Ir.IrDesign? Design { get; set; }
+    /// <summary>Each section's content, by its workbench id (<see cref="WbPanelIds"/>).</summary>
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, RenderFragment> Sections { get; set; } = default!;
 
-    /// <summary>The waveform on show (a signal's value).</summary>
-    [Parameter] public WaveformData? Waveform { get; set; }
+    // The sections shown with nothing selected (or with the selection out on a panel of its own).
+    private static readonly string[] OverviewIds = [WbPanelIds.Simulation, WbPanelIds.Stimuli, WbPanelIds.Steps];
 
-    /// <summary>
-    /// The simulation's settings (SimSettings with the editor's run-target data); the context is
-    /// true while they are being edited (the form) and false otherwise (the summary).
-    /// </summary>
-    [Parameter] public RenderFragment<bool>? Simulation { get; set; }
+    private IEnumerable<string> Overview => OverviewIds.Where(Home);
 
-    /// <summary>The stimuli editor (PortsPanel).</summary>
-    [Parameter] public RenderFragment? Stimuli { get; set; }
+    private bool Home(string section) => Sections.ContainsKey(section) && Wb.ShowsAtHome(section, UiState.View, arranged: true);
 
-    [Parameter] public EventCallback<int> OnGoToLine { get; set; }
-    [Parameter] public EventCallback<Problem> OnGoToProblem { get; set; }
-    [Parameter] public EventCallback OnShowInWaves { get; set; }
+    private RenderFragment? Section(string id) => Sections.GetValueOrDefault(id);
 
     protected override void OnInitialized()
     {
         UiState.Changed += OnChanged;
         Selection.Changed += OnChanged;
+        Wb.Changed += OnChanged;
         Traductor.StaticOnLangChanged += OnChanged;
     }
 
@@ -114,6 +67,7 @@
     {
         UiState.Changed -= OnChanged;
         Selection.Changed -= OnChanged;
+        Wb.Changed -= OnChanged;
         Traductor.StaticOnLangChanged -= OnChanged;
     }
 }

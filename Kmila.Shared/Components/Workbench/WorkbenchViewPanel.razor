@@ -14,10 +14,13 @@
             @foreach (var p in Wb.Registry.All.Where(p => p.In(View)))
             {
                 var panel = p;
-                <KSwitch Icon="panel.Icon" Label="@Traductor.T(panel.TitleKey)"
-                         Checked="WorkbenchOps.IsShown(Wb.Layout, View, panel.Id, Wb.Registry)"
-                         CheckedChanged="on => Wb.Apply(l => WorkbenchOps.SetShown(l, View, panel.Id, on, Wb.Registry))"
-                         TestId="@($"wb-show-{panel.Id}")" />
+                @* A section sits under its home (UI2-A5): hiding the home hides the sections it holds. *@
+                <div class="@(panel.IsSection ? "wb-view__sub" : null)">
+                    <KSwitch Icon="panel.Icon" Label="@Traductor.T(panel.TitleKey)"
+                             Checked="WorkbenchOps.IsShown(Wb.Layout, View, panel.Id, Wb.Registry)"
+                             CheckedChanged="on => Wb.Apply(l => WorkbenchOps.SetShown(l, View, panel.Id, on, Wb.Registry))"
+                             TestId="@($"wb-show-{panel.Id}")" />
+                </div>
             }
         </div>
         <p class="ed-hint">@Traductor.T("WB_VIEW_PANELS_HINT")</p>

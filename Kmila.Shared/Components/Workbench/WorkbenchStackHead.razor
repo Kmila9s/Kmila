@@ -71,11 +71,20 @@
                     @Traductor.T("WB_SPLIT_BOTTOM")
                 </KMenuItem>
             }
+            @if (Home is { } home)
+            {
+                <KMenuItem Icon="IconName.BoxArrowInLeft" TestId="@($"wb-home-{Box.Active}")" OnClick="SendHome">
+                    @Traductor.T("WB_SEND_HOME_FMT", Title(home))
+                </KMenuItem>
+            }
             @if (Box.Floating)
             {
-                <KMenuItem Icon="IconName.BoxArrowInDown" TestId="@($"wb-dock-{Box.Active}")" OnClick="Dock">
-                    @Traductor.T("WB_DOCK")
-                </KMenuItem>
+                @if (Home is null)
+                {
+                    <KMenuItem Icon="IconName.BoxArrowInDown" TestId="@($"wb-dock-{Box.Active}")" OnClick="Dock">
+                        @Traductor.T("WB_DOCK")
+                    </KMenuItem>
+                }
             }
             else
             {
@@ -141,6 +150,18 @@
         if (Maximized) Wb.SetMaximized(null);
         Wb.Apply(l => WorkbenchOps.Move(l, panel, drop, Wb.Registry));
         Wb.Reveal(panel);
+    }
+
+    // The open panel's home, when it is a section (UI2-A5).
+    private string? Home => Wb.Registry.Find(Box.Active)?.Home;
+
+    // A section goes back into its home panel.
+    private void SendHome()
+    {
+        var (panel, home) = (Box.Active, Home);
+        if (Maximized) Wb.SetMaximized(null);
+        Wb.Apply(l => WorkbenchOps.SendHome(l, panel, Wb.Registry));
+        if (home is not null) Wb.Reveal(home);
     }
 
     // A floating panel goes back to its own zone.

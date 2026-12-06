@@ -1,0 +1,21 @@
+@*
+    InspectorSection (UI2-A5): one section of the inspector, the same inside the inspector and on
+    a panel of its own: its heading row (WbSectionHead) and its content.
+*@
+
+<section class="ed-insp__sec" data-testid="@TestId">
+    <WbSectionHead Id="@Id" ChildContent="Actions" />
+    @ChildContent
+</section>
+
+@code {
+    /// <summary>The section's workbench id (<see cref="WbPanelIds"/>).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    /// <summary>The section's controls, at the end of its heading row.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public string? TestId { get; set; }
+}

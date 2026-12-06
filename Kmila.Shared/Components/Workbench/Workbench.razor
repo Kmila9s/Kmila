@@ -39,7 +39,7 @@
             <section @key="id" class="wb-panel @Panels[id].Class @(place?.Floating == true ? "wb-panel--float" : "")" data-panel="@id"
                      style="@(place is { } p ? p.Box.Body.Style : null)" hidden="@(place is null)"
                      role="region" aria-label="@Title(id)">
-                @Panels[id].Body
+                <CascadingValue Value="id" Name="@WbSectionGrip.PanelCascade" IsFixed="true">@Panels[id].Body</CascadingValue>
             </section>
         }
         @foreach (var stack in _frame.Stacks)
@@ -112,7 +112,10 @@
 
     private bool Wide => Mode.IsAdvanced && _wideScreen;
 
-    private IEnumerable<string> Ordered => Wb.Registry.All.Select(p => p.Id).Where(Panels.ContainsKey);
+    // A section at home is drawn by its home panel, not as a panel of its own (UI2-A5).
+    private IEnumerable<string> Ordered => Wb.Registry.All
+        .Where(p => Panels.ContainsKey(p.Id) && !WorkbenchOps.IsAtHome(Wb.Layout, p.Id, Wb.Registry))
+        .Select(p => p.Id);
 
     private WbStackBox? FirstBottom => _frame?.Stacks.FirstOrDefault(s => s.Zone == WbZone.Bottom);
 
@@ -306,10 +309,14 @@
     /// <summary>Where a panel's body goes now: the stack that shows it as its open tab, or none.</summary>
     private WbStackBox? Place(string id) => _frame?.Stacks.FirstOrDefault(s => s.Active == id && !s.Folded);
 
-    /// <summary>The panels of a zone in the narrow layout: their default zone, shown in this view, with content.</summary>
+    /// <summary>
+    /// The panels of a zone in the narrow layout: their default zone, with content, shown in this
+    /// view (Simple stays as it comes: it shows them all). Sections stay in their home.
+    /// </summary>
     private IReadOnlyList<WbShownPanel> Compact(WbZone zone) =>
         Wb.Registry.All
-            .Where(p => p.DefaultZone == zone && Panels.ContainsKey(p.Id) && WorkbenchOps.IsShown(Wb.Layout, View, p.Id, Wb.Registry))
+            .Where(p => p.DefaultZone == zone && !p.IsSection && Panels.ContainsKey(p.Id)
+                        && (!Mode.IsAdvanced || WorkbenchOps.IsShown(Wb.Layout, View, p.Id, Wb.Registry)))
             .Select(p => new WbShownPanel(p, Panels[p.Id]))
             .ToList();
 
@@ -327,7 +334,9 @@
         }
         foreach (var p in panels)
         {
-            <div @key="p.Panel.Id" class="wb-drawer-panel" hidden="@(p.Panel.Id != active)" data-panel="@p.Panel.Id">@p.Content.Body</div>
+            <div @key="p.Panel.Id" class="wb-drawer-panel" hidden="@(p.Panel.Id != active)" data-panel="@p.Panel.Id">
+                <CascadingValue Value="p.Panel.Id" Name="@WbSectionGrip.PanelCascade" IsFixed="true">@p.Content.Body</CascadingValue>
+            </div>
         }
     };
 
