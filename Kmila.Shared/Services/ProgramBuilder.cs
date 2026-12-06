@@ -86,6 +86,13 @@ public class ProgramBuilder : IDisposable
     /// </summary>
     public DesignResult? Design { get; private set; }
 
+    /// <summary>
+    /// The project <see cref="Design"/> belongs to (null before the first build). The builder is
+    /// shared by the whole app, so a page showing a project checks this before showing the design:
+    /// opening project B must not list the entities last built for project A.
+    /// </summary>
+    public int? DesignProjectId { get; private set; }
+
     /// <summary>The project's units and their instances, from the last build (null before one).</summary>
     public DesignHierarchy? Hierarchy { get; private set; }
     /// <summary>
@@ -266,6 +273,7 @@ public class ProgramBuilder : IDisposable
             // entities, package subtypes, declared names), then parse the file
             // being built.
             Hierarchy = null;
+            DesignProjectId = file.Project?.Id ?? file.ProjectId;
             Design = frontend.LoadDesign(new DesignRequest
             {
                 Files = sources.Contains(filePath) ? sources : sources.Append(filePath).ToList(),

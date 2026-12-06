@@ -38,7 +38,7 @@
                   OnShortcuts="() => _shortcutsOpen = true" />
 
     <div class="ed-main">
-        <DesignTree Designs="ScopedDesigns" Top="@Builder.Design?.Ir" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
+        <DesignTree Designs="ScopedDesigns" Top="@BuiltDesign?.Ir" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
                     Waveform="_waveformData" OnGoToLine="GoToLineAsync">
             <Files>
                 <FilesCard @ref="_filesCard"
@@ -161,7 +161,7 @@
 
         @if (Mode.IsAdvanced)
         {
-            <EditorInspector Design="@Builder.Design?.Ir" Waveform="_waveformData"
+            <EditorInspector Design="@BuiltDesign?.Ir" Waveform="_waveformData"
                              OnGoToLine="GoToLineAsync" OnGoToProblem="GoToProblemAsync" OnShowInWaves="ShowWaves">
                 <Simulation Context="editing">
                     <SimSettings Summary="@(!editing)"
@@ -222,7 +222,7 @@
         </Waves>
     </EditorTimeline>
 
-    <SignalCard @ref="_signalCard" Design="@Builder.Design?.Ir" Waveform="_waveformData"
+    <SignalCard @ref="_signalCard" Design="@BuiltDesign?.Ir" Waveform="_waveformData"
                 OnGoToLine="GoToLineAsync" OnShowInWaves="ShowWaves" />
 
     <KDrawer @bind-Open="_fpgaDrawerOpen" Side="end" Title="@Traductor.T("SETTINGS_SIM_FPGA_TITLE")" TestId="editor-fpga-drawer">
@@ -430,7 +430,7 @@
     private Interpreter.Ir.IrDesign? DesignOf(Interpreter.Services.Entity? entity) =>
         entity is null ? null
         : _unitOf.TryGetValue(entity, out var unit) ? unit.IrOf(entity)
-        : Builder.Design?.Unit?.IrOf(entity);
+        : BuiltDesign?.Unit?.IrOf(entity);
 
     private void RecomputeScopedEntities()
     {
@@ -457,8 +457,8 @@
             try
             {
                 var baseDir = _project?.BasePath;
-                var topName = Builder.Design?.Top?.Name ?? _schematicEntity?.Name;
-                if (Builder.Design is { } design && !string.IsNullOrEmpty(baseDir) && !string.IsNullOrEmpty(topName))
+                var topName = BuiltDesign?.Top?.Name ?? _schematicEntity?.Name;
+                if (BuiltDesign is { } design && !string.IsNullOrEmpty(baseDir) && !string.IsNullOrEmpty(topName))
                 {
                     var frontend = Kmila.Frontend.Frontends.For(design.Language);
                     var flat = frontend.ElaborateSource(design.Sources, topName!);
@@ -479,12 +479,12 @@
 
             // No components to inline (or elaboration unavailable) → behave like
             // MainFile so the scope is never empty.
-            if (merged.Count == 0 && Builder.Design != null)
-                merged.AddRange(Builder.Design.Entities);
+            if (merged.Count == 0 && BuiltDesign != null)
+                merged.AddRange(BuiltDesign.Entities);
         }
         else // MainFile (Libraries renders its own list, not entities)
         {
-            if (Builder.Design != null) merged.AddRange(Builder.Design.Entities);
+            if (BuiltDesign != null) merged.AddRange(BuiltDesign.Entities);
         }
 
         _scopedEntities = merged;
@@ -514,11 +514,19 @@
         RecomputeScopedEntities();
     }
 
+    /// <summary>
+    /// The last built design when it belongs to this project, else null. The builder is shared by
+    /// the whole app (another project or tab may have built since), so the tree, the inspector, the
+    /// signal card and the Circuit view never show another project's entities.
+    /// </summary>
+    private global::Kmila.Frontend.DesignResult? BuiltDesign =>
+        _project != null && Builder.DesignProjectId == _project.Id ? Builder.Design : null;
+
     /// <summary>The entities of the current scope: the built file's, or the merged ones of the wider scopes.</summary>
     private IReadOnlyList<Interpreter.Services.Entity> ScopeEntities =>
         _entityScope is EntityScope.AllProjectFiles or EntityScope.Flattened
             ? _scopedEntities
-            : (Builder.Design?.Entities.ToList() ?? []);
+            : (BuiltDesign?.Entities.ToList() ?? []);
 
     /// <summary>The designs the design tree lists (one per entity of the scope that has an IR).</summary>
     private IReadOnlyList<Interpreter.Ir.IrDesign> ScopedDesigns =>
@@ -1630,7 +1638,7 @@
     {
         try
         {
-            var diags = Builder.Design?.Diagnostics ?? new List<global::Parser.Models.Diagnostic>();
+            var diags = BuiltDesign?.Diagnostics ?? new List<global::Parser.Models.Diagnostic>();
             var markers = diags.Select(d => new
             {
                 severity = d.Severity switch
@@ -2409,7 +2417,7 @@ end architecture behavioral;",
     public async Task OnCodeWord(string? word, int line, double x, double y)
     {
         var name = string.IsNullOrEmpty(word) ? null
-            : Builder.Design?.Ir?.Objects.FirstOrDefault(s => string.Equals(s.Name, word, StringComparison.OrdinalIgnoreCase))?.Name;
+            : BuiltDesign?.Ir?.Objects.FirstOrDefault(s => string.Equals(s.Name, word, StringComparison.OrdinalIgnoreCase))?.Name;
         if (name is null)
         {
             if (Selection.SignalName is not null) Selection.Clear();
