@@ -61,31 +61,18 @@
 .kmila-btn:disabled:hover,
 .kmila-btn[aria-disabled="true"]:hover { background-color: var(--kmila-btn-fill); }
 
-/* Loading: a small spinner before the label (the only animated state). */
-.kmila-btn.is-loading { cursor: progress; }
-.kmila-btn.is-loading::before {
-    content: "";
-    inline-size: 0.85em;
-    block-size: 0.85em;
-    border: 0.125em solid currentColor;
-    border-inline-end-color: transparent;
-    border-radius: 50%;
-    animation: kmila-btn-spin 0.8s linear infinite;
-}
 @keyframes kmila-btn-spin { to { transform: rotate(1turn); } }
 
 /* --- Variants ------------------------------------------------------------ */
 
 /* The strong action of a screen (Simular, Crear proyecto, Guardar). */
-.kmila-btn--accent,
-.kmila-btn--featured {
+.kmila-btn--accent {
     --kmila-btn-color: var(--kmila-accent);
     --kmila-btn-fill: var(--kmila-accent);
     --kmila-btn-text: var(--accent-ink);
     font-weight: var(--fw-semibold);
 }
-.kmila-btn--accent:hover,
-.kmila-btn--featured:hover {
+.kmila-btn--accent:hover {
     background-color: var(--kmila-accent-hover);
     border-color: var(--kmila-accent-hover);
     color: var(--accent-ink);
@@ -97,8 +84,7 @@
 
 /* Ghost: no border at rest; with --accent it reads as a text link. */
 .kmila-btn--ghost { --kmila-btn-color: transparent; --kmila-btn-fill: transparent; }
-.kmila-btn--ghost.kmila-btn--accent,
-.kmila-btn--ghost.kmila-btn--featured {
+.kmila-btn--ghost.kmila-btn--accent {
     --kmila-btn-text: var(--accent-text);
     --kmila-btn-fill: transparent;
     --kmila-btn-color: transparent;
@@ -109,7 +95,7 @@
 /* --- Sizes --------------------------------------------------------------- */
 
 .kmila-btn--sm { min-block-size: 1.625rem; padding: 0 0.5rem; font-size: var(--fs-ui-xs); }
-.kmila-btn--md { min-block-size: var(--ctl-h); padding: 0 0.75rem; font-size: var(--fs-ui); }
+
 .kmila-btn--lg { min-block-size: 2.5rem; padding: 0 1.125rem; font-size: var(--fs-ui-md); }
 
 /* ---------------------------------------------------------------------------
@@ -162,15 +148,13 @@
 
 .kmila-btn-icon--primary { --kmila-icon-bg: var(--raised); }
 .kmila-btn-icon--accent { --kmila-icon-color: var(--accent-text); }
-.kmila-btn-icon--success { --kmila-icon-color: var(--ok); }
+
 .kmila-btn-icon--danger { --kmila-icon-color: var(--err); --kmila-icon-bg-hover: var(--err-bg); --kmila-icon-color-hover: var(--err); }
 .kmila-btn-icon--ghost { --kmila-icon-bg: transparent; }
 
 /* --- Sizes --------------------------------------------------------------- */
 
 .kmila-btn-icon--sm { inline-size: 1.75rem; block-size: 1.75rem; font-size: var(--fs-ui); }
-.kmila-btn-icon--md { inline-size: var(--ctl-h); block-size: var(--ctl-h); font-size: var(--fs-ui-md); }
-.kmila-btn-icon--lg { inline-size: 2.5rem; block-size: 2.5rem; font-size: var(--fs-ui-lg); }
 
 /* ---------------------------------------------------------------------------
    .kmila-btn-tab (tabs · segmented rows)
@@ -226,43 +210,13 @@
     cursor: not-allowed;
 }
 
-.kmila-btn-tab--primary { --kmila-tab-color: var(--text-2); }
 .kmila-btn-tab--accent  { --kmila-tab-color: var(--kmila-accent); }
-.kmila-btn-tab--success { --kmila-tab-color: var(--ok); }
-.kmila-btn-tab--danger  { --kmila-tab-color: var(--err); }
-
-/* Optional count badge slot */
-.kmila-btn-tab__count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 1.25rem;
-    padding: 0 0.3125rem;
-    background-color: var(--raised);
-    color: var(--text-2);
-    font-family: var(--font-mono);
-    font-size: var(--fs-ui-2xs);
-    font-weight: var(--fw-semibold);
-    border-radius: var(--radius-s);
-}
-.kmila-btn-tab.is-active .kmila-btn-tab__count,
-.kmila-btn-tab[aria-current="page"] .kmila-btn-tab__count,
-.kmila-btn-tab[aria-selected="true"] .kmila-btn-tab__count {
-    background-color: color-mix(in oklch, var(--kmila-tab-color) 18%, transparent);
-    color: var(--text);
-}
-
-.kmila-btn-tab--sm { padding: 0 0.5rem; font-size: var(--fs-ui-xs); }
-.kmila-btn-tab--sm::after { inset-inline: 0.5rem; }
-.kmila-btn-tab--md { padding: 0 0.75rem; font-size: var(--fs-ui); }
-.kmila-btn-tab--lg { padding: 0 1rem; font-size: var(--fs-ui-md); }
-.kmila-btn-tab--lg::after { inset-inline: 1rem; }
 
 /* Touch: every button reaches the 44 px target with a coarse pointer (rule 27). */
 @media (pointer: coarse) {
-    .kmila-btn, .kmila-btn--sm, .kmila-btn--md, .kmila-btn--lg,
+    .kmila-btn, .kmila-btn--sm, .kmila-btn--lg,
     .kmila-btn-tab { min-block-size: var(--tap); }
-    .kmila-btn-icon, .kmila-btn-icon--sm, .kmila-btn-icon--md, .kmila-btn-icon--lg {
+    .kmila-btn-icon, .kmila-btn-icon--sm {
         inline-size: var(--tap); block-size: var(--tap);
     }
 }
