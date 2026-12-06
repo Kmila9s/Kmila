@@ -61,6 +61,7 @@ public sealed class ProjectTemplateService
     private readonly SimulationParameters _sim;
     private readonly UserAssetStore _userAssets;
     private readonly ILogger _logger;
+    private readonly Traductor? _t;
 
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private IReadOnlyList<ProjectTemplate>? _cached;
@@ -74,6 +75,8 @@ public sealed class ProjectTemplateService
     /// <param name="sim">Simulation parameters.</param>
     /// <param name="userAssets">Store for user-registered library assets.</param>
     /// <param name="logger">Optional logger; a null logger is used when omitted.</param>
+    /// <param name="translator">The words of a failed creation; without it (a test that only lists
+    /// and renders templates) a failure names its dictionary key.</param>
     public ProjectTemplateService(
         Func<string, Task<Stream>> openFileAsync,
         Projects projects,
@@ -82,7 +85,8 @@ public sealed class ProjectTemplateService
         SelectedFPGA selectedFpga,
         SimulationParameters sim,
         UserAssetStore userAssets,
-        ILogger<ProjectTemplateService>? logger = null)
+        ILogger<ProjectTemplateService>? logger = null,
+        Traductor? translator = null)
     {
         _open = openFileAsync;
         _projects = projects;
@@ -92,7 +96,10 @@ public sealed class ProjectTemplateService
         _sim = sim;
         _userAssets = userAssets;
         _logger = (ILogger?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        _t = translator;
     }
+
+    private string T(string key, params object[] args) => _t is null ? key : _t.T(key, args);
 
     /// <summary>
     /// Returns the gallery in manifest-declared order. First call loads + caches;
@@ -176,9 +183,9 @@ public sealed class ProjectTemplateService
     /// <see cref="ProjectTemplate.AutoImportAsLibrary"/> is true and this is
     /// also true, the variant's library files are concatenated and registered
     /// with <see cref="UserAssetStore"/> so other projects can `use` them.</param>
-    /// <returns>The created <see cref="Project"/>, or null on failure (look at
-    /// <see cref="Projects.LastError"/> for the reason).</returns>
-    public async Task<Project?> CreateProjectAsync(
+    /// <returns>The created project, the files that could not be written and a library that could not
+    /// be registered, or why there is no project (rule 25).</returns>
+    public async Task<ProjectCreation> CreateProjectAsync(
         ProjectTemplate template,
         string projectName,
         string? description,
@@ -189,7 +196,7 @@ public sealed class ProjectTemplateService
         if (string.IsNullOrWhiteSpace(projectName))
         {
             _logger.LogWarning("[ProjectTemplate] CreateProjectAsync: empty projectName");
-            return null;
+            return ProjectCreation.Failed(T("PROJECT_DETAILS_NAME_REQUIRED"));
         }
 
         var picked = language is null ? template.Variants.Preferred
@@ -198,7 +205,7 @@ public sealed class ProjectTemplateService
         {
             _logger.LogWarning("[ProjectTemplate] Template '{Id}' has no {Lang} variant",
                 template.Id, language?.DisplayName ?? "supported");
-            return null;
+            return ProjectCreation.Failed(T("TEMPLATE_NO_VARIANT_FMT", T(template.NameKey), language?.DisplayName ?? "HDL"));
         }
         var (hdl, variant) = choice;
 
@@ -218,10 +225,11 @@ public sealed class ProjectTemplateService
         if (!await _projects.CreateAsync(project))
         {
             _logger.LogWarning("[ProjectTemplate] Projects.CreateAsync failed: {Err}", _projects.LastError);
-            return null;
+            return ProjectCreation.Failed(T("PROJECTS_SAMPLE_NOT_CREATED_FMT", project.Name, _projects.LastError));
         }
 
         var writtenContents = new Dictionary<string, string>();
+        var skipped = new List<string>();
         foreach (var (rel, content) in await RenderFilesAsync(template, variant, project.Name, languageCode))
         {
             // Split path into directory + filename.
@@ -240,6 +248,7 @@ public sealed class ProjectTemplateService
             {
                 _logger.LogWarning("[ProjectTemplate] Failed to write {Rel}: {Err}",
                     rel, _projectFiles.LastError);
+                skipped.Add($"{rel}: {_projectFiles.LastError}");
             }
             else
             {
@@ -287,12 +296,12 @@ public sealed class ProjectTemplateService
         // UserAssetStore. ImportAsync fires OnChange → SyncResolver,
         // so the new library is visible to LibraryCompiler on the next build
         // without an app restart.
-        if (variant.IsLibrary && registerAsLibrary)
-        {
-            await RegisterAsLibraryAsync(hdl, variant, writtenContents, ident);
-        }
+        // The person asked for it: a library that could not be registered is said, apart from the files.
+        var libraryNotRegistered = variant.IsLibrary && registerAsLibrary
+            ? await RegisterAsLibraryAsync(hdl, variant, writtenContents, ident)
+            : null;
 
-        return project;
+        return new ProjectCreation(project, null, skipped, libraryNotRegistered);
     }
 
     private async Task<string?> ReadTemplateFileWithFallbackAsync(
@@ -328,7 +337,11 @@ public sealed class ProjectTemplateService
         }
     }
 
-    private async Task RegisterAsLibraryAsync(
+    /// <summary>
+    /// Registers the variant's library files as one user library; null when it was registered, else
+    /// why not, in the person's words (the project's files were written either way).
+    /// </summary>
+    private async Task<string?> RegisterAsLibraryAsync(
         HdlLanguage language,
         ProjectTemplateVariant variant,
         IReadOnlyDictionary<string, string> writtenContents,
@@ -345,7 +358,7 @@ public sealed class ProjectTemplateService
         if (parts.Count == 0)
         {
             _logger.LogWarning("[ProjectTemplate] Library auto-import: no library files written — skipping");
-            return;
+            return T("TEMPLATE_LIBRARY_NOT_WRITTEN");
         }
         var combined = string.Join(Environment.NewLine + Environment.NewLine, parts);
 
@@ -363,15 +376,16 @@ public sealed class ProjectTemplateService
             {
                 _logger.LogWarning("[ProjectTemplate] UserAssetStore rejected library {Name}: {Failure} {Detail}",
                     importFileName, result.Failure, result.Detail);
+                return T("TEMPLATE_LIBRARY_NOT_REGISTERED_FMT", importFileName,
+                    _t is null ? $"{result.Failure} {result.Detail}" : result.Describe(_t));
             }
-            else
-            {
-                _logger.LogInformation("[ProjectTemplate] Registered library {Path}", result.SavedPath);
-            }
+            _logger.LogInformation("[ProjectTemplate] Registered library {Path}", result.SavedPath);
+            return null;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "[ProjectTemplate] Library auto-import failed");
+            _logger.LogError(ex, "[ProjectTemplate] Library auto-import of {Name} failed", importFileName);
+            return T("TEMPLATE_LIBRARY_NOT_REGISTERED_FMT", importFileName, ex.Message);
         }
     }
 
@@ -409,7 +423,11 @@ public sealed class ProjectTemplateService
         return s;
     }
 
-    private static string SanitizeFolder(string raw)
+    /// <summary>
+    /// The folder a project named <paramref name="raw"/> is stored in (no spaces, no separators):
+    /// the one rule for a template's project, an example's and the preview «Nuevo proyecto» shows.
+    /// </summary>
+    public static string SanitizeFolder(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
         var s = raw.Trim()

@@ -245,7 +245,8 @@ public static class MauiProgram
                 provider.GetRequiredService<SelectedFPGA>(),
                 provider.GetRequiredService<SimulationParameters>(),
                 provider.GetRequiredService<UserAssetStore>(),
-                provider.GetRequiredService<ILoggerFactory>().CreateLogger<ProjectTemplateService>()));
+                provider.GetRequiredService<ILoggerFactory>().CreateLogger<ProjectTemplateService>(),
+                provider.GetRequiredService<Traductor>()));
 
         // Practice persistence — scoped so it shares the circuit's DbContext.
         // Stores every Submit click + the aggregate progress row.

@@ -307,7 +307,8 @@ public sealed class Program
                 provider.GetRequiredService<SelectedFPGA>(),
                 provider.GetRequiredService<SimulationParameters>(),
                 provider.GetRequiredService<UserAssetStore>(),
-                logger);
+                logger,
+                provider.GetRequiredService<Traductor>());
         });
 
         // Practice persistence — scoped so each circuit shares its

@@ -774,8 +774,8 @@
     // press; `false` lets MainActivity finish the activity (exit app).
     //
     // Priority order for "close the topmost open thing":
-    //   1. Any visible modal (BlazorBootstrap `.modal.show` OR the custom
-    //      `.kmila-template-modal`); the UI1 layers (KDrawer, KMenu…) follow in 1.2:
+    //   1. Any visible BlazorBootstrap modal (`.modal.show`); the UI1 layers (KDrawer, KMenu…)
+    //      follow in 1.2:
     //      click its close/done button if we can find one; else dispatch
     //      Escape at the modal so any component listening closes.
     //   2. Any `<details open>` popover in the top bar / profile menu.
@@ -800,13 +800,9 @@
     function _kmilaVisibleModal() {
         // BB Modal wraps content in `.modal.show` (or `.modal.fade.show`).
         var bb = document.querySelector(".modal.show, .modal.fade.show");
-        if (_kmilaModalTakesSpace(bb)) return bb;
-        // The template picker mounts its .modal element only while open, so a visible
-        // one qualifies. «Open an example» is a KDrawer since UI1-F: it stays mounted
-        // while closed, so it is closed through the layer stack (1.2), never here.
-        var custom = document.querySelector(".kmila-template-modal");
-        if (_kmilaModalTakesSpace(custom)) return custom;
-        return null;
+        // «Open an example» (UI1-F) and «New project» (UI1-H) are KDrawers: they stay mounted
+        // while closed, so they are closed through the layer stack (1.2), never here.
+        return _kmilaModalTakesSpace(bb) ? bb : null;
     }
 
     function _kmilaCloseModal(modal) {

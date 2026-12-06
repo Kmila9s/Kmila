@@ -5,15 +5,6 @@ using Kmila.Shared.Repositories;
 namespace Kmila.Shared.Services.Examples;
 
 /// <summary>
-/// What became of «open an example»: the new project, the files that could not be written (each
-/// with its reason) or, when there is no project, why.
-/// </summary>
-/// <param name="Project">The new project; null when it could not be created.</param>
-/// <param name="Error">Why there is no project, in the person's words; null when there is one.</param>
-/// <param name="SkippedFiles">«file: reason» for every file of the example that was not written.</param>
-public sealed record ExampleCreation(Project? Project, string? Error, IReadOnlyList<string> SkippedFiles);
-
-/// <summary>
 /// Creates a project from a built-in example (UI1-F): its files, its pre-wired Visual canvas and
 /// what it opens with (the Demo board's port moments, or the example's testbench). Inicio and
 /// Proyectos both open examples through this one place; the page only shows the outcome.
@@ -25,10 +16,10 @@ public sealed class ExampleProjectFactory(Projects projects, ProjectFiles files,
     /// Creates <paramref name="example"/> as a new project under the app's data folder. A name already
     /// taken gets « (2)», « (3)»…, so opening the same example twice gives two projects.
     /// </summary>
-    public async Task<ExampleCreation> CreateAsync(ExampleDef example)
+    public async Task<ProjectCreation> CreateAsync(ExampleDef example)
     {
         var name = await FindAvailableNameAsync(t.T(example.NameKey));
-        var folder = name.Replace(" ", "").Replace("·", "").Replace("/", "_").Replace("-", "_");
+        var folder = ProjectTemplateService.SanitizeFolder(name);
         var project = new Project
         {
             Name = name,
@@ -36,7 +27,7 @@ public sealed class ExampleProjectFactory(Projects projects, ProjectFiles files,
             BasePath = Path.Combine(AppDataRoot.Resolve(), "Projects", folder),
         };
         if (!await projects.CreateAsync(project))
-            return new ExampleCreation(null, t.T("PROJECTS_SAMPLE_NOT_CREATED_FMT", name, projects.LastError), Array.Empty<string>());
+            return ProjectCreation.Failed(t.T("PROJECTS_SAMPLE_NOT_CREATED_FMT", name, projects.LastError));
 
         var skipped = new List<string>();
         async Task WriteAsync(string fileName, string content)
@@ -64,7 +55,7 @@ public sealed class ExampleProjectFactory(Projects projects, ProjectFiles files,
             // Settings reads and writes log their own failure and never throw (ApplicationDbContext).
             await db.SetProjectTestbenchAsync(project.Id, example.TestbenchFile);
         }
-        return new ExampleCreation(project, null, skipped);
+        return new ProjectCreation(project, null, skipped);
     }
 
     /// <summary>

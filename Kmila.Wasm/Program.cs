@@ -159,7 +159,8 @@ public static class Program
                 sp.GetRequiredService<SelectedFPGA>(),
                 sp.GetRequiredService<SimulationParameters>(),
                 sp.GetRequiredService<UserAssetStore>(),
-                sp.GetRequiredService<ILoggerFactory>().CreateLogger<ProjectTemplateService>()));
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger<ProjectTemplateService>(),
+                sp.GetRequiredService<Traductor>()));
 
         builder.Services.AddScoped<Kmila.Shared.Services.Practice.PracticeAttemptStore>();
         builder.Services.AddScoped<Kmila.Shared.Services.Practice.PracticeSessionExportService>();

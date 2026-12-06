@@ -32,7 +32,7 @@
                 <Icon Name="IconName.Grid" />
                 <span>@Traductor.T("HOME_OPEN_EXAMPLE")</span>
             </button>
-            <button type="button" class="kmila-btn kmila-btn--accent prj-bar__btn prj-bar__btn--cta projects-cta" @onclick="CreateProjectAsync"
+            <button type="button" class="kmila-btn kmila-btn--accent prj-bar__btn prj-bar__btn--cta projects-cta" @onclick="OpenNewProject"
                     data-testid="projects-new">
                 <Icon Name="IconName.PlusLg" />
                 <span>@Traductor.T("PROJECTS_NEW")</span>
@@ -55,7 +55,7 @@
             <KEmptyState Icon="IconName.Folder2" Title="@Traductor.T("PROJECTS_EMPTY_TITLE")" TestId="projects-empty">
                 <ChildContent>@Traductor.T("PROJECTS_EMPTY_BODY")</ChildContent>
                 <Actions>
-                    <button type="button" class="kmila-btn kmila-btn--accent" @onclick="CreateProjectAsync">
+                    <button type="button" class="kmila-btn kmila-btn--accent" @onclick="OpenNewProject">
                         <Icon Name="IconName.PlusLg" /> <span>@Traductor.T("PROJECTS_CREATE_NEW")</span>
                     </button>
                     <button type="button" class="kmila-btn kmila-btn--ghost" @onclick="() => _examplesOpen = true">
@@ -107,7 +107,7 @@
                         var isPaused = isRunning && (isVisualMode ? (visualCoord?.IsPaused ?? false) : Sim.State == SimState.Paused);
                         var pct = (int)Math.Round(Sim.Progress);
                         <li>
-                            <article class="prj-row project-card @(isRunning ? "project-card--running is-running" : "")" data-testid="project-row-@project.Id">
+                            <div class="prj-row project-card @(isRunning ? "project-card--running is-running" : "")" data-testid="project-row-@project.Id">
                                 <a href="@($"/editor/{project.Id}")" class="prj-row__link project-card__link">
                                     <span class="prj-row__icon" aria-hidden="true"><Icon Name="IconName.FileEarmarkCode" /></span>
                                     <span class="prj-row__main">
@@ -175,7 +175,7 @@
                                         <span style="inline-size: @pct%;"></span>
                                     </span>
                                 }
-                            </article>
+                            </div>
                         </li>
                     }
                 </ul>
@@ -203,18 +203,21 @@
     }
 </KDrawer>
 
-<Modal Size="ModalSize.Large" IsScrollable=true @ref="_newProjectModal" />
+<KDrawer @bind-Open="_newOpen" Side="end" Title="@Traductor.T("PROJECTS_NEW")" Class="exg-drawer" TestId="projects-new-drawer">
+    @* A new key per opening: every «Nuevo proyecto» starts blank. *@
+    <NewProjectGallery @key="_newKey" OnProjectCreated="OnTemplateProjectCreated" />
+</KDrawer>
 <ConfirmDialog @ref="_removeProjectDialog" />
 
 @code {
     [Parameter] public string? Option { get; set; }
 
-    private Modal _newProjectModal = new();
     private ConfirmDialog _removeProjectDialog = new();
     private List<Project> _projects = new();
     private string _filter = string.Empty;
     private bool _loading = true;
-    private bool _examplesOpen, _importOpen, _detailsOpen;
+    private bool _examplesOpen, _importOpen, _detailsOpen, _newOpen;
+    private int _newKey;
     private Project? _detailsProject;
     private int _detailsFileCount;
 
@@ -331,10 +334,14 @@
         Sim.EndRun();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override void OnAfterRender(bool firstRender)
     {
+        // /projects/create (Inicio's «Nuevo proyecto») opens the form at once.
         if (firstRender && string.Equals(Option, "create", StringComparison.OrdinalIgnoreCase))
-            await CreateProjectAsync();
+        {
+            OpenNewProject();
+            StateHasChanged();
+        }
     }
 
     private async Task OpenDetailsAsync(Project project)
@@ -391,29 +398,17 @@
         StateHasChanged();
     }
 
-    private async Task CreateProjectAsync()
+    /// <summary>«Nuevo proyecto»: the template gallery in its drawer, blank each time.</summary>
+    private void OpenNewProject()
     {
-        // v1 templates flow: the gallery modal owns project-creation now.
-        // The legacy ProjectDetailsModal still exists for the "Edit project"
-        // path, but the primary create-flow goes through TemplateGalleryModal
-        // so users land on a multi-file scaffold instead of a single empty
-        // main.vhd. The gallery's first card ("Empty scaffold") is the
-        // closest analog to the old behaviour.
-        var parameters = new Dictionary<string, object>
-        {
-            { "OnProjectCreated", EventCallback.Factory.Create<Project>(this, OnTemplateProjectCreatedAsync) }
-        };
-        await _newProjectModal.ShowAsync<TemplateGalleryModal>(Traductor.T("TEMPLATE_GALLERY_TITLE"), parameters: parameters);
+        _newKey++;
+        _newOpen = true;
     }
 
-    /// <summary>
-    /// Invoked by TemplateGalleryModal after a successful create. Refreshes
-    /// the projects grid, hides the modal, and navigates to the new project's
-    /// editor so the user sees the freshly-scaffolded files immediately.
-    /// </summary>
-    private async Task OnTemplateProjectCreatedAsync(Project project)
+    /// <summary>The project was created (its toast already said so): close the drawer and open it.</summary>
+    private void OnTemplateProjectCreated(Project project)
     {
-        await _newProjectModal.HideAsync();
+        _newOpen = false;
         NavigationManager.NavigateTo($"/editor/{project.Id}");
     }
 }
