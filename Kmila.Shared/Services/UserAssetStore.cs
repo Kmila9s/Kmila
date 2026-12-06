@@ -565,7 +565,17 @@ public class UserAssetStore : IDisposable
   ""package_options"": [
     ""Package-A"",
     ""Package-B""
-  ]
+  ],
+  ""fabric"": {
+    ""lut_inputs"":          4,
+    ""carry_chain"":         true,
+    ""ff_clock_enable"":     true,
+    ""ff_reset"":            true,
+    ""bram_bits"":           9216,
+    ""min_bram_bits"":       1024,
+    ""bram_sync_read_only"": true,
+    ""dsp_width"":           18
+  }
 }
 ";
 

@@ -76,6 +76,13 @@ public interface IHdlFrontend
     IrValue ParseValue(IrSignal signal, IrPath? part, string text);
 
     /// <summary>
+    /// The port of <paramref name="design"/> that <paramref name="path"/> names, written in this language (a
+    /// port name, optionally followed by index, slice or field selectors), and the part it selects; null when
+    /// no port has that name or the selectors do not apply (v3.2.6 A: the syntax lives in the front-end).
+    /// </summary>
+    IrPortRef? ResolvePort(IrDesign design, string path);
+
+    /// <summary>
     /// Flattens the hierarchy rooted at unit <paramref name="entry"/> of the design
     /// in <paramref name="files"/> (analysis order) into one source text, or null
     /// when the top's own file can be parsed as is (or the language has no elaborator).

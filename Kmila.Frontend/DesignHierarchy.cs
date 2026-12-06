@@ -30,31 +30,56 @@ public sealed class DesignHierarchy
     private HashSet<string>? _instantiated;
     private readonly List<Diagnostic> _diagnostics = [];
 
-    private DesignHierarchy() { }
+    private readonly Interpreter.Synthesis.FabricProfile? _fabric;
 
-    /// <summary>Parses every HDL source of <paramref name="files"/> (each once) into one hierarchy.</summary>
-    public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default)
+    private DesignHierarchy(Interpreter.Synthesis.FabricProfile? fabric) => _fabric = fabric;
+
+    /// <summary>
+    /// Parses every HDL source of <paramref name="files"/> (each once) into one hierarchy; resources are
+    /// estimated on <paramref name="fabric"/> (the device's; the generic fabric when null).
+    /// </summary>
+    public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null)
     {
-        var hierarchy = new DesignHierarchy();
+        var hierarchy = new DesignHierarchy(fabric);
+        hierarchy.AddFiles(files, cancellationToken);
+        return hierarchy;
+    }
+
+    /// <summary>
+    /// The hierarchy of a loaded design: its parsed unit first (its units win), then the units of the design's other
+    /// sources (a child in another file, <c>entity work.full_adder</c>), estimated on <paramref name="fabric"/>.
+    /// </summary>
+    public static DesignHierarchy Of(DesignResult design, Interpreter.Synthesis.FabricProfile? fabric = null)
+    {
+        var hierarchy = Of(Frontends.For(design.Language), design.Unit
+            ?? throw new ArgumentException($"the design of {design.SourcePath ?? "no source"} did not parse: it has no hierarchy", nameof(design)), fabric);
+        hierarchy.AddFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal)), default);
+        return hierarchy;
+    }
+
+    private void AddFiles(IEnumerable<string> files, CancellationToken cancellationToken)
+    {
         foreach (var file in files.Where(f => !string.IsNullOrWhiteSpace(f) && HdlLanguages.IsHdlSource(f)).Distinct())
         {
             var frontend = Frontends.ForPath(file);
             var unit = frontend.ParseFile(file, cancellationToken);
             if (unit.Error is { } error)
             {
-                hierarchy._diagnostics.Add(Warning(file, error is Parser.Models.ParserException p ? p.Line : 0,
+                _diagnostics.Add(Warning(file, error is Parser.Models.ParserException p ? p.Line : 0,
                     $"\"{Path.GetFileName(file)}\" does not analyse ({error.Message}): an instance of its units counts as an interface only (no resources)"));
                 continue;
             }
-            hierarchy.Add(frontend, unit);
+            Add(frontend, unit);
         }
-        return hierarchy;
     }
 
-    /// <summary>The hierarchy of the units of one parsed text (<paramref name="frontend"/> produced it).</summary>
-    public static DesignHierarchy Of(IHdlFrontend frontend, ParsedUnit unit)
+    /// <summary>
+    /// The hierarchy of the units of one parsed text (<paramref name="frontend"/> produced it); resources are
+    /// estimated on <paramref name="fabric"/> (the device's; the generic fabric when null).
+    /// </summary>
+    public static DesignHierarchy Of(IHdlFrontend frontend, ParsedUnit unit, Interpreter.Synthesis.FabricProfile? fabric = null)
     {
-        var hierarchy = new DesignHierarchy();
+        var hierarchy = new DesignHierarchy(fabric);
         hierarchy.Add(frontend, unit);
         return hierarchy;
     }
@@ -146,7 +171,7 @@ public sealed class DesignHierarchy
     public ResourceUsage SelfOf(IrDesign design)
     {
         if (!_self.TryGetValue(design, out var usage))
-            _self[design] = usage = ResourceEstimator.Estimate(NetlistOf(design), design);
+            _self[design] = usage = ResourceEstimator.Estimate(NetlistOf(design), design, _fabric);
         return usage;
     }
 
