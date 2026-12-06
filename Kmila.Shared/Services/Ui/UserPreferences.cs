@@ -18,6 +18,9 @@ public sealed record PrefKey(string Name)
     /// <summary>The lessons' reading mode: <c>on</c> or <c>off</c> (read before first paint by kmila-shared-head.js; <see cref="ReadingModeState"/>).</summary>
     public static readonly PrefKey Reading = new("kmila-reading");
 
+    /// <summary>The Visual palette's open families, comma-separated (<see cref="VisualRun.WidgetGroup"/> names).</summary>
+    public static readonly PrefKey VisualPaletteGroups = new("kmila-visual-palette-groups");
+
     /// <summary>Whether the editor's timeline is folded.</summary>
     public static readonly PrefKey TimelineFolded = new("kmila-tl-folded");
 
