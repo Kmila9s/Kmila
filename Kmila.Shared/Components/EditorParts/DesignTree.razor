@@ -187,7 +187,7 @@
         if (Top is not { HasBody: true } top) return;
         try
         {
-            _usage = EntityResourceUsage.Estimate(top, Builder.Hierarchy).Usage;
+            _usage = Estimate(top, Builder.Hierarchy);
         }
         catch (Exception ex)
         {
@@ -196,6 +196,15 @@
             _usageProblem = $"{top.Name}: {ex.Message}";
         }
     }
+
+    /// <summary>
+    /// The estimated resources of <paramref name="design"/>: with its port-mapped sub-components when
+    /// the build resolved the hierarchy, otherwise of the design alone. Throws what synthesis throws.
+    /// </summary>
+    private static Interpreter.Synthesis.ResourceUsage Estimate(Interpreter.Ir.IrDesign design, Kmila.Frontend.DesignHierarchy? hierarchy) =>
+        hierarchy is not null
+            ? hierarchy.HierarchicalOf(design)
+            : Interpreter.Synthesis.ResourceEstimator.Estimate(Interpreter.Synthesis.Synthesizer.Synthesize(design), design);
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
 
