@@ -1,0 +1,322 @@
+/* ==========================================================================
+   Ajustes and the pages that hang from it (UI1-H): Ajustes and Privacidad (the
+   settings cards) and Registros. B tokens; rule 29: no px; rule 27: 390 / 768 /
+   1024 / 1440 and landscape. Fuentes uses Learn's frame (learn.css) and its list
+   (SourcesList.razor.css).
+   ========================================================================== */
+
+/* ---------- Ajustes and Privacidad: cards packed in columns ---------- */
+.settings-page { color: var(--text); }
+.settings-page__intro {
+    margin: 0 0 var(--gap-loose);
+    max-inline-size: var(--read-w);
+    color: var(--text-2);
+    font-size: var(--fs-ui-md);
+    line-height: 1.55;
+}
+.settings-page__grid {
+    /* Columns pack the cards by their own height (a grid either stretched the light ones or left
+       ragged gaps); no column is narrower than 30rem, so a phone gets one. */
+    columns: 30rem;
+    column-gap: var(--gap-loose);
+}
+
+.settings-card {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    margin-block-end: var(--gap-loose);
+    break-inside: avoid;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pop);
+    /* Each row decides from its own card's width whether label and control stack. */
+    container-type: inline-size;
+    scroll-margin-block-start: calc(var(--bar-h) + 1rem);
+}
+.settings-card.is-revealed { border-color: var(--focus); box-shadow: 0 0 0 0.125rem color-mix(in oklab, var(--focus) 35%, transparent); }
+.settings-card:focus { outline: none; }
+
+.settings-card__head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-2); }
+.settings-card__head-text { flex: 1 1 auto; min-inline-size: 0; }
+.settings-card__head h2 { margin: 0 0 0.125rem; color: var(--text); font-size: var(--fs-ui-md); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.settings-card__sub { margin: 0; max-inline-size: 60ch; color: var(--text-3); font-size: var(--fs-ui-xs); line-height: 1.45; }
+.settings-card__icon {
+    --c: var(--accent-text);
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border-radius: var(--radius);
+    background: color-mix(in oklab, var(--c) 14%, transparent);
+    color: var(--c);
+    font-size: 1rem;
+}
+.settings-card__icon--success { --c: var(--ok); }
+.settings-card__icon--info { --c: var(--tk-type); }
+.settings-card__icon--warning { --c: var(--warn); }
+
+.settings-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-4) var(--sp-4);
+    color: var(--text-2);
+    font-size: var(--fs-ui);
+}
+.settings-card__body > p { margin: 0; line-height: 1.5; }
+.settings-card__body:has(> .settings-card__placeholder:only-child) { flex: 1 1 auto; justify-content: center; }
+
+/* The one actions strip of a card (packages, FPGA, languages, feedback…). */
+.settings-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
+.settings-card__actions > * { min-inline-size: 0; max-inline-size: 100%; }
+
+.settings-card__hint { display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; max-inline-size: 60ch; color: var(--text-3); font-size: var(--fs-ui-xs); line-height: 1.45; }
+.settings-card__hint > .bi { flex: none; margin-block-start: 0.15em; }
+.settings-card__hint--warn { max-inline-size: none; padding: var(--sp-2) var(--sp-3); background: var(--warn-bg); border-radius: var(--radius); color: var(--text); }
+.settings-card__hint--warn > .bi { color: var(--warn); }
+.settings-card__placeholder {
+    margin: 0;
+    padding: var(--sp-3);
+    background: var(--canvas);
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius);
+    color: var(--text-3);
+    font-size: var(--fs-ui);
+    font-style: italic;
+    text-align: center;
+}
+.settings-card__select { max-inline-size: 22.5rem; }
+.settings-card__note {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: var(--sp-2) var(--sp-3);
+    background: color-mix(in oklab, var(--accent-text) 6%, transparent);
+    border: 1px dashed color-mix(in oklab, var(--accent-text) 30%, transparent);
+    border-radius: var(--radius);
+    color: var(--text-2);
+    font-size: var(--fs-ui-xs);
+    line-height: 1.45;
+}
+.settings-card__note > .bi { flex: none; margin-block-start: 0.15em; color: var(--accent-text); }
+
+/* A row: what it is on one side, its control on the other; stacked when the card is narrow. */
+.settings-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    align-items: center;
+    gap: var(--sp-2) var(--sp-4);
+}
+.settings-row__label { display: flex; flex-direction: column; gap: 0.125rem; min-inline-size: 0; }
+.settings-row__label strong { color: var(--text); font-size: var(--fs-ui); font-weight: 600; }
+.settings-row__label small { color: var(--text-3); font-size: var(--fs-ui-xs); line-height: 1.45; }
+.settings-row__control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+    min-inline-size: 0;
+}
+.settings-row__control > .form-select,
+.settings-row__control > .form-control,
+.settings-row__control > select,
+.settings-row__control > input { inline-size: 100%; }
+.settings-row__fpga-model { min-inline-size: 0; color: var(--text); font-family: var(--font-mono); font-size: var(--fs-ui-xs); overflow-wrap: anywhere; }
+/* In a container query em would be the card's own font size: the cut is in rem. */
+@container (max-width: 32.5rem) {
+    .settings-row { grid-template-columns: minmax(0, 1fr); }
+    .settings-row__control { justify-content: flex-start; }
+}
+
+/* Lists inside a card (FPGA, languages, libraries, what Privacidad stores). */
+.settings-list { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.settings-list__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.settings-list__info { display: inline-flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; color: var(--text-2); }
+.settings-list__info > .bi { flex: none; }
+/* Names wrap instead of being cut: a long name is read whole. */
+.settings-list__name { min-inline-size: 0; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.settings-list__code {
+    padding: 0.0625rem var(--sp-2);
+    background: var(--panel);
+    border-radius: var(--radius-pill);
+    color: var(--text-3);
+    font-family: var(--font-mono);
+    font-size: var(--fs-ui-2xs);
+}
+
+/* InputFile is hidden; its <label> is the button that opens the file picker. */
+.settings-import-btn { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0; cursor: pointer; }
+.settings-import-btn .d-none { display: none !important; }
+.settings-import-btn.is-busy { opacity: 0.6; pointer-events: none; }
+
+/* Account: the GitHub avatar and the numbered steps to set up a client id. */
+.settings-account__avatar { flex: none; inline-size: 2rem; block-size: 2rem; border-radius: 50%; object-fit: cover; }
+.settings-account__setup-steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin: 0;
+    padding-inline-start: var(--sp-5);
+    color: var(--text-2);
+    font-size: var(--fs-ui);
+}
+.settings-account__setup-steps a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    margin-inline-start: var(--sp-1);
+    color: var(--accent-text);
+    font-family: var(--font-mono);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.settings-account__setup-steps a:hover { text-decoration: underline; }
+
+/* A secondary action folded in the card («Change the OAuth client id»). */
+.settings-card__details { padding-block-start: var(--sp-3); border-block-start: 1px dashed var(--line); }
+.settings-card__details > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-block-size: var(--ctl-h);
+    color: var(--text-3);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+}
+.settings-card__details > summary:hover { color: var(--text); }
+.settings-card__details-chevron { margin-inline-start: var(--sp-1); transition: transform var(--dur) var(--ease); }
+.settings-card__details[open] .settings-card__details-chevron { transform: rotate(180deg); }
+.settings-card__details > .settings-row,
+.settings-card__details > .settings-card__actions { margin-block-start: var(--sp-3); }
+
+/* Acerca de (UI1-F): what Kmila is and does; the long text folds in a <details>. */
+.settings-about__lede { margin: 0; max-inline-size: var(--read-w); color: var(--text-2); line-height: 1.5; }
+.settings-about__more > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-block-size: var(--ctl-h);
+    color: var(--accent-text);
+    font-size: var(--fs-ui);
+    list-style: none;
+    cursor: pointer;
+}
+/* inline-flex drops the native marker: a chevron that turns when the text is open. */
+.settings-about__more > summary::before { content: "▸"; transition: transform var(--dur) var(--ease); }
+.settings-about__more[open] > summary::before { transform: rotate(90deg); }
+[dir="rtl"] .settings-about__more > summary::before { content: "◂"; }
+[dir="rtl"] .settings-about__more[open] > summary::before { transform: rotate(-90deg); }
+.settings-about__more > p { max-inline-size: var(--read-w); color: var(--text-2); font-size: var(--fs-ui); line-height: 1.55; }
+.settings-about__sub { margin: 1rem 0 0.5rem; color: var(--text-3); font-size: var(--fs-ui-2xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.settings-about__features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.settings-about__features > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.125rem 0.625rem;
+    padding: 0.625rem 0.75rem;
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.settings-about__features > li > .bi { grid-row: span 2; color: var(--accent-text); font-size: 1.125rem; }
+.settings-about__features > li > strong { font-size: var(--fs-ui); font-weight: 600; }
+.settings-about__features > li > span { color: var(--text-3); font-size: var(--fs-ui-xs); line-height: 1.45; }
+
+.settings-card__details > summary::-webkit-details-marker,
+.settings-about__more > summary::-webkit-details-marker { display: none; }
+.settings-card__details > summary:focus-visible,
+.settings-about__more > summary:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.125rem; border-radius: var(--radius-s); }
+
+@media (pointer: coarse), (max-width: 47.99em) {
+    .settings-card__details > summary,
+    .settings-about__more > summary,
+    .settings-row__control > .form-select,
+    .settings-row__control > .form-control { min-block-size: var(--tap); }
+}
+
+/* ---------- Registros: the bar, the filters and a list that scrolls by itself ---------- */
+.lgs {
+    display: flex;
+    flex-direction: column;
+    /* The list scrolls inside the window's height, so the bar and the filters stay in reach. */
+    block-size: calc(100dvh - var(--content-top) - 0.75rem);
+    min-block-size: 16rem; /* a floor, below a phone's landscape height: the list never collapses */
+    color: var(--text);
+}
+@media (max-width: 47.99em) {
+    .lgs { block-size: calc(100dvh - var(--content-top) - 0.75rem - var(--bottom-bar-h) - env(safe-area-inset-bottom, 0rem)); }
+}
+/* Only the list gives up height: the bar's own minimum (--bar-h) would let it shrink below its
+   wrapped actions, which then spill over the search on a phone. */
+.lgs > :not(.lgs__list) { flex: none; }
+.lgs__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.lgs__search { flex: 1 1 18rem; max-inline-size: 32rem; margin: 0; }
+.lgs__note { margin: var(--sp-2) 0 var(--sp-3); color: var(--text-3); font-size: var(--fs-ui-xs); font-style: italic; }
+.lgs__toggle[aria-pressed="true"] { background: var(--raised); color: var(--accent-text); }
+.lgs__clear:not(:disabled):hover { color: var(--err); }
+.lgs__list {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1px;
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pop);
+    list-style: none;
+}
+/* A row reuses the Output panel's (time · level · text) plus the report actions. */
+.lgs-row { grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: start; }
+.lgs-row .output-row__msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lgs-row__body { display: flex; flex-direction: column; gap: 0.125rem; min-inline-size: 0; }
+.lgs-row__category { color: var(--text-3); font-family: var(--font-mono); font-size: var(--fs-ui-2xs); overflow-wrap: anywhere; }
+.lgs-row__exception {
+    max-block-size: 10rem;
+    margin: var(--sp-1) 0 0;
+    padding: var(--sp-2) var(--sp-3);
+    overflow-y: auto;
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+    color: var(--err);
+    font-size: var(--fs-ui-2xs);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.lgs-row__report { display: flex; flex-wrap: wrap; align-self: center; gap: var(--sp-1); }
+@media (max-width: 47.99em) {
+    /* Level and time above, the text and its actions below, each the whole width. */
+    .lgs-row { grid-template-columns: auto minmax(0, 1fr); }
+    .lgs-row .output-row__icon { grid-column: 1; grid-row: 1; }
+    .lgs-row .output-row__time { grid-column: 2; grid-row: 1; text-align: start; }
+    .lgs-row__body,
+    .lgs-row__report { grid-column: 1 / -1; }
+}

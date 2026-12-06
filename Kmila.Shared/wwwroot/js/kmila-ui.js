@@ -10,7 +10,8 @@
      4) kmilaUi.mode — data-mode="simple|advanced" en <html>.
      4b) kmilaUi.matches — si una media query de CSS se cumple ahora (C# decide
         con los mismos cortes que las hojas de estilo); kmilaUi.blockSize — el
-        alto medido de un elemento (C# dibuja con el tamaño que fijó el CSS).
+        alto medido de un elemento (C# dibuja con el tamaño que fijó el CSS);
+        kmilaUi.scrollToEnd — una lista que crece muestra su última fila.
      4c) kmilaUi.listbox — una lista de opciones movida con ↑ ↓ Inicio Fin.
      5) kmilaUi.prefs — limpieza de claves retiradas.
      6) kmilaUi.code — el Monaco del Editor: clic en una señal, aviso en línea
@@ -395,6 +396,13 @@
 
     /** El alto que el CSS le dio a un elemento (p. ej. una sonda con un token en rem); 0 si no hay elemento. */
     ui.blockSize = function (el) { return el && el.getBoundingClientRect ? el.getBoundingClientRect().height : 0; };
+
+    /** Lleva al final una lista que crece y se desplaza sola (Registros, «seguir lo nuevo»). */
+    ui.scrollToEnd = function (el) {
+        if (!el) return false;
+        el.scrollTop = el.scrollHeight;
+        return true;
+    };
 
     /**
      * Lista de opciones movida con el teclado (listbox de WAI-ARIA con foco itinerante, el lanzador

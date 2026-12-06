@@ -1,11 +1,8 @@
 @*
-    Settings page — currently a placeholder with tokenized section cards so
-    future preferences (autosave, default FPGA, accent override, keyboard
-    shortcuts, etc.) have a natural home. Everything lives under /settings and
-    is reachable from the sidebar's "System" section.
-
-    Each card here is a slot. Wire behavior into the individual cards as
-    features land; the shell + navigation are already in place.
+    Ajustes: every preference as a card (appearance, editor, simulation, libraries, FPGA, languages,
+    project packages, learning, diagnostics, privacy, about, account, local API, feedback), packed
+    in columns by their own height (settings.css). Reached from the rail; Registros, Privacidad and
+    Fuentes hang from it (Acerca de) and lead back here.
 *@
 @page "/settings"
 @using Kmila.Shared.Services
@@ -29,17 +26,14 @@
 
 <PageTitle>@Traductor.T("NAV_SETTINGS")</PageTitle>
 
-<section class="settings-page">
-    <header class="settings-page__header">
-        <span class="home-section__eyebrow">@Traductor.T("SETTINGS_EYEBROW")</span>
-        <h1>@Traductor.T("NAV_SETTINGS")</h1>
-        <p class="settings-page__intro">@Traductor.T("SETTINGS_INTRO")</p>
-    </header>
+<section class="settings-page" data-testid="settings-page">
+    <KPageBar Title="@Traductor.T("NAV_SETTINGS")" TestId="settings-bar" />
+    <p class="settings-page__intro">@Traductor.T("SETTINGS_INTRO")</p>
 
     <div class="settings-page__grid">
 
         @* --- Appearance --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.PaletteFill" />
@@ -116,10 +110,10 @@
                     </div>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- Editor --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.CodeSquare" />
@@ -166,10 +160,10 @@
                     </p>
                 }
             </div>
-        </article>
+        </section>
 
         @* --- Simulation --- *@
-        <article class="settings-card" data-tour="settings-simulation">
+        <section class="settings-card" data-tour="settings-simulation">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.CpuFill" />
@@ -271,10 +265,10 @@
                     </div>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- Library compilation --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Layers" />
@@ -316,10 +310,10 @@
                     </KmilaTooltip>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- User FPGAs --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.CpuFill" />
@@ -374,10 +368,10 @@
                     </ul>
                 }
             </div>
-        </article>
+        </section>
 
         @* --- User languages --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Translate" />
@@ -442,10 +436,10 @@
                     <span>@Traductor.T("SETTINGS_USER_LANGS_NOTE")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- User VHDL libraries --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Stack" />
@@ -514,10 +508,10 @@
                     <span>@Traductor.T("SETTINGS_USER_LIBS_NOTE")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- Project bundle export / import --- *@
-        <article class="settings-card" id="bundles">
+        <section class="settings-card" id="bundles">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.BoxArrowUpRight" />
@@ -548,10 +542,10 @@
                     <ProjectBundleImport TestId="settings-bundle-import" OnImported="OnBundleImportedAsync" />
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- Learn progress --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.MortarboardFill" />
@@ -579,10 +573,10 @@
                     </div>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- Diagnostics --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.TerminalFill" />
@@ -598,10 +592,10 @@
                     <span>@Traductor.T("SETTINGS_OPEN_LOGS")</span>
                 </a>
             </div>
-        </article>
+        </section>
 
         @* --- Privacy --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.ShieldLock" />
@@ -620,12 +614,12 @@
                     </a>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- About (UI1): the version and the build moved here from the sidebar, the links to
                Logs, Privacy and Sources (their routes stay for direct links) and, since UI1-F,
                what Kmila is and does (Inicio's former marketing) with its repository and site. *@
-        <article class="settings-card" id="about" data-testid="settings-about">
+        <section class="settings-card" id="about" data-testid="settings-about">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.InfoCircle" />
@@ -680,14 +674,14 @@
                     </a>
                 </div>
             </div>
-        </article>
+        </section>
 
         @* --- Account (GitHub login, optional) ---
             Login is OPTIONAL. The card surfaces sign-in / sign-out, the
             auto-error-report preference, and the privacy declaration in
             one place. Tier 1+2 fallbacks below stay available either
             way; only "submit in-app" + auto-reports require auth. *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.PersonCircle" />
@@ -727,8 +721,7 @@
                                 @if (!string.IsNullOrEmpty(GitHubAuth.Account.AvatarUrl))
                                 {
                                     <img src="@GitHubAuth.Account.AvatarUrl" alt=""
-                                         class="settings-account__avatar"
-                                         width="32" height="32" />
+                                         class="settings-account__avatar" />
                                 }
                                 else
                                 {
@@ -887,7 +880,7 @@
                     <span>@Traductor.T("SETTINGS_ACCOUNT_PRIVACY")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- Local API (Tier 5.2 Phase B) ---
            Opt-in Kestrel serving /api/v1 inside the MAUI app process.
@@ -896,7 +889,7 @@
            natively so it doesn't need the toggle. *@
         @if (LocalApi is not null)
         {
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Broadcast" />
@@ -1043,7 +1036,7 @@
                     </p>
                 }
             </div>
-        </article>
+        </section>
         }
 
         @* --- Feedback / Issue reporting ---
@@ -1052,7 +1045,7 @@
             Tier 3 (Device Flow in-app submission) ships in the Account
             card above — it requires an OAuth Client ID configured in
             GitHubAuthConfig. *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.Github" />
@@ -1089,7 +1082,7 @@
                 </div>
                 <p class="settings-card__hint">@Traductor.T("SETTINGS_FEEDBACK_HINT")</p>
             </div>
-        </article>
+        </section>
     </div>
 </section>
 
