@@ -167,6 +167,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
         return Interpreter.Ir.IrValues.Of(literal, signal.Type, signal.EnumLiterals);
     }
 
+    /// <inheritdoc />
+    public override Interpreter.Ir.IrPortRef? ResolvePort(Interpreter.Ir.IrDesign design, string path) =>
+        Interpreter.Ir.Vhdl.VhdlPorts.Resolve(design, path);
+
     protected override Interpreter.Ir.IrDesign Lower(Entity unit, ElaborationLineMap? lineMap) =>
         Interpreter.Ir.Vhdl.VhdlDesignAdapter.From(unit, lineMap);
 

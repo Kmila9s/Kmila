@@ -43,7 +43,7 @@ public static class StimulusBuilder
             {
                 if (string.IsNullOrEmpty(pm.PortName)) continue;
                 // A port name with selectors (`p.lo`, `v(3)`) drives that part of the port.
-                if (design.ResolvePort(pm.PortName) is not { } target) continue;
+                if (frontend.ResolvePort(design, pm.PortName) is not { } target) continue;
                 var (signal, part) = target;
 
                 if (pm.Values == null || pm.Values.Count == 0)
@@ -81,7 +81,7 @@ public static class StimulusBuilder
                 : []);
         foreach (var spec in declared)
         {
-            var port = (design.ResolvePort(spec.Port) is { Part: null, Port: { PortMode: IrPortMode.In or IrPortMode.InOut } clockPort } ? clockPort : null)
+            var port = (frontend.ResolvePort(design, spec.Port) is { Part: null, Port: { PortMode: IrPortMode.In or IrPortMode.InOut } clockPort } ? clockPort : null)
                 ?? throw new InvalidOperationException($"clock \"{spec.Port}\" is not an input port of {design.Name}");
             double halfPeriodNs = (spec.PeriodNs > 0 ? spec.PeriodNs : systemPeriodNs) / 2.0;
             clockSpecs.Add((port, Math.Max(1, (long)Math.Round(halfPeriodNs * PhysicalTime.FsPerNs)), spec.InitialHigh));
@@ -104,7 +104,7 @@ public static class StimulusBuilder
         var portInitials = new List<StimulusEvent>();
         foreach (var (name, value) in options?.PortInitials ?? [])
         {
-            if (design.ResolvePort(name) is not { } target)
+            if (frontend.ResolvePort(design, name) is not { } target)
                 throw new InvalidOperationException($"initial value for unknown port \"{name}\"");
             portInitials.Add(new StimulusEvent { Signal = target.Port, Value = frontend.ParseValue(target.Port, target.Part, value), Part = target.Part });
         }

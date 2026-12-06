@@ -77,6 +77,10 @@ internal sealed class MixedFrontend : IHdlFrontend
         Primary.ParseValue(signal, part, text);
 
     /// <inheritdoc />
+    public Interpreter.Ir.IrPortRef? ResolvePort(Interpreter.Ir.IrDesign design, string path) =>
+        Primary.ResolvePort(design, path);
+
+    /// <inheritdoc />
     public string? ElaborateSource(IReadOnlyList<string> files, string entry)
     {
         var owner = OwnerOf(files, entry);

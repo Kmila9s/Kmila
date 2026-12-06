@@ -48,6 +48,9 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// <inheritdoc />
     public abstract Interpreter.Ir.IrValue ParseValue(Interpreter.Ir.IrSignal signal, Interpreter.Ir.IrPath? part, string text);
 
+    /// <inheritdoc />
+    public abstract Interpreter.Ir.IrPortRef? ResolvePort(Interpreter.Ir.IrDesign design, string path);
+
     /// <summary>The diagnostic for a top unit the design does not have (language wording).</summary>
     protected virtual string MissingTopMessage(string entry) => $"cannot find top unit \"{entry}\"";
 
