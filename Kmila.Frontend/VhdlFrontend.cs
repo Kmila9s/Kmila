@@ -17,10 +17,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
     /// </summary>
     private readonly Dictionary<string, List<SkipDiagnostic>> _scanNotices = new(StringComparer.Ordinal);
 
-    protected override void ScanCore(IEnumerable<string> files, Action<string>? log)
+    protected override void ScanCore(DesignContext load, IEnumerable<string> files, Action<string>? log)
     {
         _scanNotices.Clear();
-        PackageSubtypeScanner.ScanText(PackageSubtypeScanner.StandardDeclarations, "std.standard");
+        ScanStandard(load);
         // The generic packages of every file first: an instance may be in any file (C24b).
         var sources = files.ToList();
         var texts = new List<string>();
@@ -29,28 +29,23 @@ public sealed class VhdlFrontend : HdlFrontendBase
             try { texts.Add(File.ReadAllText(f)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Invoke($"[generic] {Path.GetFileName(f)}: {ex.Message}"); }
         }
-        try { GenericPackages.Collect(texts); }
+        try { GenericPackages.Collect(load, texts); }
         catch (ParserException ex) { log?.Invoke($"[generic] {ex.Message}"); }
-        ScanIeee2008(texts, log);
+        ScanIeee2008(load, texts, log);
         // The design units of every file once (C13 notices; the elaboration reuses the same library).
         IReadOnlyList<SkipDiagnostic> unitNotices = [];
-        try { unitNotices = SourceElaborator.DesignUnitNotices(sources); }
+        try { unitNotices = SourceElaborator.DesignUnitNotices(load, sources); }
         catch (ParserException ex) { log?.Invoke($"[units] {ex.Message}"); }
         foreach (var f in sources)
         {
             var name = Path.GetFileName(f);
-            try { EntityRegistry.Instance.ScanFile(f); }
+            try { load.Entities.ScanFile(f); }
             catch (Exception ex) { log?.Invoke($"[scan] {name}: {ex.Message}"); }
-            int noticesFrom = SkipDiagnosticLog.Instance.Entries.Count;
-            try { PackageSubtypeScanner.ScanFile(f); }
+            int noticesFrom = load.Diagnostics.Entries.Count;
+            try { PackageSubtypeScanner.ScanFile(load, f); }
             catch (Exception ex) { log?.Invoke($"[subscan] {name}: {ex.Message}"); }
-            KeepScanNotices(f, noticesFrom, unitNotices.Where(n => n.File == f), log);
-            try
-            {
-                string text = GenericPackages.Read(f);
-                PackageRegistry.Instance.RegisterDeclaredNamesFromSource(text);
-                PackageRegistry.Instance.RegisterContextClauses(text);
-            }
+            KeepScanNotices(load, f, noticesFrom, unitNotices.Where(n => n.File == f), log);
+            try { RegisterNames(load, GenericPackages.Read(load, f)); }
             catch (Exception ex)
             {
                 // Best effort: names feed the undeclared-identifier check, use clauses the vector arithmetic.
@@ -59,13 +54,47 @@ public sealed class VhdlFrontend : HdlFrontendBase
         }
     }
 
+    /// <summary>
+    /// The declarations of one text read on its own (<see cref="HdlFrontendBase.ParseSource(string, CancellationToken)"/>):
+    /// <c>std.standard</c>, the IEEE 2008 packages it uses, and its own packages and declared names — what a load of
+    /// its project gives a file, for a text that has no project.
+    /// </summary>
+    protected override void ScanTextCore(DesignContext load, string source, Action<string>? log)
+    {
+        ScanStandard(load);
+        try { GenericPackages.Collect(load, [source]); }
+        catch (ParserException ex) { log?.Invoke($"[generic] {ex.Message}"); }
+        ScanIeee2008(load, [source], log);
+        try
+        {
+            string text = GenericPackages.Expand(load, source);
+            PackageSubtypeScanner.ScanText(load, text, InMemorySource);
+            RegisterNames(load, text);
+        }
+        catch (Exception ex) { log?.Invoke($"[subscan] {ex.Message}"); }
+    }
+
+    /// <summary>The name an in-memory text is scanned under (as <see cref="DesignLibrary"/> calls it).</summary>
+    private const string InMemorySource = "<source>";
+
+    /// <summary>The predefined declarations of <c>std.standard</c> Kmila reads as text (<c>file_open_kind</c>, …).</summary>
+    private static void ScanStandard(DesignContext load) =>
+        PackageSubtypeScanner.ScanText(load, PackageSubtypeScanner.StandardDeclarations, "std.standard");
+
+    /// <summary>The names <paramref name="text"/> declares (the undeclared-identifier check) and its use clauses (the vector arithmetic).</summary>
+    private static void RegisterNames(DesignContext load, string text)
+    {
+        load.Packages.RegisterDeclaredNamesFromSource(text);
+        load.Packages.RegisterContextClauses(text);
+    }
+
     private static readonly Regex UseIeeeRe = new(@"(?im)\buse\s+ieee\s*\.\s*([a-z_][a-z0-9_]*)", RegexOptions.Compiled);
 
     /// <summary>
     /// The IEEE 2008 packages read verbatim (C24b, <see cref="LibraryCompiler.Services.Ieee2008Sources"/>) that
     /// <paramref name="texts"/> use: their types, constants and subprogram bodies, like a package of the design.
     /// </summary>
-    private static void ScanIeee2008(IReadOnlyList<string> texts, Action<string>? log)
+    private static void ScanIeee2008(DesignContext load, IReadOnlyList<string> texts, Action<string>? log)
     {
         var used = texts.SelectMany(t => UseIeeeRe.Matches(VhdlText.StripLineComments(t)).Select(m => m.Groups[1].Value))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -73,23 +102,23 @@ public sealed class VhdlFrontend : HdlFrontendBase
         var sources = LibraryCompiler.Services.Ieee2008Sources.Packages.Where(used.Contains)
             .SelectMany(LibraryCompiler.Services.Ieee2008Sources.Texts).DistinctBy(s => s.File).ToList();
         // fixed_pkg and float_pkg are instances of generic packages (C24b).
-        try { GenericPackages.Collect(sources.Select(s => s.Text)); }
+        try { GenericPackages.Collect(load, sources.Select(s => s.Text)); }
         catch (ParserException ex) { log?.Invoke($"[ieee2008] {ex.Message}"); }
         foreach (var (file, source) in sources)
         {
             try
             {
-                string text = GenericPackages.Expand(source);
-                PackageSubtypeScanner.ScanText(text, file);
-                PackageRegistry.Instance.RegisterDeclaredNamesFromSource(text);
+                string text = GenericPackages.Expand(load, source);
+                PackageSubtypeScanner.ScanText(load, text, file);
+                load.Packages.RegisterDeclaredNamesFromSource(text);
             }
             catch (ParserException ex) { log?.Invoke($"[ieee2008] {file}: {ex.Message}"); }
         }
     }
 
-    private void KeepScanNotices(string file, int from, IEnumerable<SkipDiagnostic> unitNotices, Action<string>? log)
+    private void KeepScanNotices(DesignContext load, string file, int from, IEnumerable<SkipDiagnostic> unitNotices, Action<string>? log)
     {
-        var entries = SkipDiagnosticLog.Instance.Entries;
+        var entries = load.Diagnostics.Entries;
         var conformance = Enumerable.Range(from, entries.Count - from).Select(i => entries[i]).Concat(unitNotices)
             .Where(e => e.Severity is SkipSeverity.NonConforming or SkipSeverity.Broken).ToList();
         if (conformance.Count == 0) return;
@@ -101,15 +130,15 @@ public sealed class VhdlFrontend : HdlFrontendBase
         }
     }
 
-    protected override ParsedUnit ParseCore(string source, IReadOnlyList<string> companions, CancellationToken cancellationToken)
+    protected override ParsedUnit ParseCore(DesignContext load, string source, IReadOnlyList<string> companions, CancellationToken cancellationToken)
     {
         Debugger.Repositories.Parser parser;
         ExceptionDispatchInfo? error = null;
         // Generic package instances become ordinary packages after the last line (C24b): every line keeps its number.
-        try { parser = Debugger.Repositories.Parser.FromSource(GenericPackages.Expand(source)); }
+        try { parser = Debugger.Repositories.Parser.FromSource(load, GenericPackages.Expand(load, source)); }
         catch (ParserException ex)
         {
-            parser = Debugger.Repositories.Parser.FromSource(source);
+            parser = Debugger.Repositories.Parser.FromSource(load, source);
             error = ExceptionDispatchInfo.Capture(ex);
         }
         int skipsFrom = -1, skipsTo = -1;
@@ -121,18 +150,18 @@ public sealed class VhdlFrontend : HdlFrontendBase
             // selected architecture of an entity declared here without one is
             // parsed against it afterwards (line numbers stay this text's own).
             var (entities, architectures) = companions.Count > 0
-                ? SourceElaborator.CompanionUnits(companions, source)
+                ? SourceElaborator.CompanionUnits(load, companions, source)
                 : ([], []);
-            foreach (var text in entities) parser.Entities.AddRange(ParseUnit(text, [], cancellationToken));
-            skipsFrom = Interpreter.Services.SkipDiagnosticLog.Instance.Entries.Count;
+            foreach (var text in entities) parser.Entities.AddRange(ParseUnit(load, text, [], cancellationToken));
+            skipsFrom = load.Diagnostics.Entries.Count;
             parser.ParseFile(cancellationToken);
-            skipsTo = Interpreter.Services.SkipDiagnosticLog.Instance.Entries.Count;
-            foreach (var text in architectures) ParseUnit(text, parser.Entities, cancellationToken);
+            skipsTo = load.Diagnostics.Entries.Count;
+            foreach (var text in architectures) ParseUnit(load, text, parser.Entities, cancellationToken);
         }
         catch (Exception ex) { error = ExceptionDispatchInfo.Capture(ex); }
         // What the parser skipped or stubbed in this text (v3.2.5 H): shown with the other
         // diagnostics (editor markers, kmila check). Notices of companion units are theirs.
-        var skips = Interpreter.Services.SkipDiagnosticLog.Instance.Entries;
+        var skips = load.Diagnostics.Entries;
         skipsTo = skipsTo < 0 ? skips.Count : skipsTo;
         if (skipsFrom >= 0)
             for (int i = skipsFrom; i < skipsTo; i++)
@@ -149,7 +178,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
                 Message = $"no declaration for \"{library.ToLowerInvariant()}\" (GHDL rejects this); Kmila declares `library {library};` implicitly for this `use` clause",
             }.OnText(library, source));
         if (error is null) parser.Diagnostics.AddRange(Interpreter.Ir.Vhdl.VhdlWaitRules.NeverSuspending(parser.Entities));
-        return new ParsedUnit(source, parser.Entities, parser.Diagnostics, error);
+        return new ParsedUnit(load, source, parser.Entities, parser.Diagnostics, error);
     }
 
     /// <summary>
@@ -175,23 +204,24 @@ public sealed class VhdlFrontend : HdlFrontendBase
         Interpreter.Ir.Vhdl.VhdlDesignAdapter.From(unit, lineMap);
 
     /// <summary>Parses a companion unit's text with <paramref name="seed"/> entities visible; returns its entities.</summary>
-    private static List<Entity> ParseUnit(string text, List<Entity> seed, CancellationToken cancellationToken)
+    private static List<Entity> ParseUnit(DesignContext load, string text, List<Entity> seed, CancellationToken cancellationToken)
     {
-        var unit = Debugger.Repositories.Parser.FromSource(text);
+        var unit = Debugger.Repositories.Parser.FromSource(load, text);
         unit.Entities.AddRange(seed);
         unit.ParseFile(cancellationToken);
         return unit.Entities;
     }
 
-    public override string? ElaborateSource(IReadOnlyList<string> files, string entry) =>
-        SourceElaborator.ElaborateOrNull(files, entry);
+    protected override string? ElaborateCore(DesignContext load, IReadOnlyList<string> files, string entry) =>
+        SourceElaborator.ElaborateOrNull(load, files, entry);
 
-    public override ParsedUnit? SpecializeUnit(string source, string unit, IReadOnlyDictionary<string, string> generics,
+    /// <inheritdoc />
+    public override ParsedUnit? SpecializeUnit(DesignContext load, string source, string unit, IReadOnlyDictionary<string, string> generics,
         CancellationToken cancellationToken = default) =>
-        SourceElaborator.SpecializeEntitySource(source, unit, generics) is { } text ? ParseSource(text, cancellationToken) : null;
+        SourceElaborator.SpecializeEntitySource(load, source, unit, generics) is { } text ? ParseSource(load, text, cancellationToken) : null;
 
-    public override string? ResolveEntityName(IReadOnlyList<string> files, string entry) =>
-        SourceElaborator.ResolveEntityName(files, entry);
+    protected override string? ResolveEntityNameCore(DesignContext load, IReadOnlyList<string> files, string entry) =>
+        SourceElaborator.ResolveEntityName(load, files, entry);
 
     // GHDL's wording for `ghdl -e <unit>`.
     protected override string MissingTopMessage(string entry) => $"cannot find entity or configuration \"{entry}\"";
@@ -228,6 +258,6 @@ public sealed class VhdlFrontend : HdlFrontendBase
         VhdlLibraryPreparer.PrepareAsync(compiler, sources, cancellationToken);
 
     /// <inheritdoc />
-    public override void SeedLibraries(IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> libraries) =>
-        VhdlLibraryPreparer.Seed(libraries);
+    public override void SeedLibraries(DesignContext load, IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> libraries) =>
+        VhdlLibraryPreparer.Seed(load, libraries);
 }

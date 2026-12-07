@@ -122,11 +122,12 @@ internal static class VhdlLibraryPreparer
     }
 
     /// <summary>
-    /// Seeds the symbols of <paramref name="compiled"/> into the current load's registries (v3.2.7 C1: its own, so
-    /// another project's library names never leak into this one): subprogram names into <see cref="FunctionRegistry"/>,
-    /// type names into <see cref="Parser.Services.UserTypeRegistry"/> (the «did you mean» hints).
+    /// Seeds the symbols of <paramref name="compiled"/> into the registries of the load <paramref name="load"/> (v3.2.7
+    /// C1/C3: its own, so another project's library names never leak into this one): subprogram names into its
+    /// <see cref="FunctionRegistry"/>, type names into its parser's <see cref="Parser.Services.UserTypeRegistry"/>
+    /// (the «did you mean» hints).
     /// </summary>
-    public static void Seed(IEnumerable<CompiledLibrary> compiled)
+    public static void Seed(DesignContext load, IEnumerable<CompiledLibrary> compiled)
     {
         foreach (var lib in compiled)
         foreach (var sym in lib.Functions)
@@ -135,7 +136,7 @@ internal static class VhdlLibraryPreparer
             {
                 case LibrarySymbolKind.Function:
                 case LibrarySymbolKind.Procedure:
-                    FunctionRegistry.Instance.Register(new FunctionDefinition
+                    load.Functions.Register(new FunctionDefinition
                     {
                         Name        = sym.Name,
                         PackageName = lib.LibraryName,
@@ -143,7 +144,7 @@ internal static class VhdlLibraryPreparer
                     });
                     break;
                 case LibrarySymbolKind.Type:
-                    DesignContext.Current.Parser.Types.Register(sym.Name);
+                    load.Parser.Types.Register(sym.Name);
                     break;
             }
         }

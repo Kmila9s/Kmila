@@ -52,25 +52,34 @@ internal sealed class MixedFrontend : IHdlFrontend
         _parts.SelectMany(p => p.DiscoverSources(root, recursive)).Distinct().ToList();
 
     /// <inheritdoc/>
-    public void ScanSources(IEnumerable<string> files, Action<string>? log = null)
+    public void ScanSources(Interpreter.Services.DesignContext load, IEnumerable<string> files, Action<string>? log = null)
     {
         var all = files.ToList();
-        foreach (var part in _parts) part.ScanSources(FilesOf(part, all), log);
+        foreach (var part in _parts) part.ScanSources(load, FilesOf(part, all), log);
     }
 
     /// <inheritdoc/>
     public ParsedUnit ParseSource(string source, CancellationToken cancellationToken = default) => Primary.ParseSource(source, cancellationToken);
 
     /// <inheritdoc/>
+    public ParsedUnit ParseSource(Interpreter.Services.DesignContext load, string source, CancellationToken cancellationToken = default) =>
+        Primary.ParseSource(load, source, cancellationToken);
+
+    /// <inheritdoc/>
     public ParsedUnit ParseFile(string path, CancellationToken cancellationToken = default) =>
         Frontends.ForPath(path).ParseFile(path, cancellationToken);
+
+    /// <inheritdoc/>
+    public ParsedUnit ParseFile(Interpreter.Services.DesignContext load, string path, CancellationToken cancellationToken = default) =>
+        Frontends.ForPath(path).ParseFile(load, path, cancellationToken);
 
     /// <inheritdoc/>
     public Interpreter.Services.Entity? PickTop(IEnumerable<Interpreter.Services.Entity> entities, string? entry) => Primary.PickTop(entities, entry);
 
     /// <inheritdoc/>
-    public ParsedUnit? SpecializeUnit(string source, string unit, IReadOnlyDictionary<string, string> generics, CancellationToken cancellationToken = default) =>
-        Primary.SpecializeUnit(source, unit, generics, cancellationToken);
+    public ParsedUnit? SpecializeUnit(Interpreter.Services.DesignContext load, string source, string unit, IReadOnlyDictionary<string, string> generics,
+        CancellationToken cancellationToken = default) =>
+        Primary.SpecializeUnit(load, source, unit, generics, cancellationToken);
 
     /// <inheritdoc/>
     public Interpreter.Ir.IrValue ParseValue(Interpreter.Ir.IrSignal signal, Interpreter.Ir.IrPath? part, string text) =>
@@ -86,6 +95,18 @@ internal sealed class MixedFrontend : IHdlFrontend
         var owner = OwnerOf(files, entry);
         return owner.ElaborateSource(FilesOf(owner, files), entry);
     }
+
+    /// <inheritdoc />
+    public string? ElaborateSource(Interpreter.Services.DesignContext load, IReadOnlyList<string> files, string entry)
+    {
+        var owner = OwnerOf(files, entry);
+        return owner.ElaborateSource(load, FilesOf(owner, files), entry);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The front-end of the design's language flattens it (a design is loaded by one language's front-end).</remarks>
+    public ParsedUnit? Flatten(DesignResult design, string top, CancellationToken cancellationToken = default) =>
+        Frontends.For(design.Language).Flatten(design, top, cancellationToken);
 
     /// <inheritdoc/>
     public string? ResolveEntityName(IReadOnlyList<string> files, string entry) =>

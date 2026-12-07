@@ -584,10 +584,8 @@ public class ProgramBuilder : IDisposable
         var unit = probe.Unit!;
         try
         {
-            // In the probe's load: its scan (packages, generic packages, entities) is what elaboration reads (v3.2.7 C1).
-            using var load = probe.Context.Enter();
-            var flat = frontend.ElaborateSource(sources, tbName);
-            if (!string.IsNullOrEmpty(flat)) unit = frontend.ParseSource(flat);
+            // In the probe's load: its scan (packages, generic packages, entities) is what elaboration reads (v3.2.7 C1/C3).
+            unit = frontend.Flatten(probe, tbName, _cts.Token) ?? unit;
         }
         catch (Exception elabEx) when (sources.Count > 1)
         {

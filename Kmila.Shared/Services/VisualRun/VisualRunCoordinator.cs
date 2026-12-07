@@ -265,9 +265,8 @@ public sealed class VisualRunCoordinator : IDisposable
 
     private async Task LoopAsync(CancellationToken ct)
     {
-        // The run reads the registries of the load its design comes from (v3.2.7 C1) and owns its state (C2), which the
-        // engine passes to everything it evaluates (C3a).
-        using var designScope = _design.Context.Enter();
+        // The run reads the registries of the load its design comes from (_design.Context, v3.2.7 C1) and owns its state
+        // (C2), which the engine passes to everything it evaluates (C3a).
         var simulation = new Interpreter.Services.SimulationContext();
         try
         {
