@@ -157,6 +157,9 @@ public sealed record DesignRequest
     /// their symbols into its registries before it scans (null: none).
     /// </summary>
     public IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>? Libraries { get; init; }
+
+    /// <summary>The folder the design's relative <c>std.textio</c> file names open from (its project); null: the current directory.</summary>
+    public string? TextioDirectory { get; init; }
 }
 
 /// <summary>Result of parsing one source text.</summary>
