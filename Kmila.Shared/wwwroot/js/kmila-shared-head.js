@@ -329,6 +329,11 @@
         "Enter":      "run",
         "NumpadEnter":"run"
     };
+    // With Shift as well (UI2-A7): «Guardar acomodo» asks whether the workbench's arrangement is
+    // for every project or only this one (Advanced; Simple answers that it stays as it comes).
+    var KMILA_EDITOR_SHIFT_KEYS = {
+        "KeyS":       "layout"
+    };
     document.addEventListener(
         "keydown",
         function (e) {
@@ -340,8 +345,8 @@
                 window.kmilaRunEditorCommand("run");
                 return;
             }
-            if ((!e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey) return;
-            var cmd = KMILA_EDITOR_KEYS[e.code];
+            if ((!e.ctrlKey && !e.metaKey) || e.altKey) return;
+            var cmd = (e.shiftKey ? KMILA_EDITOR_SHIFT_KEYS : KMILA_EDITOR_KEYS)[e.code];
             if (!cmd) return;
             e.preventDefault();
             e.stopPropagation();

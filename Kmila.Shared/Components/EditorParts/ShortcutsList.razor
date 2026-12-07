@@ -15,6 +15,7 @@
             <dt>@Traductor.T(s.LabelKey)</dt>
             <dd dir="ltr">
                 @if (!s.Bare) { <kbd class="k-kbd">@_mod</kbd> }
+                @if (s.Shift) { <kbd class="k-kbd">⇧</kbd> }
                 <kbd class="k-kbd">@s.Key</kbd>
             </dd>
         </div>
@@ -30,8 +31,8 @@
     private string _mod = "Ctrl";
     private bool _touch;
 
-    /// <summary>One shortcut: its label key and the key after the platform modifier (Bare: no modifier).</summary>
-    private sealed record Shortcut(string LabelKey, string Key, bool Bare = false);
+    /// <summary>One shortcut: its label key and the key after the platform modifier (Bare: no modifier; Shift: with ⇧ too).</summary>
+    private sealed record Shortcut(string LabelKey, string Key, bool Bare = false, bool Shift = false);
 
     // Mirrors the shortcuts wired in kmila-shared-head.js and the native macOS menu.
     private static readonly Shortcut[] _shortcuts =
@@ -42,6 +43,7 @@
         new("COMMON_SAVE",     "S"),
         new("EDITOR_NEW_FILE", "N"),
         new("EDITOR_SPLIT_ON", "T"),
+        new("WB_SAVE_TITLE",   "S", Shift: true), // Advanced: «Guardar acomodo» (UI2-A7)
         new("COMMON_CLOSE",    "W"),
         new("COMMON_CUT",      "X"),
         new("COMMON_COPY",     "C"),
