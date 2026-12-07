@@ -173,9 +173,10 @@
 
     <KDrawer @bind-Open="_viewOpen" Side="end" Title="@Traductor.T("WB_VIEW")" TestId="editor-view-drawer">
         <div class="ed-drawer-pad">
-            <WorkbenchViewPanel View="UiState.View" />
+            <WorkbenchViewPanel View="UiState.View" OnProjectFileChanged="ReloadFilesAsync" />
         </div>
     </KDrawer>
+    <WorkbenchSaveDialog @bind-Open="_saveLayoutOpen" OnSaved="ReloadFilesAsync" />
     <KDrawer @bind-Open="_shortcutsOpen" Side="end" Title="@Traductor.T("SHORTCUTS_TITLE")" TestId="editor-shortcuts-drawer">
         <ShortcutsList />
     </KDrawer>
@@ -422,6 +423,8 @@
     private SignalCard? _signalCard;
     private bool _shortcutsOpen;
     private bool _viewOpen;
+    // «Guardar acomodo» (UI2-A7): opened by ⋯ › Vista or the shortcut, over the view drawer if it is open.
+    private bool _saveLayoutOpen;
     private bool _detailsOpen;
     private bool _importOpen;
     private Modal _multiUseModal = new();
@@ -748,6 +751,7 @@
         // Long-run watchdog: tell the user WHY a run stopped by itself.
         Builder.OnRunWatchdogStopped      += OnRunWatchdogStopped;
         Wb.Changed                        += OnWorkbenchChanged;
+        Wb.SaveRequested                  += OnSaveLayoutRequested;
         _visual.InspectorWanted           += OnVisualInspectorWanted;
         // OnProgressAdvanced is owned by SimulationCoordinator (singleton/
         // per-circuit) so progress keeps flowing into Sim even when the
@@ -1197,8 +1201,10 @@
         _project = await Projects.GetByAsync(_projectId);
         // A new project starts on the code view with nothing selected and no problems.
         UiState.Reset();
-        // The arrangement shaped and not saved is a draft: opening a project shows the saved one (UI2-A).
-        Wb.Revert();
+        // The arrangement shaped and not saved is a draft: opening a project shows the saved one,
+        // the project's own when it has one, else the global one (UI2-A7).
+        if (_project is not null) await Wb.OpenProjectAsync(_project);
+        else Wb.Revert();
         Selection.Clear();
         Problems.Clear();
 
@@ -2372,8 +2378,25 @@ end architecture behavioral;",
             case "build": await OnBuildRequested();       break;
             case "run":   await OnRunRequested();         break;
             case "split": await ToggleSplitAsync();       break;
+            case "layout": RequestSaveLayout();           break;
         }
     }
+
+    /// <summary>The «Guardar acomodo» shortcut: the arrangement is shaped only in Advanced (Simple stays as it comes).</summary>
+    private void RequestSaveLayout()
+    {
+        if (Mode.IsAdvanced) Wb.RequestSave();
+        else ToastService.Info(Traductor.T("WB_SAVE_ADVANCED_ONLY"), Traductor.T("WB_SAVE_TITLE"));
+    }
+
+    private void OnSaveLayoutRequested() => InvokeAsync(() =>
+    {
+        _saveLayoutOpen = true;
+        StateHasChanged();
+    });
+
+    /// <summary>The project's arrangement file was written or removed: the file tree shows it as it is now.</summary>
+    private Task ReloadFilesAsync() => _filesCard.ReloadFiles();
 
     /// <summary>Back-compat shim for the earlier save-only bridge.</summary>
     [Microsoft.JSInterop.JSInvokable]
@@ -3936,6 +3959,7 @@ end architecture behavioral;",
         Builder.OnReport                  -= OnSimulationReport;
         Builder.OnRunWatchdogStopped      -= OnRunWatchdogStopped;
         Wb.Changed                        -= OnWorkbenchChanged;
+        Wb.SaveRequested                  -= OnSaveLayoutRequested;
         _visual.InspectorWanted           -= OnVisualInspectorWanted;
         _autoCommitTimer?.Dispose();
         // OnProgressAdvanced subscription lives on SimulationCoordinator now.

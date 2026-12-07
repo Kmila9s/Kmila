@@ -146,6 +146,23 @@
 [dir="rtl"] .k-drawer--end { transform: translateX(-100%); }
 .k-drawer--bottom { inset-inline: 0; inset-block-end: 0; max-block-size: 85dvh; border-block-start: 1px solid var(--line-strong); border-radius: var(--radius-pop) var(--radius-pop) 0 0; transform: translateY(100%); padding-block-end: env(safe-area-inset-bottom); }
 .k-drawer.is-open { transform: none; }
+/* Centered (UI2-A7): a short question that needs an answer («Guardar acomodo»). A bottom sheet on a
+   phone, a card in the middle of the window from 40em; the same layer stack as every drawer. */
+.k-drawer--center { inset-inline: 0; inset-block-end: 0; max-block-size: 85dvh; border-block-start: 1px solid var(--line-strong); border-radius: var(--radius-pop) var(--radius-pop) 0 0; transform: translateY(100%); padding-block-end: env(safe-area-inset-bottom); }
+@media (min-width: 40em) {
+    .k-drawer--center {
+        inset: 50% auto auto 50%;
+        inline-size: min(32rem, calc(100vw - 2rem));
+        max-block-size: calc(100dvh - 2rem);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--radius-pop);
+        padding-block-end: 0;
+        opacity: 0;
+        transform: translate(-50%, -46%);
+        transition: transform 220ms var(--ease), opacity 220ms var(--ease), visibility 0s linear 220ms;
+    }
+    .k-drawer--center.is-open { opacity: 1; transform: translate(-50%, -50%); transition: transform 220ms var(--ease), opacity 220ms var(--ease); }
+}
 /* A short, wide screen (a phone on its side): a bottom sheet would cover it, so it opens from the end
    and the work stays in sight. Before the InlineFrom rules, so a column still wins. */
 @media (max-height: 32.5em) and (min-width: 40em) {

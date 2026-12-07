@@ -1,11 +1,14 @@
 @*
     WorkbenchViewPanel (UI2-A; ⋯ › Vista, Advanced): what the workbench shows. The panels of the
     view on show, each with a switch (hiding is per view: the tree can go from Visual and stay in
-    Code), the ready-made arrangements, and going back to the saved one. Changes are a draft until
+    Code), the ready-made arrangements and the user's own named ones, and the saved arrangement:
+    whose it is (the project's own file or the global one), «Guardar acomodo…» (the dialog asks for
+    whom, UI2-A7), going back to the global one and dropping the draft. Changes are a draft until
     the arrangement is saved.
 *@
 @implements IDisposable
 @inject WorkbenchState Wb
+@inject WorkbenchNamedLayouts Named
 
 <div class="wb-view" data-testid="wb-view">
     <section class="wb-view__sec">
@@ -39,20 +42,85 @@
         </div>
     </section>
 
-    <section class="wb-view__sec">
+    <section class="wb-view__sec" data-testid="wb-named">
+        <h3 class="ed-panel-title">@Traductor.T("WB_NAMED")</h3>
+        @if (Named.Names.Count == 0)
+        {
+            <p class="ed-hint">@Traductor.T("WB_NAMED_EMPTY")</p>
+        }
+        else
+        {
+            <div class="wb-view__named">
+                @foreach (var name in Named.Names)
+                {
+                    var n = name;
+                    <div class="wb-view__named-row">
+                        <button type="button" class="kmila-btn kmila-btn--sm" @onclick="() => UseNamed(n)" data-testid="wb-named-use" title="@n">@n</button>
+                        <button type="button" class="kmila-btn-icon kmila-btn-icon--sm" @onclick="() => RemoveNamedAsync(n)" data-testid="wb-named-remove"
+                                aria-label="@Traductor.T("WB_NAMED_REMOVE_FMT", n)" title="@Traductor.T("WB_NAMED_REMOVE_FMT", n)">
+                            <Icon Name="IconName.Trash" />
+                        </button>
+                    </div>
+                }
+            </div>
+        }
+        @foreach (var (name, problem) in Named.Unreadable)
+        {
+            var n = name;
+            <div class="wb-view__named-row">
+                <p class="wb-view__problem" role="note" data-testid="wb-named-unreadable">@Traductor.T("WB_NAMED_UNREADABLE_FMT", n, Where(problem))</p>
+                <button type="button" class="kmila-btn-icon kmila-btn-icon--sm" @onclick="() => RemoveNamedAsync(n)"
+                        aria-label="@Traductor.T("WB_NAMED_REMOVE_FMT", n)" title="@Traductor.T("WB_NAMED_REMOVE_FMT", n)">
+                    <Icon Name="IconName.Trash" />
+                </button>
+            </div>
+        }
+        <form class="wb-view__name" @onsubmit="SaveNamedAsync" @onsubmit:preventDefault="true">
+            <input class="form-control" type="text" @bind="_name" @bind:event="oninput"
+                   aria-label="@Traductor.T("WB_NAMED_NAME")" placeholder="@Traductor.T("WB_NAMED_NAME")" data-testid="wb-named-name" />
+            <button type="submit" class="kmila-btn kmila-btn--sm" disabled="@string.IsNullOrWhiteSpace(_name)" data-testid="wb-named-save">
+                <Icon Name="IconName.Bookmark" />
+                @(Named.Get(_name.Trim()) is null ? Traductor.T("WB_NAMED_SAVE") : Traductor.T("WB_NAMED_REPLACE_FMT", _name.Trim()))
+            </button>
+        </form>
+    </section>
+
+    <section class="wb-view__sec wb-view__origin" data-testid="wb-origin">
+        <h3 class="ed-panel-title">@Traductor.T("WB_SAVED")</h3>
+        <p class="ed-hint" data-testid="wb-origin-text">
+            @(Wb.Origin == WbSaveScope.ThisProject
+                ? Traductor.T("WB_ORIGIN_PROJECT_FMT", Wb.Project?.Name ?? "", ProjectLayoutStore.FileName)
+                : Traductor.T("WB_ORIGIN_GLOBAL"))
+        </p>
         @if (Wb.IsDirty)
         {
             <p class="ed-hint" data-testid="wb-draft">@Traductor.T("WB_DRAFT")</p>
-            <div class="ed-btn-row">
-                <button type="button" class="kmila-btn kmila-btn--sm" @onclick="Wb.Revert" data-testid="wb-revert">
-                    <Icon Name="IconName.ArrowCounterclockwise" /> @Traductor.T("WB_REVERT")
-                </button>
-            </div>
         }
         else
         {
             <p class="ed-hint">@Traductor.T("WB_SAVED_STATE")</p>
         }
+        @if (_useGlobalError is not null)
+        {
+            <p class="wb-view__problem" role="alert" data-testid="wb-use-global-error">@_useGlobalError</p>
+        }
+        <div class="ed-btn-row">
+            <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--accent" @onclick="Wb.RequestSave" data-testid="wb-save">
+                <Icon Name="IconName.Floppy" /> @Traductor.T("WB_SAVE")
+            </button>
+            @if (Wb.IsDirty)
+            {
+                <button type="button" class="kmila-btn kmila-btn--sm" @onclick="Wb.Revert" data-testid="wb-revert">
+                    <Icon Name="IconName.ArrowCounterclockwise" /> @Traductor.T("WB_REVERT")
+                </button>
+            }
+            @if (Wb.HasProjectFile)
+            {
+                <button type="button" class="kmila-btn kmila-btn--sm" @onclick="UseGlobalAsync" data-testid="wb-use-global">
+                    <Icon Name="IconName.Globe" /> @Traductor.T("WB_USE_GLOBAL")
+                </button>
+            }
+        </div>
     </section>
 </div>
 
@@ -68,9 +136,60 @@
         _ => "EDITOR_VIEW_CODE",
     };
 
-    protected override void OnInitialized() => Wb.Changed += OnChanged;
+    private string _name = "";
+    private string? _useGlobalError;
+
+    /// <summary>The project file was created or removed (the file tree reloads).</summary>
+    [Parameter] public EventCallback OnProjectFileChanged { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Wb.Changed += OnChanged;
+        Named.Changed += OnChanged;
+        await Named.LoadAsync();
+    }
+
+    private void UseNamed(string name)
+    {
+        if (Named.Get(name) is { } layout) Wb.Apply(_ => layout);
+    }
+
+    private async Task SaveNamedAsync()
+    {
+        var name = _name.Trim();
+        if (name.Length == 0) return;
+        if (await Named.SaveAsync(name, Wb.Layout))
+        {
+            _name = "";
+            ToastService.Success(Traductor.T("WB_NAMED_SAVED_FMT", name));
+        }
+        else ToastService.Warning(Traductor.T("WB_NAMED_SAVE_FAILED_FMT", name), Traductor.T("WB_NAMED"), 10000);
+    }
+
+    private async Task RemoveNamedAsync(string name)
+    {
+        if (!await Named.RemoveAsync(name))
+            ToastService.Warning(Traductor.T("WB_NAMED_SAVE_FAILED_FMT", name), Traductor.T("WB_NAMED"), 10000);
+    }
+
+    private async Task UseGlobalAsync()
+    {
+        var project = Wb.Project?.Name ?? "";
+        var failure = await Wb.UseGlobalAsync();
+        _useGlobalError = failure is null ? null : Traductor.T("WB_SAVE_FAILED_REMOVE_FMT", ProjectLayoutStore.FileName, project, failure.Reason);
+        await OnProjectFileChanged.InvokeAsync();
+        if (failure is null) ToastService.Success(Traductor.T("WB_USED_GLOBAL_FMT", project, ProjectLayoutStore.FileName));
+    }
+
+    /// <summary>Where a saved arrangement breaks, for the notice: line and position, or the reason alone.</summary>
+    private string Where(WorkbenchLayoutProblem p) =>
+        p.Line > 0 ? Traductor.T("WB_AT_FMT", p.Line, p.Position, p.Reason) : p.Reason;
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
 
-    public void Dispose() => Wb.Changed -= OnChanged;
+    public void Dispose()
+    {
+        Wb.Changed -= OnChanged;
+        Named.Changed -= OnChanged;
+    }
 }
