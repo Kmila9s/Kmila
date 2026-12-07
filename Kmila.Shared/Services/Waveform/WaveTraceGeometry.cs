@@ -65,7 +65,8 @@ public static class WaveTraceGeometry
     public static string ColorFor(WaveformSignal signal, WaveStyle style)
     {
         if (ClockPortPolicy.IsClockPortName(signal.Name)) return "#10b981";
-        if (style == WaveStyle.Kmila && signal.BitWidth > 1) return "#a855f7";
+        // Buses and enumerations (both drawn as labelled lanes) share the bus colour.
+        if (style == WaveStyle.Kmila && (signal.BitWidth > 1 || signal.DataType == "enum")) return "#a855f7";
         return signal.PortType switch
         {
             "IN" => "#3c82f6",
@@ -150,7 +151,8 @@ public static class WaveTraceGeometry
 
         var segments = Segments(entry, haveEntry, points, X, box, label);
         if (isBit) AppendClassicBit(sb, segments, box, paint, ClockPortPolicy.IsClockPortName(signal.Name));
-        else AppendClassicBus(sb, segments, box, paint);
+        // An enumeration has no number: its value is known when it has a literal.
+        else AppendClassicBus(sb, segments, box, paint, knownByText: signal.DataType == "enum");
     }
 
     // ─── Kmila style ────────────────────────────────────────────────────
@@ -230,7 +232,9 @@ public static class WaveTraceGeometry
 
         void Text(double x0, double x1, string? text)
         {
-            if (string.IsNullOrEmpty(text) || x1 - x0 < MinKmilaLabelWidth) return;
+            // About 0.62 em per monospace character at 10 units: a label wider than its plateau
+            // (an enumeration's literal, a wide hex value) would run into its neighbours.
+            if (string.IsNullOrEmpty(text) || x1 - x0 < Math.Max(MinKmilaLabelWidth, text.Length * 6.2 + 6)) return;
             sb.Append(CultureInfo.InvariantCulture,
                 $"<text x=\"{F((x0 + x1) / 2)}\" y=\"{F(mid + 4)}\" text-anchor=\"middle\" font-size=\"10\" font-family=\"{MonoFont}\" fill=\"{paint.Text}\">{WebUtility.HtmlEncode(text)}</text>");
         }
@@ -324,7 +328,7 @@ public static class WaveTraceGeometry
     /// A bus: one hexagon per value with the value inside when it fits. Values too narrow to tell apart
     /// (a fast counter seen from afar) are merged into one filled block.
     /// </summary>
-    private static void AppendClassicBus(StringBuilder sb, List<Segment> segments, TraceBox box, TracePaint paint)
+    private static void AppendClassicBus(StringBuilder sb, List<Segment> segments, TraceBox box, TracePaint paint, bool knownByText)
     {
         double pad = ClassicPad(box);
         double top = box.Y + pad, bot = box.Y + box.Height - pad;
@@ -347,7 +351,7 @@ public static class WaveTraceGeometry
                 continue;
             }
             FlushDense();
-            AppendHexagon(sb, s, top, bot, paint, unknown: !s.Value.HasValue);
+            AppendHexagon(sb, s, top, bot, paint, unknown: !s.Value.HasValue && !(knownByText && !string.IsNullOrEmpty(s.Text)));
         }
         FlushDense();
     }

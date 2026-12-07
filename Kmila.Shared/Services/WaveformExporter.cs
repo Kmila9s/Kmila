@@ -163,7 +163,7 @@ public static class WaveformExporter
         sb.Append("</text>\n");
 
         // Bit-width hint for vectors (e.g. [8])
-        if (signal.BitWidth > 1)
+        if (signal.HasBits)
         {
             int widthX = nameX + EstimateTextWidth(signal.Name, 12) + 6;
             sb.Append(CultureInfo.InvariantCulture,

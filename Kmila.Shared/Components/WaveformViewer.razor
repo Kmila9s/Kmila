@@ -148,7 +148,7 @@
                                           title="">@first.PortType</span>
                                 </KmilaTooltip>
                                 <span class="waveform-signal-name" title="@first.Name">@first.Name</span>
-                                @if (first.BitWidth > 1)
+                                @if (first.HasBits)
                                 {
                                     <span class="waveform-signal-width">[@first.BitWidth]</span>
                                 }
@@ -338,7 +338,7 @@ else if (Data != null && Data.Signals.Count > 0)
                     var color  = WaveTraceGeometry.ColorFor(signal, WaveStyles.Style);
                     var signalName = signal.Name;
                     var valueMode = IsValueMode(signal);
-                    var isVector = signal.BitWidth > 1;
+                    var isVector = signal.HasBits;
                     var expanded = isVector && _expandedVectors.Contains(signalName);
                     <div class="waveform-row @(string.Equals(SelectedSignal, signalName, StringComparison.OrdinalIgnoreCase) ? "is-sel" : "")">
                         <div class="waveform-row__label">
@@ -374,7 +374,7 @@ else if (Data != null && Data.Signals.Count > 0)
                                           title="">@PortTypeChip(signal.PortType)</span>
                                 </KmilaTooltip>
                                 <span class="waveform-signal-name" title="@signal.Name">@signal.Name</span>
-                                @if (signal.BitWidth > 1)
+                                @if (signal.HasBits)
                                 {
                                     <span class="waveform-signal-width">[@signal.BitWidth]</span>
                                 }
@@ -880,7 +880,8 @@ else if (Data != null && Data.Signals.Count > 0)
     private bool IsValueMode(WaveformSignal s)
         => _valueModeOverride.TryGetValue(s.Name, out var v)
             ? v
-            : WaveStyles.Style == WaveStyle.Kmila && s.DataType != "std_logic";
+            // An enumeration is drawn as its lane of literals by default (UI2-B3).
+            : WaveStyles.Style == WaveStyle.Kmila && s.DataType is not ("std_logic" or "enum");
 
     private void ToggleValueMode(string name)
     {
@@ -959,8 +960,8 @@ else if (Data != null && Data.Signals.Count > 0)
 
     private string GlobalRadixBadge => _globalRadix is { } g ? RadixBadge(g) : "AUTO";
 
-    // A single-bit signal has no base to cycle.
-    private static bool IsRadixCyclable(WaveformSignal s) => s.DataType != "std_logic";
+    // A single-bit signal has no base to cycle, nor has an enumeration (it reads as its literal).
+    private static bool IsRadixCyclable(WaveformSignal s) => s.DataType is not ("std_logic" or "enum");
 
     private void CycleSignalRadix(string name)
     {
@@ -1948,9 +1949,22 @@ else if (Data != null && Data.Signals.Count > 0)
         static string VcdBits(WaveformTransition t, WaveformSignal s)
         {
             int w = Math.Max(1, s.BitWidth);
+            // An enumeration is written as its literal's position, as the engine's VCD does.
+            if (s.DataType == "enum")
+            {
+                int at = s.Literals is { } lits && t.Label is { } lit ? IndexOf(lits, lit) : -1;
+                return at >= 0 ? Convert.ToString(at, 2).PadLeft(w, '0') : new string('X', w);
+            }
             if (w == 1) return Level(t);
             if (ResolveBits(t, s) is { Length: > 0 } raw) return raw.ToUpperInvariant();
             return t.Value.HasValue ? Convert.ToString((long)t.Value.Value, 2).PadLeft(w, '0') : new string('X', w);
+        }
+
+        static int IndexOf(IReadOnlyList<string> literals, string literal)
+        {
+            for (int i = 0; i < literals.Count; i++)
+                if (string.Equals(literals[i], literal, StringComparison.Ordinal)) return i;
+            return -1;
         }
     }
 
