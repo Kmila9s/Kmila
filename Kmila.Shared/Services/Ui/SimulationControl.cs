@@ -57,12 +57,6 @@ public sealed class SimulationControl(
     public ProjectFile? LastBuiltFile { get; private set; }
 
     /// <summary>
-    /// A run failed to start or the engine threw (raised off the UI thread). The argument is the
-    /// message the user reads; it is already in the build log and in a toast.
-    /// </summary>
-    public event Action<string>? RunFailed;
-
-    /// <summary>
     /// Compiles <paramref name="target"/> and refreshes <see cref="ProblemsList"/>. Refuses
     /// without a target FPGA (resource validation and the target's primitives need one) and
     /// says so in the log and a toast. A failure that throws is added to the diagnostics with
@@ -79,6 +73,9 @@ public sealed class SimulationControl(
 
         sim.SetState(SimState.Building);
         log.Info($"{t.T("SIM_LOG_BUILDING")}: {target.FileName}");
+        // A build can fail before it loads a design (an unknown library): the builder then still
+        // holds the previous design, which must not take this build's failure (UI2-B2).
+        var previous = builder.Design;
         try
         {
             // NoFpga was checked above: the estimates use the target's fabric (rule 28).
@@ -103,17 +100,24 @@ public sealed class SimulationControl(
         {
             // FromAnyException places a parser error on the offending name and keeps the
             // position of any other positioned failure, so the student sees where it is.
+            var loaded = builder.Design is { } design && !ReferenceEquals(design, previous);
             try
             {
-                builder.Design?.Diagnostics.Add(Parser.Models.Diagnostic.FromAnyException(
-                    ex, builder.Design?.SourceText, "BUILD-FAILED"));
+                var failure = Parser.Models.Diagnostic.FromAnyException(
+                    ex, loaded ? builder.Design!.SourceText : null, "BUILD-FAILED");
+                if (loaded)
+                {
+                    builder.Design!.Diagnostics.Add(failure);
+                    problems.Refresh();
+                }
+                else problems.ShowFailure(failure, target.RelativePath);
             }
             catch (Exception diagEx)
             {
                 // The build failure itself goes to the log below; only its diagnostic entry is lost.
                 logger.LogWarning(diagEx, "[SimulationControl] the build failure could not be added to the diagnostics: {Reason}", diagEx.Message);
+                problems.Refresh();
             }
-            problems.Refresh();
             sim.SetState(SimState.BuildError);
             log.Error($"{t.T("SIM_LOG_BUILD_FAILED")}: {ex.Message}");
             return false;
@@ -212,7 +216,6 @@ public sealed class SimulationControl(
                 sim.EndRun();
                 log.Error($"{t.T("SIM_LOG_ERROR")}: {detail}");
                 toasts.Notify(ToastMessages.Message(t.T("SIM_LOG_ERROR"), detail, ToastType.Danger));
-                RunFailed?.Invoke(detail);
             }
         });
     }

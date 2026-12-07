@@ -1728,6 +1728,16 @@
     }
 
     /// <summary>
+    /// The file a testbench run checks first (UI2-B2): the run target when it is an HDL source,
+    /// so Circuit and Stimuli keep showing the design under test; otherwise (no entry point, a
+    /// Markdown tab) the testbench itself. The check covers the libraries of every project source.
+    /// </summary>
+    private ProjectFile? TestbenchCheckTarget(ProjectFile? runTarget) =>
+        runTarget is not null && Kmila.Frontend.HdlLanguages.IsHdlSource(runTarget.FileName)
+            ? runTarget
+            : _projectFiles.FirstOrDefault(f => string.Equals(f.RelativePath, Sim.TestbenchFile, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// The editor's part of a build: checks there is something to build, previews Markdown,
     /// saves the active tab, then lets <see cref="SimulationControl.BuildAsync"/> compile and
     /// publishes the result to Monaco, the entities and the Flow view.
@@ -1947,17 +1957,17 @@
         // Stimulus choice, its persistence and the files on disk (testbench mode needs a file).
         if (!await SimControl.PrepareRunAsync(_project, _projectId, _projectFiles)) return;
 
-        // The testbench path re-parses and elaborates the design on its own, so it skips the
-        // build gate; otherwise Run builds its target (entry point or active tab) when needed.
-        if (!SimControl.UsesTestbench)
-        {
-            var runTarget = await ResolveRunTargetAsync();
-            // Blocks-mode Run always rebuilds: the blocks may have changed while the build
-            // state still says built, because Monaco's content has not changed yet.
-            var fromBlocks = UiState.Focused == EditorView.Blocks;
-            if (fromBlocks) await SyncBlocksToCodeAsync();
-            if ((fromBlocks || SimControl.NeedsBuild(runTarget)) && !await RunBuildAsync(runTarget)) return;
-        }
+        // Run builds its target (entry point or active tab) when needed and stops on a failed
+        // build. The testbench run re-reads every source from disk, and an edit does not mark a
+        // built design stale, so in testbench mode the check runs every time: a failed compile
+        // stays a compile error instead of a run that fails with the same message (UI2-B2, P5).
+        var runTarget = await ResolveRunTargetAsync();
+        if (SimControl.UsesTestbench) runTarget = TestbenchCheckTarget(runTarget);
+        // Blocks-mode Run always rebuilds: the blocks may have changed while the build
+        // state still says built, because Monaco's content has not changed yet.
+        var fromBlocks = UiState.Focused == EditorView.Blocks;
+        if (fromBlocks) await SyncBlocksToCodeAsync();
+        if ((fromBlocks || SimControl.UsesTestbench || SimControl.NeedsBuild(runTarget)) && !await RunBuildAsync(runTarget)) return;
 
         // A re-run with breakpoints pauses early; without clearing, the old trace would linger.
         _waveformData = null;

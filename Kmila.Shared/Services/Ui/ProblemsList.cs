@@ -59,6 +59,17 @@ public sealed class ProblemsList(ProgramBuilder builder)
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Shows only <paramref name="failure"/>: a build that failed before it could load a design
+    /// (an unknown library), so the builder still holds the previous design, whose problems are
+    /// not this build's (UI2-B2). <paramref name="file"/> is the file that was being built.
+    /// </summary>
+    public void ShowFailure(Diagnostic failure, string file)
+    {
+        _items = [new Problem(failure, failure.File ?? file, failure.Format(file))];
+        Changed?.Invoke();
+    }
+
     /// <summary>Forgets every problem (a new project was opened).</summary>
     public void Clear()
     {
