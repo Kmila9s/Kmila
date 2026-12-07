@@ -155,7 +155,7 @@
     {
         if (Wb.LoadProblem is not { } issue || ReferenceEquals(issue, _told)) return;
         _told = issue;
-        ToastService.Warning(Problem(issue), Traductor.T(issue.InProject ? "WB_LOAD_PROJECT_TITLE" : "WB_LOAD_PROBLEM_TITLE"), 12000);
+        ToastService.Warning(WorkbenchTexts.LoadProblem(Traductor, issue), Traductor.T(issue.InProject ? "WB_LOAD_PROJECT_TITLE" : "WB_LOAD_PROBLEM_TITLE"), 12000);
     }
 
     protected override void OnParametersSet() => Recompute();
@@ -366,20 +366,6 @@
             </div>
         }
     };
-
-    private string Problem(WorkbenchLoadIssue issue)
-    {
-        var (p, file) = (issue.Problem, ProjectLayoutStore.FileName);
-        return (issue.InProject, p.Failure) switch
-        {
-            (false, WorkbenchLayoutFailure.NewerVersion) => Traductor.T("WB_LOAD_NEWER_FMT", p.Reason),
-            (false, _) when p.Line > 0 => Traductor.T("WB_LOAD_BROKEN_AT_FMT", p.Line, p.Position, p.Reason),
-            (false, _) => Traductor.T("WB_LOAD_BROKEN_FMT", p.Reason),
-            (true, WorkbenchLayoutFailure.NewerVersion) => Traductor.T("WB_LOAD_PROJECT_NEWER_FMT", file, p.Reason),
-            (true, _) when p.Line > 0 => Traductor.T("WB_LOAD_PROJECT_BROKEN_AT_FMT", file, p.Line, p.Position, p.Reason),
-            (true, _) => Traductor.T("WB_LOAD_PROJECT_BROKEN_FMT", file, p.Reason),
-        };
-    }
 
     public async ValueTask DisposeAsync()
     {

@@ -173,10 +173,10 @@
 
     <KDrawer @bind-Open="_viewOpen" Side="end" Title="@Traductor.T("WB_VIEW")" TestId="editor-view-drawer">
         <div class="ed-drawer-pad">
-            <WorkbenchViewPanel View="UiState.View" OnProjectFileChanged="ReloadFilesAsync" />
+            <WorkbenchViewPanel View="UiState.View" />
         </div>
     </KDrawer>
-    <WorkbenchSaveDialog @bind-Open="_saveLayoutOpen" OnSaved="ReloadFilesAsync" />
+    <WorkbenchSaveDialog />
     <KDrawer @bind-Open="_shortcutsOpen" Side="end" Title="@Traductor.T("SHORTCUTS_TITLE")" TestId="editor-shortcuts-drawer">
         <ShortcutsList />
     </KDrawer>
@@ -333,6 +333,7 @@
     // and, in Auto sync, gets what the main view holds (Code and Blocks side by side).
     private void OnWorkbenchChanged()
     {
+        ShowLayoutFile();
         var beside = UiState.Beside;
         if (Wb.Zoned == _zoned && beside == _beside) return;
         _zoned = Wb.Zoned;
@@ -346,6 +347,18 @@
             await SyncOnLeaveAsync(UiState.View, v);
             await MeasureAsync(v);
         });
+    }
+
+    // The project whose arrangement file the file tree last showed, and whether it had one (UI2-A7).
+    private Kmila.Shared.Models.Project? _layoutFileProject;
+    private bool _layoutFile;
+
+    /// <summary>The project's .kmila-layout.json was written or removed (a save, «Usar el acomodo global»): the file tree shows it as it is now.</summary>
+    private void ShowLayoutFile()
+    {
+        var reload = ReferenceEquals(Wb.Project, _layoutFileProject) && Wb.HasProjectFile != _layoutFile;
+        (_layoutFileProject, _layoutFile) = (Wb.Project, Wb.HasProjectFile);
+        if (reload) InvokeAsync(async () => { await _filesCard.ReloadFiles(); StateHasChanged(); });
     }
 
     // A widget was just added: connecting it is next, so its inspector comes to the front.
@@ -423,8 +436,6 @@
     private SignalCard? _signalCard;
     private bool _shortcutsOpen;
     private bool _viewOpen;
-    // «Guardar acomodo» (UI2-A7): opened by ⋯ › Vista or the shortcut, over the view drawer if it is open.
-    private bool _saveLayoutOpen;
     private bool _detailsOpen;
     private bool _importOpen;
     private Modal _multiUseModal = new();
@@ -751,7 +762,6 @@
         // Long-run watchdog: tell the user WHY a run stopped by itself.
         Builder.OnRunWatchdogStopped      += OnRunWatchdogStopped;
         Wb.Changed                        += OnWorkbenchChanged;
-        Wb.SaveRequested                  += OnSaveLayoutRequested;
         _visual.InspectorWanted           += OnVisualInspectorWanted;
         // OnProgressAdvanced is owned by SimulationCoordinator (singleton/
         // per-circuit) so progress keeps flowing into Sim even when the
@@ -2389,14 +2399,6 @@ end architecture behavioral;",
         else ToastService.Info(Traductor.T("WB_SAVE_ADVANCED_ONLY"), Traductor.T("WB_SAVE_TITLE"));
     }
 
-    private void OnSaveLayoutRequested() => InvokeAsync(() =>
-    {
-        _saveLayoutOpen = true;
-        StateHasChanged();
-    });
-
-    /// <summary>The project's arrangement file was written or removed: the file tree shows it as it is now.</summary>
-    private Task ReloadFilesAsync() => _filesCard.ReloadFiles();
 
     /// <summary>Back-compat shim for the earlier save-only bridge.</summary>
     [Microsoft.JSInterop.JSInvokable]
@@ -3959,7 +3961,6 @@ end architecture behavioral;",
         Builder.OnReport                  -= OnSimulationReport;
         Builder.OnRunWatchdogStopped      -= OnRunWatchdogStopped;
         Wb.Changed                        -= OnWorkbenchChanged;
-        Wb.SaveRequested                  -= OnSaveLayoutRequested;
         _visual.InspectorWanted           -= OnVisualInspectorWanted;
         _autoCommitTimer?.Dispose();
         // OnProgressAdvanced subscription lives on SimulationCoordinator now.

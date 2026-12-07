@@ -29,8 +29,8 @@ public enum WbSaveStep
     RemoveProjectFile,
 }
 
-/// <summary>Why saving did not complete: the step and the reason.</summary>
-public sealed record WbSaveFailure(WbSaveStep Step, string Reason);
+/// <summary>Why saving did not complete: the step and, for a project file, the repository's reason (the device's storage gives none: SafeJs logged it).</summary>
+public sealed record WbSaveFailure(WbSaveStep Step, string? Reason = null);
 
 /// <summary>
 /// The editor workbench's state in Advanced (UI2-A): the saved arrangement, the draft the user is
@@ -57,14 +57,29 @@ public sealed class WorkbenchState(UserPreferences prefs, ProjectLayoutStore pro
     /// <summary>The arrangement on show: the saved one, or the draft being shaped.</summary>
     public WorkbenchLayout Layout { get; private set; } = WorkbenchPresets.Create(WbPreset.Factory, registry);
 
+    // IsDirty compares the two as JSON: remembered for the pair it was computed for (the view asks on every render).
+    private (WorkbenchLayout Layout, WorkbenchLayout Saved, bool Dirty)? _dirty;
+
     /// <summary>The arrangement on show differs from the saved one.</summary>
-    public bool IsDirty => !WorkbenchLayoutJson.Same(Layout, Saved);
+    public bool IsDirty
+    {
+        get
+        {
+            if (_dirty is { } d && ReferenceEquals(d.Layout, Layout) && ReferenceEquals(d.Saved, Saved)) return d.Dirty;
+            var dirty = !ReferenceEquals(Layout, Saved) && !WorkbenchLayoutJson.Same(Layout, Saved);
+            _dirty = (Layout, Saved, dirty);
+            return dirty;
+        }
+    }
 
     /// <summary>The project open in the editor, whose own arrangement is read and written; null before one opens.</summary>
     public Project? Project { get; private set; }
 
-    /// <summary>Where <see cref="Saved"/> comes from: the project's own file, or the global arrangement.</summary>
-    public WbSaveScope Origin { get; private set; } = WbSaveScope.AllProjects;
+    /// <summary>The open project's name, for the texts that speak of it; empty before one opens.</summary>
+    public string ProjectName => Project?.Name ?? string.Empty;
+
+    /// <summary>Where <see cref="Saved"/> comes from: the project's own file (when it has one that could be read), or the global arrangement.</summary>
+    public WbSaveScope Origin => HasProjectFile && LoadProblem?.InProject != true ? WbSaveScope.ThisProject : WbSaveScope.AllProjects;
 
     /// <summary>The open project has its own arrangement file, even one that could not be read.</summary>
     public bool HasProjectFile { get; private set; }
@@ -87,7 +102,7 @@ public sealed class WorkbenchState(UserPreferences prefs, ProjectLayoutStore pro
     /// <summary>Raised after anything here changed.</summary>
     public event Action? Changed;
 
-    /// <summary>Raised when something asks to save the arrangement (the view's button, a shortcut): the editor opens the dialog that asks for whom.</summary>
+    /// <summary>Raised when something asks to save the arrangement (the view's button, a shortcut): the save dialog opens and asks for whom.</summary>
     public event Action? SaveRequested;
 
     /// <summary>Reads the global arrangement once. Idempotent; concurrent callers wait for the same read.</summary>
@@ -107,7 +122,7 @@ public sealed class WorkbenchState(UserPreferences prefs, ProjectLayoutStore pro
                     PrefKey.Workbench.Name, problem!.Failure, problem.Line, problem.Position, problem.Reason);
             }
         }
-        if (Project is null) Show(_global, WbSaveScope.AllProjects);
+        if (Project is null) Show(_global);
     }
 
     /// <summary>
@@ -125,7 +140,7 @@ public sealed class WorkbenchState(UserPreferences prefs, ProjectLayoutStore pro
         if (LoadProblem?.InProject == true) LoadProblem = null;
         if (read.Layout is not null)
         {
-            Show(read.Layout, WbSaveScope.ThisProject);
+            Show(read.Layout);
             return;
         }
         if (read.Problem is { } problem)
@@ -134,7 +149,7 @@ public sealed class WorkbenchState(UserPreferences prefs, ProjectLayoutStore pro
             log.LogWarning("The project's workbench arrangement ({File} in «{Project}») was not used: {Failure} at line {Line}, position {Position}: {Reason}. The global arrangement is on show.",
                 ProjectLayoutStore.FileName, project.Name, problem.Failure, problem.Line, problem.Position, problem.Reason);
         }
-        Show(_global, WbSaveScope.AllProjects);
+        Show(_global);
     }
 
     /// <summary>
@@ -152,28 +167,26 @@ public sealed class WorkbenchState(UserPreferences prefs, ProjectLayoutStore pro
                 return new(WbSaveStep.WriteProjectFile, writeError);
             HasProjectFile = true;
             Saved = Layout;
-            Origin = WbSaveScope.ThisProject;
             ClearProblem(inProject: true);
             Changed?.Invoke();
             return null;
         }
         if (!await prefs.SetAsync(PrefKey.Workbench, WorkbenchLayoutJson.Write(Layout)))
-            return new(WbSaveStep.WriteGlobal, "this device's storage did not take it");
+            return new(WbSaveStep.WriteGlobal);
         _global = Layout;
         ClearProblem(inProject: false);
-        return await LetGoOfProjectFileAsync();
+        return await UseGlobalAsync();
     }
+
+    /// <summary>Asks for the arrangement to be saved (the save dialog answers).</summary>
+    public void RequestSave() => SaveRequested?.Invoke();
 
     /// <summary>
     /// This project goes back to the global arrangement: its own file is removed and the global
-    /// one is on show. Null when done; otherwise why the file could not be removed.
+    /// one is on show (saving for every project ends here too). Null when done; otherwise why the
+    /// file could not be removed.
     /// </summary>
-    public Task<WbSaveFailure?> UseGlobalAsync() => LetGoOfProjectFileAsync();
-
-    /// <summary>Asks for the arrangement to be saved (the editor answers with the dialog).</summary>
-    public void RequestSave() => SaveRequested?.Invoke();
-
-    private async Task<WbSaveFailure?> LetGoOfProjectFileAsync()
+    public async Task<WbSaveFailure?> UseGlobalAsync()
     {
         if (Project is not null && HasProjectFile)
         {
@@ -186,7 +199,6 @@ public sealed class WorkbenchState(UserPreferences prefs, ProjectLayoutStore pro
             ClearProblem(inProject: true);
         }
         Saved = _global;
-        Origin = WbSaveScope.AllProjects;
         // Going back to the global arrangement shows it; saving for everyone already shows it.
         Layout = _global;
         Changed?.Invoke();
@@ -198,10 +210,9 @@ public sealed class WorkbenchState(UserPreferences prefs, ProjectLayoutStore pro
         if (LoadProblem?.InProject == inProject) LoadProblem = null;
     }
 
-    private void Show(WorkbenchLayout saved, WbSaveScope origin)
+    private void Show(WorkbenchLayout saved)
     {
         Saved = saved;
-        Origin = origin;
         Layout = saved;
         Changed?.Invoke();
     }

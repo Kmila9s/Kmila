@@ -144,11 +144,11 @@
 .k-drawer--end { inset-block: 0; inset-inline-end: 0; inline-size: var(--drawer-w); border-inline-start: 1px solid var(--line-strong); transform: translateX(100%); }
 [dir="rtl"] .k-drawer--start { transform: translateX(100%); }
 [dir="rtl"] .k-drawer--end { transform: translateX(-100%); }
-.k-drawer--bottom { inset-inline: 0; inset-block-end: 0; max-block-size: 85dvh; border-block-start: 1px solid var(--line-strong); border-radius: var(--radius-pop) var(--radius-pop) 0 0; transform: translateY(100%); padding-block-end: env(safe-area-inset-bottom); }
+/* A bottom sheet; also the centered dialog's form on a phone (UI2-A7). */
+.k-drawer--bottom, .k-drawer--center { inset-inline: 0; inset-block-end: 0; max-block-size: 85dvh; border-block-start: 1px solid var(--line-strong); border-radius: var(--radius-pop) var(--radius-pop) 0 0; transform: translateY(100%); padding-block-end: env(safe-area-inset-bottom); }
 .k-drawer.is-open { transform: none; }
 /* Centered (UI2-A7): a short question that needs an answer («Guardar acomodo»). A bottom sheet on a
-   phone, a card in the middle of the window from 40em; the same layer stack as every drawer. */
-.k-drawer--center { inset-inline: 0; inset-block-end: 0; max-block-size: 85dvh; border-block-start: 1px solid var(--line-strong); border-radius: var(--radius-pop) var(--radius-pop) 0 0; transform: translateY(100%); padding-block-end: env(safe-area-inset-bottom); }
+   phone (with .k-drawer--bottom above), a card in the middle of the window from 40em; the same layer stack as every drawer. */
 @media (min-width: 40em) {
     .k-drawer--center {
         inset: 50% auto auto 50%;

@@ -47,11 +47,14 @@ public sealed class WorkbenchNamedLayouts(UserPreferences prefs, WorkbenchPanelR
         return await WriteAsync();
     }
 
-    /// <summary>Removes the arrangement saved as <paramref name="name"/>; false when storage did not take it.</summary>
+    /// <summary>
+    /// Removes the arrangement saved as <paramref name="name"/>, or, named by the list's key, a list that
+    /// could not be read at all (the list is written again with what is left); false when storage did not take it.
+    /// </summary>
     public async Task<bool> RemoveAsync(string name)
     {
         await LoadAsync();
-        var removed = _layouts.Remove(name) | _kept.Remove(name);
+        var removed = _layouts.Remove(name) | _kept.Remove(name) | Unreadable.Any(u => u.Name == name);
         if (removed) Unreadable = Unreadable.Where(u => u.Name != name).ToList();
         return !removed || await WriteAsync();
     }
