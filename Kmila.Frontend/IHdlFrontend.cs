@@ -160,6 +160,9 @@ public sealed record DesignRequest
 
     /// <summary>The folder the design's relative <c>std.textio</c> file names open from (its project); null: the current directory.</summary>
     public string? TextioDirectory { get; init; }
+
+    /// <summary>Where the load reports its progress and is cancelled (the host's, subscribed to); null: nobody listens.</summary>
+    public Interpreter.Services.ProgressReporter? Progress { get; init; }
 }
 
 /// <summary>Result of parsing one source text.</summary>

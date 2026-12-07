@@ -94,6 +94,9 @@ public class ProgramBuilder : IDisposable
     /// viewer can list what the imported libraries expose. Empty until a build
     /// that resolves at least one `use` clause runs.
     /// </summary>
+    // This builder's compilations report here (each load uses it through DesignRequest.Progress, v3.2.7 C2).
+    private readonly ProgressReporter _progress = new();
+
     public IReadOnlyList<CompiledLibrary> CompiledLibraries { get; private set; } = System.Array.Empty<CompiledLibrary>();
     /// <summary>
     /// Gets whether a build is currently in progress.
@@ -173,11 +176,11 @@ public class ProgramBuilder : IDisposable
         _traceStorage = traceStorage;
         _watchdog = watchdog;
 
-        // Subscribe to ProgressReporter events from Interpreter module
-        ProgressReporter.Instance.ProgressChanged += OnInterpreterProgressChanged;
-        ProgressReporter.Instance.ErrorOccurred += OnInterpreterError;
-        ProgressReporter.Instance.Completed += OnInterpreterCompleted;
-        ProgressReporter.Instance.CancellationRequested += OnInterpreterCancellationRequested;
+        // Subscribe to this builder's ProgressReporter: its loads report through it (DesignRequest.Progress, v3.2.7 C2)
+        _progress.ProgressChanged += OnInterpreterProgressChanged;
+        _progress.ErrorOccurred += OnInterpreterError;
+        _progress.Completed += OnInterpreterCompleted;
+        _progress.CancellationRequested += OnInterpreterCancellationRequested;
     }
 
     /// <summary>
@@ -236,8 +239,8 @@ public class ProgramBuilder : IDisposable
         IsBuilding = true;
 
         // Start a cancellable operation in the ProgressReporter
-        ProgressReporter.Instance.Reset();
-        ProgressReporter.Instance.StartCancellableOperation();
+        _progress.Reset();
+        _progress.StartCancellableOperation();
 
         try
         {
@@ -249,7 +252,7 @@ public class ProgramBuilder : IDisposable
             var frontend = Frontends.For(language);
 
             // Check for cancellation before starting parse
-            ProgressReporter.Instance.ThrowIfCancellationRequested();
+            _progress.ThrowIfCancellationRequested();
 
             var basePath = file.Project?.BasePath;
             var sources = !string.IsNullOrEmpty(basePath) && Directory.Exists(basePath)
@@ -271,11 +274,12 @@ public class ProgramBuilder : IDisposable
                 Files = sources.Contains(filePath) ? sources : sources.Append(filePath).ToList(),
                 ParseTarget = filePath,
                 Libraries = compiled, // seeded into the load's own registries (v3.2.7 C1)
+                Progress = _progress,
             });
             Design.ThrowIfFailed();
 
             // Check for cancellation after parse
-            ProgressReporter.Instance.ThrowIfCancellationRequested();
+            _progress.ThrowIfCancellationRequested();
 
             if (Design.Entities.Count == 0)
                 throw new InvalidOperationException("File not valid");
@@ -569,7 +573,7 @@ public class ProgramBuilder : IDisposable
 
         // Clean state, scan every project source, parse the chosen testbench to
         // discover its entity name (so we don't rely on the file name).
-        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries });
+        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress });
         probe.ThrowIfFailed();
         var tbName = (probe.Top ?? probe.Entities.FirstOrDefault())?.Name
             ?? throw new InvalidOperationException("The selected testbench has no entity with an architecture.");
@@ -645,11 +649,11 @@ public class ProgramBuilder : IDisposable
     /// </summary>
     public void Dispose()
     {
-        // Unsubscribe from ProgressReporter events to prevent memory leaks
-        ProgressReporter.Instance.ProgressChanged -= OnInterpreterProgressChanged;
-        ProgressReporter.Instance.ErrorOccurred -= OnInterpreterError;
-        ProgressReporter.Instance.Completed -= OnInterpreterCompleted;
-        ProgressReporter.Instance.CancellationRequested -= OnInterpreterCancellationRequested;
+        // Unsubscribe from the ProgressReporter events
+        _progress.ProgressChanged -= OnInterpreterProgressChanged;
+        _progress.ErrorOccurred -= OnInterpreterError;
+        _progress.Completed -= OnInterpreterCompleted;
+        _progress.CancellationRequested -= OnInterpreterCancellationRequested;
 
         _simulationRunner?.Dispose();
         LastTrace?.Dispose(); // deletes the last run's trace file

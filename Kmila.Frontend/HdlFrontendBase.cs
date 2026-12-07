@@ -104,7 +104,11 @@ public abstract class HdlFrontendBase : IHdlFrontend
         var log = new List<string>();
         using var _ = EngineState.Enter(cancellationToken);
         // Each load has its own registries (v3.2.7 C1): its result carries them.
-        var context = new Interpreter.Services.DesignContext { TextioDirectory = request.TextioDirectory };
+        var context = new Interpreter.Services.DesignContext
+        {
+            TextioDirectory = request.TextioDirectory,
+            Progress = request.Progress ?? new Interpreter.Services.ProgressReporter(),
+        };
         using var load = context.Enter();
         if (request.Libraries is { Count: > 0 } libraries) SeedLibraries(libraries);
 
