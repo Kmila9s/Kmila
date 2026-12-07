@@ -546,6 +546,9 @@ public class ProgramBuilder : IDisposable
     /// <param name="totalNs">Total simulated time in nanoseconds (exact: a <see cref="TimeSpan"/> only holds 100 ns steps).</param>
     /// <param name="systemClockMhz">Effective system clock frequency (MHz) for this run.</param>
     /// <param name="fastRun">When true, runs without per-tick throttling for maximum speed.</param>
+    /// <exception cref="DesignLoadException">
+    /// The testbench's load failed (analysis, elaboration, no entity): nothing ran; its diagnostics are the problems to show.
+    /// </exception>
     public async Task RunTestbenchAsync(
         string projectBasePath,
         string testbenchRelativePath,
@@ -574,9 +577,12 @@ public class ProgramBuilder : IDisposable
         // Clean state, scan every project source, parse the chosen testbench to
         // discover its entity name (so we don't rely on the file name).
         var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress });
-        probe.ThrowIfFailed();
+        // A failure of the testbench's load is a failed compilation, not a failure of the run (UI queue M2).
+        DesignLoadException LoadFailed(Exception failure) => DesignLoadException.Of(tbPath, probe.SourceText, probe.Diagnostics, failure);
+        try { probe.ThrowIfFailed(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { throw LoadFailed(ex); }
         var tbName = (probe.Top ?? probe.Entities.FirstOrDefault())?.Name
-            ?? throw new InvalidOperationException("The selected testbench has no entity with an architecture.");
+            ?? throw LoadFailed(new InvalidOperationException("The selected testbench has no entity with an architecture."));
 
         // Elaborate: inline the DUT instantiations into one flat design (in
         // memory — nothing is written to the user's project tree). A null
@@ -591,19 +597,20 @@ public class ProgramBuilder : IDisposable
         {
             // Elaboration THREW on a multi-file design: simulating the testbench alone would show a
             // DUT that never moves (all zeros). The run stops and says why (v3.2.4 J).
-            throw new InvalidOperationException(
-                $"the testbench \"{tbName}\" could not be elaborated with the project's {sources.Count} files: {elabEx.Message}", elabEx);
+            throw LoadFailed(new InvalidOperationException(
+                $"the testbench \"{tbName}\" could not be elaborated with the project's {sources.Count} files: {elabEx.Message}", elabEx));
         }
         catch (Exception elabEx)
         {
             // A single file: nothing to inline, so its own text runs; the console says what failed.
             Console.Error.WriteLine($"[Sim.TB] elaboration of '{tbName}' failed ({elabEx.GetType().Name}: {elabEx.Message}); its own text is simulated");
         }
-        unit.ThrowIfFailed();
+        try { unit.ThrowIfFailed(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { throw LoadFailed(ex); }
         if (unit.Entities.Count == 0)
-            throw new InvalidOperationException("Testbench produced no entities.");
+            throw LoadFailed(new InvalidOperationException("Testbench produced no entities."));
         var entity = frontend.PickTop(unit.Entities, tbName)
-            ?? throw new InvalidOperationException("No testbench entity with architecture found.");
+            ?? throw LoadFailed(new InvalidOperationException("No testbench entity with architecture found."));
 
         // Testbench drives its own clock/reset in VHDL → no UI port moments.
         var config = StimulusBuilder.BuildConfig(

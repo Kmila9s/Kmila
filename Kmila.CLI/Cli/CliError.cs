@@ -17,6 +17,10 @@ internal static class CliError
         string prefix = string.IsNullOrEmpty(command) ? "kmila" : $"kmila {command}";
         switch (ex)
         {
+            case Kmila.Frontend.DesignLoadException load:
+                // A failed load reads as the failure itself (the App shows its diagnostics instead).
+                Write(command, load.InnerException!, file);
+                break;
             case ParserException or ISourcePosition:
                 string? text = null;
                 if (file is not null && File.Exists(file))

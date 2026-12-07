@@ -177,6 +177,13 @@ public sealed class VhdlFrontend : HdlFrontendBase
                 Severity = DiagnosticSeverity.Warning, GhdlRejects = true, Code = "GHDL-LIBRARY-CLAUSE", Line = line, StartColumn = 1, EndColumn = 2, PositionKnown = true,
                 Message = $"no declaration for \"{library.ToLowerInvariant()}\" (GHDL rejects this); Kmila declares `library {library};` implicitly for this `use` clause",
             }.OnText(library, source));
+        foreach (var (unit, line, column, reason) in VhdlLibraryPreparer.UnknownIeeeUnits(source))
+            parser.Diagnostics.Add(new Diagnostic
+            {
+                Severity = DiagnosticSeverity.Warning, GhdlRejects = true, Code = "GHDL-UNKNOWN-UNIT", Line = line,
+                StartColumn = column, EndColumn = column + unit.Length, PositionKnown = true,
+                Message = $"{reason} (GHDL rejects this); Kmila runs the design without it",
+            });
         if (error is null) parser.Diagnostics.AddRange(Interpreter.Ir.Vhdl.VhdlWaitRules.NeverSuspending(parser.Entities));
         return new ParsedUnit(load, source, parser.Entities, parser.Diagnostics, error);
     }
