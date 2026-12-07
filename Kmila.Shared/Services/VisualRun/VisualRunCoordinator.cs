@@ -265,13 +265,14 @@ public sealed class VisualRunCoordinator : IDisposable
 
     private async Task LoopAsync(CancellationToken ct)
     {
-        // The run reads the registries of the load its design comes from (v3.2.7 C1).
+        // The run reads the registries of the load its design comes from (v3.2.7 C1) and owns its state (C2), which the
+        // engine passes to everything it evaluates (C3a).
         using var designScope = _design.Context.Enter();
-        using var runScope = new Interpreter.Services.SimulationContext().Enter(); // the run's own state (C2)
+        var simulation = new Interpreter.Services.SimulationContext();
         try
         {
             var engine = new DeltaCycleEngine();
-            engine.Initialize(_design, InitializeSignals());
+            engine.Initialize(_design, InitializeSignals(), simulation);
             _engine = engine;
             _latestPorts = PortValues(engine);
 
@@ -367,7 +368,7 @@ public sealed class VisualRunCoordinator : IDisposable
         catch (Exception ex)
         {
             OnError?.Invoke(Localize("VISUAL_ERR_RUNTIME", "Runtime error: {0}",
-                Interpreter.Models.RunMessage.Describe(ex, MessageFile, (ulong)Math.Max(0, Interpreter.Services.SignalAttributeHandler.Instance.NowFs), _design.LineMap)));
+                Interpreter.Models.RunMessage.Describe(ex, MessageFile, (ulong)Math.Max(0, simulation.NowFs), _design.LineMap)));
         }
         finally
         {
