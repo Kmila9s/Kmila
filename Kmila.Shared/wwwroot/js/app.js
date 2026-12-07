@@ -2008,9 +2008,12 @@ window.kmilaEditorClearExecHighlights = function () {
 // foregrounded — that's the desired behavior, because the in-app
 // toast covers that case. Background / minimized tabs get the banner.
 // =====================================================================
-window.kmilaNotifySimEnd = async function (title, body) {
-    try {
-        if (typeof window.Notification === 'undefined') return; // unsupported
+// Returns at once: the browser's permission prompt can stay unanswered for minutes, and a
+// .NET interop call held open that long is cancelled by Blazor (UI2-B B1, queue P4). The
+// prompt and the notification run on their own; a failure is logged with its reason.
+window.kmilaNotifySimEnd = function (title, body) {
+    if (typeof window.Notification === 'undefined') return; // unsupported
+    (async () => {
         let permission = Notification.permission;
         if (permission === 'default') {
             permission = await Notification.requestPermission();
@@ -2024,11 +2027,11 @@ window.kmilaNotifySimEnd = async function (title, body) {
             tag: 'kmila-sim-end',
             silent: false
         });
-    } catch {
-        // Notification API can throw on some platforms (e.g. iOS Safari
-        // when called outside a user gesture). Swallow — the in-app toast
-        // already provides the foreground signal.
-    }
+    })().catch((e) => {
+        // Best effort: some platforms throw outside a user gesture (iOS Safari); the in-app
+        // toast already told the user, so only the reason is logged.
+        console.debug('[kmilaNotifySimEnd] the OS notification was not shown:', e);
+    });
 };
 
 // -------------------------------------------------------------------------
