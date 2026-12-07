@@ -143,7 +143,7 @@ internal static class VhdlLibraryPreparer
                     });
                     break;
                 case LibrarySymbolKind.Type:
-                    global::Parser.Services.UserTypeRegistry.Instance.Register(sym.Name);
+                    DesignContext.Current.Parser.Types.Register(sym.Name);
                     break;
             }
         }
