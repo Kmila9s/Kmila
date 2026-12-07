@@ -2,6 +2,7 @@ using Interpreter.Ir;
 using Interpreter.Models;
 using Interpreter.Services;
 using Parser.Models;
+using System.Text.Json.Serialization;
 using static Parser.Models.Constants;
 
 namespace Kmila.Shared.Models;
@@ -350,7 +351,7 @@ public class WaveformData
     }
 
     /// <summary>A waveform row of a signal: its name, type/width source and how its value is taken from the signal's.</summary>
-    private sealed record WaveRow(string Name, string DataType, int BitWidth, IReadOnlyList<string>? Literals, Func<object?, object?> Project)
+    private sealed record WaveRow(string Name, string DataType, int BitWidth, string[]? Literals, Func<object?, object?> Project)
     {
         /// <summary>The empty waveform row this describes.</summary>
         public WaveformSignal NewSignal(string portType) =>
@@ -367,7 +368,7 @@ public class WaveformData
         if (signal.Layout is not { } layout)
         {
             var (type, width) = Classify(signal);
-            return [new WaveRow(signal.Name, type, width, signal.EnumLiterals, v => v)];
+            return [new WaveRow(signal.Name, type, width, signal.EnumLiterals?.ToArray(), v => v)];
         }
         return layout.Leaves().Select(leaf =>
         {
@@ -376,7 +377,7 @@ public class WaveformData
             int at = leaf.Offset;
             var meta = FieldCodec.Template(field, name);
             var (type, width) = Classify(meta);
-            return new WaveRow(name, type, width, meta.EnumLiterals,
+            return new WaveRow(name, type, width, meta.EnumLiterals?.ToArray(),
                 v => FieldCodec.Slice(v, at, field.Width) is { } bits ? FieldCodec.DecodeValue(field, bits) : null);
         }).ToList();
     }
@@ -434,14 +435,13 @@ public class WaveformData
     public static string PortTypeOf(IrSignal signal) =>
         signal is { Kind: IrObjectKind.Port, PortMode: { } mode } ? mode.ToString().ToUpperInvariant() : "INTERNAL";
 
-    /// <summary>The chart kind and width of a signal, by <see cref="Classify(bool, bool, bool, bool, int, bool)"/>.</summary>
+    /// <summary>The chart kind and width of a signal, by <see cref="Classify(bool, bool, bool, bool, int)"/>.</summary>
     private static (string DataType, int BitWidth) Classify(IrSignal signal) => Classify(
         isEnum: signal.Type == IrTypeKind.Enum || signal.EnumLiterals is not null,
         isBit: signal.Type is IrTypeKind.Logic or IrTypeKind.Bit or IrTypeKind.Boolean,
         isVector: signal.Type == IrTypeKind.LogicVector,
         isInteger: signal.Type == IrTypeKind.Integer,
-        width: signal.Width,
-        unsizedInteger: signal.Type == IrTypeKind.Integer);
+        width: signal.Width);
 
     /// <summary>Chart value for a raw history value (see <see cref="ConvertToChartValue"/>).</summary>
     internal static double? ChartValue(object? value, string dataType, int bitWidth)
@@ -451,14 +451,13 @@ public class WaveformData
     internal static string? DisplayLabel(object? value, string dataType, int bitWidth)
         => FormatDisplayLabel(value, dataType, bitWidth);
 
-    /// <summary>The chart kind and width of a record field, by <see cref="Classify(bool, bool, bool, bool, int, bool)"/>.</summary>
+    /// <summary>The chart kind and width of a record field, by <see cref="Classify(bool, bool, bool, bool, int)"/>.</summary>
     private static (string DataType, int BitWidth) Classify(Variable field) => Classify(
         isEnum: field.EnumLiterals is not null,
         isBit: field.Type is DATATYPES.STD_LOGIC or DATATYPES.BIT or DATATYPES.BOOLEAN,
         isVector: field.Type == DATATYPES.STD_LOGIC_VECTOR,
         isInteger: field.Type is DATATYPES.INTEGER or DATATYPES.NATURAL,
-        width: field.Size,
-        unsizedInteger: field.IsInteger);
+        width: field.Size);
 
     /// <summary>
     /// The one rule for a waveform row's chart kind and bit width, for signals and record fields
@@ -467,14 +466,14 @@ public class WaveformData
     /// rows: <c>"std_logic"</c> for one-bit types, <c>"std_logic_vector"</c>, <c>"integer"</c>, and
     /// by width when the type is unknown; an unconstrained integer is 32 bits, as in the VCD.
     /// </summary>
-    private static (string DataType, int BitWidth) Classify(bool isEnum, bool isBit, bool isVector, bool isInteger, int width, bool unsizedInteger)
+    private static (string DataType, int BitWidth) Classify(bool isEnum, bool isBit, bool isVector, bool isInteger, int width)
     {
-        if (isEnum) return ("enum", Math.Max(width, 1));
+        if (isEnum) return (WaveformSignal.EnumKind, Math.Max(width, 1));
         var type = isBit ? "std_logic"
             : isVector ? "std_logic_vector"
             : isInteger ? "integer"
             : width > 1 ? "std_logic_vector" : "std_logic";
-        return (type, width > 0 ? width : unsizedInteger ? 32 : 1);
+        return (type, width > 0 ? width : isInteger ? 32 : 1);
     }
 
     /// <summary>
@@ -540,7 +539,7 @@ public class WaveformData
         string str = value.ToString() ?? "";
 
         // An integer, and an enumeration's literal, read as they are.
-        if (dataType is "integer" or "enum")
+        if (dataType is "integer" or WaveformSignal.EnumKind)
             return str;
 
         // For vectors, convert binary string to zero-padded hexadecimal
@@ -584,12 +583,27 @@ public class WaveformSignal
     /// The literals of an <c>"enum"</c> row in declaration order: a VCD writes a value as its
     /// position, as the engine's VCD does. Null for other rows and for runs saved before UI2-B3.
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<string>? Literals { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? Literals { get; init; }
+
+    /// <summary>The <see cref="DataType"/> of an enumeration.</summary>
+    public const string EnumKind = "enum";
+
+    /// <summary>An enumeration: a lane labelled with its literal, with no chart number.</summary>
+    [JsonIgnore]
+    public bool IsEnum => DataType == EnumKind;
+
+    /// <summary>The row reads as a number in a base (a vector or an integer), not as one bit or a literal.</summary>
+    [JsonIgnore]
+    public bool HasRadix => DataType is not ("std_logic" or EnumKind);
 
     /// <summary>The row has bits to show (a width badge, one row per bit): a multi-bit vector or integer, never an enumeration.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public bool HasBits => BitWidth > 1 && DataType != "enum";
+    [JsonIgnore]
+    public bool HasBits => BitWidth > 1 && !IsEnum;
+
+    /// <summary>The position of <paramref name="literal"/> in <see cref="Literals"/> (as the engine's VCD writes it), or -1.</summary>
+    public int LiteralPosition(string? literal) =>
+        Literals is { } lits && literal is not null ? Array.IndexOf(lits, literal) : -1;
 
     /// <summary>
     /// Port direction: "IN", "OUT", "INOUT", or "INTERNAL".

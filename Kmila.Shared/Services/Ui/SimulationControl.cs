@@ -100,14 +100,16 @@ public sealed class SimulationControl(
         {
             // FromAnyException places a parser error on the offending name and keeps the
             // position of any other positioned failure, so the student sees where it is.
-            var loaded = builder.Design is { } design && !ReferenceEquals(design, previous);
+            // The builder keeps the previous design when the load fails before it (an unknown
+            // library); that design's problems are not this build's. Until the engine reports such a
+            // failure as a diagnostic of the load (reverse queue M1), it is told apart by reference.
+            var fresh = ReferenceEquals(builder.Design, previous) ? null : builder.Design;
             try
             {
-                var failure = Parser.Models.Diagnostic.FromAnyException(
-                    ex, loaded ? builder.Design!.SourceText : null, "BUILD-FAILED");
-                if (loaded)
+                var failure = Parser.Models.Diagnostic.FromAnyException(ex, fresh?.SourceText, "BUILD-FAILED");
+                if (fresh is not null)
                 {
-                    builder.Design!.Diagnostics.Add(failure);
+                    fresh.Diagnostics.Add(failure);
                     problems.Refresh();
                 }
                 else problems.ShowFailure(failure, target.RelativePath);

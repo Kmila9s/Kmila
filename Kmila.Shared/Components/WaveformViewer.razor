@@ -382,7 +382,7 @@ else if (Data != null && Data.Signals.Count > 0)
                             @* Value-at-cursor readout (non-destructive column).
                                For bus/integer signals it's a button that cycles
                                the number base; std_logic has no base to cycle. *@
-                            @if (IsRadixCyclable(signal))
+                            @if (signal.HasRadix)
                             {
                                 <button type="button" class="waveform-signal-value waveform-signal-value--radix" style="color:@color"
                                         @onclick="() => CycleSignalRadix(signalName)" @onclick:stopPropagation="true"
@@ -412,13 +412,13 @@ else if (Data != null && Data.Signals.Count > 0)
                             <span class="waveform-resize-grip" role="separator" aria-orientation="vertical" title="@Traductor.T("WAVEFORM_RESIZE_LABELS")"></span>
                         </div>
                         <div class="waveform-row__track" style="width: @(contentWidthPx)px;">
-                            <div class="waveform-row__track-view @(valueMode ? "waveform-row__value-track" : "") @(IsRadixCyclable(signal) ? "waveform-row__track-view--radix" : "")"
+                            <div class="waveform-row__track-view @(valueMode ? "waveform-row__value-track" : "") @(signal.HasRadix ? "waveform-row__track-view--radix" : "")"
                                  style="width: @(visibleTrackPx)px;"
                                  @onclick="() => CycleSignalRadix(signalName)"
-                                 title="@(IsRadixCyclable(signal) ? Traductor.T("WAVEFORM_RADIX_CYCLE") : null)">
+                                 title="@(signal.HasRadix ? Traductor.T("WAVEFORM_RADIX_CYCLE") : null)">
                                 @if (valueMode)
                                 {
-                                    @if (IsRadixCyclable(signal))
+                                    @if (signal.HasRadix)
                                     {
                                         <button type="button" class="waveform-value-readout waveform-value-readout--radix" style="color:@color"
                                                 @onclick="() => CycleSignalRadix(signalName)" @onclick:stopPropagation="true"
@@ -880,8 +880,8 @@ else if (Data != null && Data.Signals.Count > 0)
     private bool IsValueMode(WaveformSignal s)
         => _valueModeOverride.TryGetValue(s.Name, out var v)
             ? v
-            // An enumeration is drawn as its lane of literals by default (UI2-B3).
-            : WaveStyles.Style == WaveStyle.Kmila && s.DataType is not ("std_logic" or "enum");
+            // A bit or an enumeration (its lane of literals, UI2-B3) is drawn as a trace by default.
+            : WaveStyles.Style == WaveStyle.Kmila && s.HasRadix;
 
     private void ToggleValueMode(string name)
     {
@@ -960,13 +960,11 @@ else if (Data != null && Data.Signals.Count > 0)
 
     private string GlobalRadixBadge => _globalRadix is { } g ? RadixBadge(g) : "AUTO";
 
-    // A single-bit signal has no base to cycle, nor has an enumeration (it reads as its literal).
-    private static bool IsRadixCyclable(WaveformSignal s) => s.DataType is not ("std_logic" or "enum");
 
     private void CycleSignalRadix(string name)
     {
         var s = FindSignal(name);
-        if (s == null || !IsRadixCyclable(s)) return;
+        if (s == null || !s.HasRadix) return;
         _radixOverride[name] = NextRadix(EffectiveRadix(s));
         // Trace labels depend on the radix, so the memoised SVG must rebuild.
         _traceCache.Remove(name);
@@ -1950,21 +1948,14 @@ else if (Data != null && Data.Signals.Count > 0)
         {
             int w = Math.Max(1, s.BitWidth);
             // An enumeration is written as its literal's position, as the engine's VCD does.
-            if (s.DataType == "enum")
+            if (s.IsEnum)
             {
-                int at = s.Literals is { } lits && t.Label is { } lit ? IndexOf(lits, lit) : -1;
+                int at = s.LiteralPosition(t.Label);
                 return at >= 0 ? Convert.ToString(at, 2).PadLeft(w, '0') : new string('X', w);
             }
             if (w == 1) return Level(t);
             if (ResolveBits(t, s) is { Length: > 0 } raw) return raw.ToUpperInvariant();
             return t.Value.HasValue ? Convert.ToString((long)t.Value.Value, 2).PadLeft(w, '0') : new string('X', w);
-        }
-
-        static int IndexOf(IReadOnlyList<string> literals, string literal)
-        {
-            for (int i = 0; i < literals.Count; i++)
-                if (string.Equals(literals[i], literal, StringComparison.Ordinal)) return i;
-            return -1;
         }
     }
 

@@ -49,6 +49,12 @@ public static class WaveTraceGeometry
     /// <summary>Narrowest Kmila-style bus plateau, in SVG units, that gets its value written.</summary>
     private const double MinKmilaLabelWidth = 24;
 
+    /// <summary>
+    /// The width a monospace label needs, in SVG units: about 0.62 em per character plus a margin.
+    /// A label wider than its plateau is not written, so it never runs into its neighbours.
+    /// </summary>
+    private static double LabelWidth(string text, double charWidth, double margin) => text.Length * charWidth + margin;
+
     /// <summary>Classic style: widest chamfer of a bus hexagon, in SVG units.</summary>
     private const double MaxChamfer = 4;
 
@@ -66,7 +72,7 @@ public static class WaveTraceGeometry
     {
         if (ClockPortPolicy.IsClockPortName(signal.Name)) return "#10b981";
         // Buses and enumerations (both drawn as labelled lanes) share the bus colour.
-        if (style == WaveStyle.Kmila && (signal.BitWidth > 1 || signal.DataType == "enum")) return "#a855f7";
+        if (style == WaveStyle.Kmila && (signal.BitWidth > 1 || signal.IsEnum)) return "#a855f7";
         return signal.PortType switch
         {
             "IN" => "#3c82f6",
@@ -152,7 +158,7 @@ public static class WaveTraceGeometry
         var segments = Segments(entry, haveEntry, points, X, box, label);
         if (isBit) AppendClassicBit(sb, segments, box, paint, ClockPortPolicy.IsClockPortName(signal.Name));
         // An enumeration has no number: its value is known when it has a literal.
-        else AppendClassicBus(sb, segments, box, paint, knownByText: signal.DataType == "enum");
+        else AppendClassicBus(sb, segments, box, paint, knownByText: signal.IsEnum);
     }
 
     // ─── Kmila style ────────────────────────────────────────────────────
@@ -232,9 +238,8 @@ public static class WaveTraceGeometry
 
         void Text(double x0, double x1, string? text)
         {
-            // About 0.62 em per monospace character at 10 units: a label wider than its plateau
-            // (an enumeration's literal, a wide hex value) would run into its neighbours.
-            if (string.IsNullOrEmpty(text) || x1 - x0 < Math.Max(MinKmilaLabelWidth, text.Length * 6.2 + 6)) return;
+            // 0.62 em at 10 units (an enumeration's literal or a wide hex value can be long).
+            if (string.IsNullOrEmpty(text) || x1 - x0 < Math.Max(MinKmilaLabelWidth, LabelWidth(text, 6.2, 6))) return;
             sb.Append(CultureInfo.InvariantCulture,
                 $"<text x=\"{F((x0 + x1) / 2)}\" y=\"{F(mid + 4)}\" text-anchor=\"middle\" font-size=\"10\" font-family=\"{MonoFont}\" fill=\"{paint.Text}\">{WebUtility.HtmlEncode(text)}</text>");
         }
@@ -351,7 +356,8 @@ public static class WaveTraceGeometry
                 continue;
             }
             FlushDense();
-            AppendHexagon(sb, s, top, bot, paint, unknown: !s.Value.HasValue && !(knownByText && !string.IsNullOrEmpty(s.Text)));
+            bool known = s.Value.HasValue || (knownByText && !string.IsNullOrEmpty(s.Text));
+            AppendHexagon(sb, s, top, bot, paint, unknown: !known);
         }
         FlushDense();
     }
@@ -368,8 +374,8 @@ public static class WaveTraceGeometry
         sb.Append(CultureInfo.InvariantCulture,
             $"<path d=\"M {F(s.X0)} {F(mid)} L {F(s.X0 + c)} {F(top)} L {F(s.X1 - c)} {F(top)} L {F(s.X1)} {F(mid)} L {F(s.X1 - c)} {F(bot)} L {F(s.X0 + c)} {F(bot)} Z\" {shape} />");
 
-        // About 0.62 em per monospace character at 11 units, plus the chamfers.
-        if (string.IsNullOrEmpty(s.Text) || w < s.Text.Length * 7 + 8) return;
+        // 0.62 em at 11 units, rounded up, plus the chamfers.
+        if (string.IsNullOrEmpty(s.Text) || w < LabelWidth(s.Text, 7, 8)) return;
         sb.Append(CultureInfo.InvariantCulture,
             $"<text x=\"{F((s.X0 + s.X1) / 2)}\" y=\"{F(mid + 4)}\" text-anchor=\"middle\" font-size=\"11\" font-family=\"{MonoFont}\" fill=\"{(unknown ? paint.Error : paint.Text)}\">{WebUtility.HtmlEncode(s.Text)}</text>");
     }

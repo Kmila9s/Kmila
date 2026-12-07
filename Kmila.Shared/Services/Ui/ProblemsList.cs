@@ -8,6 +8,9 @@ namespace Kmila.Shared.Services.Ui;
 /// </summary>
 public sealed record Problem(Diagnostic Diagnostic, string File, string Text)
 {
+    /// <summary>The problem of <paramref name="d"/>, in its own file or else in <paramref name="file"/> (the file that was built).</summary>
+    public static Problem Of(Diagnostic d, string file) => new(d, d.File ?? file, d.Format(file));
+
     /// <summary>The problem stops the build (an error, or a construct GHDL rejects).</summary>
     public bool IsError => Diagnostic.Severity == DiagnosticSeverity.Error;
 
@@ -51,7 +54,7 @@ public sealed class ProblemsList(ProgramBuilder builder)
         var design = builder.Design;
         var file = design?.SourcePath ?? string.Empty;
         _items = (design?.Diagnostics ?? [])
-            .Select(d => new Problem(d, d.File ?? file, d.Format(file)))
+            .Select(d => Problem.Of(d, file))
             .OrderBy(p => p.IsError ? 0 : 1)
             .ThenBy(p => p.File, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Line)
@@ -66,7 +69,7 @@ public sealed class ProblemsList(ProgramBuilder builder)
     /// </summary>
     public void ShowFailure(Diagnostic failure, string file)
     {
-        _items = [new Problem(failure, failure.File ?? file, failure.Format(file))];
+        _items = [Problem.Of(failure, file)];
         Changed?.Invoke();
     }
 
