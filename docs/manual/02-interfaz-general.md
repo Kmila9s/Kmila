@@ -59,6 +59,58 @@ Cámbialo con **Modo avanzado** en **Ajustes** o en el menú **⋯** del editor.
 
 ---
 
+## Acomodar el editor a tu gusto (modo avanzado)
+
+En modo avanzado, con la ventana ancha (computadora o tableta horizontal), el
+editor es una **mesa de trabajo** que acomodas como en VS Code: decides qué ves,
+cómo y dónde.
+
+![Editor en modo avanzado con el código y los bloques lado a lado](img/kmila_mesa_trabajo_escritorio.png)
+
+- **Cambiar tamaños** — arrastra la línea entre dos zonas (o tómala con el
+  teclado y usa las flechas).
+- **Mover un panel** — arrástralo por su pestaña: a otra columna, abajo, junto a
+  otro panel para partir la zona en dos, o suéltalo sobre el código para que
+  quede **flotante**. Cada panel tiene también su menú **⋯** con **Mover a…**,
+  **Separar**, **Hacer flotante**, **Maximizar** y **Ocultar en esta vista**.
+- **Secciones** — Archivos, Recursos, Señal, Problema, Simulación, Estímulos y
+  Paso a paso viven dentro del árbol o del inspector, pero cada una puede salir
+  a su propio panel con su asa (y volver con **⋯ › Volver a…**).
+- **Dos vistas a la vez** — el botón junto a **Simular** abre otra vista a un
+  lado (por ejemplo, el código y los bloques, o el código y el Visual), una al
+  lado de la otra o una debajo de la otra. La vista donde haces clic es la de
+  trabajo: Simular, Compilar y Guardar actúan sobre ella.
+
+En **⋯ › Vista** eliges qué paneles se ven **en cada vista** (por ejemplo,
+ocultar el árbol solo en Visual), aplicas un **acomodo listo** (Escribir,
+Depurar, Visual, Enfoque o De fábrica) o uno **tuyo con nombre**.
+
+![El panel Vista con los paneles por vista, los acomodos listos y los tuyos](img/kmila_mesa_vista_escritorio.png)
+
+### Guardar el acomodo: para todos los proyectos o solo para este
+
+Lo que cambias es **temporal**: si cierras y vuelves a abrir el proyecto, vuelve
+el acomodo guardado. Para conservarlo, usa **⋯ › Vista › Guardar acomodo…** (o
+**⌘/Ctrl + ⇧ + S**). Kmila te pregunta:
+
+![Diálogo Guardar acomodo: todos los proyectos o solo este](img/kmila_mesa_guardar_escritorio.png)
+
+- **Todos los proyectos** — se guarda en este equipo y lo usan los proyectos que
+  no tienen uno propio.
+- **Solo este proyecto** — se guarda en el archivo `.kmila-layout.json` del
+  proyecto (lo verás en Archivos). **Viaja con el proyecto** cuando lo exportas
+  (`.kmila`) y tiene prioridad sobre el global.
+
+Siempre puedes cambiar de idea: guardar otra vez con la otra opción, o pulsar
+**Usar el acomodo global** para que el proyecto deje el suyo. Si el archivo del
+proyecto se daña, Kmila te dice en qué línea, usa el global y no toca el
+archivo hasta que lo corrijas o guardes de nuevo.
+
+En el modo simple y en pantallas angostas (teléfono, tableta vertical) el editor
+se queda como siempre: los paneles se abren como cajones.
+
+---
+
 ## El menú de cuenta: cuenta, idioma y tema
 
 Al tocar tu cuenta (abajo en el riel) tienes a la mano:
@@ -100,6 +152,7 @@ con la **×** y no vuelve a salir en ese dispositivo. Para verlas otra vez, ve a
 | Ver señales/ondas | Dentro del editor, la **línea de tiempo** de abajo → [Cap. 7](07-formas-de-onda.md) |
 | Aprender VHDL con lecciones | **Aprender** → [Cap. 14](14-aprender-practica-conceptos.md) |
 | Cambiar idioma o tema | **Cuenta** (abajo en el riel) o **Ajustes** |
+| Acomodar los paneles del editor | Modo avanzado: **⋯ › Vista** → [arriba](#acomodar-el-editor-a-tu-gusto-modo-avanzado) |
 | Elegir la FPGA | Editor: chip de simulación o inspector; o **Ajustes › FPGA objetivo** |
 | Revisar errores de la app | **Ajustes › Registros** → [Cap. 18](18-solucion-de-problemas.md) |
 
