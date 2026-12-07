@@ -1298,35 +1298,9 @@
     /// <summary>Writes <paramref name="json"/> to the project's .kviz (created on the first save); the reason when it fails.</summary>
     private async Task<string?> WriteKvizAsync(string json)
     {
-        var project = _project!;
-        try
-        {
-            if (_kvizFile == null)
-            {
-                var name = KvizFileName;
-                var newFile = new ProjectFile
-                {
-                    FileName = name,
-                    DirectoryPath = string.Empty,
-                    Content = json,
-                    ProjectId = project.Id,
-                    Project = project,
-                };
-                if (!await ProjectFilesRepo.CreateAsync(newFile)) return ProjectFilesRepo.LastError;
-                var refreshed = await ProjectFilesRepo.GetProjectFilesAsync(project);
-                _kvizFile = refreshed.FirstOrDefault(f => IsKviz(f) && f.FileName == name);
-                return _kvizFile is null ? string.Format(Traductor.T("VISUAL_AUTOSAVE_NOT_LISTED"), name) : null;
-            }
-            _kvizFile.Content = json;
-            _kvizFile.Project = project;
-            return await ProjectFilesRepo.UpdateAsync(_kvizFile) ? null : ProjectFilesRepo.LastError;
-        }
-        catch (Exception ex)
-        {
-            // The repositories report their own failures in LastError; anything else lands here.
-            Console.Error.WriteLine($"[Visual] saving «{KvizFileName}» of project {project.Id} failed: {ex}");
-            return ex.Message;
-        }
+        var (file, error) = await ProjectFilesRepo.WriteFileAsync(_project!, _kvizFile, KvizFileName, json);
+        if (file is not null) _kvizFile = file;
+        return error;
     }
 
     // ── Export and recording ───────────────────────────────────────────────

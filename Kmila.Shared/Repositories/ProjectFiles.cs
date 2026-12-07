@@ -664,6 +664,51 @@ public class ProjectFiles : IRepository<ProjectFile>
     }
 
     /// <summary>
+    /// The record of the file named <paramref name="fileName"/> at the root of <paramref name="project"/>,
+    /// or null. Only the record (with the database copy of its content): unlike
+    /// <see cref="GetProjectFilesAsync"/> it reads no file from disk.
+    /// </summary>
+    public async Task<ProjectFile?> FindRootFileAsync(Project project, string fileName)
+    {
+        await _initTask;
+        var named = await _applicationDbContext.ProjectFiles
+            .Where(p => p.ProjectId == project.Id && p.FileName == fileName)
+            .ToListAsync();
+        return named.FirstOrDefault(p => NormalizeDirectoryPath(p.DirectoryPath).Length == 0);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="content"/> to <paramref name="existing"/>, or, when there is none, creates
+    /// <paramref name="fileName"/> at the project's root with it. Returns the file as stored, or why it
+    /// could not be written (the repository's reason, or the exception's; logged). The one way the UI
+    /// keeps a metadata file of the project (the Visual's .kviz, the workbench's .kmila-layout.json).
+    /// </summary>
+    public async Task<(ProjectFile? File, string? Error)> WriteFileAsync(Project project, ProjectFile? existing, string fileName, string content)
+    {
+        try
+        {
+            if (existing is not null)
+            {
+                existing.Content = content;
+                existing.Project = project;
+                return await UpdateAsync(existing) ? (existing, null) : (null, LastError);
+            }
+            var created = new ProjectFile { FileName = fileName, DirectoryPath = string.Empty, Content = content, ProjectId = project.Id, Project = project };
+            if (!await CreateAsync(created)) return (null, LastError);
+            var stored = await FindRootFileAsync(project, fileName);
+            if (stored is null) return (null, $"\"{fileName}\" was created but the project does not list it");
+            stored.Project = project;
+            return (stored, null);
+        }
+        catch (Exception ex)
+        {
+            var error = Failure(ex, "write the file", fileName);
+            _logger.LogError(ex, "[ProjectFiles] {Error}", error);
+            return (null, error);
+        }
+    }
+
+    /// <summary>
     /// Gets a list of all project files for a given project asynchronously.
     /// </summary>
     public async Task<List<ProjectFile>> GetProjectFilesAsync(Project project)
