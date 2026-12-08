@@ -104,9 +104,9 @@ public class LessonModule
     /// supported languages for a neutral module, only its own for a language
     /// module. Throws when <see cref="Language"/> is not a supported language id.
     /// </summary>
-    public IReadOnlyList<HdlLanguage> RequiredLanguages() =>
-        Language == null ? HdlLanguages.Supported
-        : [HdlLanguages.FromId(Language) ?? throw new InvalidOperationException($"Module '{Id}': unknown HDL language '{Language}'.")];
+    public IReadOnlyList<HdlLanguage> RequiredLanguages(HdlRegistry? registry = null) =>
+        (registry ?? HdlRegistry.Default) is var languages && Language == null ? languages.Languages
+        : [languages.FromId(Language) ?? throw new InvalidOperationException($"Module '{Id}': unknown HDL language '{Language}'.")];
 
     /// <summary>Localized titles keyed by language code (en, es, fr, …).</summary>
     [JsonPropertyName("titles")]

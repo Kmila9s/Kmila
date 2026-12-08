@@ -270,9 +270,8 @@ through one language-neutral front-end. It replaced ~9 hand-copied
 | Type | Responsibility |
 |---|---|
 | `HdlLanguage` / `HdlLanguages` | Registry of supported languages (id, extensions, comment prefix, Monaco id, identifier case rule). The **only** place that answers "is this an HDL source / which language". VHDL is the only registered language today. |
-| `IHdlFrontend` / `HdlFrontendBase` | Shared workflow: engine-state reset, source discovery, parse-target and top-entity selection, elaboration fallback, per-file analysis. A language implements only `ScanCore`, `ParseCore`, `ParseValue` and `ResolvePort` (its literal and port-path syntax, v3.2.5/v3.2.6) and the optional `ElaborateSource` / `PrepareLibrariesAsync` / `DeclaredLibraryUnits` / `LibraryUnitText`. |
+| `IHdlFrontend` / `HdlFrontendBase` | Shared workflow: one `DesignContext` per load (its registries, its scan notices; loads run concurrently, v3.2.7 C7), source discovery, parse-target and top-entity selection, elaboration fallback, per-file analysis. A language implements only `ScanCore`, `ParseCore`, `ParseValue` and `ResolvePort` (its literal and port-path syntax, v3.2.5/v3.2.6) and the optional `ElaborateSource` / `PrepareLibrariesAsync` / `DeclaredLibraryUnits` / `LibraryUnitText`. |
 | `VhdlFrontend`, `VhdlLibraryPreparer` | VHDL over the existing engine (`Debugger.Repositories.Parser.FromSource`, `SourceElaborator`, `library`/`use` resolution through `LibraryCompiler`). |
-| `EngineState` | The single reset of the process-global registries, behind one gate so concurrent loads can't interleave. |
 | `Frontends` | Resolves the front-end for a language, a path, or a set of sources (mixed languages → `NotSupportedException`, HTTP 422). |
 | `HdlVariants<T>` | Per-language variants of one content item (practice exercise, template file set, lesson sample), resolved against the registry; `Preferred` = first supported language with a variant, `MissingFrom` = what a new language still lacks. |
 

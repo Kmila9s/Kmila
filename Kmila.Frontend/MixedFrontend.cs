@@ -10,12 +10,15 @@ namespace Kmila.Frontend;
 /// </summary>
 internal sealed class MixedFrontend : IHdlFrontend
 {
+    private readonly HdlRegistry _registry;
     private readonly IReadOnlyList<IHdlFrontend> _parts;
 
+    /// <param name="registry">The registry the parts come from: a file's front-end is looked up in it.</param>
     /// <param name="parts">One front-end per language of the design, in the order their languages first appear.</param>
-    public MixedFrontend(IReadOnlyList<IHdlFrontend> parts)
+    public MixedFrontend(HdlRegistry registry, IReadOnlyList<IHdlFrontend> parts)
     {
         if (parts.Count < 2) throw new ArgumentException("a mixed-language design has at least two languages", nameof(parts));
+        _registry = registry;
         _parts = parts;
     }
 
@@ -67,11 +70,11 @@ internal sealed class MixedFrontend : IHdlFrontend
 
     /// <inheritdoc/>
     public ParsedUnit ParseFile(string path, CancellationToken cancellationToken = default) =>
-        Frontends.ForPath(path).ParseFile(path, cancellationToken);
+        _registry.ForPath(path).ParseFile(path, cancellationToken);
 
     /// <inheritdoc/>
     public ParsedUnit ParseFile(Interpreter.Services.DesignContext load, string path, CancellationToken cancellationToken = default) =>
-        Frontends.ForPath(path).ParseFile(load, path, cancellationToken);
+        _registry.ForPath(path).ParseFile(load, path, cancellationToken);
 
     /// <inheritdoc/>
     public Interpreter.Services.Entity? PickTop(IEnumerable<Interpreter.Services.Entity> entities, string? entry) => Primary.PickTop(entities, entry);
@@ -106,7 +109,7 @@ internal sealed class MixedFrontend : IHdlFrontend
     /// <inheritdoc />
     /// <remarks>The front-end of the design's language flattens it (a design is loaded by one language's front-end).</remarks>
     public ParsedUnit? Flatten(DesignResult design, string top, CancellationToken cancellationToken = default) =>
-        Frontends.For(design.Language).Flatten(design, top, cancellationToken);
+        _registry.For(design.Language).Flatten(design, top, cancellationToken);
 
     /// <inheritdoc/>
     public string? ResolveEntityName(IReadOnlyList<string> files, string entry) =>

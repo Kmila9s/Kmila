@@ -10,16 +10,8 @@ public sealed class VhdlFrontend : HdlFrontendBase
 {
     public override HdlLanguage Language => HdlLanguages.Vhdl;
 
-    /// <summary>
-    /// The forms GHDL rejects that the declaration scan read in each file (a package's record
-    /// field named <c>buffer</c>), by the file's text: the analysis of that text reports them
-    /// with its own (rule 26), since the parse of the text does not read those declarations again.
-    /// </summary>
-    private readonly Dictionary<string, List<SkipDiagnostic>> _scanNotices = new(StringComparer.Ordinal);
-
     protected override void ScanCore(DesignContext load, IEnumerable<string> files, Action<string>? log)
     {
-        _scanNotices.Clear();
         ScanStandard(load);
         // The generic packages of every file first: an instance may be in any file (C24b).
         var sources = files.ToList();
@@ -116,13 +108,13 @@ public sealed class VhdlFrontend : HdlFrontendBase
         }
     }
 
-    private void KeepScanNotices(DesignContext load, string file, int from, IEnumerable<SkipDiagnostic> unitNotices, Action<string>? log)
+    private static void KeepScanNotices(DesignContext load, string file, int from, IEnumerable<SkipDiagnostic> unitNotices, Action<string>? log)
     {
         var entries = load.Diagnostics.Entries;
         var conformance = Enumerable.Range(from, entries.Count - from).Select(i => entries[i]).Concat(unitNotices)
             .Where(e => e.Severity is SkipSeverity.NonConforming or SkipSeverity.Broken).ToList();
         if (conformance.Count == 0) return;
-        try { _scanNotices[File.ReadAllText(file)] = conformance; }
+        try { load.ScanNotices[File.ReadAllText(file)] = conformance; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The scan read it a moment ago; if it cannot be read now its notices are only logged.
@@ -167,7 +159,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
             for (int i = skipsFrom; i < skipsTo; i++)
                 if (!skips.Take(i).Skip(skipsFrom).Contains(skips[i]))   // an expression compiled twice says it once
                     parser.Diagnostics.Add(skips[i].ToDiagnostic().OnText(skips[i].Subject, source));
-        if (_scanNotices.TryGetValue(source, out var scanned))
+        if (load.ScanNotices.TryGetValue(source, out var scanned))
             foreach (var notice in scanned)
                 if (!parser.Diagnostics.Any(d => d.Code == notice.Code && d.Line == notice.Line))
                     parser.Diagnostics.Add(notice.ToDiagnostic().OnText(notice.Subject, source));

@@ -61,7 +61,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
     public ParsedUnit? Flatten(DesignResult design, string top, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(design);
-        using var _ = EngineState.Enter(cancellationToken);
         return ElaborateCore(design.Context, design.Sources, top) is { } flat ? Parse(design.Context, flat, [], cancellationToken) : null;
     }
 
@@ -101,10 +100,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
 
     /// <inheritdoc />
     public void ScanSources(DesignContext load, IEnumerable<string> files, Action<string>? log = null)
-    {
-        using var _ = EngineState.Enter();
-        ScanCore(load, files, log);
-    }
+        => ScanCore(load, files, log);
 
     /// <inheritdoc />
     /// <remarks>
@@ -113,7 +109,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// </remarks>
     public ParsedUnit ParseSource(string source, CancellationToken cancellationToken = default)
     {
-        using var _ = EngineState.Enter(cancellationToken);
         var load = new DesignContext();
         var scanLog = new List<string>();
         ScanTextCore(load, source, scanLog.Add);
@@ -130,11 +125,8 @@ public abstract class HdlFrontendBase : IHdlFrontend
     }
 
     /// <inheritdoc />
-    public ParsedUnit ParseSource(DesignContext load, string source, CancellationToken cancellationToken = default)
-    {
-        using var _ = EngineState.Enter(cancellationToken);
-        return Parse(load, source, [], cancellationToken);
-    }
+    public ParsedUnit ParseSource(DesignContext load, string source, CancellationToken cancellationToken = default) =>
+        Parse(load, source, [], cancellationToken);
 
     /// <inheritdoc />
     /// <remarks>A load of its own: the file is scanned as the one source of a project, then parsed.</remarks>
@@ -142,7 +134,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
     {
         var load = new DesignContext();
         var log = new List<string>();
-        using (EngineState.Enter(cancellationToken)) ScanCore(load, [path], log.Add);
+        ScanCore(load, [path], log.Add);
         var unit = ParseFile(load, path, cancellationToken);
         foreach (var line in log)
             unit.Diagnostics.Add(new Parser.Models.Diagnostic
@@ -175,7 +167,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
     public DesignResult LoadDesign(DesignRequest request, CancellationToken cancellationToken = default)
     {
         var log = new List<string>();
-        using var _ = EngineState.Enter(cancellationToken);
         // Each load has its own registries (v3.2.7 C1), passed to everything that reads them (C3): its result carries them.
         var load = new DesignContext
         {
@@ -256,7 +247,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
     public IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(
         IReadOnlyList<string> files, CancellationToken cancellationToken = default)
     {
-        using var _ = EngineState.Enter(cancellationToken);
         var load = new DesignContext();   // the files are analysed together, in one load of their own
         var existing = files.Where(File.Exists).ToList();
         ScanCore(load, existing, null);
