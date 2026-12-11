@@ -202,10 +202,13 @@ public sealed class VhdlFrontend : HdlFrontendBase
     protected override Interpreter.Ir.IrDesign Lower(Entity unit, ElaborationLineMap? lineMap) =>
         Interpreter.Ir.Vhdl.VhdlDesignAdapter.From(unit, lineMap);
 
-    /// <summary>Parses a companion unit's text with <paramref name="seed"/> entities visible; returns its entities.</summary>
+    /// <summary>
+    /// Parses a companion unit's text with <paramref name="seed"/> entities visible; returns its entities. The text comes
+    /// without its context clause, so its units see every package (v3.2.7 C8).
+    /// </summary>
     private static List<Entity> ParseUnit(DesignContext load, string text, List<Entity> seed, CancellationToken cancellationToken)
     {
-        var unit = Debugger.Repositories.Parser.FromSource(load, text);
+        var unit = Debugger.Repositories.Parser.FromSource(load, text, knowsContext: false);
         unit.Entities.AddRange(seed);
         unit.ParseFile(cancellationToken);
         return unit.Entities;
