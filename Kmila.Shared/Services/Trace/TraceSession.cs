@@ -186,9 +186,9 @@ public sealed class TraceSession : IDisposable
                 _db.Execute("PRAGMA synchronous=NORMAL");
                 _db.Execute("CREATE TABLE IF NOT EXISTS Signal (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, " +
                             "DataType TEXT NOT NULL, BitWidth INTEGER NOT NULL, PortType TEXT NOT NULL, Count INTEGER NOT NULL)");
-                _db.Execute("CREATE TABLE IF NOT EXISTS Chunk (SignalId INTEGER NOT NULL, StartNs INTEGER NOT NULL, " +
-                            "EndNs INTEGER NOT NULL, Count INTEGER NOT NULL, Data BLOB NOT NULL)");
-                _db.Execute("CREATE INDEX IF NOT EXISTS IX_Chunk ON Chunk (SignalId, StartNs)");
+                _db.Execute("CREATE TABLE IF NOT EXISTS Chunk (SignalId INTEGER NOT NULL, StartFs INTEGER NOT NULL, " +
+                            "EndFs INTEGER NOT NULL, Count INTEGER NOT NULL, Data BLOB NOT NULL)");
+                _db.Execute("CREATE INDEX IF NOT EXISTS IX_Chunk ON Chunk (SignalId, StartFs)");
             }
 
             var reader = _queue.Reader;
@@ -287,8 +287,8 @@ public sealed class TraceSession : IDisposable
             return;
         }
         var data = TraceChunkCodec.Encode(buf);
-        _db!.Execute("INSERT INTO Chunk (SignalId, StartNs, EndNs, Count, Data) VALUES (?, ?, ?, ?, ?)",
-            st.Id, buf[0].TimeNs, buf[^1].TimeNs, buf.Count, data);
+        _db!.Execute("INSERT INTO Chunk (SignalId, StartFs, EndFs, Count, Data) VALUES (?, ?, ?, ?, ?)",
+            st.Id, buf[0].TimeFs, buf[^1].TimeFs, buf.Count, data);
         Interlocked.Add(ref _bytesWritten, data.Length);
         st.Count += buf.Count;
         buf.Clear();
@@ -334,30 +334,30 @@ public sealed class TraceSession : IDisposable
 
     private sealed class ChunkRow
     {
-        public long StartNs { get; set; }
-        public long EndNs { get; set; }
+        public long StartFs { get; set; }
+        public long EndFs { get; set; }
         public byte[] Data { get; set; } = Array.Empty<byte>();
     }
 
-    private ChunkRow? QueryLastChunkAtOrBefore(int signalId, long ns)
+    private ChunkRow? QueryLastChunkAtOrBefore(int signalId, long fs)
     {
         lock (_dbLock)
         {
             if (_disposed || _db == null) return null;
             return _db.Query<ChunkRow>(
-                "SELECT StartNs, EndNs, Data FROM Chunk WHERE SignalId = ? AND StartNs <= ? " +
-                "ORDER BY StartNs DESC LIMIT 1", signalId, ns).FirstOrDefault();
+                "SELECT StartFs, EndFs, Data FROM Chunk WHERE SignalId = ? AND StartFs <= ? " +
+                "ORDER BY StartFs DESC LIMIT 1", signalId, fs).FirstOrDefault();
         }
     }
 
-    private List<ChunkRow> QueryChunkPage(int signalId, long fromNs, long toNs, long afterStart, int pageSize)
+    private List<ChunkRow> QueryChunkPage(int signalId, long fromFs, long toFs, long afterStart, int pageSize)
     {
         lock (_dbLock)
         {
             if (_disposed || _db == null) return new List<ChunkRow>();
             return _db.Query<ChunkRow>(
-                "SELECT StartNs, EndNs, Data FROM Chunk WHERE SignalId = ? AND EndNs >= ? AND StartNs <= ? " +
-                "AND StartNs > ? ORDER BY StartNs LIMIT ?", signalId, fromNs, toNs, afterStart, pageSize);
+                "SELECT StartFs, EndFs, Data FROM Chunk WHERE SignalId = ? AND EndFs >= ? AND StartFs <= ? " +
+                "AND StartFs > ? ORDER BY StartFs LIMIT ?", signalId, fromFs, toFs, afterStart, pageSize);
         }
     }
 
@@ -376,47 +376,52 @@ public sealed class TraceSession : IDisposable
 
         public long Count { get; }
 
-        public WaveformTransition? LastAtOrBefore(long ns)
+        public WaveformTransition? LastAtOrBeforeFs(long fs)
         {
-            var row = _owner.QueryLastChunkAtOrBefore(_signalId, ns);
+            var row = _owner.QueryLastChunkAtOrBefore(_signalId, fs);
             if (row == null) return null;
             var items = Decode(row);
             int lo = 0, hi = items.Length - 1, res = -1;
             while (lo <= hi)
             {
                 int mid = lo + ((hi - lo) >> 1);
-                if (items[mid].TimeNs <= ns) { res = mid; lo = mid + 1; }
+                if (items[mid].TimeFs <= fs) { res = mid; lo = mid + 1; }
                 else hi = mid - 1;
             }
             return res < 0 ? null : items[res];
         }
 
-        public IEnumerable<WaveformTransition> ReadRange(long fromNs, long toNs)
+        public IEnumerable<WaveformTransition> ReadRangeFs(long fromFs, long toFs)
         {
             long after = long.MinValue;
             while (true)
             {
-                var page = _owner.QueryChunkPage(_signalId, fromNs, toNs, after, 32);
+                var page = _owner.QueryChunkPage(_signalId, fromFs, toFs, after, 32);
                 if (page.Count == 0) yield break;
                 foreach (var row in page)
                 {
-                    after = row.StartNs;
+                    after = row.StartFs;
                     foreach (var t in Decode(row))
                     {
-                        if (t.TimeNs < fromNs) continue;
-                        if (t.TimeNs > toNs) yield break;
+                        if (t.TimeFs < fromFs) continue;
+                        if (t.TimeFs > toFs) yield break;
                         yield return t;
                     }
                 }
             }
         }
 
+        public WaveformTransition? LastAtOrBefore(long ns) => LastAtOrBeforeFs(WaveformData.EndOfNs(ns));
+
+        public IEnumerable<WaveformTransition> ReadRange(long fromNs, long toNs)
+            => ReadRangeFs(WaveformData.StartOfNs(fromNs), WaveformData.EndOfNs(toNs));
+
         // One-chunk cache: cursor scrubbing hits the same chunk repeatedly.
         private WaveformTransition[] Decode(ChunkRow row)
         {
-            if (_cached != null && _cachedStart == row.StartNs) return _cached;
-            var items = TraceChunkCodec.Decode(row.Data, row.StartNs);
-            _cached = items; _cachedStart = row.StartNs;
+            if (_cached != null && _cachedStart == row.StartFs) return _cached;
+            var items = TraceChunkCodec.Decode(row.Data, row.StartFs);
+            _cached = items; _cachedStart = row.StartFs;
             return items;
         }
     }
@@ -467,11 +472,11 @@ internal static class TraceChunkCodec
         using (var w = new BinaryWriter(z))
         {
             w.Write7BitEncodedInt(items.Count);
-            long prev = items.Count > 0 ? items[0].TimeNs : 0;
+            long prev = items.Count > 0 ? items[0].TimeFs : 0;
             foreach (var t in items)
             {
-                w.Write7BitEncodedInt64(t.TimeNs - prev);
-                prev = t.TimeNs;
+                w.Write7BitEncodedInt64(t.TimeFs - prev);
+                prev = t.TimeFs;
                 byte flags = 0;
                 if (t.Value.HasValue) flags |= HasValue;
                 if (t.Label != null) flags |= HasLabel;
@@ -490,14 +495,14 @@ internal static class TraceChunkCodec
         return ms.ToArray();
     }
 
-    public static WaveformTransition[] Decode(byte[] data, long startNs)
+    public static WaveformTransition[] Decode(byte[] data, long startFs)
     {
         using var ms = new MemoryStream(data);
         using var z = new DeflateStream(ms, CompressionMode.Decompress);
         using var r = new BinaryReader(z);
         int n = r.Read7BitEncodedInt();
         var items = new WaveformTransition[n];
-        long t = startNs;
+        long t = startFs;
         for (int i = 0; i < n; i++)
         {
             t += r.Read7BitEncodedInt64();
@@ -508,7 +513,7 @@ internal static class TraceChunkCodec
                          : (flags & BitsEqLabel) != 0 ? label
                          : r.ReadString();
             int line = r.Read7BitEncodedInt();
-            items[i] = new WaveformTransition(t, value, label, line, bits);
+            items[i] = WaveformTransition.AtFs(t, value, label, line, bits);
         }
         return items;
     }

@@ -81,8 +81,8 @@ public static class OutputWriter
                 long endNs = WaveformData.NsAt(result.DurationFs);
                 if (endNs <= 0) endNs = 1;
                 var title = $"{result.Entity} — 0..{endNs}ns";
-                return WaveformExporter.BuildSvg(
-                    data, viewStartNs: 0, viewEndNs: endNs,
+                return WaveformExporter.BuildSvgFs(
+                    data, viewStartFs: 0, viewEndFs: WaveformData.StartOfNs(endNs),
                     trackWidthPx: 1000, includeClock: true, title: title);
             }
 

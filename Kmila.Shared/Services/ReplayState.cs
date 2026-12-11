@@ -187,7 +187,7 @@ public class ReplayState
 
     /// <summary>
     /// Waveform-side time breakpoints (UX-N-014). Each entry is an absolute
-    /// time in nanoseconds. When a live frame's <c>maxTimeMoment</c> crosses
+    /// time in femtoseconds (since UI2-B4; in nanoseconds before). When a live frame's <c>maxTimeMoment</c> crosses
     /// a value in this set, <see cref="DeltaCycleEngine.Pause"/> fires. This
     /// is the complement to the line-based <see cref="Breakpoints"/> — lets
     /// students stop the sim at a fixed time without hunting for the right
@@ -209,10 +209,10 @@ public class ReplayState
         OnBreakpointsChanged?.Invoke();
     }
 
-    /// <summary>Toggle a waveform time breakpoint at <paramref name="ns"/> nanoseconds.</summary>
-    public void ToggleTimeBreakpoint(long ns)
+    /// <summary>Toggle a waveform time breakpoint at the instant <paramref name="fs"/>, in femtoseconds.</summary>
+    public void ToggleTimeBreakpoint(long fs)
     {
-        if (!TimeBreakpoints.Remove(ns)) TimeBreakpoints.Add(ns);
+        if (!TimeBreakpoints.Remove(fs)) TimeBreakpoints.Add(fs);
         OnBreakpointsChanged?.Invoke();
     }
 
@@ -642,17 +642,17 @@ public class ReplayState
         }
 
         // UX-N-014: waveform-side time breakpoints. Fire when the engine's
-        // time crosses any breakpoint time (ns): pause on the first frame that
+        // time crosses any breakpoint time (fs): pause on the first frame that
         // reaches or passes a breakpoint. The previous-instant check avoids
         // re-firing on the same boundary across multiple deltas.
         // Honor the same `_breakpointsMutedUntilPause` flag as line bps.
         if (TimeBreakpoints.Count > 0 && args.Fs != _prevTimeBpFs && !_breakpointsMutedUntilPause)
         {
-            long nowNs = WaveformData.NsAt(args.Fs);
-            long prevNs = WaveformData.NsAt(_prevTimeBpFs);
-            foreach (var bpNs in TimeBreakpoints)
+            long nowFs = WaveformData.FsOf(args.Fs);
+            long prevFs = WaveformData.FsOf(_prevTimeBpFs);
+            foreach (var bpFs in TimeBreakpoints)
             {
-                if (bpNs > prevNs && bpNs <= nowNs)
+                if (bpFs > prevFs && bpFs <= nowFs)
                 {
                     LiveEngine?.Pause();
                     OnLiveChanged?.Invoke();

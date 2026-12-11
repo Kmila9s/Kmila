@@ -58,7 +58,7 @@
         _drawnStyle = WaveStyleState.Style;
         _rows = new();
         if (Data is null) return;
-        long end = Math.Max(1, Data.TotalNs);
+        long end = WaveformData.StartOfNs(Math.Max(1, Data.TotalNs));
         var picked = Data.Signals
             .Where(s => s.Transitions.Count > 0 || s.Archive != null)
             .OrderBy(s => s.Transitions.Count > 1 || s.Archive != null ? 0 : 1)
@@ -66,9 +66,9 @@
             .Take(MaxRows);
         foreach (var s in picked)
         {
-            if (WaveTraceGeometry.Slice(s, 0, end) is not { } w) continue;
+            if (WaveTraceGeometry.SliceFs(s, 0, end) is not { } w) continue;
             var sb = new StringBuilder();
-            WaveTraceGeometry.AppendTrace(sb, _drawnStyle, s, w.Entry, w.HaveEntry, w.Points, 0, end,
+            WaveTraceGeometry.AppendTraceFs(sb, _drawnStyle, s, w.Entry, w.HaveEntry, w.Points, 0, end,
                 new TraceBox(0, 2, Width, RowHeight - 4),
                 new TracePaint(Stroke: WaveTraceGeometry.ColorFor(s, _drawnStyle), Text: "var(--text)", Unknown: "var(--warn)", Error: "var(--err)"),
                 _ => null);

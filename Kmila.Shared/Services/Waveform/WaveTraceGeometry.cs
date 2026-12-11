@@ -101,21 +101,21 @@ public static class WaveTraceGeometry
     }
 
     /// <summary>
-    /// The part of <paramref name="signal"/> a trace of [<paramref name="viewStartNs"/>,
-    /// <paramref name="viewEndNs"/>] draws: the level it enters with (the last change at or before the
+    /// The part of <paramref name="signal"/> a trace of [<paramref name="viewStartFs"/>,
+    /// <paramref name="viewEndFs"/>] draws: the level it enters with (the last change at or before the
     /// start, so a clipped signal starts at its real value) and the changes inside. A long run whose
     /// window starts before the in-memory changes reads that page from its on-disk archive. Null when
     /// the signal never changes. Shared by the exported image and the Inicio preview.
     /// </summary>
-    public static TraceWindow? Slice(WaveformSignal signal, long viewStartNs, long viewEndNs)
+    public static TraceWindow? SliceFs(WaveformSignal signal, long viewStartFs, long viewEndFs)
     {
         IReadOnlyList<WaveformTransition> trs = signal.Transitions;
         if (signal.Archive != null &&
-            (signal.Transitions.Count == 0 || viewStartNs < signal.Transitions[0].TimeNs))
+            (signal.Transitions.Count == 0 || viewStartFs < signal.Transitions[0].TimeFs))
         {
             var page = new List<WaveformTransition>();
-            if (signal.TransitionAtOrBefore(viewStartNs) is { } pageEntry) page.Add(pageEntry);
-            page.AddRange(signal.Archive.ReadRange(viewStartNs + 1, viewEndNs));
+            if (signal.TransitionAtOrBeforeFs(viewStartFs) is { } pageEntry) page.Add(pageEntry);
+            page.AddRange(signal.Archive.ReadRangeFs(viewStartFs + 1, viewEndFs));
             trs = page;
         }
         if (trs.Count == 0) return null;
@@ -125,27 +125,34 @@ public static class WaveTraceGeometry
         var inside = new List<WaveformTransition>();
         foreach (var t in trs)
         {
-            if (t.TimeNs <= viewStartNs) { entry = t; haveEntry = true; continue; }
-            if (t.TimeNs > viewEndNs) break;
+            if (t.TimeFs <= viewStartFs) { entry = t; haveEntry = true; continue; }
+            if (t.TimeFs > viewEndFs) break;
             inside.Add(t);
         }
         return new TraceWindow(entry, haveEntry, inside);
     }
 
     /// <summary>
+    /// Compatibility in ns (UI2-B4, rule 34 of the handoff): <see cref="SliceFs"/> over the view from
+    /// the start of nanosecond <paramref name="viewStartNs"/> to the start of <paramref name="viewEndNs"/>.
+    /// </summary>
+    public static TraceWindow? Slice(WaveformSignal signal, long viewStartNs, long viewEndNs)
+        => SliceFs(signal, WaveformData.StartOfNs(viewStartNs), WaveformData.StartOfNs(viewEndNs));
+
+    /// <summary>
     /// Writes the trace of <paramref name="signal"/> in <paramref name="box"/>.
     /// </summary>
-    /// <param name="entry">The level at the left edge (the last change at or before <paramref name="viewStartNs"/>, or the first change when there is none).</param>
+    /// <param name="entry">The level at the left edge (the last change at or before <paramref name="viewStartFs"/>, or the first change when there is none).</param>
     /// <param name="haveEntry">True when <paramref name="entry"/> really is the level at the left edge; a bus writes that value only then.</param>
     /// <param name="points">The changes inside the window, time ascending.</param>
     /// <param name="label">The text of a bus value in the chosen base, or null for none.</param>
-    public static void AppendTrace(StringBuilder sb, WaveStyle style, WaveformSignal signal,
+    public static void AppendTraceFs(StringBuilder sb, WaveStyle style, WaveformSignal signal,
         WaveformTransition entry, bool haveEntry, IReadOnlyList<WaveformTransition> points,
-        long viewStartNs, long viewEndNs, TraceBox box, TracePaint paint,
+        long viewStartFs, long viewEndFs, TraceBox box, TracePaint paint,
         Func<WaveformTransition, string?> label)
     {
-        long spanNs = Math.Max(1, viewEndNs - viewStartNs);
-        double X(long ns) => box.X + (double)(ns - viewStartNs) / spanNs * box.Width;
+        long spanFs = Math.Max(1, viewEndFs - viewStartFs);
+        double X(long fs) => box.X + (double)(fs - viewStartFs) / spanFs * box.Width;
         bool isBit = signal.DataType == "std_logic";
 
         if (style == WaveStyle.Kmila)
@@ -160,6 +167,17 @@ public static class WaveTraceGeometry
         // An enumeration has no number: its value is known when it has a literal.
         else AppendClassicBus(sb, segments, box, paint, knownByText: signal.IsEnum);
     }
+
+    /// <summary>
+    /// Compatibility in ns (rule 34): <see cref="AppendTraceFs"/> over the view from the start of
+    /// nanosecond <paramref name="viewStartNs"/> to the start of <paramref name="viewEndNs"/>.
+    /// </summary>
+    public static void AppendTrace(StringBuilder sb, WaveStyle style, WaveformSignal signal,
+        WaveformTransition entry, bool haveEntry, IReadOnlyList<WaveformTransition> points,
+        long viewStartNs, long viewEndNs, TraceBox box, TracePaint paint,
+        Func<WaveformTransition, string?> label)
+        => AppendTraceFs(sb, style, signal, entry, haveEntry, points,
+            WaveformData.StartOfNs(viewStartNs), WaveformData.StartOfNs(viewEndNs), box, paint, label);
 
     // ─── Kmila style ────────────────────────────────────────────────────
 
@@ -190,7 +208,7 @@ public static class WaveTraceGeometry
             double nextY = LevelY(t.Value);
             if (nextDashed == onDashed && nextY.Equals(curY)) continue; // same level: nothing to draw yet
 
-            double tx = x(t.TimeNs);
+            double tx = x(t.TimeFs);
             target.Append(CultureInfo.InvariantCulture, $"L {F(tx)} {F(curY)} ");
             if (nextDashed != onDashed)
             {
@@ -230,7 +248,7 @@ public static class WaveTraceGeometry
         d.Append(CultureInfo.InvariantCulture, $"M {F(box.X)} {F(mid)} ");
         foreach (var t in points)
         {
-            double tx = x(t.TimeNs);
+            double tx = x(t.TimeFs);
             d.Append(CultureInfo.InvariantCulture, $"L {F(tx - 3)} {F(mid)} L {F(tx)} {F(hi)} L {F(tx + 3)} {F(mid)} ");
         }
         d.Append(CultureInfo.InvariantCulture, $"L {F(right)} {F(mid)}");
@@ -244,9 +262,9 @@ public static class WaveTraceGeometry
                 $"<text x=\"{F((x0 + x1) / 2)}\" y=\"{F(mid + 4)}\" text-anchor=\"middle\" font-size=\"10\" font-family=\"{MonoFont}\" fill=\"{paint.Text}\">{WebUtility.HtmlEncode(text)}</text>");
         }
 
-        if (haveEntry) Text(box.X, points.Count > 0 ? x(points[0].TimeNs) : right, label(entry));
+        if (haveEntry) Text(box.X, points.Count > 0 ? x(points[0].TimeFs) : right, label(entry));
         for (int i = 0; i < points.Count; i++)
-            Text(x(points[i].TimeNs), i + 1 < points.Count ? x(points[i + 1].TimeNs) : right, label(points[i]));
+            Text(x(points[i].TimeFs), i + 1 < points.Count ? x(points[i + 1].TimeFs) : right, label(points[i]));
     }
 
     // ─── Classic style ──────────────────────────────────────────────────
@@ -286,9 +304,9 @@ public static class WaveTraceGeometry
             list.Add(new Segment(x0, x1, t.Value, text));
         }
 
-        if (haveEntry) Add(box.X, points.Count > 0 ? x(points[0].TimeNs) : right, entry);
+        if (haveEntry) Add(box.X, points.Count > 0 ? x(points[0].TimeFs) : right, entry);
         for (int i = 0; i < points.Count; i++)
-            Add(x(points[i].TimeNs), i + 1 < points.Count ? x(points[i + 1].TimeNs) : right, points[i]);
+            Add(x(points[i].TimeFs), i + 1 < points.Count ? x(points[i + 1].TimeFs) : right, points[i]);
         return list;
     }
 

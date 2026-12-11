@@ -404,20 +404,12 @@ public class PracticeEvaluator
             SimulationDurationMs: simMs);
     }
 
-    /// <summary>Step-function lookup: the value at <paramref name="ns"/> is the most recent transition at or before that time.</summary>
+    /// <summary>
+    /// Step-function lookup: the value once every event of nanosecond <paramref name="ns"/> has happened
+    /// (the most recent transition at or before its last femtosecond), as the grade has always sampled.
+    /// </summary>
     private static double? SampleAtNs(WaveformSignal sig, long ns)
-    {
-        var ts = sig.Transitions;
-        if (ts.Count == 0) return null;
-        int lo = 0, hi = ts.Count - 1, best = -1;
-        while (lo <= hi)
-        {
-            int mid = (lo + hi) >>> 1;
-            if (ts[mid].TimeNs <= ns) { best = mid; lo = mid + 1; }
-            else hi = mid - 1;
-        }
-        return best < 0 ? null : ts[best].Value;
-    }
+        => sig.IndexAtOrBefore(ns) is var i and >= 0 ? sig.Transitions[i].Value : null;
 
     private static bool ValuesEqual(double? a, double? b)
     {

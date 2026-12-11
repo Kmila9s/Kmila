@@ -1293,12 +1293,19 @@ window.downloadFile = function (fileName, content) {
     // edge than strictly necessary) without paying for the layout read.
     const CHIP_FLIP_THRESHOLD_PX = 80;
 
-    function formatTime(ns) {
-        const a = Math.abs(ns);
-        if (a >= 1e9) return (ns / 1e9).toFixed(3) + ' s';
-        if (a >= 1e6) return (ns / 1e6).toFixed(3) + ' ms';
-        if (a >= 1e3) return (ns / 1e3).toFixed(3) + ' µs';
-        return Math.round(ns) + ' ns';
+    // The instant under the pointer (fs) with the rules of WaveformData.FormatTime, the one
+    // formatter of the axis and the value line: the largest unit that keeps it at or above 1;
+    // a whole nanosecond with at most two decimals (40 ns, 1.5 µs), an instant with a sub-ns
+    // part with three (1.003 ns, 250 ps, 3 fs). It lives here too because the chip follows the
+    // pointer every frame, with no round trip to .NET.
+    const UNITS = [[1e15, ' s'], [1e12, ' ms'], [1e9, ' µs'], [1e6, ' ns'], [1e3, ' ps']];
+    function formatTime(fs) {
+        const a = Math.abs(fs);
+        if (a === 0) return '0 ns';
+        const scale = fs % 1e6 === 0 ? 100 : 1000;
+        for (const [per, unit] of UNITS)
+            if (a >= per) return String(Math.round(fs / per * scale) / scale) + unit;
+        return Math.round(fs) + ' fs';
     }
 
     function attach(bodySel, dotNetRef) {
@@ -1314,7 +1321,7 @@ window.downloadFile = function (fileName, content) {
         // doesn't flood the Blazor circuit; only the cheap value chips
         // re-render server-side (the SVG traces are memoised).
         let lastPublishMs = 0;
-        let lastPublishedNs = -1;
+        let lastPublishedFs = -1;
         const PUBLISH_THROTTLE_MS = 60;
 
         // Coarse-pointer (touch-primary) devices have no hover state — the
@@ -1362,8 +1369,8 @@ window.downloadFile = function (fileName, content) {
             const rect    = body.getBoundingClientRect();
             const bodyX   = lastClientX - rect.left;
             const labelW  = parseFloat(body.dataset.labelWidth || '160');
-            const startNs = parseFloat(body.dataset.viewStartNs || '0');
-            const endNs   = parseFloat(body.dataset.viewEndNs   || '0');
+            const startFs = parseFloat(body.dataset.viewStartFs || '0');
+            const endFs   = parseFloat(body.dataset.viewEndFs   || '0');
             const gridW   = grid.offsetWidth;
             const gridH   = grid.offsetHeight;
             const scrollL = body.scrollLeft;
@@ -1371,7 +1378,7 @@ window.downloadFile = function (fileName, content) {
 
             // Out-of-bounds → hide and skip the rest.
             if (bodyX < labelW || bodyX > rect.width ||
-                !(endNs > startNs) || gridW - labelW <= 0) {
+                !(endFs > startFs) || gridW - labelW <= 0) {
                 line.style.display = 'none';
                 chip.style.display = 'none';
                 return;
@@ -1380,7 +1387,8 @@ window.downloadFile = function (fileName, content) {
             // --- compute phase: pure math, no DOM touches ---
             const trackW   = gridW - labelW;
             const trackX   = bodyX - labelW + scrollL;
-            const t        = startNs + (trackX / trackW) * (endNs - startNs);
+            // Rounded to the nearest femtosecond (truncating moved the cursor left of the pointer).
+            const t        = Math.round(startFs + (trackX / trackW) * (endFs - startFs));
             const contentX = scrollL + bodyX;
             const flip     = (rect.width - bodyX) < CHIP_FLIP_THRESHOLD_PX;
             const chipLeft = contentX + (flip ? -CHIP_FLIP_THRESHOLD_PX : 8);
@@ -1399,9 +1407,9 @@ window.downloadFile = function (fileName, content) {
             // a stationary pointer during scroll doesn't re-publish.
             if (dotNetRef) {
                 const now = (performance && performance.now) ? performance.now() : Date.now();
-                if (now - lastPublishMs >= PUBLISH_THROTTLE_MS && Math.round(t) !== lastPublishedNs) {
+                if (now - lastPublishMs >= PUBLISH_THROTTLE_MS && t !== lastPublishedFs) {
                     lastPublishMs = now;
-                    lastPublishedNs = Math.round(t);
+                    lastPublishedFs = t;
                     try { dotNetRef.invokeMethodAsync('OnCursorHover', t); } catch (_) {}
                 }
             }
@@ -1447,7 +1455,7 @@ window.downloadFile = function (fileName, content) {
 /* ─── Waveform viewport / scroll observer ─────────────────────────────────
  *
  * Used by the virtualised renderer: the .waveform-viewer__body still
- * scrolls horizontally over the FULL content width (pxPerNs × totalNs),
+ * scrolls horizontally over the FULL content width (pxPerFs × totalFs),
  * but the SVG paths inside each row only render the visible time window.
  * This module is what tells Blazor when the visible window changes —
  * scroll, resize, or zoom — so it can rebuild the windowed SVGs.
@@ -1540,7 +1548,7 @@ window.downloadFile = function (fileName, content) {
         return w > 0 ? w : -1;
     };
     // Programmatic scroll helper — used by ZoomReset and Zoom-in/out to
-    // re-centre the view on the previously-visible time after pxPerNs
+    // re-centre the view on the previously-visible time after pxPerFs
     // changes. Pass body.scrollLeft directly; values are clamped by the
     // browser to [0, scrollWidth - clientWidth].
     window.kmilaWaveformScrollTo = function (bodySel, leftPx) {

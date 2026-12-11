@@ -2721,7 +2721,6 @@ else
         if (_layout == null || Waveform == null) return "";
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         var sb = new System.Text.StringBuilder();
-        long cursorNs = WaveformData.NsAt(Cursor.CursorFs);
         foreach (var wire in _layout.Wires)
         {
             if (!_netById.TryGetValue(wire.NetId, out var net) || wire.Points.Count == 0) continue;
@@ -2730,9 +2729,9 @@ else
             // Shared binary-search lookup (last-write-wins). idx < 0 means the
             // signal has no sample at or before the cursor → skip; a sample with
             // a null value still renders "X".
-            // TransitionAtOrBefore consults the long-run archive when the cursor
+            // TransitionAt consults the long-run archive when the cursor
             // precedes the in-memory window.
-            if (sig.TransitionAtOrBefore(cursorNs) is not { } t) continue;
+            if (WaveformData.TransitionAt(sig, Cursor.CursorFs) is not { } t) continue;
             string val = !string.IsNullOrEmpty(t.Label) ? t.Label!
                 : (t.Value.HasValue ? (t.Value.Value >= 0.5 ? "1" : "0") : "X");
             var mid = wire.Points[wire.Points.Count / 2];
