@@ -185,7 +185,7 @@ else if (Data != null && Data.Signals.Count > 0)
     //                        sticky label column. The path inside is
     //                        clipped to the current time window so it
     //                        stays small regardless of total sim length.
-    long maxFs = ViewEndFs(Data);
+    long maxFs = Data.ViewEndFs;
     long contentWidthPx = ComputeContentWidthPx(maxFs);
     int visibleTrackPx = ComputeVisibleTrackPx();
     var (viewStartFs, viewEndFs) = GetViewBounds(maxFs, visibleTrackPx);
@@ -533,11 +533,6 @@ else if (Data != null && Data.Signals.Count > 0)
     /// </summary>
     private const double MaxPxPerFs = 10.0 / Interpreter.Models.PhysicalTime.FsPerPs;
 
-    /// <summary>
-    /// The right edge of the full view of <paramref name="data"/>, in fs: the end of the run's
-    /// last nanosecond (so the last change has room), as when the viewer drew whole ns.
-    /// </summary>
-    private static long ViewEndFs(WaveformData data) => WaveformData.StartOfNs(data.TotalNs);
 
     /// <summary>
     /// Current trailing-window length, mutated by <see cref="ZoomBy"/> /
@@ -757,8 +752,8 @@ else if (Data != null && Data.Signals.Count > 0)
     private long CurrentMaxFs()
     {
         if (IsCompare)
-            return _compareTracks!.Max(t => ViewEndFs(t.Data));
-        return Data is null ? 0 : ViewEndFs(Data);
+            return _compareTracks!.Max(t => t.Data.ViewEndFs);
+        return Data?.ViewEndFs ?? 0;
     }
 
     // ─── Compare-mode trace memoisation ──────────────────────────────────
@@ -1542,7 +1537,9 @@ else if (Data != null && Data.Signals.Count > 0)
             : maxFs / 2.0;
 
         double floor   = (double)visiblePx / maxFs;        // entire sim fits
-        double ceiling = Math.Max(floor * 256.0, MaxPxPerFs); // 8 doublings, or down to the picoseconds
+        // 8 doublings, or down to the picoseconds; never wider than the browser can scroll
+        // (ContentScrollWidthCap), or the end of a long run could not be reached.
+        double ceiling = Math.Max(floor, Math.Min(Math.Max(floor * 256.0, MaxPxPerFs), (double)ContentScrollWidthCap / maxFs));
         double newPxPerFs = Math.Clamp(_pxPerFs * factor, floor, ceiling);
         if (Math.Abs(newPxPerFs - _pxPerFs) < 1e-12) return;
         _pxPerFs = newPxPerFs;
@@ -1733,7 +1730,7 @@ else if (Data != null && Data.Signals.Count > 0)
     }
 
     private string BuildRulerSvg(int widthPx) =>
-        BuildRulerSvg(widthPx, Data is null ? 0 : ViewEndFs(Data));
+        BuildRulerSvg(widthPx, Data?.ViewEndFs ?? 0);
 
     /// <summary>
     /// Compare-mode / legacy overload: ruler drawn from 0 to
@@ -1868,7 +1865,7 @@ else if (Data != null && Data.Signals.Count > 0)
         if (Data == null || Data.Signals.Count == 0) return;
         var parameters = new Dictionary<string, object>
         {
-            { "TotalFs", ViewEndFs(Data) },
+            { "TotalFs", Data.ViewEndFs },
             { "OnSubmit", EventCallback.Factory.Create<WaveformExportRequest>(this, HandleExportSubmitAsync) },
             { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync()) }
         };

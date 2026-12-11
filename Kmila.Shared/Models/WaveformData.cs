@@ -129,8 +129,8 @@ public class WaveformData
     /// The instant of division <paramref name="i"/> of <paramref name="divisions"/> of the ruler over
     /// [<paramref name="startFs"/>, <paramref name="endFs"/>], on a round step of the scale so its label
     /// (<see cref="FormatTime"/>) is short. A view of whole nanoseconds with divisions of at least
-    /// 1 ns gets whole nanoseconds, as the ruler always did (same images); a deeper zoom gets the
-    /// largest power-of-ten femtoseconds that fits in one division.
+    /// 1 ns gets whole nanoseconds, as the ruler always did (same images); a deeper zoom rounds
+    /// down to the largest power-of-ten femtoseconds within a tenth of a division.
     /// </summary>
     public static long RulerTickFs(long startFs, long endFs, int i, int divisions)
     {
@@ -139,13 +139,20 @@ public class WaveformData
         long step = spanFs / Math.Max(1, divisions);
         if (startFs % PhysicalTime.FsPerNs == 0 && spanFs % PhysicalTime.FsPerNs == 0 && step >= PhysicalTime.FsPerNs)
             return startFs + (long)(frac * (spanFs / PhysicalTime.FsPerNs)) * PhysicalTime.FsPerNs;
+        // A tenth of a division at most, so a label is never far from its tick.
         long res = 1;
-        while (res <= step / 10) res *= 10;
+        while (res <= step / 100) res *= 10;
         return startFs + (long)(frac * spanFs) / res * res;
     }
 
     /// <summary>The length of the run in whole nanoseconds, its last instant included.</summary>
     public long TotalNs => NsAt(TotalFs) + 1;
+
+    /// <summary>
+    /// The right edge of the full view, in fs: the end of the run's last nanosecond, so the last
+    /// change has room (the view the viewer and the previews open with, as when they drew whole ns).
+    /// </summary>
+    public long ViewEndFs => StartOfNs(TotalNs);
 
     /// <summary>
     /// Maximum transitions retained per signal in the LIVE incremental merge

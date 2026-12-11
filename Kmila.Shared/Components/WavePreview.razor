@@ -58,7 +58,7 @@
         _drawnStyle = WaveStyleState.Style;
         _rows = new();
         if (Data is null) return;
-        long end = WaveformData.StartOfNs(Math.Max(1, Data.TotalNs));
+        long end = Data.ViewEndFs;
         var picked = Data.Signals
             .Where(s => s.Transitions.Count > 0 || s.Archive != null)
             .OrderBy(s => s.Transitions.Count > 1 || s.Archive != null ? 0 : 1)
