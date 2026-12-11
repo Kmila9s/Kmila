@@ -409,7 +409,7 @@ public class PracticeEvaluator
     /// (the most recent transition at or before its last femtosecond), as the grade has always sampled.
     /// </summary>
     private static double? SampleAtNs(WaveformSignal sig, long ns)
-        => sig.IndexAtOrBefore(ns) is var i and >= 0 ? sig.Transitions[i].Value : null;
+        => sig.IndexAtOrBeforeFs(WaveformData.EndOfNs(ns)) is var i and >= 0 ? sig.Transitions[i].Value : null;
 
     private static bool ValuesEqual(double? a, double? b)
     {

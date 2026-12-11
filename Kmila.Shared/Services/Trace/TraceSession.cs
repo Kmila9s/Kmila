@@ -473,9 +473,13 @@ internal static class TraceChunkCodec
         {
             w.Write7BitEncodedInt(items.Count);
             long prev = items.Count > 0 ? items[0].TimeFs : 0;
+            // The time step every delta of the chunk is a multiple of (1 ns, 1 ps or 1 fs): a design
+            // timed in whole nanoseconds stores its deltas in ns, as small varints.
+            long quantum = TimeQuantum(items);
+            w.Write7BitEncodedInt64(quantum);
             foreach (var t in items)
             {
-                w.Write7BitEncodedInt64(t.TimeFs - prev);
+                w.Write7BitEncodedInt64((t.TimeFs - prev) / quantum);
                 prev = t.TimeFs;
                 byte flags = 0;
                 if (t.Value.HasValue) flags |= HasValue;
@@ -495,17 +499,30 @@ internal static class TraceChunkCodec
         return ms.ToArray();
     }
 
+    private static long TimeQuantum(IReadOnlyList<WaveformTransition> items)
+    {
+        bool ns = true, ps = true;
+        for (int i = 1; i < items.Count && ps; i++)
+        {
+            long d = items[i].TimeFs - items[i - 1].TimeFs;
+            ns &= d % PhysicalTime.FsPerNs == 0;
+            ps &= d % PhysicalTime.FsPerPs == 0;
+        }
+        return ns ? PhysicalTime.FsPerNs : ps ? PhysicalTime.FsPerPs : 1;
+    }
+
     public static WaveformTransition[] Decode(byte[] data, long startFs)
     {
         using var ms = new MemoryStream(data);
         using var z = new DeflateStream(ms, CompressionMode.Decompress);
         using var r = new BinaryReader(z);
         int n = r.Read7BitEncodedInt();
+        long quantum = r.Read7BitEncodedInt64();
         var items = new WaveformTransition[n];
         long t = startFs;
         for (int i = 0; i < n; i++)
         {
-            t += r.Read7BitEncodedInt64();
+            t += r.Read7BitEncodedInt64() * quantum;
             byte flags = r.ReadByte();
             double? value = (flags & HasValue) != 0 ? r.ReadDouble() : null;
             string? label = (flags & HasLabel) != 0 ? r.ReadString() : null;

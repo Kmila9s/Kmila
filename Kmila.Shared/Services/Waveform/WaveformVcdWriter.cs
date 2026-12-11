@@ -26,6 +26,7 @@ public static class WaveformVcdWriter
         // Merge every signal's transitions into one time-sorted stream (instants in fs).
         // AllTransitions: the complete run (on-disk archive) for long runs, the in-memory list otherwise.
         var stream = new SortedDictionary<long, List<(string Id, string Bits)>>();
+        bool wholePs = true;
         foreach (var signal in signals)
         {
             foreach (var t in signal.AllTransitions())
@@ -33,12 +34,13 @@ public static class WaveformVcdWriter
                 if (!stream.TryGetValue(t.TimeFs, out var list))
                 {
                     list = new(); stream[t.TimeFs] = list;
+                    wholePs &= t.TimeFs % PhysicalTime.FsPerPs == 0;
                 }
                 list.Add((ids[signal.Name], VcdBits(t, signal)));
             }
         }
 
-        long fsPerUnit = stream.Keys.All(fs => fs % PhysicalTime.FsPerPs == 0) ? PhysicalTime.FsPerPs : 1L;
+        long fsPerUnit = wholePs ? PhysicalTime.FsPerPs : 1L;
 
         var sb = new StringBuilder();
         sb.AppendLine("$date ").AppendLine(CultureInfo.InvariantCulture, $"  {date:yyyy-MM-dd HH:mm:ss}").AppendLine("$end");

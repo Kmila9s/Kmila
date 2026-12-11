@@ -170,7 +170,7 @@
         // µs since most sims sit in that order of magnitude. The user can
         // change the scale dropdown without re-typing if their sim is much
         // shorter or longer.
-        long us = Math.Max(1, TotalFs / (1_000 * Interpreter.Models.PhysicalTime.FsPerNs));
+        long us = Math.Max(1, TotalFs / TimeScale.US.FsPerUnit());
         _to = (int)Math.Min(int.MaxValue, us);
     }
 
@@ -229,7 +229,7 @@
     private static long ToFs(int value, TimeScale scale)
     {
         if (value < 0) value = 0;
-        try { return checked((long)value * scale.NsPerUnit() * Interpreter.Models.PhysicalTime.FsPerNs); }
+        try { return checked((long)value * scale.FsPerUnit()); }
         catch (OverflowException) { /* a duration beyond the range of long is clamped */ return long.MaxValue; }
     }
 

@@ -114,8 +114,7 @@ public class WaveformData
             if (Math.Abs(ns) >= 1_000)         return $"{ns / 1_000.0:0.##} µs";
             return $"{ns} ns";
         }
-        // Not a whole nanosecond (|fs| ≥ 1 ns here only below a microsecond: larger values with a
-        // sub-ns part still read in µs, ms or s).
+        // Not a whole nanosecond: the same units, with three decimals.
         decimal d = fs, a = Math.Abs(d);
         if (a >= 1_000_000_000_000_000m) return $"{d / 1_000_000_000_000_000m:0.###} s";
         if (a >= 1_000_000_000_000m)     return $"{d / 1_000_000_000_000m:0.###} ms";

@@ -1,3 +1,4 @@
+using Interpreter.Models;
 using Kmila.Shared.Models;
 
 namespace Kmila.Shared.Services.Waveform;
@@ -16,8 +17,7 @@ public static class WaveBits
     public static string MetaLevel(WaveformTransition t)
     {
         string raw = t.Bits ?? t.Label ?? "";
-        return raw.Length == 1 && Interpreter.Models.StdLogic.IsValue(raw[0])
-            ? Interpreter.Models.StdLogic.Norm(raw[0]).ToString() : "X";
+        return raw.Length == 1 && StdLogic.IsValue(raw[0]) ? StdLogic.Norm(raw[0]).ToString() : "X";
     }
 
     /// <summary>

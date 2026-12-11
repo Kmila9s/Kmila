@@ -27,6 +27,7 @@
 *@
 
 @using Kmila.Shared.Models
+@using Interpreter.Models
 @inject Microsoft.Extensions.Logging.ILogger<Kmila.Shared.Components.WaveformViewer> Logger
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject Kmila.Shared.Services.ReplayState Replay
@@ -516,7 +517,7 @@ else if (Data != null && Data.Signals.Count > 0)
     /// can now zoom the trailing window while paused — see
     /// <see cref="_liveWindowFs"/>.
     /// </summary>
-    private const long DefaultLiveWindowFs = 10_000 * Interpreter.Models.PhysicalTime.FsPerNs;
+    private const long DefaultLiveWindowFs = 10_000 * PhysicalTime.FsPerNs;
 
     /// <summary>
     /// Min / max trailing-window length the user can zoom to. 200 ns covers
@@ -524,14 +525,14 @@ else if (Data != null && Data.Signals.Count > 0)
     /// the user a "show me the whole recent run" view without going so wide
     /// that the path-coalescing path falls apart.
     /// </summary>
-    private const long MinLiveWindowFs =           200 * Interpreter.Models.PhysicalTime.FsPerNs;
-    private const long MaxLiveWindowFs = 1_000_000_000 * Interpreter.Models.PhysicalTime.FsPerNs;
+    private const long MinLiveWindowFs =           200 * PhysicalTime.FsPerNs;
+    private const long MaxLiveWindowFs = 1_000_000_000 * PhysicalTime.FsPerNs;
 
     /// <summary>
     /// The deepest zoom: 10 px per picosecond, so instants a few picoseconds apart (an
     /// <c>after 3 ps</c>) are pulled apart on screen. Before UI2-B4 the viewer stopped at 10 px/ns.
     /// </summary>
-    private const double MaxPxPerFs = 10.0 / Interpreter.Models.PhysicalTime.FsPerPs;
+    private const double MaxPxPerFs = 10.0 / PhysicalTime.FsPerPs;
 
 
     /// <summary>
@@ -660,7 +661,7 @@ else if (Data != null && Data.Signals.Count > 0)
     // RAM on long sims as the user zoomed in.
     //
     // The new model splits the two concerns:
-    //   _pxPerFs       — current zoom (px per nanosecond). Sets the OUTER
+    //   _pxPerFs       — current zoom (px per femtosecond). Sets the OUTER
     //                    .waveform-row__track width (pxPerFs × totalFs),
     //                    which drives the body's native horizontal scroll.
     //   _scrollLeftPx  — pushed by JS via OnWaveformWindow. Combined with
@@ -1116,14 +1117,14 @@ else if (Data != null && Data.Signals.Count > 0)
 
     /// <summary>
     /// JS hover callback: the pointer is over the chart at <paramref name="fs"/>
-    /// femtoseconds (rounded to the nearest one on the JS side). Publish that instant on the shared cursor bus so the value
+    /// femtoseconds (already rounded to a whole one on the JS side). Publish that instant on the shared cursor bus so the value
     /// column (and the schematic) read every signal's value at it. Throttled on
     /// the JS side; a no-op when the instant is unchanged (SignalCursorBus.SetCursorFs dedups).
     /// </summary>
     [JSInvokable]
-    public Task OnCursorHover(double fs)
+    public Task OnCursorHover(long fs)
     {
-        Cursor.SetCursorFs(fs <= 0 ? 0 : (ulong)Math.Round(fs));
+        Cursor.SetCursorFs((ulong)Math.Max(0, fs));
         // Re-render this viewer directly rather than relying only on the shared
         // Cursor.OnChange event: the hover originates here, so the value column
         // must refresh even if the bus's subscriber chain is disrupted. (Fixes
@@ -1378,12 +1379,13 @@ else if (Data != null && Data.Signals.Count > 0)
     //   floor   = visibleTrackPx / totalFs   → the whole sim fits in the
     //             viewport with no horizontal scroll. The Reset button
     //             targets this value.
-    //   ceiling = 256 × floor (or ≥ 10 px/ps, whichever is larger) →
-    //             ~8 doublings from Reset. At 100 MHz × 1 ms (1 µs / 10 ns
-    //             half-period) and a 1200 px viewport, floor is ~0.0012
-    //             px/ns and 256 × floor ~0.31 px/ns, putting each half-period
-    //             at ~3 px at max zoom (the SVG path now stays bounded
-    //             because we render only the visible window).
+    //   ceiling = 256 × floor or 10 px/ps, whichever is larger (~8
+    //             doublings from Reset, or down to the picoseconds), and
+    //             never wider than ContentScrollWidthCap so the end of a
+    //             long run stays reachable. At 100 MHz × 1 ms (10 ns
+    //             half-period) and a 1200 px viewport, floor is ~1.2e-9 px/fs
+    //             and 256 × floor puts each half-period at ~3 px (the SVG
+    //             path stays bounded because only the visible window renders).
     //
     // ZoomBy preserves the time-centre of the visible window so zoom-in
     // doesn't snap to scrollLeft=0 — the user keeps looking at the same
@@ -1539,9 +1541,11 @@ else if (Data != null && Data.Signals.Count > 0)
         double floor   = (double)visiblePx / maxFs;        // entire sim fits
         // 8 doublings, or down to the picoseconds; never wider than the browser can scroll
         // (ContentScrollWidthCap), or the end of a long run could not be reached.
-        double ceiling = Math.Max(floor, Math.Min(Math.Max(floor * 256.0, MaxPxPerFs), (double)ContentScrollWidthCap / maxFs));
+        double wanted  = Math.Max(floor * 256.0, MaxPxPerFs);
+        double ceiling = Math.Clamp(wanted, floor, Math.Max(floor, (double)ContentScrollWidthCap / maxFs));
         double newPxPerFs = Math.Clamp(_pxPerFs * factor, floor, ceiling);
-        if (Math.Abs(newPxPerFs - _pxPerFs) < 1e-12) return;
+        // Exact: the clamp returns the bound itself, and px/fs is far below any absolute epsilon.
+        if (newPxPerFs == _pxPerFs) return;
         _pxPerFs = newPxPerFs;
         _userZoomed = true;
 
@@ -1685,7 +1689,7 @@ else if (Data != null && Data.Signals.Count > 0)
             return sb.ToString();
         }
 
-        double X(long ns) => (double)ns / maxFs * widthPx;
+        double X(long fs) => (double)fs / maxFs * widthPx;
         double LevelY(double? v) => v.HasValue ? (v.Value >= 0.5 ? pad : H - pad) : ValMid;
 
         foreach (var (track, sig) in picks)
