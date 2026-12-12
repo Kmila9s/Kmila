@@ -197,6 +197,14 @@ public sealed class SimulationControl(
         if (OperatingSystem.IsBrowser()) await Task.Delay(50);
 
         var fast = sim.FastMode;
+        // A pause pressed while the run is still starting (no engine yet) only changes the state; the
+        // runner it would pause does not exist. Carry it into the run once its engine is ready (UI2-C4).
+        void CarryEarlyPause(Interpreter.Services.DeltaCycleEngine _)
+        {
+            builder.OnEngineReady -= CarryEarlyPause;
+            if (sim.State == SimState.Paused) builder.PauseTimer();
+        }
+        builder.OnEngineReady += CarryEarlyPause;
         _ = Task.Run(async () =>
         {
             try
@@ -212,6 +220,7 @@ public sealed class SimulationControl(
             {
                 // The whole exception (stack and inner) goes to the application log; the user
                 // reads where and why, as `kmila check` writes an analysis error.
+                builder.OnEngineReady -= CarryEarlyPause;
                 logger.LogError(ex, "[SimulationControl] the simulation of project {Project} failed", projectId);
                 var detail = Parser.Models.Diagnostic.Describe(ex, builder.Design?.SourcePath ?? "design");
                 sim.SetState(SimState.BuildError);

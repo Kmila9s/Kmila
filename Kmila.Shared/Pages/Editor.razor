@@ -821,6 +821,10 @@
         // just ran on); even if the user has unsaved edits the line
         // mapping stays good for everything ABOVE the unsaved region.
         var source = _openedFile?.Content ?? string.Empty;
+        // Paused while the run was starting: the engine starts paused, before it is attached, because
+        // AttachLive raises OnLiveChanged (which can run inline) and ApplyReplayLiveChanged would read
+        // «live and not paused» and resume the run (UI2-C4; the runner's side is SimulationControl).
+        if (Sim.State == SimState.Paused) engine.Pause();
         Replay.AttachLive(engine, source);
 
         // A fresh run owns the waveform again — drop any leftover suspension
