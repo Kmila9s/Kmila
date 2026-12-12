@@ -286,6 +286,14 @@ public sealed class DesignResult
     /// <summary>Diagnostics of the parsed unit. Mutable so hosts can append build errors.</summary>
     public List<Diagnostic> Diagnostics { get; }
 
+    /// <summary>
+    /// What a check of this design rejects, as <c>kmila check</c> and GHDL do (rule 26): its errors, and the forms GHDL
+    /// rejects that a run only warns about (<see cref="Diagnostic.AsValidated"/>). Empty when the check passes; a run
+    /// still executes the design (execution is permissive). PENDIENTES_MOTOR M6: «Revisar sintaxis» fails with these.
+    /// </summary>
+    public IReadOnlyList<Diagnostic> CheckErrors =>
+        Diagnostics.Select(d => d.AsValidated()).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+
     /// <summary>The text that was parsed (elaborated text when <see cref="Elaborated"/>).</summary>
     public string SourceText => Unit?.Source ?? string.Empty;
 
