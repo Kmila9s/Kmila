@@ -26,6 +26,8 @@ public sealed class DesignHierarchy
     private readonly Dictionary<IrDesign, Netlist> _netlists = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrDesign, ResourceUsage> _self = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrDesign, ResourceUsage> _hierarchical = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrDesign, (Netlist Netlist, int KeptLuts)> _flat = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<IrDesign> _flattening = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrInstance, IrDesign?> _resolved = new(ReferenceEqualityComparer.Instance);
     private HashSet<string>? _instantiated;
     private readonly List<Diagnostic> _diagnostics = [];
@@ -190,12 +192,54 @@ public sealed class DesignHierarchy
         return usage;
     }
 
-    /// <summary>The resources of <paramref name="design"/> with one copy of each instance's subtree.</summary>
+    /// <summary>
+    /// The resources of <paramref name="design"/> with one copy of each instance's subtree. Flip-flops, DSPs and
+    /// block RAM add up instance by instance; the LUTs are those of the flat netlist (<see cref="NetlistFlattener"/>,
+    /// as yosys maps after <c>flatten</c>), plus the subtree of an instance that could not be inlined (v3.2.7 L5).
+    /// </summary>
     public ResourceUsage HierarchicalOf(IrDesign design)
     {
         if (!_hierarchical.TryGetValue(design, out var usage))
-            _hierarchical[design] = usage = ResourceEstimator.Hierarchical(design, SelfOf, Resolve);
+        {
+            usage = ResourceEstimator.Hierarchical(design, SelfOf, Resolve);
+            if (Aggregates(design))
+            {
+                var (flat, keptLuts) = FlatOf(design);
+                usage = usage with { LUTs = ResourceEstimator.LutsOf(flat, _fabric).Total + keptLuts };
+            }
+            _hierarchical[design] = usage;
+        }
         return usage;
+    }
+
+    /// <summary>
+    /// The netlist of <paramref name="design"/> with its instances inlined, recursively, and the LUTs of the
+    /// subtrees it kept as instance cells (a port that does not pair, or a unit already being inlined: a cycle).
+    /// </summary>
+    private (Netlist Netlist, int KeptLuts) FlatOf(IrDesign design)
+    {
+        if (_flat.TryGetValue(design, out var known)) return known;
+        var netlist = NetlistOf(design);
+        if (!_flattening.Add(design)) return (netlist, 0);
+        try
+        {
+            IrDesign? ChildOf(Cell cell) =>
+                cell.Attrs?.GetValueOrDefault("Instance") is { } label
+                && design.Instances.FirstOrDefault(i => i.Label == label) is { } instance ? Resolve(instance) : null;
+            var result = NetlistFlattener.Flatten(netlist,
+                cell => ChildOf(cell) is { } child && !_flattening.Contains(child) ? FlatOf(child).Netlist : null);
+            var kept = result.Kept.ToHashSet(ReferenceEqualityComparer.Instance);
+            int keptLuts = 0;
+            foreach (var cell in netlist.Cells.Where(c => c.Kind == CellKind.BLACKBOX_COMPONENT))
+            {
+                if (ChildOf(cell) is not { } child) continue;
+                keptLuts += kept.Contains(cell)
+                    ? ResourceEstimator.Hierarchical(child, SelfOf, Resolve).LUTs
+                    : FlatOf(child).KeptLuts;
+            }
+            return _flat[design] = (result.Netlist, keptLuts);
+        }
+        finally { _flattening.Remove(design); }
     }
 
     /// <summary>True when some instance of <paramref name="design"/> resolves in this hierarchy (its figures aggregate a subtree).</summary>
