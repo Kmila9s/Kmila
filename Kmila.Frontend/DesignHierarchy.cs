@@ -138,12 +138,12 @@ public sealed class DesignHierarchy
     private IrDesign? ResolveOnce(IrInstance instance)
     {
         if (!_units.TryGetValue(instance.Unit, out var u)) return null;
-        var child = u.Unit.IrOf(u.Entity);
+        var child = u.Unit.IrOf(Bound(u.Entity, instance));
         var generics = GenericValues(instance, child);
         if (generics.Count == 0) return child;
 
-        string key = u.Entity.Name.ToLowerInvariant() + "|" + string.Join(";", generics.OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(g => $"{g.Key.ToLowerInvariant()}={g.Value}"));
+        string key = u.Entity.Name.ToLowerInvariant() + "(" + instance.Architecture?.ToLowerInvariant() + ")|"
+            + string.Join(";", generics.OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => $"{g.Key.ToLowerInvariant()}={g.Value}"));
         if (_specialized.TryGetValue(key, out var known)) return known;
 
         var specialized = child;
@@ -152,9 +152,24 @@ public sealed class DesignHierarchy
         if (unit is { Error: { } error })
             _diagnostics.Add(Warning(null, instance.SourceLine, $"{where}: the specialized unit does not analyse ({error.Message}); it counts with its default generics"));
         else if (unit is not null && u.Frontend.PickTop(unit.Entities, u.Entity.Name) is { } entity)
-            specialized = unit.IrOf(entity);
+            specialized = unit.IrOf(Bound(entity, instance));
         _specialized[key] = specialized;
         return specialized;
+    }
+
+    /// <summary>
+    /// <paramref name="entity"/> with the architecture <paramref name="instance"/> names (<c>entity work.e(arch)</c>, v3.2.7 L7);
+    /// its default (the last analysed) when it names none, or names one the entity does not have (a warning says so).
+    /// </summary>
+    private Entity Bound(Entity entity, IrInstance instance)
+    {
+        if (instance.Architecture is not { Length: > 0 } name) return entity;
+        if (entity.WithArchitecture(name) is { } bound) return bound;
+        _diagnostics.Add(Warning(null, instance.SourceLine,
+            $"instance \"{instance.Label}\" (line {instance.SourceLine}) names architecture \"{name}\" of \"{entity.Name}\", which has "
+            + (entity.ArchitectureNames.Count == 0 ? "none" : $"only {string.Join(", ", entity.ArchitectureNames.Select(n => $"\"{n}\""))}")
+            + $": it counts with \"{entity.Architecture?.Name}\" (analyse the file that declares \"{name}\" or fix the name)"));
+        return entity;
     }
 
     /// <summary>The generic map's values (formal → value as written), or none when it does not bind (a diagnostic says why).</summary>
