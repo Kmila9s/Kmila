@@ -354,6 +354,20 @@
     );
 
 
+    // Monaco's cancellation (UI2-C3). When an editor or a model is disposed (splitting the editor,
+    // closing a tab, leaving the page) Monaco cancels its pending work by rejecting those promises
+    // with its CancellationError (name and message "Canceled"). That is how Monaco stops work on
+    // purpose, not a failure: Monaco's own error handler ignores it, and VS Code drops the same
+    // rejection. Unhandled, it reached the console as "Uncaught (in promise) Canceled". Only that
+    // error is handled here, and it is logged at debug level; every other rejection still shows.
+    window.addEventListener("unhandledrejection", function (e) {
+        var r = e.reason;
+        if (r && r.name === "Canceled" && r.message === "Canceled") {
+            e.preventDefault();
+            console.debug("[kmila] Monaco cancelled pending work of a disposed editor (expected):", r.stack || r);
+        }
+    });
+
     // -------------------------------------------------------------------------
     // 6) Push parser diagnostics into Monaco. Editor.razor calls this after
     //    every Build so red/yellow squiggles appear on offending lines;
