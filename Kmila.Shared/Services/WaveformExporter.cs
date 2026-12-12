@@ -234,13 +234,12 @@ public static class WaveformExporter
         {
             double frac = (double)i / labelCount;
             double x = trackX + frac * widthPx;
-            long fs = WaveformData.RulerTickFs(viewStartFs, viewEndFs, i, labelCount);
             sb.Append(CultureInfo.InvariantCulture,
                 $"<line x1=\"{x:0.##}\" y1=\"{rulerY}\" x2=\"{x:0.##}\" y2=\"{rulerY + 5}\" stroke=\"#94a3b8\" />\n");
             var anchor = i == 0 ? "start" : (i == labelCount ? "end" : "middle");
             sb.Append(CultureInfo.InvariantCulture,
                 $"<text x=\"{x:0.##}\" y=\"{rulerY + 17}\" text-anchor=\"{anchor}\" font-size=\"10\" fill=\"#64748b\">");
-            sb.Append(WaveformData.FormatTime(fs));
+            sb.Append(WaveformData.RulerLabel(viewStartFs, viewEndFs, i, labelCount, widthPx));
             sb.Append("</text>\n");
         }
     }

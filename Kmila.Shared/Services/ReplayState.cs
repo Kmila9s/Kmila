@@ -523,8 +523,6 @@ public class ReplayState
 
         if (accumulate)
         {
-            long t = WaveformData.NsAt(args.Fs);
-
             // Delta frame: only this frame's changed signals; a full keyframe every
             // LiveKeyframeInterval steps bounds reconstruction cost
             // (ExecutionTimelineDoc.ResolveSignals). The old per-frame full-table copy
@@ -546,18 +544,7 @@ public class ReplayState
             }
             _stepsSinceKeyframe = (_stepsSinceKeyframe + 1) % LiveKeyframeInterval;
 
-            var step = new TimelineStep
-            {
-                T = t,
-                IsDelta = !keyframe,
-                HighlightLines = lineSet!.ToList(),
-                Signals = payload,
-                Note = new Dictionary<string, string>
-                {
-                    ["en"] = $"t = {t} ns",
-                    ["es"] = $"t = {t} ns"
-                }
-            };
+            var step = ReplayBuilder.Step(WaveformData.FsOf(args.Fs), lineSet!.ToList(), payload, isDelta: !keyframe);
 
             lock (doc!.SyncRoot)
             {
@@ -592,14 +579,7 @@ public class ReplayState
                     var first = doc.Steps[excess];
                     if (first.IsDelta)
                     {
-                        doc.Steps[excess] = new TimelineStep
-                        {
-                            T = first.T,
-                            IsDelta = false,
-                            HighlightLines = first.HighlightLines,
-                            Signals = doc.ResolveSignals(excess),
-                            Note = first.Note,
-                        };
+                        doc.Steps[excess] = ReplayBuilder.Step(first.InstantFs, first.HighlightLines, doc.ResolveSignals(excess));
                     }
                     doc.Steps.RemoveRange(0, excess);
                 }
@@ -1064,9 +1044,9 @@ public class ReplayState
             _replayActiveSignals = Array.Empty<string>();
         }
 
-        // step.T is a time in ns (ReplayBuilder emits distinct transition
-        // times); the shared cursor is in fs, so wire-value colouring + the
-        // waveform cursor land on the right column.
-        _cursor.SetCursorFs(WaveformData.FsAt(step.T));
+        // The step's exact instant (fs): the schematic's wire values and the waveform
+        // cursor read the same instant as the step's values (ReplayBuilder evaluates
+        // them at TimeFs <= instant), also when several changes share one nanosecond.
+        _cursor.SetCursorFs((ulong)Math.Max(0, step.InstantFs));
     }
 }

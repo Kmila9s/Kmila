@@ -53,12 +53,13 @@ public static class ReplayBuilder
         if (waveform == null || waveform.Signals.Count == 0) return null;
         var signals = waveform.Signals;
 
-        // Union of all distinct transition times across every signal +
-        // an implicit t=0 frame so the player opens on a clean state.
+        // Union of all distinct transition instants (fs) across every signal +
+        // an implicit t=0 frame so the player opens on a clean state. In fs, so
+        // two changes inside one nanosecond (1.003 ns, 1.25 ns) stay two steps.
         var timeSet = new SortedSet<long> { 0 };
         foreach (var s in signals)
             foreach (var t in s.Transitions)
-                timeSet.Add(t.TimeNs);
+                timeSet.Add(t.TimeFs);
         var times = timeSet.ToList();
         if (times.Count == 0) return null;
 
@@ -88,14 +89,14 @@ public static class ReplayBuilder
         {
             foreach (var tr in s.Transitions)
             {
-                if (!transitionsAt.TryGetValue(tr.TimeNs, out var set))
+                if (!transitionsAt.TryGetValue(tr.TimeFs, out var set))
                 {
                     set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    transitionsAt[tr.TimeNs] = set;
+                    transitionsAt[tr.TimeFs] = set;
                 }
                 set.Add(s.Name);
                 if (tr.SourceLine > 0)
-                    transitionLineAt[(tr.TimeNs, s.Name)] = tr.SourceLine;
+                    transitionLineAt[(tr.TimeFs, s.Name)] = tr.SourceLine;
             }
         }
 
@@ -159,19 +160,29 @@ public static class ReplayBuilder
                 }
             }
 
-            doc.Steps.Add(new TimelineStep
-            {
-                T = t, // 64-bit: (int) truncated ns times past ~2.1 s
-                HighlightLines = highlights.ToList(),
-                Signals = snap,
-                Note = new Dictionary<string, string>
-                {
-                    ["en"] = $"t = {t} ns",
-                    ["es"] = $"t = {t} ns"
-                }
-            });
+            doc.Steps.Add(Step(t, highlights.ToList(), snap));
         }
         return doc;
+    }
+
+    /// <summary>
+    /// A simulator-built step at instant <paramref name="fs"/>: <c>T</c> is the nanosecond that holds it
+    /// (what lessons and older docs read) and <c>TFs</c> the exact instant. Shared by the post-run
+    /// builder and the live tape (<see cref="ReplayState"/>), so both write a step the same way.
+    /// </summary>
+    public static TimelineStep Step(long fs, List<int> highlightLines, Dictionary<string, string> signals,
+        bool isDelta = false)
+    {
+        string at = "t = " + WaveformData.FormatTime(fs);
+        return new TimelineStep
+        {
+            T = WaveformData.NsFloor(fs),
+            TFs = fs,
+            IsDelta = isDelta,
+            HighlightLines = highlightLines,
+            Signals = signals,
+            Note = new Dictionary<string, string> { ["en"] = at, ["es"] = at }
+        };
     }
 
     // ─── Source-line mapping ─────────────────────────────────────────────
@@ -257,8 +268,9 @@ public static class ReplayBuilder
     /// <summary>
     /// Cached forward-scan over a signal's transition list. Caller advances
     /// time monotonically; <see cref="ValueAt"/> returns the value held by
-    /// the signal at the requested <c>t</c> (the most recent transition
-    /// with <c>TimeNs &lt;= t</c>). Non-monotonic queries still work but
+    /// the signal at the requested instant <c>t</c> in fs (the most recent
+    /// transition with <c>TimeFs &lt;= t</c>), the value the waveform shows at
+    /// the same instant. Non-monotonic queries still work but
     /// pay an O(N) restart cost — fine for the small frame counts the
     /// player consumes.
     /// </summary>
@@ -278,9 +290,9 @@ public static class ReplayBuilder
         {
             // If t went backwards, rewind. Cheap when most queries are
             // monotonic (the common case here).
-            if (_cursor > 0 && _transitions[_cursor - 1].TimeNs > t)
+            if (_cursor > 0 && _transitions[_cursor - 1].TimeFs > t)
                 _cursor = 0;
-            while (_cursor < _transitions.Count && _transitions[_cursor].TimeNs <= t)
+            while (_cursor < _transitions.Count && _transitions[_cursor].TimeFs <= t)
                 _cursor++;
             if (_cursor == 0) return _bitWidth > 1 ? "0…" : "U";
 

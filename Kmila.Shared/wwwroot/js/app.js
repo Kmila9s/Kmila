@@ -1293,19 +1293,27 @@ window.downloadFile = function (fileName, content) {
     // edge than strictly necessary) without paying for the layout read.
     const CHIP_FLIP_THRESHOLD_PX = 80;
 
-    // The instant under the pointer (fs) with the rules of WaveformData.FormatTime, the one
-    // formatter of the axis and the value line: the largest unit that keeps it at or above 1;
-    // a whole nanosecond with at most two decimals (40 ns, 1.5 µs), an instant with a sub-ns
-    // part with three (1.003 ns, 250 ps, 3 fs). It lives here too because the chip follows the
-    // pointer every frame, with no round trip to .NET.
+    // The instant under the pointer (fs) written to resFs, the femtoseconds under one pixel: it mirrors
+    // WaveformData.FormatTime(fs, resolutionFs) (13.45 ns at 10 ps a pixel). It lives here too because
+    // the chip follows the pointer every frame, with no round trip to .NET.
     const UNITS = [[1e15, ' s'], [1e12, ' ms'], [1e9, ' µs'], [1e6, ' ns'], [1e3, ' ps']];
-    function formatTime(fs) {
+    function formatTime(fs, resFs) {
         const a = Math.abs(fs);
         if (a === 0) return '0 ns';
-        const scale = fs % 1e6 === 0 ? 100 : 1000;
-        for (const [per, unit] of UNITS)
-            if (a >= per) return String(Math.round(fs / per * scale) / scale) + unit;
+        for (const [per, unit] of UNITS) {
+            if (a < per) continue;
+            let scale = 1;
+            for (let r = Math.max(1, resFs); r < per; r *= 10) scale *= 10;
+            return String(Math.round(fs / per * scale) / scale) + unit;
+        }
         return Math.round(fs) + ' fs';
+    }
+
+    // The largest power of ten at or below fs (1 below 10): the resolution of one pixel.
+    function pow10Floor(fs) {
+        let p = 1;
+        while (p <= fs / 10) p *= 10;
+        return p;
     }
 
     function attach(bodySel, dotNetRef) {
@@ -1397,7 +1405,7 @@ window.downloadFile = function (fileName, content) {
             line.style.left    = contentX + 'px';
             line.style.height  = gridH + 'px';
             line.style.display = 'block';
-            chip.textContent   = formatTime(t);
+            chip.textContent   = formatTime(t, pow10Floor((endFs - startFs) / trackW));
             chip.style.left    = chipLeft + 'px';
             chip.style.top     = (scrollT + 4) + 'px';
             chip.style.display = 'block';

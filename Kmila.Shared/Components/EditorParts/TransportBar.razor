@@ -6,11 +6,11 @@
 *@
 
 <div class="ed-transport @Class" role="group" aria-label="@Label" data-testid="@TestId">
-    <button type="button" class="ed-icon-btn" @onclick="OnRestart" disabled="@(!CanBack)"
+    <button type="button" class="ed-icon-btn" @onclick="OnRestart" disabled="@(!CanBack)" data-testid="@(TestId)-restart"
             aria-label="@Traductor.T("CONCEPTS_PLAYER_RESTART")" title="@Traductor.T("CONCEPTS_PLAYER_RESTART")">
         <Icon Name="IconName.SkipStart" />
     </button>
-    <button type="button" class="ed-icon-btn" @onclick="OnBack" disabled="@(!CanBack)"
+    <button type="button" class="ed-icon-btn" @onclick="OnBack" disabled="@(!CanBack)" data-testid="@(TestId)-back"
             aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_BACK")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_BACK")">
         <Icon Name="IconName.ChevronLeft" />
     </button>
@@ -19,14 +19,14 @@
             title="@Traductor.T(Playing ? "CONCEPTS_PLAYER_PAUSE" : "CONCEPTS_PLAYER_PLAY")">
         <Icon Name="@(Playing ? IconName.PauseFill : IconName.PlayFill)" />
     </button>
-    <button type="button" class="ed-icon-btn" @onclick="OnForward" disabled="@(!CanForward)"
+    <button type="button" class="ed-icon-btn" @onclick="OnForward" disabled="@(!CanForward)" data-testid="@(TestId)-forward"
             aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")">
         <Icon Name="IconName.ChevronRight" />
     </button>
     <output class="ed-transport__time k-mono" aria-live="off" data-testid="@(TestId)-time">@Position</output>
     @if (OnClose.HasDelegate)
     {
-        <button type="button" class="ed-icon-btn" @onclick="OnClose"
+        <button type="button" class="ed-icon-btn" @onclick="OnClose" data-testid="@(TestId)-close"
                 aria-label="@Traductor.T("COMMON_CLOSE")" title="@Traductor.T("COMMON_CLOSE")">
             <Icon Name="IconName.XLg" />
         </button>

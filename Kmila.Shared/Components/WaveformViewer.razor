@@ -1761,10 +1761,9 @@ else if (Data != null && Data.Signals.Count > 0)
         {
             double frac = (double)i / labelCount;
             double x = frac * widthPx;
-            long fs = WaveformData.RulerTickFs(viewStartFs, viewEndFs, i, labelCount);
             sb.Append($"<line x1=\"{x:0.##}\" y1=\"0\" x2=\"{x:0.##}\" y2=\"5\" stroke=\"var(--text-muted)\" />");
             var anchor = i == 0 ? "start" : (i == labelCount ? "end" : "middle");
-            sb.Append($"<text x=\"{x:0.##}\" y=\"17\" text-anchor=\"{anchor}\" font-size=\"10\" font-family=\"ui-monospace, Menlo, monospace\" fill=\"var(--text-muted)\">{WaveformData.FormatTime(fs)}</text>");
+            sb.Append($"<text x=\"{x:0.##}\" y=\"17\" text-anchor=\"{anchor}\" font-size=\"10\" font-family=\"ui-monospace, Menlo, monospace\" fill=\"var(--text-muted)\">{WaveformData.RulerLabel(viewStartFs, viewEndFs, i, labelCount, widthPx)}</text>");
         }
         sb.Append("</svg>");
         return sb.ToString();

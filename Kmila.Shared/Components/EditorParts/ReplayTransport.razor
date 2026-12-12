@@ -33,7 +33,7 @@
             var steps = Replay.Current?.Steps;
             if (steps is not { Count: > 0 }) return string.Empty;
             var i = Replay.IsReplayActive ? Math.Clamp(Replay.ReplayIndex, 0, steps.Count - 1) : 0;
-            return WaveformData.FormatTime(WaveformData.StartOfNs(steps[i].T));
+            return WaveformData.FormatTime(steps[i].InstantFs);
         }
     }
 

@@ -127,7 +127,7 @@ public class WaveformData
     /// <summary>
     /// The instant of division <paramref name="i"/> of <paramref name="divisions"/> of the ruler over
     /// [<paramref name="startFs"/>, <paramref name="endFs"/>], on a round step of the scale so its label
-    /// (<see cref="FormatTime"/>) is short. A view of whole nanoseconds with divisions of at least
+    /// (<see cref="FormatTime(long)"/>) is short. A view of whole nanoseconds with divisions of at least
     /// 1 ns gets whole nanoseconds, as the ruler always did (same images); a deeper zoom rounds
     /// down to the largest power-of-ten femtoseconds within a tenth of a division.
     /// </summary>
@@ -135,23 +135,91 @@ public class WaveformData
     {
         long spanFs = Math.Max(1, endFs - startFs);
         double frac = (double)i / Math.Max(1, divisions);
-        long step = spanFs / Math.Max(1, divisions);
-        if (startFs % PhysicalTime.FsPerNs == 0 && spanFs % PhysicalTime.FsPerNs == 0 && step >= PhysicalTime.FsPerNs)
+        long grain = RulerGrainFs(startFs, spanFs, divisions);
+        if (grain == PhysicalTime.FsPerNs)
             return startFs + (long)(frac * (spanFs / PhysicalTime.FsPerNs)) * PhysicalTime.FsPerNs;
-        // A tenth of a division at most, so a label is never far from its tick.
-        long res = 1;
-        while (res <= step / 100) res *= 10;
-        return startFs + (long)(frac * spanFs) / res * res;
+        return startFs + (long)(frac * spanFs) / grain * grain;
+    }
+
+    /// <summary>
+    /// The label of division <paramref name="i"/> of the ruler over [<paramref name="startFs"/>,
+    /// <paramref name="endFs"/>] drawn <paramref name="widthPx"/> wide: its instant
+    /// (<see cref="RulerTickFs"/>) with the decimals of what the ruler can resolve, the coarser of its
+    /// ticks' grain and one pixel. Every label of one ruler is written to the same resolution, so an
+    /// axis never mixes 2 and 3 decimals. The viewer's ruler and the exported image share it.
+    /// </summary>
+    public static string RulerLabel(long startFs, long endFs, int i, int divisions, int widthPx)
+    {
+        long spanFs = Math.Max(1, endFs - startFs);
+        long grain = RulerGrainFs(startFs, spanFs, divisions);
+        long perPixel = Pow10Floor(spanFs / Math.Max(1, widthPx));
+        return FormatTime(RulerTickFs(startFs, endFs, i, divisions), Math.Max(grain, perPixel));
+    }
+
+    /// <summary>
+    /// What a ruler's ticks round down to: 1 ns for a view of whole nanoseconds with divisions of at
+    /// least 1 ns (the ruler of whole ns, same images); otherwise, on a deep zoom, the power-of-ten
+    /// femtoseconds of about a tenth of a division.
+    /// </summary>
+    private static long RulerGrainFs(long startFs, long spanFs, int divisions)
+    {
+        long step = spanFs / Math.Max(1, divisions);
+        bool wholeNs = startFs % PhysicalTime.FsPerNs == 0 && spanFs % PhysicalTime.FsPerNs == 0 && step >= PhysicalTime.FsPerNs;
+        return wholeNs ? PhysicalTime.FsPerNs : Pow10Floor(step / 10);
+    }
+
+    /// <summary>The largest power of ten at or below <paramref name="fs"/> (1 for anything below 10).</summary>
+    private static long Pow10Floor(long fs)
+    {
+        long p = 1;
+        while (p <= fs / 10) p *= 10;
+        return p;
+    }
+
+    /// <summary>The units an instant is read in, largest first: the one that keeps it at or above 1 is used.</summary>
+    private static readonly (long PerFs, string Unit)[] TimeUnits =
+    [
+        (PhysicalTime.UnitFs["sec"], " s"), (PhysicalTime.UnitFs["ms"], " ms"), (PhysicalTime.UnitFs["us"], " µs"),
+        (PhysicalTime.UnitFs["ns"], " ns"), (PhysicalTime.UnitFs["ps"], " ps"), (PhysicalTime.UnitFs["fs"], " fs"),
+    ];
+
+    /// <summary>
+    /// An instant in femtoseconds written to the resolution it is read at, <paramref name="resolutionFs"/>
+    /// (a ruler's grain, the femtoseconds under one pixel of the cursor): the unit of
+    /// <see cref="FormatTime(long)"/> and just the decimals that resolution can tell apart, with no
+    /// trailing zeros (at 1 ns: <c>1.234 µs</c>; at 10 µs: <c>833 µs</c>; at 10 ps: <c>1.25 ns</c>).
+    /// <c>app.js</c> <c>formatTime(fs, resFs)</c> mirrors it for the cursor chip.
+    /// </summary>
+    public static string FormatTime(long fs, long resolutionFs)
+    {
+        if (fs == 0) return "0 ns";
+        decimal a = Math.Abs((decimal)fs);
+        var (per, unit) = TimeUnits.First(u => a >= u.PerFs);
+        int decimals = 0;
+        for (long r = Math.Max(1, resolutionFs); r < per; r *= 10) decimals++;
+        decimal value = Math.Round((decimal)fs / per, decimals, MidpointRounding.AwayFromZero);
+        return value.ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture) + unit;
     }
 
     /// <summary>The length of the run in whole nanoseconds, its last instant included.</summary>
     public long TotalNs => NsAt(TotalFs) + 1;
 
     /// <summary>
-    /// The right edge of the full view, in fs: the end of the run's last nanosecond, so the last
-    /// change has room (the view the viewer and the previews open with, as when they drew whole ns).
+    /// The right edge of the full view, in fs: one unit past the end of the run, so the last change has
+    /// room (the view the viewer and the previews open with). The unit is the largest of 1 ns, 1 ps and
+    /// 1 fs that the run's length reaches: a run of at least 1 ns ends at the end of its last nanosecond,
+    /// as when the viewer drew whole ns (same images); a run of 5 ps ends at 6 ps instead of at 1 ns,
+    /// where it would sit squeezed against the left edge.
     /// </summary>
-    public long ViewEndFs => StartOfNs(TotalNs);
+    public long ViewEndFs
+    {
+        get
+        {
+            if (TotalFs == 0 || TotalFs >= (ulong)PhysicalTime.FsPerNs) return StartOfNs(TotalNs);
+            long total = (long)TotalFs, unit = total >= PhysicalTime.FsPerPs ? PhysicalTime.FsPerPs : 1;
+            return (total / unit + 1) * unit;
+        }
+    }
 
     /// <summary>
     /// Maximum transitions retained per signal in the LIVE incremental merge

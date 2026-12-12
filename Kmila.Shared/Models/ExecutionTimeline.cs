@@ -12,10 +12,29 @@ public class TimelineStep
 {
     /// <summary>
     /// Step time / ordinal — informational, the player iterates by index. 64-bit:
-    /// simulator-built docs (post-run and the live tape) store the simulated time in ns.
+    /// simulator-built docs (post-run and the live tape) store the simulated time in ns
+    /// (the nanosecond that holds <see cref="TFs"/>).
     /// </summary>
     [JsonPropertyName("t")]
     public long T { get; set; }
+
+    /// <summary>
+    /// The step's exact simulated instant in femtoseconds. Simulator-built docs (post-run and the live
+    /// tape) set it, so a step at 1.003 ns is its own step and not the rest of its nanosecond. Null in
+    /// hand-authored lesson timelines, whose <see cref="T"/> is an ordinal; read it through
+    /// <see cref="InstantFs"/>.
+    /// </summary>
+    [JsonPropertyName("tfs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? TFs { get; set; }
+
+    /// <summary>
+    /// The step's instant in fs, the one place that turns a step into a time: <see cref="TFs"/>, or the
+    /// start of nanosecond <see cref="T"/> for a doc without it. The replay's cursor and its transport
+    /// read the same instant through it.
+    /// </summary>
+    [JsonIgnore]
+    public long InstantFs => TFs ?? WaveformData.StartOfNs(T);
 
     /// <summary>
     /// Live-tape storage mode (never serialized). When true, <see cref="Signals"/>
