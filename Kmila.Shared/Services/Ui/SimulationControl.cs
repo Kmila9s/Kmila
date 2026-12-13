@@ -61,8 +61,11 @@ public sealed class SimulationControl(
     /// without a target FPGA (resource validation and the target's primitives need one) and
     /// says so in the log and a toast. A failure that throws is added to the diagnostics with
     /// its position, so the problems list and the editor's markers show it.
+    /// With <paramref name="check"/> (⌘B, «Revisar sintaxis») a design that loads but has what a check rejects
+    /// (<see cref="Kmila.Frontend.DesignResult.CheckErrors"/>: errors and the forms GHDL rejects) is a failed build,
+    /// as <c>kmila check</c> (rule 26, user decision 2026-12-11, M6/P11); a build before a run stays permissive.
     /// </summary>
-    public async Task<bool> BuildAsync(ProjectFile target)
+    public async Task<bool> BuildAsync(ProjectFile target, bool check = false)
     {
         if (NoFpga)
         {
@@ -81,6 +84,14 @@ public sealed class SimulationControl(
             // NoFpga was checked above: the estimates use the target's fabric (rule 28).
             var ok = await builder.BuildAsync(target, fabric: fpga.FPGA!.FabricProfile());
             problems.Refresh();
+            if (ok && check && builder.Design?.CheckErrors is { Count: > 0 } rejected)
+            {
+                // Each rejection on its own line, as kmila check writes it (file:line:col: error [code]: reason).
+                sim.SetState(SimState.BuildError);
+                log.Error($"{t.T("SIM_LOG_BUILD_FAILED")}: {rejected[0].Format(target.FileName)}");
+                foreach (var d in rejected.Skip(1)) log.Error(d.Format(target.FileName));
+                return false;
+            }
             if (ok)
             {
                 // Build checks the active tab while Run may target the entry point, so "built"

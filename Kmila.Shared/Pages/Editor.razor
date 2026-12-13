@@ -1749,7 +1749,7 @@
     /// saves the active tab, then lets <see cref="SimulationControl.BuildAsync"/> compile and
     /// publishes the result to Monaco, the entities and the Flow view.
     /// </summary>
-    private async Task<bool> RunBuildAsync(ProjectFile? buildTarget)
+    private async Task<bool> RunBuildAsync(ProjectFile? buildTarget, bool check = false)
     {
         if (_openedFile == null && _projectFiles.Count == 0)
         {
@@ -1794,7 +1794,7 @@
 
         try
         {
-            var ok = await SimControl.BuildAsync(buildTarget);
+            var ok = await SimControl.BuildAsync(buildTarget, check);
             // The parser's diagnostics become Monaco squiggles (and block highlights).
             await PublishDiagnosticsAsync();
             // Refresh the design tree and the Circuit view against the fresh parse.
@@ -1938,7 +1938,8 @@
         {
             await SyncBlocksToCodeAsync();
         }
-        await RunBuildAsync(await ResolveValidateTargetAsync());
+        // ⌘B is a check: it fails on what GHDL rejects (P11); a build before a run stays permissive.
+        await RunBuildAsync(await ResolveValidateTargetAsync(), check: true);
     }
 
     /// <summary>
