@@ -283,6 +283,12 @@
     .editor-markdown { min-height: 280px; max-height: 40dvh; }
 }
 
+/* Code only (no Markdown preview): the pane's one editor fills it, as it did when it sat
+   directly in the pane, at every size. */
+.editor-split--code { grid-template-columns: 1fr; }
+.editor-split--code > .editor-split__pane { background-color: transparent; }
+.editor-split--code .editor-split__pane .editor-monaco { min-height: 0; }
+
 @keyframes kmilaPulse {
     0%, 100% { transform: scale(1); opacity: 1; }
     50%      { transform: scale(1.4); opacity: 0.6; }

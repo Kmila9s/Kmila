@@ -69,9 +69,14 @@
                                                 OnTabClose="@((int idx) => CloseTabAsync(idx, paneIdx))"
                                                 OnTabMove="HandleTabMoveAsync" />
 
-                                @if (paneIsMarkdown)
-                                {
-                                    <div class="editor-split">
+                                @* One Monaco per pane, always at the same place of the render tree: a Markdown
+                                   file only adds its preview beside it. Before UI2-C, Markdown and code each had
+                                   their own editor, so switching between them replaced the component: the new one
+                                   was not in the browser yet when the tab's SetModel came, and the old browser
+                                   editor was never disposed. *@
+                                <div class="editor-split @(paneIsMarkdown ? null : "editor-split--code")">
+                                    @if (paneIsMarkdown)
+                                    {
                                         <div class="editor-split__pane">
                                             <div class="editor-split__header">
                                                 <Icon Name="IconName.Eye" />
@@ -81,31 +86,24 @@
                                                 @Kmila.Shared.Services.MarkdownRenderer.Render(pane.ActiveTab?.MarkdownPreview ?? string.Empty)
                                             </div>
                                         </div>
-                                        <div class="editor-split__pane">
+                                    }
+                                    <div class="editor-split__pane">
+                                        @if (paneIsMarkdown)
+                                        {
                                             <div class="editor-split__header">
                                                 <Icon Name="IconName.Code" />
                                                 <span>@Traductor.T("EDITOR_MD_SOURCE")</span>
                                             </div>
-                                            <StandaloneCodeEditor @ref="pane.Monaco"
-                                                CssClass="editor-monaco"
-                                                ConstructionOptions="EditorConstructionOptions"
-                                                OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
-                                                OnDidChangeCursorPosition="OnCursorPositionChanged"
-                                                OnDidChangeModelContent="OnModelContentChanged"
-                                                OnKeyDown="OnEditorKeyDown" />
-                                        </div>
+                                        }
+                                        <StandaloneCodeEditor @ref="pane.Monaco"
+                                            CssClass="editor-monaco"
+                                            ConstructionOptions="EditorConstructionOptions"
+                                            OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
+                                            OnDidChangeCursorPosition="OnCursorPositionChanged"
+                                            OnDidChangeModelContent="OnModelContentChanged"
+                                            OnKeyDown="OnEditorKeyDown" />
                                     </div>
-                                }
-                                else
-                                {
-                                    <StandaloneCodeEditor @ref="pane.Monaco"
-                                        CssClass="editor-monaco"
-                                        ConstructionOptions="EditorConstructionOptions"
-                                        OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
-                                        OnDidChangeCursorPosition="OnCursorPositionChanged"
-                                        OnDidChangeModelContent="OnModelContentChanged"
-                                        OnKeyDown="OnEditorKeyDown" />
-                                }
+                                </div>
                             </section>
                         }
                     </div>
@@ -1082,6 +1080,13 @@
         // layout() here reads the pre-reflow width and the pane being removed
         // may not have finished disposing yet, so defer across two animation
         // frames (kmilaRelayoutMonacoSoon) until the new layout has settled.
+        // The Markdown preview appearing or going away changes the width of the pane's editor, which stays.
+        string markdownPanes = string.Concat(_panes.Select(p => p.ActiveTab?.IsMarkdown == true ? 'm' : 'c'));
+        if (markdownPanes != _renderedMarkdownPanes)
+        {
+            _pendingEditorRelayout |= _renderedMarkdownPanes.Length > 0;
+            _renderedMarkdownPanes = markdownPanes;
+        }
         if (_pendingEditorRelayout)
         {
             _pendingEditorRelayout = false;
@@ -2351,6 +2356,10 @@ end architecture behavioral;",
     /// surviving pane reclaims the full width without a stale white band.</summary>
     private bool _pendingEditorRelayout;
 
+    /// <summary>Which panes showed the Markdown preview at the last render (<c>m</c> or <c>c</c> per pane): when it
+    /// changes, the pane's editor changes width and is laid out again.</summary>
+    private string _renderedMarkdownPanes = string.Empty;
+
     /// <summary>A shared, empty Monaco model shown by a pane that has no open
     /// tabs. Reused across split toggles so blanking a pane never mutates a
     /// real file's model (which would wipe its buffer).</summary>
@@ -3466,7 +3475,10 @@ end architecture behavioral;",
         {
             if (tab.Model == null)
                 tab.Model = await CreateModelForTabAsync(tab);
-            await SafeJs.TryAsync("Monaco SetModel on tab activate", () => pane.Monaco.SetModel(tab.Model));
+            // The await lets renders in: by now the pane may have a new editor that is not in the browser yet
+            // (its OnDidInit shows the active tab) or another tab may be active.
+            if (pane.Initialized && ReferenceEquals(pane.ActiveTab, tab))
+                await SafeJs.TryAsync("Monaco SetModel on tab activate", () => pane.Monaco.SetModel(tab.Model));
         }
         await InvokeAsync(StateHasChanged);
         RequestSaveSession();
@@ -3752,6 +3764,7 @@ end architecture behavioral;",
             }
             srcPane.Tabs.Clear();
             srcPane.ActiveIndex = -1;
+            await DisposePaneEditorAsync(srcPane);
             _panes.RemoveAt(1);
             _focusedPaneIndex = 0;
 
@@ -3831,6 +3844,17 @@ end architecture behavioral;",
     /// into pane 0, then index 1 is dropped. Triggers a Monaco re-layout so
     /// the survivor reclaims the full width with no leftover dead space.
     /// </summary>
+    /// <summary>
+    /// Disposes the browser editor of a pane about to be removed: the component's own Dispose only releases its
+    /// .NET reference, so the Monaco instance (its listeners and commands) would stay in the page.
+    /// </summary>
+    private async Task DisposePaneEditorAsync(EditorPane pane)
+    {
+        if (!pane.Initialized) return;
+        pane.Initialized = false;
+        await SafeJs.TryAsync("Monaco DisposeEditor of the closed pane", () => pane.Monaco.DisposeEditor());
+    }
+
     private async Task CollapseEmptyPaneAsync(int emptyPaneIdx)
     {
         if (!IsSplit) return;
@@ -3852,6 +3876,7 @@ end architecture behavioral;",
             surv.ActiveIndex = -1;
         }
 
+        await DisposePaneEditorAsync(_panes[1]);
         _panes.RemoveAt(1);
         _focusedPaneIndex = 0;
         _pendingEditorRelayout = true;
