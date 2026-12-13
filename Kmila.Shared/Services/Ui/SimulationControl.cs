@@ -30,7 +30,8 @@ public sealed class SimulationControl(
     ProblemsList problems,
     KmilaToastService toasts,
     ILogger<SimulationControl> logger,
-    EngineRunOwner runOwner)
+    EngineRunOwner runOwner,
+    SimulationCoordinator runs)
 {
     /// <summary>The project whose simulation is running or paused, if any.</summary>
     public int? RunningProjectId => sim.RunningProjectId;
@@ -226,11 +227,10 @@ public sealed class SimulationControl(
         // runner it would pause does not exist. Carry it into the run once its engine is ready (UI2-C4).
         void CarryEarlyPause(Interpreter.Services.DeltaCycleEngine _)
         {
-            builder.OnEngineReady -= CarryEarlyPause;
-            // Another session claimed the engine since: this run was replaced, and that engine is not this session's.
-            if (runOwner.IsOwnedBy(sim) && sim.State == SimState.Paused) builder.PauseTimer();
+            runs.RunEngineReady -= CarryEarlyPause;
+            if (sim.State == SimState.Paused) builder.PauseTimer();
         }
-        builder.OnEngineReady += CarryEarlyPause;
+        runs.RunEngineReady += CarryEarlyPause;
         _ = Task.Run(async () =>
         {
             try
@@ -246,7 +246,7 @@ public sealed class SimulationControl(
             {
                 // The testbench did not load (analysis, elaboration, no entity): nothing ran, so it is a failed
                 // compilation with its problems, not a simulation error (P7). The last diagnostic is the failure.
-                builder.OnEngineReady -= CarryEarlyPause;
+                runs.RunEngineReady -= CarryEarlyPause;
                 // The student's design, not the App, failed: information for the log (the user reads it in Output).
                 logger.LogInformation(ex, "[SimulationControl] the testbench {File} of project {Project} did not load", ex.File, projectId);
                 problems.Show(ex.Diagnostics, ex.File);
@@ -260,7 +260,7 @@ public sealed class SimulationControl(
             {
                 // The whole exception (stack and inner) goes to the application log; the user
                 // reads where and why, as `kmila check` writes an analysis error.
-                builder.OnEngineReady -= CarryEarlyPause;
+                runs.RunEngineReady -= CarryEarlyPause;
                 logger.LogError(ex, "[SimulationControl] the simulation of project {Project} failed", projectId);
                 var detail = Parser.Models.Diagnostic.Describe(ex, builder.Design?.SourcePath ?? "design");
                 sim.SetState(SimState.BuildError);

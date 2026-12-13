@@ -210,20 +210,13 @@ public class ProjectFiles : IRepository<ProjectFile>
         try
         {
             files = await _applicationDbContext.ProjectFiles.Where(f => f.ProjectId == project.Id).ToListAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "[ProjectFiles] MaterializeToDisk: could not read the files of project '{Project}' from the database", project.Name);
-            return;
-        }
-        try
-        {
             if (!Directory.Exists(project.BasePath))
                 Directory.CreateDirectory(project.BasePath);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "[ProjectFiles] MaterializeToDisk: could not ensure BasePath '{BasePath}'", project.BasePath);
+            _logger.LogWarning(ex, "[ProjectFiles] MaterializeToDisk: could not read the files of project '{Project}' from the database or ensure its folder '{BasePath}'",
+                project.Name, project.BasePath);
             return;
         }
 

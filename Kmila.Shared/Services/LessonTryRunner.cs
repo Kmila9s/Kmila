@@ -23,7 +23,11 @@ public enum LessonTryFailure
 /// The outcome of a «Try it» run: its waves (null when there are none), why it fell short, if it did, and the forms GHDL
 /// rejects that ran anyway (rule 26), each as <c>file:line:column: message</c>, so a broken statement never runs silently.
 /// </summary>
-public sealed record LessonTryResult(WaveformData? Waves, LessonTryFailure Failure, string Detail, IReadOnlyList<string>? Notices = null);
+public sealed record LessonTryResult(WaveformData? Waves, LessonTryFailure Failure, string Detail)
+{
+    /// <summary>What GHDL rejects, or Kmila could not read, that ran anyway (rule 26), as <c>file:line:column: message</c>.</summary>
+    public IReadOnlyList<string> Notices { get; init; } = [];
+}
 
 /// <summary>
 /// Runs a lesson's sample, as the student left it in the lesson's «Try it» panel (UI1-G), with
@@ -59,11 +63,12 @@ public static class LessonTryRunner
             var waves = WaveformData.FromSignalHistory(run.History);
             // Rule 26: what GHDL rejects still runs, and the panel says so (user decision 2026-12-13).
             var notices = run.Notices.Select(n => n.Format(Path.GetFileName(fileName))).Distinct(StringComparer.Ordinal).ToList();
-            if (run.EngineError is { } error)
-                return new(waves.Signals.Count > 0 ? waves : null, LessonTryFailure.Engine, error, notices);
-            return waves.Signals.Count > 0
-                ? new(waves, LessonTryFailure.None, string.Empty, notices)
-                : new(null, LessonTryFailure.NoSignals, string.Empty, notices);
+            LessonTryResult result = run.EngineError is { } error
+                ? new(waves.Signals.Count > 0 ? waves : null, LessonTryFailure.Engine, error)
+                : waves.Signals.Count > 0
+                    ? new(waves, LessonTryFailure.None, string.Empty)
+                    : new(null, LessonTryFailure.NoSignals, string.Empty);
+            return result with { Notices = notices };
         }
         catch (Exception ex)
         {

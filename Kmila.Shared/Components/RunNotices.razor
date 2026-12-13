@@ -1,0 +1,34 @@
+@*
+    RunNotices: what GHDL rejects, or Kmila could not read, that ran anyway (rule 26), one per line as
+    file:line:column: message. Used by the practice verdict and by a lesson's «Try it»; each places it with its own class.
+*@
+
+@if (Notices is { Count: > 0 })
+{
+    <div class="run-notices @CssClass" role="status" data-testid="@TestId">
+        <p class="run-notices__title">
+            <Icon Name="IconName.ExclamationCircleFill" />
+            @Title
+        </p>
+        <ul dir="ltr">
+            @foreach (var notice in Notices)
+            {
+                <li><code>@notice</code></li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    /// <summary>The notices, each already formatted with its position.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<string>? Notices { get; set; }
+
+    /// <summary>The line above the list (what the notices mean where they are shown).</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>The test id of the block.</summary>
+    [Parameter, EditorRequired] public string TestId { get; set; } = string.Empty;
+
+    /// <summary>The host's class, for its spacing and colours.</summary>
+    [Parameter] public string? CssClass { get; set; }
+}
