@@ -14,8 +14,8 @@ namespace Kmila.Frontend;
 /// </summary>
 /// <remarks>
 /// Parsing never resets the engine registries (the build that loaded the design keeps them);
-/// a file that does not parse, a generic map that does not bind and a specialization that does
-/// not analyse are <see cref="Diagnostics"/> with the reason, never skipped in silence.
+/// a declaration the scan could not register, a file that does not parse, a generic map that does not bind and a
+/// specialization that does not analyse are <see cref="Diagnostics"/> with the reason, never skipped in silence.
 /// </remarks>
 public sealed class DesignHierarchy
 {
@@ -26,6 +26,8 @@ public sealed class DesignHierarchy
     private readonly Dictionary<IrDesign, Netlist> _netlists = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrDesign, ResourceUsage> _self = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrDesign, ResourceUsage> _hierarchical = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrDesign, (Netlist Netlist, int KeptLuts)> _flat = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<IrDesign> _flattening = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrInstance, IrDesign?> _resolved = new(ReferenceEqualityComparer.Instance);
     private HashSet<string>? _instantiated;
     private readonly List<Diagnostic> _diagnostics = [];
@@ -38,10 +40,22 @@ public sealed class DesignHierarchy
     /// Parses every HDL source of <paramref name="files"/> (each once) into one hierarchy; resources are
     /// estimated on <paramref name="fabric"/> (the device's; the generic fabric when null).
     /// </summary>
-    public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null)
+    public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null,
+        IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>? libraries = null)
     {
         var hierarchy = new DesignHierarchy(fabric);
-        hierarchy.AddFiles(files, cancellationToken);
+        // A load of its own (v3.2.7 C1): the files are scanned (packages, entities, declared names) before each
+        // is parsed, as the design load before it did; before C1 the parse read what that load left behind.
+        var sources = HdlFiles(files).ToList();
+        var load = new Interpreter.Services.DesignContext();
+        var scanLog = new List<string>();
+        foreach (var group in sources.GroupBy(Frontends.ForPath))
+        {
+            if (libraries is { Count: > 0 }) group.Key.SeedLibraries(load, libraries); // the libraries the files import
+            group.Key.ScanSources(load, group, scanLog.Add);
+        }
+        hierarchy._diagnostics.AddRange(scanLog.Select(line => HdlFrontendBase.ScanIncomplete("the project", line)));
+        hierarchy.AddFiles(load, sources, cancellationToken);
         return hierarchy;
     }
 
@@ -53,16 +67,21 @@ public sealed class DesignHierarchy
     {
         var hierarchy = Of(Frontends.For(design.Language), design.Unit
             ?? throw new ArgumentException($"the design of {design.SourcePath ?? "no source"} did not parse: it has no hierarchy", nameof(design)), fabric);
-        hierarchy.AddFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal)), default);
+        // The other sources parse in the load that scanned them (v3.2.7 C1).
+        hierarchy.AddFiles(design.Context, HdlFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal))), default);
         return hierarchy;
     }
 
-    private void AddFiles(IEnumerable<string> files, CancellationToken cancellationToken)
+    /// <summary>The HDL sources of <paramref name="files"/>, each once.</summary>
+    private static IEnumerable<string> HdlFiles(IEnumerable<string> files) =>
+        files.Where(f => !string.IsNullOrWhiteSpace(f) && HdlLanguages.IsHdlSource(f)).Distinct();
+
+    private void AddFiles(Interpreter.Services.DesignContext load, IEnumerable<string> files, CancellationToken cancellationToken)
     {
-        foreach (var file in files.Where(f => !string.IsNullOrWhiteSpace(f) && HdlLanguages.IsHdlSource(f)).Distinct())
+        foreach (var file in files)
         {
             var frontend = Frontends.ForPath(file);
-            var unit = frontend.ParseFile(file, cancellationToken);
+            var unit = frontend.ParseFile(load, file, cancellationToken);
             if (unit.Error is { } error)
             {
                 _diagnostics.Add(Warning(file, error is Parser.Models.ParserException p ? p.Line : 0,
@@ -121,23 +140,38 @@ public sealed class DesignHierarchy
     private IrDesign? ResolveOnce(IrInstance instance)
     {
         if (!_units.TryGetValue(instance.Unit, out var u)) return null;
-        var child = u.Unit.IrOf(u.Entity);
+        var child = u.Unit.IrOf(Bound(u.Entity, instance));
         var generics = GenericValues(instance, child);
         if (generics.Count == 0) return child;
 
-        string key = u.Entity.Name.ToLowerInvariant() + "|" + string.Join(";", generics.OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(g => $"{g.Key.ToLowerInvariant()}={g.Value}"));
+        string key = u.Entity.Name.ToLowerInvariant() + "(" + instance.Architecture?.ToLowerInvariant() + ")|"
+            + string.Join(";", generics.OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => $"{g.Key.ToLowerInvariant()}={g.Value}"));
         if (_specialized.TryGetValue(key, out var known)) return known;
 
         var specialized = child;
-        var unit = u.Frontend.SpecializeUnit(u.Unit.Source, u.Entity.Name, generics);
+        var unit = u.Frontend.SpecializeUnit(u.Unit.Context, u.Unit.Source, u.Entity.Name, generics); // in its unit's load (C1)
         string where = $"instance \"{instance.Label}\" (line {instance.SourceLine}) of \"{u.Entity.Name}\" with {string.Join(", ", generics.Select(g => $"{g.Key} => {g.Value}"))}";
         if (unit is { Error: { } error })
             _diagnostics.Add(Warning(null, instance.SourceLine, $"{where}: the specialized unit does not analyse ({error.Message}); it counts with its default generics"));
         else if (unit is not null && u.Frontend.PickTop(unit.Entities, u.Entity.Name) is { } entity)
-            specialized = unit.IrOf(entity);
+            specialized = unit.IrOf(Bound(entity, instance));
         _specialized[key] = specialized;
         return specialized;
+    }
+
+    /// <summary>
+    /// <paramref name="entity"/> with the architecture <paramref name="instance"/> names (<c>entity work.e(arch)</c>, v3.2.7 L7);
+    /// its default (the last analysed) when it names none, or names one the entity does not have (a warning says so).
+    /// </summary>
+    private Entity Bound(Entity entity, IrInstance instance)
+    {
+        if (instance.Architecture is not { Length: > 0 } name) return entity;
+        if (entity.WithArchitecture(name) is { } bound) return bound;
+        _diagnostics.Add(Warning(null, instance.SourceLine,
+            $"instance \"{instance.Label}\" (line {instance.SourceLine}) names architecture \"{name}\" of \"{entity.Name}\", which has "
+            + (entity.ArchitectureNames.Count == 0 ? "none" : $"only {string.Join(", ", entity.ArchitectureNames.Select(n => $"\"{n}\""))}")
+            + $": it counts with \"{entity.Architecture?.Name}\" (analyse the file that declares \"{name}\" or fix the name)"));
+        return entity;
     }
 
     /// <summary>The generic map's values (formal → value as written), or none when it does not bind (a diagnostic says why).</summary>
@@ -175,12 +209,54 @@ public sealed class DesignHierarchy
         return usage;
     }
 
-    /// <summary>The resources of <paramref name="design"/> with one copy of each instance's subtree.</summary>
+    /// <summary>
+    /// The resources of <paramref name="design"/> with one copy of each instance's subtree. Flip-flops, DSPs and
+    /// block RAM add up instance by instance; the LUTs are those of the flat netlist (<see cref="NetlistFlattener"/>,
+    /// as yosys maps after <c>flatten</c>), plus the subtree of an instance that could not be inlined (v3.2.7 L5).
+    /// </summary>
     public ResourceUsage HierarchicalOf(IrDesign design)
     {
         if (!_hierarchical.TryGetValue(design, out var usage))
-            _hierarchical[design] = usage = ResourceEstimator.Hierarchical(design, SelfOf, Resolve);
+        {
+            usage = ResourceEstimator.Hierarchical(design, SelfOf, Resolve);
+            if (Aggregates(design))
+            {
+                var (flat, keptLuts) = FlatOf(design);
+                usage = usage with { LUTs = ResourceEstimator.LutsOf(flat, _fabric).Total + keptLuts };
+            }
+            _hierarchical[design] = usage;
+        }
         return usage;
+    }
+
+    /// <summary>
+    /// The netlist of <paramref name="design"/> with its instances inlined, recursively, and the LUTs of the
+    /// subtrees it kept as instance cells (a port that does not pair, or a unit already being inlined: a cycle).
+    /// </summary>
+    private (Netlist Netlist, int KeptLuts) FlatOf(IrDesign design)
+    {
+        if (_flat.TryGetValue(design, out var known)) return known;
+        var netlist = NetlistOf(design);
+        if (!_flattening.Add(design)) return (netlist, 0);
+        try
+        {
+            IrDesign? ChildOf(Cell cell) =>
+                cell.Attrs?.GetValueOrDefault("Instance") is { } label
+                && design.Instances.FirstOrDefault(i => i.Label == label) is { } instance ? Resolve(instance) : null;
+            var result = NetlistFlattener.Flatten(netlist,
+                cell => ChildOf(cell) is { } child && !_flattening.Contains(child) ? FlatOf(child).Netlist : null);
+            var kept = result.Kept.ToHashSet(ReferenceEqualityComparer.Instance);
+            int keptLuts = 0;
+            foreach (var cell in netlist.Cells.Where(c => c.Kind == CellKind.BLACKBOX_COMPONENT))
+            {
+                if (ChildOf(cell) is not { } child) continue;
+                keptLuts += kept.Contains(cell)
+                    ? ResourceEstimator.Hierarchical(child, SelfOf, Resolve).LUTs
+                    : FlatOf(child).KeptLuts;
+            }
+            return _flat[design] = (result.Netlist, keptLuts);
+        }
+        finally { _flattening.Remove(design); }
     }
 
     /// <summary>True when some instance of <paramref name="design"/> resolves in this hierarchy (its figures aggregate a subtree).</summary>

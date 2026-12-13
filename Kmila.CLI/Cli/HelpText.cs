@@ -72,7 +72,7 @@ public static class HelpText
           (default)                      LRM, like GHDL: objects without := start at
                                          their type's left value ('U' for std_logic).
           --didactic                     Start objects without := and undriven inputs
-                                         at 0 (en/enable at 1) and drive the clk port.
+                                         at 0 and drive the clk port.
 
         ASSERTIONS (exit non-zero on any miss)
           --assert <sig@time=value>      Check a signal at a time (repeatable).

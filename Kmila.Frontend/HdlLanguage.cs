@@ -44,10 +44,8 @@ public static class HdlLanguages
         MonacoId: "vhdl",
         CaseSensitiveIdentifiers: false);
 
-    private static readonly List<HdlLanguage> _supported = [Vhdl];
-
-    /// <summary>Languages that are fully supported (front-end + reference simulator).</summary>
-    public static IReadOnlyList<HdlLanguage> Supported => _supported;
+    /// <summary>Languages that are fully supported (front-end + reference simulator): <see cref="HdlRegistry.Default"/>'s.</summary>
+    public static IReadOnlyList<HdlLanguage> Supported => HdlRegistry.Default.Languages;
 
     /// <summary>
     /// File-name prefixes of artefacts older Kmila versions wrote next to user
@@ -57,13 +55,10 @@ public static class HdlLanguages
     private static readonly string[] GeneratedPrefixes = ["_elaborated_"];
 
     /// <summary>Finds a supported language by id (case-insensitive), or null.</summary>
-    public static HdlLanguage? FromId(string? id) =>
-        string.IsNullOrWhiteSpace(id) ? null
-        : _supported.FirstOrDefault(l => string.Equals(l.Id, id, StringComparison.OrdinalIgnoreCase));
+    public static HdlLanguage? FromId(string? id) => HdlRegistry.Default.FromId(id);
 
     /// <summary>The language that owns <paramref name="path"/>'s extension, or null.</summary>
-    public static HdlLanguage? FromPath(string? path) =>
-        string.IsNullOrEmpty(path) ? null : _supported.FirstOrDefault(l => l.Owns(path));
+    public static HdlLanguage? FromPath(string? path) => HdlRegistry.Default.FromPath(path);
 
     /// <summary>True for a user HDL source file (supported extension, not a Kmila artefact).</summary>
     public static bool IsHdlSource(string? path) =>
@@ -78,21 +73,5 @@ public static class HdlLanguages
 
     /// <summary>Comma-separated extension list for an HTML <c>accept</c> attribute.</summary>
     public static string AcceptList() =>
-        string.Join(",", _supported.SelectMany(l => l.Extensions));
-
-    /// <summary>
-    /// Registers an additional language. Test-only hook used to prove that
-    /// multi-variant suites fail when a variant is missing; production code
-    /// registers languages statically above.
-    /// </summary>
-    internal static IDisposable RegisterForTesting(HdlLanguage language)
-    {
-        _supported.Add(language);
-        return new Unregister(language);
-    }
-
-    private sealed class Unregister(HdlLanguage language) : IDisposable
-    {
-        public void Dispose() => _supported.Remove(language);
-    }
+        string.Join(",", Supported.SelectMany(l => l.Extensions));
 }
