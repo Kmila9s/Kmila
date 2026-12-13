@@ -1906,8 +1906,8 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     padding: 0;
     cursor: pointer;
     flex-shrink: 0;
-    width: 28px;
-    height: 28px;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
     border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
@@ -1921,6 +1921,10 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     box-shadow: var(--shadow-focus);
 }
 .kmila-toast__close svg { width: 16px; height: 16px; }
+/* UI2-C11: the close button measured 28×28 on the phone; rule 27 asks 44×44 to the touch. */
+@media (max-width: 48em) {
+    .kmila-toast__close { inline-size: var(--tap); block-size: var(--tap); }
+}
 
 @keyframes kmila-toast-in {
     from { opacity: 0; transform: translateY(-12px); }
