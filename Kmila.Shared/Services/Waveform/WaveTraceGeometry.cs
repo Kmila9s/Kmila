@@ -201,9 +201,9 @@ public static class WaveTraceGeometry
         target.Append(CultureInfo.InvariantCulture, $"L {F(box.X + box.Width)} {F(curY)} ");
 
         if (solid.Length > 0)
-            sb.Append($"<path d=\"{solid}\" fill=\"none\" stroke=\"{paint.Stroke}\" stroke-width=\"2\" stroke-linejoin=\"miter\" stroke-linecap=\"butt\" />");
+            sb.Append(CultureInfo.InvariantCulture, $"<path d=\"{solid}\" fill=\"none\" stroke=\"{paint.Stroke}\" stroke-width=\"2\" stroke-linejoin=\"miter\" stroke-linecap=\"butt\" />");
         if (dashed.Length > 0)
-            sb.Append($"<path d=\"{dashed}\" fill=\"none\" stroke=\"{paint.Unknown}\" stroke-width=\"2\" stroke-dasharray=\"4 3\" />");
+            sb.Append(CultureInfo.InvariantCulture, $"<path d=\"{dashed}\" fill=\"none\" stroke=\"{paint.Unknown}\" stroke-width=\"2\" stroke-dasharray=\"4 3\" />");
     }
 
     /// <summary>
@@ -226,7 +226,7 @@ public static class WaveTraceGeometry
             d.Append(CultureInfo.InvariantCulture, $"L {F(tx - 3)} {F(mid)} L {F(tx)} {F(hi)} L {F(tx + 3)} {F(mid)} ");
         }
         d.Append(CultureInfo.InvariantCulture, $"L {F(right)} {F(mid)}");
-        sb.Append($"<path d=\"{d}\" fill=\"none\" stroke=\"{paint.Stroke}\" stroke-width=\"2\" />");
+        sb.Append(CultureInfo.InvariantCulture, $"<path d=\"{d}\" fill=\"none\" stroke=\"{paint.Stroke}\" stroke-width=\"2\" />");
 
         void Text(double x0, double x1, string? text)
         {
@@ -315,9 +315,9 @@ public static class WaveTraceGeometry
                 fill.Append(CultureInfo.InvariantCulture, $"M {F(s.X0)} {F(top)} H {F(s.X1)} V {F(bot)} H {F(s.X0)} Z ");
         }
         if (fill.Length > 0)
-            sb.Append($"<path d=\"{fill}\" fill=\"{paint.Stroke}\" fill-opacity=\"0.1\" stroke=\"none\" />");
+            sb.Append(CultureInfo.InvariantCulture, $"<path d=\"{fill}\" fill=\"{paint.Stroke}\" fill-opacity=\"0.1\" stroke=\"none\" />");
         if (step.Length > 0)
-            sb.Append($"<path d=\"{step}\" fill=\"none\" stroke=\"{paint.Stroke}\" stroke-width=\"1.6\" stroke-linejoin=\"miter\" stroke-linecap=\"butt\" />");
+            sb.Append(CultureInfo.InvariantCulture, $"<path d=\"{step}\" fill=\"none\" stroke=\"{paint.Stroke}\" stroke-width=\"1.6\" stroke-linejoin=\"miter\" stroke-linecap=\"butt\" />");
     }
 
     /// <summary>

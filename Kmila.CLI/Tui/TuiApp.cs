@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kmila.CLI.I18n;
 using Kmila.CLI.Simulation;
 
@@ -242,7 +243,7 @@ public sealed class TuiApp
     {
         try
         {
-            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
             if (svg)
             {
                 if (_lastResult == null) { _status = "SVG export needs a run (F5) first"; return; }
@@ -607,7 +608,7 @@ public sealed class TuiApp
             int li = _edScroll + r;
             if (li >= _lines.Count) break;
             string ln = _lines[li];
-            string num = (li + 1).ToString().PadLeft(4) + " ";
+            string num = (li + 1).ToString(CultureInfo.InvariantCulture).PadLeft(4) + " ";
             _buf.Text(x + 1, y + 1 + r, num, Attr.Dim);
             // Syntax-highlighted line content, clipped to the panel width.
             int textX = x + 1 + num.Length;

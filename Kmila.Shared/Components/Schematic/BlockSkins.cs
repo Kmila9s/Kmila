@@ -70,8 +70,8 @@ public static class BlockSkins
         in Colors c, IReadOnlyList<Port> ports)
     {
         var sb = new StringBuilder();
-        sb.Append($"<rect x=\"0\" y=\"0\" width=\"{F(w)}\" height=\"{F(h)}\" rx=\"10\" ")
-          .Append($"fill=\"{c.Fill}\" stroke=\"{c.Stroke}\" stroke-width=\"2\" />");
+        sb.Append(CultureInfo.InvariantCulture, $"<rect x=\"0\" y=\"0\" width=\"{F(w)}\" height=\"{F(h)}\" rx=\"10\" ")
+          .Append(CultureInfo.InvariantCulture, $"fill=\"{c.Fill}\" stroke=\"{c.Stroke}\" stroke-width=\"2\" />");
         double midx = w / 2;
         if (!string.IsNullOrEmpty(glyph))
             sb.Append(Text(midx, h / 2 - 8, glyph, 22, 700, c.Glyph, "middle", "var(--kmila-font-display, 'Archivo', system-ui, sans-serif)"));
@@ -92,11 +92,11 @@ public static class BlockSkins
         const double head = 26;
         var sb = new StringBuilder();
         // body
-        sb.Append($"<rect x=\"0\" y=\"0\" width=\"{F(w)}\" height=\"{F(h)}\" rx=\"12\" ")
-          .Append($"fill=\"{c.Fill}\" stroke=\"{c.Stroke}\" stroke-width=\"1.75\" />");
+        sb.Append(CultureInfo.InvariantCulture, $"<rect x=\"0\" y=\"0\" width=\"{F(w)}\" height=\"{F(h)}\" rx=\"12\" ")
+          .Append(CultureInfo.InvariantCulture, $"fill=\"{c.Fill}\" stroke=\"{c.Stroke}\" stroke-width=\"1.75\" />");
         // header (rounded top only: rect + a square patch under its lower half)
-        sb.Append($"<path d=\"M0,{F(head)} L0,12 Q0,0 12,0 L{F(w - 12)},0 Q{F(w)},0 {F(w)},12 L{F(w)},{F(head)} Z\" ")
-          .Append($"fill=\"{c.HeaderFill}\" />");
+        sb.Append(CultureInfo.InvariantCulture, $"<path d=\"M0,{F(head)} L0,12 Q0,0 12,0 L{F(w - 12)},0 Q{F(w)},0 {F(w)},12 L{F(w)},{F(head)} Z\" ")
+          .Append(CultureInfo.InvariantCulture, $"fill=\"{c.HeaderFill}\" />");
         sb.Append(Text(11, head - 8, title, 12.5, 700, c.HeaderText, "start"));
         // Node cards don't repeat the operation as a body subtitle — the
         // titled header already names the block and the inspector carries the
@@ -111,8 +111,8 @@ public static class BlockSkins
     {
         foreach (var p in ports)
         {
-            sb.Append($"<circle cx=\"{F(p.X)}\" cy=\"{F(p.Y)}\" r=\"{(p.IsBus ? "4.5" : "4")}\" ")
-              .Append($"fill=\"{c.PortFill}\" stroke=\"{c.PortStroke}\" stroke-width=\"1.75\" />");
+            sb.Append(CultureInfo.InvariantCulture, $"<circle cx=\"{F(p.X)}\" cy=\"{F(p.Y)}\" r=\"{(p.IsBus ? "4.5" : "4")}\" ")
+              .Append(CultureInfo.InvariantCulture, $"fill=\"{c.PortFill}\" stroke=\"{c.PortStroke}\" stroke-width=\"1.75\" />");
             if (!insetLabels || string.IsNullOrEmpty(p.Name) || p.Name == "·") continue;
             double lx = p.IsInput ? p.X + 9 : p.X - 9;
             string anchor = p.IsInput ? "start" : "end";
@@ -147,12 +147,12 @@ public static class BlockSkins
     {
         double drawW = Math.Max(w, GroupTitleMinWidth(title));
         var sb = new StringBuilder();
-        sb.Append($"<rect x=\"{F(x)}\" y=\"{F(y)}\" width=\"{F(drawW)}\" height=\"{F(h)}\" rx=\"12\" ")
-          .Append($"fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.5\" />");
+        sb.Append(CultureInfo.InvariantCulture, $"<rect x=\"{F(x)}\" y=\"{F(y)}\" width=\"{F(drawW)}\" height=\"{F(h)}\" rx=\"12\" ")
+          .Append(CultureInfo.InvariantCulture, $"fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.5\" />");
         if (!string.IsNullOrEmpty(title))
-            sb.Append($"<text x=\"{F(x + GroupTitleInset)}\" y=\"{F(y + 16)}\" font-size=\"{F(GroupTitleFont)}\" font-weight=\"600\" ")
+            sb.Append(CultureInfo.InvariantCulture, $"<text x=\"{F(x + GroupTitleInset)}\" y=\"{F(y + 16)}\" font-size=\"{F(GroupTitleFont)}\" font-weight=\"600\" ")
               .Append("font-family=\"var(--kmila-font-display, 'Archivo', system-ui, sans-serif)\" ")
-              .Append($"fill=\"{textColor}\">").Append(Esc(title)).Append("</text>");
+              .Append(CultureInfo.InvariantCulture, $"fill=\"{textColor}\">").Append(Esc(title)).Append("</text>");
         return sb.ToString();
     }
 
@@ -173,8 +173,8 @@ public static class BlockSkins
         string fill, string stroke, string labelColor)
     {
         var sb = new StringBuilder();
-        sb.Append($"<rect x=\"0\" y=\"0\" width=\"{F(w)}\" height=\"{F(h)}\" rx=\"8\" ")
-          .Append($"fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.5\" />");
+        sb.Append(CultureInfo.InvariantCulture, $"<rect x=\"0\" y=\"0\" width=\"{F(w)}\" height=\"{F(h)}\" rx=\"8\" ")
+          .Append(CultureInfo.InvariantCulture, $"fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.5\" />");
         if (!string.IsNullOrEmpty(tag))
             sb.Append(Text(7, 13, tag, 9, 600, labelColor, "start",
                 "var(--kmila-font-display, 'Archivo', system-ui, sans-serif)"));
@@ -230,15 +230,15 @@ public static class BlockSkins
         }
 
         var sb = new StringBuilder();
-        sb.Append($"M {F(pts[0].X)} {F(pts[0].Y)}");
+        sb.Append(CultureInfo.InvariantCulture, $"M {F(pts[0].X)} {F(pts[0].Y)}");
         for (int i = 1; i < pts.Count - 1; i++)
         {
             var entry = Toward(pts[i], pts[i - 1], radius);
             var exit = Toward(pts[i], pts[i + 1], radius);
-            sb.Append($" L {F(entry.X)} {F(entry.Y)} Q {F(pts[i].X)} {F(pts[i].Y)} {F(exit.X)} {F(exit.Y)}");
+            sb.Append(CultureInfo.InvariantCulture, $" L {F(entry.X)} {F(entry.Y)} Q {F(pts[i].X)} {F(pts[i].Y)} {F(exit.X)} {F(exit.Y)}");
         }
         var last = pts[^1];
-        sb.Append($" L {F(last.X)} {F(last.Y)}");
+        sb.Append(CultureInfo.InvariantCulture, $" L {F(last.X)} {F(last.Y)}");
         return sb.ToString();
     }
 
