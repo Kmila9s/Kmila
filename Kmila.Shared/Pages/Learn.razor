@@ -70,8 +70,8 @@
             </div>
             <div class="learn-progress" role="group" aria-label="@Traductor.T("LEARN_YOUR_PROGRESS")" data-testid="learn-progress">
                 <span class="learn-progress__title">@Traductor.T("LEARN_YOUR_PROGRESS")</span>
-                <ProgressMeter Label="@Traductor.T("LEARN_PROGRESS_LESSONS")" Done="_lessonsDone" Total="_lessonsTotal" />
-                <ProgressMeter Label="@Traductor.T("LEARN_PROGRESS_CONCEPTS")" Done="_conceptsDone" Total="_conceptsTotal" />
+                <ProgressMeter Label="@Traductor.T("LEARN_PROGRESS_LESSONS")" Done="_lessonsDone" Total="_lessonsTotal" TestId="learn-progress-lessons" />
+                <ProgressMeter Label="@Traductor.T("LEARN_PROGRESS_CONCEPTS")" Done="_conceptsDone" Total="_conceptsTotal" TestId="learn-progress-concepts" />
             </div>
         </div>
 
@@ -147,7 +147,7 @@
                 {
                     @foreach (var group in _asignaturas)
                     {
-                        <section class="learn-group" aria-labelledby="@($"asig-{group.Key}")">
+                        <section class="learn-group" aria-labelledby="@($"asig-{group.Key}")" data-testid="@($"learn-group-{group.Key}")">
                             <h3 id="@($"asig-{group.Key}")" class="learn-group__title">@group.Title</h3>
                             @foreach (var unit in group.Units)
                             {
