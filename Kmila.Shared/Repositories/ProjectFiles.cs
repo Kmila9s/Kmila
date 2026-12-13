@@ -17,6 +17,14 @@ public class ProjectFiles : IRepository<ProjectFile>
     private readonly ApplicationDbContext _applicationDbContext;
     // Cancellation token source for cooperative cancellation of file I/O operations
     private readonly CancellationTokenSource _cts = new();
+    // Set before _cts is disposed: the session (circuit) that owned this instance has ended.
+    private volatile bool _disposed;
+
+    /// <summary>
+    /// The token of this instance's file I/O; already cancelled once the instance is disposed (its session
+    /// ended, e.g. the tab was reloaded or closed), when <c>_cts.Token</c> would throw instead.
+    /// </summary>
+    private CancellationToken IoToken => _disposed ? new CancellationToken(canceled: true) : _cts.Token;
     // Handle to the one-time DB init the constructor kicks off. Public async
     // methods `await` this before touching the DB so a slow init can't lose a
     // race with the first call. Same pattern as Projects.cs — session 10
@@ -152,10 +160,11 @@ public class ProjectFiles : IRepository<ProjectFile>
         string fileContent = string.Empty;
         try
         {
-            fileContent = await File.ReadAllTextAsync(GetDiskPath(project.BasePath, projectFile), _cts.Token);
+            fileContent = await File.ReadAllTextAsync(GetDiskPath(project.BasePath, projectFile), IoToken);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger.LogDebug(ex, "[ProjectFiles] read of '{File}' from disk failed; using the copy kept in the database", projectFile.FileName);
             // Disk read failed (file missing / permissions / etc). Fall back to
             // the DB-stored backup content cleanly — don't inject the error
             // message into the editor body. A caller-side banner / toast is the
@@ -214,7 +223,15 @@ public class ProjectFiles : IRepository<ProjectFile>
                 if (!Directory.Exists(dirOnDisk))
                     Directory.CreateDirectory(dirOnDisk);
                 var path = GetDiskPath(project.BasePath, file);
-                await File.WriteAllTextAsync(path, file.Content ?? string.Empty, _cts.Token);
+                await File.WriteAllTextAsync(path, file.Content ?? string.Empty, IoToken);
+            }
+            catch (Exception ex) when (_disposed && ex is OperationCanceledException or ObjectDisposedException)
+            {
+                // The session ended (reload, closed tab) while the files were being written: stop here.
+                // The next run writes them again before it reads the design (SimulationControl).
+                _logger.LogInformation("[ProjectFiles] MaterializeToDisk of project '{Project}' stopped at '{File}': the session ended",
+                    project.Name, file.FileName);
+                return;
             }
             catch (Exception ex)
             {
@@ -759,6 +776,7 @@ public class ProjectFiles : IRepository<ProjectFile>
     /// <summary>Cancels and disposes the background cancellation source.</summary>
     public void Dispose()
     {
+        _disposed = true;
         _cts?.Cancel();
         _cts?.Dispose();
         GC.SuppressFinalize(this);

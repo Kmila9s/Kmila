@@ -1506,9 +1506,9 @@
             if (pane.ActiveTab?.Model != null)
                 await pane.Monaco.SetModel(pane.ActiveTab.Model);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco tab models (CreateModel, SetModel)"))
         {
-            Logger.LogError($"[Editor] Error materialising tab models: {ex.Message}");
+            // SafeJs logged it with its reason, unless the circuit was closing (reload, closed tab).
         }
     }
 
@@ -2309,9 +2309,9 @@ end architecture behavioral;",
                     await ActivateTabAsync(prev, p);
                 });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco keyboard shortcuts (AddCommand)"))
         {
-            Logger.LogWarning(ex, "[Editor] Failed to register Monaco keyboard shortcuts");
+            // SafeJs logged it with its reason, unless the circuit was closing (reload, closed tab).
         }
 
         // Materialise Monaco models for any tabs opened before this
@@ -2335,12 +2335,10 @@ end architecture behavioral;",
                 await JS.InvokeVoidAsync("kmilaInitMonacoBreakpoints", _bpDotNetRef);
                 await RepaintBreakpointsAsync();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaInitMonacoBreakpoints"))
             {
-                // Non-fatal: breakpoints are an optional debugger surface, not
-                // load-bearing. A missing JS helper or Monaco quirk would just
-                // disable the feature, not break the editor.
-                Logger.LogWarning(ex, "[Editor] Failed to wire Monaco gutter breakpoints");
+                // Non-fatal: breakpoints are an optional debugger surface, not load-bearing. SafeJs logged
+                // the reason, unless the circuit was closing (reload, closed tab).
             }
         }
     }
@@ -3468,8 +3466,7 @@ end architecture behavioral;",
         {
             if (tab.Model == null)
                 tab.Model = await CreateModelForTabAsync(tab);
-            try { await pane.Monaco.SetModel(tab.Model); }
-            catch (Exception ex) { Logger.LogWarning(ex, "[Editor] SetModel failed on tab activate"); }
+            await SafeJs.TryAsync("Monaco SetModel on tab activate", () => pane.Monaco.SetModel(tab.Model));
         }
         await InvokeAsync(StateHasChanged);
         RequestSaveSession();
