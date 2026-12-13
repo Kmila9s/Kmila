@@ -150,6 +150,12 @@ public sealed class SimulationControl(
     }
 
     /// <summary>
+    /// A design source changed (an edit in Code, or Blocks written into the code): the compiled
+    /// design no longer matches it, so the next Run builds again instead of simulating the old one.
+    /// </summary>
+    public void SourcesChanged() => LastBuiltFile = null;
+
+    /// <summary>
     /// Checks and records the stimulus choice, then writes every design file to disk: the
     /// testbench and elaboration paths read the sources from disk, and on the WASM head the
     /// disk can lag the database. False (with a toast) when the testbench mode has no file.
