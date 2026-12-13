@@ -77,7 +77,7 @@ else
                     var isActive = _mode == m.Mode;
                     <KmilaTooltip TextKey="@m.HintKey" Placement="Bottom">
                         <button type="button" role="tab" aria-selected="@isActive"
-                                class="schematic-mode @(isActive ? "is-active" : "")"
+                                class="schematic-mode @(isActive ? "is-active" : "")" data-testid="schem-mode" data-mode="@m.Mode"
                                 @onclick="() => SetMode(m.Mode)">
                             <Icon Name="@m.Icon" />
                             <span>@Traductor.T(m.LabelKey)</span>
@@ -98,7 +98,7 @@ else
                                 class="schematic-style-select__toggle"
                                 aria-haspopup="menu"
                                 aria-expanded="@_styleMenuOpen"
-                                @onclick="ToggleStyleMenu"
+                                @onclick="ToggleStyleMenu" data-testid="schem-style"
                                 aria-label="@Traductor.T("SCHEMATIC_STYLE_TITLE")">
                             <Icon Name="IconName.Diagram2" />
                             <span class="schematic-style-select__value">@Traductor.T(CurrentStyleLabelKey)</span>
@@ -114,7 +114,7 @@ else
                                 <button type="button" role="menuitemradio"
                                         aria-checked="@(_renderMode == opt.Mode)"
                                         class="schematic-style-select__item @(_renderMode == opt.Mode ? "is-active" : "")"
-                                        @onclick="() => SelectStyleAsync(opt.Mode)">
+                                        @onclick="() => SelectStyleAsync(opt.Mode)" data-testid="schem-style-item" data-style="@opt.Mode">
                                     <span>@Traductor.T(opt.LabelKey)</span>
                                     @if (_renderMode == opt.Mode)
                                     {
@@ -145,7 +145,7 @@ else
                     <KmilaTooltip TextKey="SCHEMATIC_REPLAY_HINT">
                         <button type="button"
                                 class="kmila-btn kmila-btn--ghost kmila-btn--accent kmila-btn--sm"
-                                @onclick="EnterReplay"
+                                @onclick="EnterReplay" data-testid="schem-replay"
                                 aria-label="@Traductor.T("SCHEMATIC_REPLAY")">
                             <Icon Name="IconName.PlayCircle" />
                             <span>@Traductor.T("SCHEMATIC_REPLAY")</span>
@@ -165,7 +165,7 @@ else
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="SCHEMATIC_NOTE_ADD">
                     <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                            @onclick="AddNoteAsync" aria-label="@Traductor.T("SCHEMATIC_NOTE_ADD")">
+                            @onclick="AddNoteAsync" data-testid="schem-note-add" aria-label="@Traductor.T("SCHEMATIC_NOTE_ADD")">
                         <Icon Name="IconName.JournalText" />
                     </button>
                 </KmilaTooltip>
@@ -176,7 +176,7 @@ else
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="SCHEMATIC_EXPORT_TITLE">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--accent kmila-btn--sm"
-                            @onclick="OpenExportModalAsync"
+                            @onclick="OpenExportModalAsync" data-testid="schem-export"
                             aria-label="@Traductor.T("SCHEMATIC_EXPORT_BUTTON")">
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SCHEMATIC_EXPORT_BUTTON")</span>
@@ -544,7 +544,7 @@ else
                    which commits the new geometry back to .NET on pointer-up. *@
                 @foreach (var ann in _annotations)
                 {
-                    <g class="schematic-annotation @(_selectedAnnId == ann.Id ? "is-selected" : "")"
+                    <g class="schematic-annotation @(_selectedAnnId == ann.Id ? "is-selected" : "")" data-testid="schem-note"
                        data-ann-id="@ann.Id"
                        transform="@($"translate({Fmt(ann.X)} {Fmt(ann.Y)})")"
                        @onclick="@(e => SelectAnnotation(ann.Id))"
@@ -680,18 +680,18 @@ else
             @* Note / pinned-card editor popover. Shown on double-click of a card. *@
             @if (_editingAnn is not null)
             {
-                <aside class="schematic-note-editor" @onclick:stopPropagation="true">
+                <aside class="schematic-note-editor" @onclick:stopPropagation="true" data-testid="schem-note-editor">
                     <header class="schematic-info__head">
                         <strong>@Traductor.T(_editingAnn.Kind == SchematicAnnotationKind.Note ? "SCHEMATIC_NOTE_ADD" : "SCHEMATIC_INFO_PIN")</strong>
                         <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                                @onclick="CloseEditor" aria-label="@Traductor.T("SCHEMATIC_CLOSE_INFO")">
+                                @onclick="CloseEditor" data-testid="schem-note-close" aria-label="@Traductor.T("SCHEMATIC_CLOSE_INFO")">
                             <Icon Name="IconName.XLg" />
                         </button>
                     </header>
                     <label class="schematic-note-editor__field">
                         <span>@Traductor.T("SCHEMATIC_NOTE_TITLE")</span>
                         <input class="kmila-input" type="text" placeholder="@Traductor.T("SCHEMATIC_NOTE_TITLE_PH")"
-                               @bind="_editingAnn.Title" @bind:after="OnAnnEdited" />
+                               @bind="_editingAnn.Title" @bind:after="OnAnnEdited" data-testid="schem-note-title" />
                     </label>
                     @if (_editingAnn.Kind == SchematicAnnotationKind.Note)
                     {
@@ -707,7 +707,7 @@ else
                             <input type="color" @bind="_editingAnn.Color" @bind:after="OnAnnEdited" />
                         </label>
                         <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm schematic-note-editor__delete"
-                                @onclick="DeleteEditingAsync">
+                                @onclick="DeleteEditingAsync" data-testid="schem-note-delete">
                             <Icon Name="IconName.Trash" />
                             <span>@Traductor.T("SCHEMATIC_NOTE_DELETE")</span>
                         </button>
