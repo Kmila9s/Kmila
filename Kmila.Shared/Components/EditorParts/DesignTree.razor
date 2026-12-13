@@ -1,0 +1,233 @@
+@*
+    DesignTree (UI1; replaces the dock's Files and Entities tabs): the column at the start of the
+    editor. Simple: the project's files. Advanced: the files, then the design: each entity with
+    its ports, signals and processes (a port or signal selects it; a process goes to its line),
+    which entities (the scope), and at the foot the resources the built top uses of the target
+    FPGA. A column from 48em up, a drawer below (KDrawer InlineFrom="md").
+*@
+@implements IDisposable
+@inject EditorUiState UiState
+@inject UiModeState Mode
+@inject EditorSelection Selection
+@inject SignalCursorBus Cursor
+@inject Microsoft.Extensions.Logging.ILogger<DesignTree> Logger
+
+<KDrawer Open="UiState.TreeOpen" OpenChanged="UiState.SetTreeOpen" Side="start" InlineFrom="md"
+         Title="@Traductor.T(Mode.IsAdvanced ? "ED_TREE_DESIGN" : "EDITOR_FILES")"
+         Label="@Traductor.T(Mode.IsAdvanced ? "ED_TREE_DESIGN" : "EDITOR_FILES")" Class="ed-tree" TestId="design-tree">
+    <div class="ed-tree__files">
+        @Files
+    </div>
+
+    @if (Mode.IsAdvanced)
+    {
+        <div class="ed-tree__design" data-testid="design-outline">
+            <label class="ed-tree__scope">
+                <span class="k-sr-only">@Traductor.T("ED_TREE_DESIGN")</span>
+                <select value="@Scope" @onchange="OnScopeChanged" aria-label="@Traductor.T("ED_TREE_DESIGN")">
+                    <option value="@EntityScope.MainFile">@Traductor.T("ENTITY_SCOPE_MAIN")</option>
+                    <option value="@EntityScope.AllProjectFiles">@Traductor.T("ENTITY_SCOPE_ALL")</option>
+                    <option value="@EntityScope.Flattened">@Traductor.T("ENTITY_SCOPE_FLAT")</option>
+                    <option value="@EntityScope.Libraries">@Traductor.T("ENTITY_SCOPE_LIBS")</option>
+                </select>
+            </label>
+
+            @if (Scope == EntityScope.Libraries)
+            {
+                @if (Builder.CompiledLibraries.Count == 0)
+                {
+                    <p class="ed-hint">@Traductor.T("EDITOR_EMPTY_LIBS")</p>
+                }
+                @foreach (var lib in Builder.CompiledLibraries)
+                {
+                    <details class="ed-tree__group" open data-no-auto-close>
+                        <summary class="ed-tree__row"><Icon Name="IconName.Book" /> @lib.LibraryName <span class="ed-tree__count">@lib.Functions.Count</span></summary>
+                        <ul class="ed-tree__list">
+                            @foreach (var sym in lib.Functions)
+                            {
+                                <li class="ed-tree__leaf"><span class="ed-tree__kind">@sym.Kind</span> <span class="k-mono">@sym.Name</span></li>
+                            }
+                        </ul>
+                    </details>
+                }
+            }
+            else if (Designs.Count == 0)
+            {
+                <p class="ed-hint">@Traductor.T("EDITOR_EMPTY_ENTITIES")</p>
+            }
+            else
+            {
+                @foreach (var d in Designs)
+                {
+                    var design = d;
+                    <details class="ed-tree__group" open data-no-auto-close>
+                        <summary class="ed-tree__row"><Icon Name="IconName.Box" /> <span class="k-mono">@design.Name</span> <span class="ed-tree__kind">@Traductor.T("ED_ENTITY")</span></summary>
+                        @Group(Traductor.T("EDITOR_TAB_PORTS"), design.Ports, open: false)
+                        @Group(Traductor.T("ED_SIGNALS"), design.Signals, open: true)
+                        @if (design.Processes.Count > 0)
+                        {
+                            <details class="ed-tree__group ed-tree__sub" data-no-auto-close>
+                                <summary class="ed-tree__row">@Traductor.T("ED_PROCESSES") <span class="ed-tree__count">@design.Processes.Count</span></summary>
+                                <ul class="ed-tree__list">
+                                    @foreach (var p in design.Processes)
+                                    {
+                                        var line = p.SourceLine;
+                                        <li>
+                                            <button type="button" class="ed-tree__sig" @onclick="() => OnGoToLine.InvokeAsync(line)" disabled="@(line <= 0)">
+                                                <Icon Name="IconName.ArrowRepeat" />
+                                                <span>@(string.IsNullOrEmpty(p.Label) ? Traductor.T("ED_PROCESS_AT_FMT", line) : p.Label)</span>
+                                                <span class="ed-tree__val k-mono">:@line</span>
+                                            </button>
+                                        </li>
+                                    }
+                                </ul>
+                            </details>
+                        }
+                    </details>
+                }
+            }
+        </div>
+
+        <div class="ed-tree__foot" data-testid="design-resources">
+            <div class="ed-res">
+                <span>@Traductor.T("ED_RESOURCES")</span>
+                <span class="k-mono">@ResourceText</span>
+            </div>
+            @if (ResourcePct is { } pct)
+            {
+                <div class="ed-res__bar" role="img" aria-label="@ResourceText">
+                    <span style="--p:@((Math.Min(pct, 100) / 100.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))"></span>
+                </div>
+            }
+        </div>
+    }
+</KDrawer>
+
+@code {
+    /// <summary>The project's files (FilesCard, owned by the editor page).</summary>
+    [Parameter] public RenderFragment? Files { get; set; }
+
+    /// <summary>The designs of the current scope.</summary>
+    [Parameter] public IReadOnlyList<Interpreter.Ir.IrDesign> Designs { get; set; } = [];
+
+    /// <summary>The built top, whose resources the foot shows.</summary>
+    [Parameter] public Interpreter.Ir.IrDesign? Top { get; set; }
+
+    [Parameter] public EntityScope Scope { get; set; }
+    [Parameter] public EventCallback<EntityScope> ScopeChanged { get; set; }
+
+    /// <summary>The waveform on show (each signal's value at the cursor).</summary>
+    [Parameter] public WaveformData? Waveform { get; set; }
+
+    [Parameter] public EventCallback<int> OnGoToLine { get; set; }
+
+    private object? _lastTop, _lastHierarchy;
+    private Interpreter.Synthesis.FabricProfile? _lastFabric;
+    private Interpreter.Synthesis.ResourceUsage? _usage;
+    private string? _usageProblem;
+
+    private RenderFragment Group(string title, IReadOnlyList<Interpreter.Ir.IrSignal> items, bool open) => __builder =>
+    {
+        if (items.Count == 0) return;
+        <details class="ed-tree__group ed-tree__sub" open="@open" data-no-auto-close>
+            <summary class="ed-tree__row">@title <span class="ed-tree__count">@items.Count</span></summary>
+            <ul class="ed-tree__list">
+                @foreach (var s in items)
+                {
+                    var name = s.Name;
+                    var kind = WaveformData.PortTypeOf(s).ToLowerInvariant();
+                    var selected = string.Equals(Selection.SignalName, name, StringComparison.OrdinalIgnoreCase);
+                    <li>
+                        <button type="button" class="ed-tree__sig ed-tree__sig--@kind @(selected ? "is-sel" : "")"
+                                aria-pressed="@(selected ? "true" : "false")" @onclick="() => Selection.SelectSignal(name)">
+                            <span class="ed-tree__dot" aria-hidden="true"></span>
+                            <span class="k-mono">@name</span>
+                            <span class="ed-tree__val k-mono">@ValueOf(name)</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        </details>
+    };
+
+    private string? ValueOf(string name) =>
+        Waveform?.Signals.FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase)) is { } w
+            ? WaveformViewer.FormatValueAt(w, Cursor.CursorFs)
+            : null;
+
+    /// <summary>Share of the FPGA's logic units the top uses, when both are known.</summary>
+    private double? ResourcePct =>
+        _usage is { } u && SelectedFPGA.FPGA?.Resources?.LogicUnits is int total && total > 0
+            ? 100.0 * u.LUTs / total
+            : null;
+
+    private string ResourceText =>
+        _usageProblem is not null ? _usageProblem
+        : _usage is null ? Traductor.T("ED_RESOURCES_NONE")
+        : ResourcePct is { } pct ? Traductor.T("ED_RESOURCES_FMT", Math.Round(pct), SelectedFPGA.FPGA!.Model)
+        : $"{_usage.LUTs} LUT · {_usage.FlipFlops} FF";
+
+    protected override void OnInitialized()
+    {
+        UiState.Changed += OnChanged;
+        Mode.Changed += OnChanged;
+        Selection.Changed += OnChanged;
+        Cursor.OnChange += OnChanged;
+        SelectedFPGA.OnFPGAChange += OnFpgaChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    protected override void OnParametersSet() => EstimateIfChanged();
+
+    // Another FPGA: the same design on another fabric (rule 28), so the figures are estimated again.
+    private void OnFpgaChanged() => InvokeAsync(() => { EstimateIfChanged(); StateHasChanged(); });
+
+    /// <summary>Estimates only when the top, the build's hierarchy or the target's fabric changed (the editor re-renders often).</summary>
+    private void EstimateIfChanged()
+    {
+        var fabric = SelectedFPGA.FPGA?.FabricProfile() ?? Interpreter.Synthesis.FabricProfile.Default;
+        if (ReferenceEquals(_lastTop, Top) && ReferenceEquals(_lastHierarchy, Builder.Hierarchy) && Equals(_lastFabric, fabric)) return;
+        _lastTop = Top;
+        _lastHierarchy = Builder.Hierarchy;
+        _lastFabric = fabric;
+        _usage = null;
+        _usageProblem = null;
+        if (Top is not { HasBody: true } top) return;
+        try
+        {
+            _usage = Estimate(top, Builder.HierarchyFor(fabric), fabric);
+        }
+        catch (Exception ex)
+        {
+            // Shown in the foot with the reason; the trace goes to the log.
+            Logger.LogError(ex, "[DesignTree] could not estimate the resources of {Design}", top.Name);
+            _usageProblem = $"{top.Name}: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// The estimated resources of <paramref name="design"/> on <paramref name="fabric"/>: with its
+    /// port-mapped sub-components when the build resolved the hierarchy, otherwise of the design alone.
+    /// Throws what synthesis throws.
+    /// </summary>
+    private static Interpreter.Synthesis.ResourceUsage Estimate(Interpreter.Ir.IrDesign design, Kmila.Frontend.DesignHierarchy? hierarchy,
+        Interpreter.Synthesis.FabricProfile fabric) =>
+        hierarchy is not null
+            ? hierarchy.HierarchicalOf(design)
+            : Interpreter.Synthesis.ResourceEstimator.Estimate(Interpreter.Synthesis.Synthesizer.Synthesize(design), design, fabric);
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private Task OnScopeChanged(ChangeEventArgs e) =>
+        Enum.TryParse<EntityScope>(e.Value?.ToString(), out var scope) ? ScopeChanged.InvokeAsync(scope) : Task.CompletedTask;
+
+    public void Dispose()
+    {
+        UiState.Changed -= OnChanged;
+        Mode.Changed -= OnChanged;
+        Selection.Changed -= OnChanged;
+        Cursor.OnChange -= OnChanged;
+        SelectedFPGA.OnFPGAChange -= OnFpgaChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

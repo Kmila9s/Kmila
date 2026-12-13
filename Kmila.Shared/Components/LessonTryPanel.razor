@@ -1,0 +1,197 @@
+@using Kmila.Shared.Models
+@using Kmila.Shared.Services
+@inject ThemeState Theme
+@inject Microsoft.Extensions.Logging.ILogger<LessonTryPanel> Log
+
+@*
+    LessonTryPanel (UI1-G): «Try it», the lesson's sample simulated next to the text. The student
+    can change the code and simulate again; the waves use the lesson's own stimulus. Nothing is
+    saved: «Open in the editor» makes a project from the code as it is now. LessonView places it
+    in a KDrawer that is a column on wide screens and a bottom sheet below 64em.
+*@
+
+<div class="lesson-try" data-testid="lesson-try">
+    <div class="lesson-try__code">
+        <span class="lesson-try__file" dir="ltr">@FileName</span>
+        <div class="lesson-try__monaco">
+            <StandaloneCodeEditor @ref="_monaco"
+                                  CssClass="lesson-try__editor"
+                                  ConstructionOptions="EditorOptions"
+                                  OnDidInit="OnMonacoInitAsync"
+                                  OnDidChangeModelContent="OnCodeChangedAsync" />
+        </div>
+    </div>
+
+    <div class="lesson-try__actions">
+        <button type="button" class="kmila-btn kmila-btn--accent" @onclick="RunAsync" disabled="@_running"
+                data-testid="lesson-try-run">
+            @if (_running)
+            {
+                <Spinner Type="SpinnerType.Border" Size="SpinnerSize.Small" />
+            }
+            else
+            {
+                <Icon Name="IconName.PlayFill" />
+            }
+            <span>@Traductor.T("LEARN_TRY_RUN")</span>
+        </button>
+        @if (_edited)
+        {
+            <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary" @onclick="RestoreAsync"
+                    disabled="@_running" title="@Traductor.T("LEARN_TRY_RESTORE_TIP")" data-testid="lesson-try-restore">
+                <Icon Name="IconName.ArrowCounterclockwise" />
+                <span>@Traductor.T("LEARN_TRY_RESTORE")</span>
+            </button>
+        }
+        <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary" @onclick="OpenInEditorAsync"
+                disabled="@(_running || Opening)" title="@Traductor.T("LEARN_OPEN_IN_EDITOR_TIP")" data-testid="lesson-try-open">
+            <Icon Name="IconName.BoxArrowUpRight" />
+            <span>@Traductor.T("LEARN_OPEN_IN_EDITOR")</span>
+        </button>
+    </div>
+
+    @if (_result is { Failure: not LessonTryFailure.None } failed)
+    {
+        <div class="lesson-try__error" role="alert" data-testid="lesson-try-error">
+            <p class="lesson-try__error-title">
+                <Icon Name="IconName.ExclamationTriangleFill" />
+                @FailureTitle(failed)
+            </p>
+            @if (!string.IsNullOrEmpty(failed.Detail) && failed.Failure is LessonTryFailure.Design or LessonTryFailure.Engine)
+            {
+                <pre class="lesson-try__error-detail" dir="ltr">@failed.Detail</pre>
+            }
+            <p class="lesson-try__error-hint">@FailureHint(failed)</p>
+        </div>
+    }
+
+    @if (_result?.Waves is { } waves)
+    {
+        <div class="lesson-try__waves" data-testid="lesson-try-waves">
+            <WaveformViewer Data="waves" PortsOnly="true" Embedded="true" />
+        </div>
+    }
+    else if (!_running && _result is null)
+    {
+        <p class="lesson-try__hint">@Traductor.T("LEARN_TRY_HINT")</p>
+    }
+</div>
+
+@code {
+    /// <summary>The sample's file name (its extension picks the language).</summary>
+    [Parameter, EditorRequired] public string FileName { get; set; } = string.Empty;
+
+    /// <summary>The sample as the lesson ships it.</summary>
+    [Parameter, EditorRequired] public string Code { get; set; } = string.Empty;
+
+    /// <summary>The Monaco language id of the sample.</summary>
+    [Parameter, EditorRequired] public string MonacoLanguage { get; set; } = string.Empty;
+
+    /// <summary>The lesson's stimulus and run length.</summary>
+    [Parameter] public LessonSampleConfig? Config { get; set; }
+
+    /// <summary>The code as it is now, each time it changes (the lesson opens this in the editor).</summary>
+    [Parameter] public EventCallback<string> CodeChanged { get; set; }
+
+    /// <summary>«Open in the editor», with the code as it is now.</summary>
+    [Parameter] public EventCallback<string> OnOpenInEditor { get; set; }
+
+    /// <summary>True while the lesson is making the project.</summary>
+    [Parameter] public bool Opening { get; set; }
+
+    private StandaloneCodeEditor? _monaco;
+    private string _code = string.Empty;
+    private string _shipped = string.Empty;
+    private bool _edited;
+    private bool _running;
+    private LessonTryResult? _result;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Another lesson (same component instance, new parameters): start again from its sample.
+        if (Code == _shipped) return;
+        _shipped = Code;
+        _code = Code;
+        _edited = false;
+        _result = null;
+        if (_monaco is not null) await _monaco.SetValue(Code);
+    }
+
+    private StandaloneEditorConstructionOptions EditorOptions(StandaloneCodeEditor editor) =>
+        new()
+        {
+            AutomaticLayout = true,
+            Language = MonacoLanguage,
+            Value = _code,
+            FontSize = 13,
+            TabSize = 4,
+            InsertSpaces = true,
+            ScrollBeyondLastLine = false,
+            Minimap = new EditorMinimapOptions { Enabled = false },
+            LineNumbersMinChars = 3,
+        };
+
+    private async Task OnMonacoInitAsync()
+    {
+        // Monaco follows the app's theme (ThemeState owns it; a failure is logged by SafeJs).
+        await Theme.SyncMonacoAsync();
+        // The options captured the code of the first render; a newer lesson may have arrived since.
+        if (_monaco is not null && await _monaco.GetValue() != _code) await _monaco.SetValue(_code);
+    }
+
+    private async Task OnCodeChangedAsync(ModelContentChangedEvent _)
+    {
+        if (_monaco is null) return;
+        _code = await _monaco.GetValue();
+        _edited = _code != _shipped;
+        await CodeChanged.InvokeAsync(_code);
+    }
+
+    private async Task RunAsync()
+    {
+        if (_running) return;
+        _running = true;
+        StateHasChanged();
+        try
+        {
+            if (_monaco is not null) _code = await _monaco.GetValue();
+            _result = await LessonTryRunner.RunAsync(FileName, _code, Config, Log);
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+
+    private async Task RestoreAsync()
+    {
+        _code = _shipped;
+        _edited = false;
+        if (_monaco is not null) await _monaco.SetValue(_shipped);
+        await CodeChanged.InvokeAsync(_code);
+    }
+
+    private async Task OpenInEditorAsync()
+    {
+        if (_monaco is not null) _code = await _monaco.GetValue();
+        await OnOpenInEditor.InvokeAsync(_code);
+    }
+
+    private string FailureTitle(LessonTryResult r) => r.Failure switch
+    {
+        LessonTryFailure.BadScale  => Traductor.T("LEARN_TRY_ERR_SCALE", Config?.Time ?? 0, r.Detail),
+        LessonTryFailure.Design    => Traductor.T("LEARN_TRY_ERR_DESIGN", FileName),
+        LessonTryFailure.Engine    => Traductor.T("LEARN_TRY_ERR_ENGINE"),
+        LessonTryFailure.NoSignals => Traductor.T("LEARN_TRY_ERR_EMPTY"),
+        _                          => string.Empty,
+    };
+
+    private string FailureHint(LessonTryResult r) => r.Failure switch
+    {
+        LessonTryFailure.BadScale  => Traductor.T("LEARN_TRY_ERR_SCALE_HINT"),
+        LessonTryFailure.Design    => Traductor.T(_edited ? "LEARN_TRY_ERR_DESIGN_HINT_EDITED" : "LEARN_TRY_ERR_DESIGN_HINT"),
+        LessonTryFailure.Engine    => Traductor.T("LEARN_TRY_ERR_ENGINE_HINT"),
+        LessonTryFailure.NoSignals => Traductor.T("LEARN_TRY_ERR_EMPTY_HINT"),
+        _                          => string.Empty,
+    };
+}

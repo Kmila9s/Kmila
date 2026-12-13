@@ -582,6 +582,9 @@ window.downloadFile = function (fileName, content) {
                     for (let i = 0; i < 200 && !svg; i++) {       // ~10s ceiling
                         await new Promise(function (r) { setTimeout(r, 50); });
                         svg = root.querySelector(sel);
+                        // Mermaid gave up (kmila-mermaid.mjs keeps the reason on the <pre>): stop waiting.
+                        const pre = root.querySelector('pre.mermaid');
+                        if (!svg && pre && pre.hasAttribute('data-kmila-mermaid-error')) break;
                     }
                 }
             }
@@ -666,30 +669,6 @@ window.downloadFile = function (fileName, content) {
         if (y + h > visMaxY) y = cy - h - offset;            // flip to the top
         if (y < body.scrollTop + margin) y = body.scrollTop + margin;
         return { x: x, y: y };
-    };
-
-    /* Open the FPGA picker programmatically. Path of opens after the TopBar
-       refactor: ProfileMenu (outer <details>) → FPGA section (inner <details>).
-       The picker is now nested inside the consolidated profile dropdown, so
-       we have to expand both layers in order. Falls back to a bare picker
-       if no profile menu is present (older layouts / lessons preview). */
-    window.kmilaOpenFpgaPicker = function () {
-        // Open the profile menu first when present so the inner picker is
-        // actually in the rendered DOM tree (some browsers skip layout for
-        // closed details children, which would break our inner queries).
-        const profile = document.querySelector('details.kmila-profile-menu');
-        if (profile) profile.open = true;
-
-        // Inner FPGA details — prefer the inline variant inside the profile
-        // menu, then fall back to any standalone instance for older layouts.
-        const el = document.querySelector('details.kmila-profile-menu details.kmila-fpga-picker')
-                 || document.querySelector('details.kmila-fpga-picker');
-        if (!el) return false;
-        el.open = true;
-        try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
-        const search = el.querySelector('input.form-control');
-        if (search) try { search.focus(); } catch (_) {}
-        return true;
     };
 
     window.kmilaGetTabDrag = function () {
@@ -1676,48 +1655,10 @@ window.downloadFile = function (fileName, content) {
 })();
 
 
-/* ─── Bottom-sheet dock controller (mobile) ──────────────────────────────────
- * Below 768px we treat the dock as a 3-snap-point bottom sheet. Snap points
- * are stored as data attributes on the dock element (peek/half/full) so CSS
- * keeps full control of the visual states and JS only updates a class.
- *
- * The grabber on the dock (handled separately by kmilaDockDragStart) keeps
- * working — when this controller is active it intercepts the drag and snaps
- * to the nearest point on release. */
-window.kmilaSetDockSnap = function (point) {
-    const dock = document.querySelector('.kmila-dock');
-    if (!dock) return;
-    dock.classList.remove('kmila-dock--snap-peek', 'kmila-dock--snap-half', 'kmila-dock--snap-full');
-    if (point === 'peek' || point === 'half' || point === 'full') {
-        dock.classList.add('kmila-dock--snap-' + point);
-        try { localStorage.setItem('kmila-dock-snap', point); } catch (_) {}
-    }
-    if (typeof window.kmilaBroadcastEditorResize === 'function') {
-        window.kmilaBroadcastEditorResize();
-    }
-};
-
-/* Fire when the dock changes size (collapse toggle, snap change, drag
- * release). Chromium 124 on Android WebView doesn't always re-layout
- * nested flex descendants when a parent's padding-bottom recomputes via
- * a `body:has()` CSS-variable flip, so Monaco's ResizeObserver misses
- * the invalidation. Explicit `editor.layout()` + a synthetic window
- * resize covers Monaco and any component that listens to resize. */
-window.kmilaBroadcastEditorResize = function () {
-    try { window.dispatchEvent(new Event('resize')); } catch (_) {}
-    if (typeof monaco !== 'undefined' && monaco.editor) {
-        try {
-            monaco.editor.getEditors().forEach(function (e) {
-                if (e && typeof e.layout === 'function') e.layout();
-            });
-        } catch (_) {}
-    }
-};
-
 /* Re-layout every Monaco editor after a split toggle (open OR close), where
  * the pane count changed and the surviving pane's editor is left stuck at the
  * old (half) width with a blank band beside it. Three things make this
- * reliable where a plain kmilaBroadcastEditorResize was not:
+ * reliable where a plain window resize event was not:
  *   1. EXPLICIT dimensions. With `automaticLayout: true`, a no-arg layout()
  *      can reuse Monaco's cached container size (the ResizeObserver misses the
  *      pane resize — the whole reason the band appears), so we measure the
@@ -1747,77 +1688,6 @@ window.kmilaRelayoutMonacoSoon = function () {
     run();
     try { requestAnimationFrame(function () { requestAnimationFrame(run); }); } catch (_) {}
 };
-
-/* Visual runtime: scroll the canvas-stack so a widget's just-opened floating
- * props card is visible. Called from VisualPanel after a widget is newly
- * selected — the card is rendered in canvas coords (1200×800), but the phone
- * viewport shows only a slice, so the card can land off-viewport when the
- * widget itself sits near an edge. This finds the widget by data-component-id,
- * then computes the union rect of the widget + its props card and scrolls the
- * canvas-stack container just enough so the union fits inside the viewport.
- * A tiny padding (12 CSS-px) keeps the edges from clipping. */
-window.kmilaVisualEnsurePropsVisible = function (componentId) {
-    try {
-        const widget = document.querySelector('[data-component-id="' + componentId + '"]');
-        if (!widget) return;
-        const container = widget.closest('.visual-page__canvas-stack');
-        if (!container) return;
-        const props = container.querySelector('.visual-page__props');
-        const widgetRect = widget.getBoundingClientRect();
-        const propsRect = props ? props.getBoundingClientRect() : widgetRect;
-        const cRect = container.getBoundingClientRect();
-
-        const uLeft   = Math.min(widgetRect.left,   propsRect.left);
-        const uRight  = Math.max(widgetRect.right,  propsRect.right);
-        const uTop    = Math.min(widgetRect.top,    propsRect.top);
-        const uBottom = Math.max(widgetRect.bottom, propsRect.bottom);
-        const pad = 12;
-
-        let dx = 0, dy = 0;
-        if (uLeft < cRect.left + pad)   dx = uLeft   - (cRect.left  + pad);
-        else if (uRight > cRect.right - pad)  dx = uRight  - (cRect.right - pad);
-        if (uTop < cRect.top + pad)     dy = uTop    - (cRect.top   + pad);
-        else if (uBottom > cRect.bottom - pad) dy = uBottom - (cRect.bottom - pad);
-
-        if (dx !== 0 || dy !== 0) {
-            container.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
-        }
-    } catch (_) {}
-};
-
-/* Called from EditorDock after a tab tap on mobile so the bottom-sheet
- * auto-opens to reveal the panel content (entities / schematic / flow /
- * ports / …). Without this the default peek state shows the tab strip but
- * keeps `.kmila-dock__panel` at `display: none`, so the user sees nothing
- * happen on tap.
- *
- *   wasActive=true   tap re-hit the already-active tab → close to peek
- *                    (gives the user a way to dismiss the sheet without
- *                    digging for the chevron)
- *   wasActive=false  tab changed (or dock was peek/collapsed) → snap to half
- *                    if not already half/full. Already at full?  leave alone
- *                    so we don't shrink a deliberately-maximised sheet. */
-window.kmilaDockToggleForTab = function (wasActive) {
-    if (!window.matchMedia('(max-width: 768px)').matches) return;
-    // Defer to the next tick so the class flip runs *after* Blazor's pending
-    // re-render (triggered by SetActive). If we ran synchronously and the
-    // user was previously collapsed, Blazor would rewrite the dock's class
-    // attribute and wipe the snap class we just added.
-    setTimeout(function () {
-        const dock = document.querySelector('.kmila-dock');
-        if (!dock) return;
-        const isHalf = dock.classList.contains('kmila-dock--snap-half');
-        const isFull = dock.classList.contains('kmila-dock--snap-full');
-        if (wasActive && (isHalf || isFull)) {
-            window.kmilaSetDockSnap('peek');
-            return;
-        }
-        if (!isHalf && !isFull) {
-            window.kmilaSetDockSnap('half');
-        }
-    }, 0);
-};
-
 
 /* ─── Practice: Monaco visual region lock for FillGap exercises ──────────────
  * Phase 1 — visual layer only. The actual enforcement happens server-side in
@@ -2168,26 +2038,6 @@ window.kmilaNotifySimEnd = async function (title, body) {
 };
 
 // -------------------------------------------------------------------------
-// Visual mode — click-outside dismissal for the floating widget props card.
-// The Blazor OnCanvasPointerDown handler only catches taps that land
-// directly on the .kviz-canvas element; users click plenty of other
-// "outside" places (canvas-stack padding, palette background, toolbar
-// gap, wire overlay above 1200×800 canvas). This capture-phase listener
-// closes the props aside on any pointerdown that isn't inside the aside
-// or on a widget. Widget taps stay untouched — the widget's own Blazor
-// pointerdown still runs and switches selection normally.
-// -------------------------------------------------------------------------
-document.addEventListener('pointerdown', function (e) {
-    const aside = document.querySelector('.visual-page__props');
-    if (!aside) return;
-    if (!e.target || !e.target.closest) return;
-    if (aside.contains(e.target)) return;
-    if (e.target.closest('.kviz-widget')) return;
-    const closeBtn = aside.querySelector('.visual-page__props-close');
-    if (closeBtn) closeBtn.click();
-}, true);
-
-// -------------------------------------------------------------------------
 // Visual mode — undo/redo/delete keyboard shortcuts (desktop only).
 // Delegates to the corresponding toolbar buttons by data-testid, same
 // no-JSInterop pattern as the click-outside listener above. Route-
@@ -2206,20 +2056,20 @@ document.addEventListener('keydown', function (e) {
     if (ctrl && (e.key === 'z' || e.key === 'Z')) {
         const sel = e.shiftKey ? '[data-testid="visual-redo"]' : '[data-testid="visual-undo"]';
         const btn = document.querySelector(sel);
-        if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
+        if (btn && !btn.disabled && btn.offsetParent !== null) { e.preventDefault(); btn.click(); }
         return;
     }
     // Ctrl+Y as an alternate redo (Windows/Linux convention).
     if (ctrl && (e.key === 'y' || e.key === 'Y')) {
         const btn = document.querySelector('[data-testid="visual-redo"]');
-        if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
+        if (btn && !btn.disabled && btn.offsetParent !== null) { e.preventDefault(); btn.click(); }
         return;
     }
-    // Delete / Backspace nukes the selected widget(s). Only on /visual/*
-    // so we don't fight Monaco's own delete inside the editor route.
-    if ((e.key === 'Delete' || e.key === 'Backspace') && path.includes('/visual/')) {
-        const btn = document.querySelector('[data-testid="visual-delete"]');
-        if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
+    // Delete / Backspace removes the selected widget: the inspector's Delete, when it is on
+    // screen (the Editor keeps the Visual view mounted but hidden behind the other views).
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+        const btn = document.querySelector('[data-testid="visual-props-delete"]');
+        if (btn && !btn.disabled && btn.offsetParent !== null) { e.preventDefault(); btn.click(); }
     }
 });
 

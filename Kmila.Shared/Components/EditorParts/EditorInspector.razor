@@ -1,0 +1,120 @@
+@*
+    EditorInspector (UI1, Advanced mode; replaces the dock's Ports tab and the RunBar's settings):
+    the column at the end of the editor that shows what is selected. With nothing selected it
+    shows the simulation (a summary, or its form while editing), the stimuli and the
+    step-by-step settings; with a signal, its summary; with a problem, what, where and the way
+    to its line. A column from 64em up, a drawer below (KDrawer InlineFrom="lg").
+*@
+@implements IDisposable
+@inject EditorUiState UiState
+@inject EditorSelection Selection
+@inject SimulationParameters Sim
+
+<KDrawer Open="UiState.InspectorOpen" OpenChanged="UiState.SetInspectorOpen" Side="end" InlineFrom="lg"
+         Title="@Traductor.T("ED_INSPECTOR")" Label="@Traductor.T("ED_INSPECTOR")" Class="ed-insp" TestId="inspector">
+    <div aria-live="polite">
+        @switch (Selection.Current)
+        {
+            case SignalSelection s:
+                <section class="ed-insp__sec">
+                    <div class="ed-insp__head">
+                        <h3 class="ed-panel-title">@Traductor.T("ED_SIGNAL")</h3>
+                        <button type="button" class="ed-link" @onclick="Selection.Clear">@Traductor.T("ED_CLEAR_SELECTION")</button>
+                    </div>
+                    <SignalSummary Name="@s.Name" Design="Design" Waveform="Waveform"
+                                   OnGoToLine="OnGoToLine" OnShowInWaves="OnShowInWaves" />
+                </section>
+                break;
+
+            case ProblemSelection p:
+                var problem = p.Problem;
+                <section class="ed-insp__sec" data-testid="inspector-problem">
+                    <div class="ed-insp__head">
+                        <h3 class="ed-panel-title">@Traductor.T("ED_PROBLEM")</h3>
+                        <button type="button" class="ed-link" @onclick="Selection.Clear">@Traductor.T("ED_CLEAR_SELECTION")</button>
+                    </div>
+                    <p class="ed-diag-what @(problem.IsError ? "is-error" : "")">
+                        <Icon Name="@(problem.IsError ? IconName.XOctagon : IconName.ExclamationTriangle)" />
+                        <span>@problem.Diagnostic.Message</span>
+                    </p>
+                    <p class="k-mono ed-diag-where">@problem.Where</p>
+                    <p class="ed-diag-p k-mono">@problem.Text</p>
+                    @if (problem.Diagnostic.PositionKnown)
+                    {
+                        <div class="ed-btn-row">
+                            <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--accent"
+                                    @onclick="() => OnGoToProblem.InvokeAsync(problem)">
+                                @Traductor.T("ED_GO_TO_LINE_FMT", problem.Line)
+                            </button>
+                        </div>
+                    }
+                </section>
+                break;
+
+            default:
+                <section class="ed-insp__sec" data-testid="inspector-simulation">
+                    <div class="ed-insp__head">
+                        <h3 class="ed-panel-title">@Traductor.T("ED_SIMULATION")</h3>
+                        <button type="button" class="ed-link" @onclick="() => UiState.SetEditingSimulation(!UiState.EditingSimulation)"
+                                data-testid="inspector-sim-edit">
+                            @Traductor.T(UiState.EditingSimulation ? "ED_DONE" : "ED_EDIT")
+                        </button>
+                    </div>
+                    @Simulation?.Invoke(UiState.EditingSimulation)
+                    @if (UiState.EditingSimulation)
+                    {
+                        <SavedConfigurations />
+                    }
+                </section>
+                <section class="ed-insp__sec">
+                    <h3 class="ed-panel-title">@Traductor.T("ED_STIMULI")</h3>
+                    @Stimuli
+                </section>
+                <section class="ed-insp__sec">
+                    <h3 class="ed-panel-title">@Traductor.T("ED_STEP_BY_STEP")</h3>
+                    <BreakpointsPanel />
+                </section>
+                <section class="ed-insp__sec">
+                    <KHint Id="editor-inspector-select" Icon="IconName.HandIndex">@Traductor.T("ED_SELECT_HINT")</KHint>
+                </section>
+                break;
+        }
+    </div>
+</KDrawer>
+
+@code {
+    /// <summary>The built design (types and readers of a signal).</summary>
+    [Parameter] public Interpreter.Ir.IrDesign? Design { get; set; }
+
+    /// <summary>The waveform on show (a signal's value).</summary>
+    [Parameter] public WaveformData? Waveform { get; set; }
+
+    /// <summary>
+    /// The simulation's settings (SimSettings with the editor's run-target data); the context is
+    /// true while they are being edited (the form) and false otherwise (the summary).
+    /// </summary>
+    [Parameter] public RenderFragment<bool>? Simulation { get; set; }
+
+    /// <summary>The stimuli editor (PortsPanel).</summary>
+    [Parameter] public RenderFragment? Stimuli { get; set; }
+
+    [Parameter] public EventCallback<int> OnGoToLine { get; set; }
+    [Parameter] public EventCallback<Problem> OnGoToProblem { get; set; }
+    [Parameter] public EventCallback OnShowInWaves { get; set; }
+
+    protected override void OnInitialized()
+    {
+        UiState.Changed += OnChanged;
+        Selection.Changed += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        UiState.Changed -= OnChanged;
+        Selection.Changed -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

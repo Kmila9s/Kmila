@@ -1,6 +1,7 @@
 using Kmila.Shared.Data;
 using Kmila.Shared.Interfaces;
 using Kmila.Shared.Models;
+using Kmila.Shared.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Kmila.Shared.Repositories;
@@ -250,18 +251,7 @@ public class Projects : IRepository<Project>
             var folder = Path.GetFileName(project.BasePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             if (string.IsNullOrEmpty(folder)) return;
 
-            string root;
-#if WINDOWS || MACCATALYST || ANDROID || IOS
-            root = Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
-#else
-            // Blazor WebAssembly persists under /kmila in MEMFS (see UserAssetStore).
-            root = OperatingSystem.IsBrowser()
-                ? "/kmila"
-                : Path.Combine(
-                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-                    "KmilaData");
-#endif
-            var projectsRoot = Path.Combine(root, "Projects");
+            var projectsRoot = AppDataRoot.Projects();
             var candidate = Path.Combine(projectsRoot, folder);
 
             // Fallback 1: case-insensitive lookup — reinstall on Android can

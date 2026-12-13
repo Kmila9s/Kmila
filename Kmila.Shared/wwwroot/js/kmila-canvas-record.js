@@ -11,9 +11,9 @@
  * v2 (2026-07-28) adds an optional runbar overlay strip — a synchronized
  * timeline / speed / breakpoint band drawn under the canvas so the video
  * shows both the widget output AND the timing context. Wired via
- * `opts.withRunbar: true`; renders using 2D primitives that read DOM
- * state from `.visual-page__scrub-slider`, `.visual-page__tick-readout`,
- * `.visual-page__speed-label`, `.visual-page__bp-list` each frame. No
+ * `opts.withRunbar: true`; renders using 2D primitives that read the
+ * Visual panel's state from its data attributes (data-tick, data-speed,
+ * data-bps, data-scrub-pct on [data-testid=visual-panel]) each frame. No
  * html2canvas dependency — the runbar shape is bespoke to Visual mode.
  *
  * Public API on window:
@@ -46,19 +46,13 @@
     // missing selector just yields a default so the overlay paints
     // something sensible even mid-teardown or before the runbar mounts.
     function snapshotRunbar() {
-        const q = (sel) => document.querySelector(sel);
-        const scrub = q('.visual-page__scrub-slider');
-        const scrubPct = scrub && scrub.value ? Math.max(0, Math.min(100, +scrub.value)) : 0;
-        const tick = q('.visual-page__tick-readout');
-        const tickText = tick ? tick.textContent.trim() : '';
-        const speed = q('.visual-page__speed-label');
-        const speedText = speed ? speed.textContent.trim() : '';
-        const bps = [...document.querySelectorAll('.visual-page__bp-chip')]
-            .map(el => {
-                const t = el.textContent.trim();
-                const m = t.match(/([\d.]+)/);
-                return m ? parseFloat(m[1]) : NaN;
-            })
+        const panel = document.querySelector('[data-testid="visual-panel"]');
+        const data = panel ? panel.dataset : {};
+        const scrubPct = Math.max(0, Math.min(100, +(data.scrubPct || 0) || 0));
+        const tickText = data.tick !== undefined ? 'tick ' + data.tick : '';
+        const speedText = data.speed || '';
+        const bps = (data.bps || '').split(',')
+            .map(t => parseFloat(t))
             .filter(v => !isNaN(v));
         return { scrubPct, tickText, speedText, bps };
     }

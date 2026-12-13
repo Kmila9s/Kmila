@@ -90,7 +90,7 @@ else
                    dropdown (not a native <select>): the schematic re-renders on
                    every sim cursor / live-step event, and those re-renders
                    collapsed the native popup mid-open — the user saw the picker
-                   "stop working". This pattern (mirrors RunBar's run-target menu
+                   "stop working". This pattern (mirrors the old run-target menu
                    and BlockEditor's export menu) is immune to re-renders. *@
                 <div class="schematic-style-select @(_styleMenuOpen ? "is-open" : "")" data-render-mode="@_renderMode">
                     <KmilaTooltip TextKey="SCHEMATIC_STYLE_TITLE" Placement="Bottom">
@@ -210,7 +210,7 @@ else
 
         @* #3: live step-through control bar. Shown whenever a simulation is
            in flight, regardless of view mode — students who paused from the
-           RunBar shouldn't have to switch to Debug mode just to find a
+           timeline shouldn't have to switch to Debug mode just to find a
            Resume button. Pause / Resume / Step drive the engine via
            ReplayState; the executing cell pulses (CellCssClasses is-active-step).
            Set breakpoints from the editor gutter or the Replay tab to stop on a
@@ -2842,7 +2842,7 @@ else
             }
         }
 
-        string baseName = SanitizeFileName($"kmila-schematic_{_layout.Netlist.EntityName}_{req.Scope}");
+        string baseName = ExportFileName.Safe($"kmila-schematic_{_layout.Netlist.EntityName}_{req.Scope}", "kmila-schematic");
         string ext = req.Format == SchematicExportFormat.Svg ? "svg" : "png";
         string fileName = $"{baseName}.{ext}";
 
@@ -2869,18 +2869,7 @@ else
                 result = await Export.SaveBytesAsync(ExportCategory.Png, fileName, "image/png", bytes);
             }
 
-            if (result.Saved)
-            {
-                var msg = result.Path != null
-                    ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path)
-                    : Traductor.T("SCHEMATIC_EXPORT_OK");
-                ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Success));
-            }
-            else
-            {
-                ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                    result.Error ?? Traductor.T("COMMON_EXPORT_FAILED"), ToastType.Danger));
-            }
+            ToastService.Exported(Traductor, result, Traductor.T("SCHEMATIC_EXPORT_OK"), Traductor.T("COMMON_EXPORT_FAILED"));
         }
         catch (Exception ex)
         {
@@ -2933,14 +2922,6 @@ else
         SchematicExportScope.Kind => req.ByKind ?? "kind",
         _ => Traductor.T("SCHEMATIC_EXPORT_SCOPE_FULL"),
     };
-
-    private static string SanitizeFileName(string s)
-    {
-        var buf = new System.Text.StringBuilder(s.Length);
-        foreach (var c in s)
-            buf.Append(char.IsLetterOrDigit(c) || c == '_' || c == '-' || c == '.' ? c : '_');
-        return buf.ToString();
-    }
 
     public void Dispose()
     {

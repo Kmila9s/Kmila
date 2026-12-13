@@ -15,110 +15,34 @@
          ║   App.razor) and this WASM host stay in sync. Bump ?v= when the    ║
          ║   shared file changes. See memory: project_dual_host_pages.md.     ║
          ╚═══════════════════════════════════════════════════════════════════╝ -->
-    <script src="_content/Kmila.Shared/js/kmila-shared-head.js?v=19"></script>
+    <script src="_content/Kmila.Shared/js/kmila-shared-head.js?v=26"></script>
     <!-- Vendored (offline) Bootstrap CSS, Bootstrap Icons, JetBrains Mono.
          Mirror any change in the MAUI + Web host pages. -->
     <link rel="stylesheet" href="_content/Kmila.Shared/lib/jetbrains-mono/jetbrains-mono.css">
+    <link rel="stylesheet" href="_content/Kmila.Shared/lib/plex/plex.css?v=1">
     <link rel="stylesheet" href="_content/Kmila.Shared/lib/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="_content/Kmila.Shared/lib/bootstrap-icons/bootstrap-icons.min.css">
     <link href="_content/Blazor.Bootstrap/blazor.bootstrap.css" rel="stylesheet" />
 
-    <!-- Mermaid diagram rendering (shared with the other hosts via the same API). -->
-    <script type="module">
-        import mermaid from '/_content/Kmila.Shared/lib/mermaid/mermaid.esm.min.mjs';
-        const cssVar = (name, fallback) => {
-            const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-            return v || fallback;
-        };
-        const kmilaMermaidConfig = () => {
-            const dark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
-            return {
-                startOnLoad: false,
-                securityLevel: 'strict',
-                theme: 'base',
-                // Big control-flow diagrams hit Mermaid's default ceilings
-                // (maxEdges:500, maxTextSize:50000) and fall back to a "Syntax
-                // error" box. Raise them so large designs render. flowchart.
-                // useMaxWidth:false stops Mermaid from shrinking wide diagrams
-                // to the column width; the viewer's pan-zoom handles size.
-                maxEdges: 2000,
-                maxTextSize: 200000,
-                flowchart: {
-                    useMaxWidth: false,
-                    htmlLabels: true,
-                    nodeSpacing: 40,
-                    rankSpacing: 50,
-                    padding: 12,
-                },
-                themeVariables: {
-                    fontFamily: cssVar('--font-sans', 'system-ui, sans-serif'),
-                    background: cssVar('--surface-1', dark ? '#0f172a' : '#ffffff'),
-                    primaryColor: cssVar('--surface-2', dark ? '#1e293b' : '#f1f5f9'),
-                    primaryTextColor: cssVar('--text-strong', dark ? '#f8fafc' : '#0f172a'),
-                    primaryBorderColor: cssVar('--kmila-accent', '#1f57c4'),
-                    lineColor: cssVar('--text-muted', dark ? '#94a3b8' : '#64748b'),
-                    secondaryColor: cssVar('--surface-3', dark ? '#334155' : '#e2e8f0'),
-                    tertiaryColor: cssVar('--surface-2', dark ? '#1e293b' : '#f8fafc'),
-                    textColor: cssVar('--text-default', dark ? '#e2e8f0' : '#1e293b'),
-                },
-            };
-        };
-        mermaid.initialize(kmilaMermaidConfig());
-        let mermaidRunning = false;
-        let mermaidPending = false;
-        window.kmilaMermaidRun = async function () {
-            if (mermaidRunning) { mermaidPending = true; return; }
-            mermaidRunning = true;
-            try {
-                do {
-                    mermaidPending = false;
-                    await new Promise(r => requestAnimationFrame(r));
-                    const nodes = Array.from(document.querySelectorAll('pre.mermaid:not([data-processed])'));
-                    for (const el of nodes) {
-                        if (!el.hasAttribute('data-kmila-mermaid-src')) {
-                            el.setAttribute('data-kmila-mermaid-src', el.textContent || '');
-                        }
-                    }
-                    for (const el of nodes) {
-                        const src = el.getAttribute('data-kmila-mermaid-src') || '';
-                        try {
-                            await mermaid.parse(src);
-                            await mermaid.run({ nodes: [el] });
-                            el.removeAttribute('data-kmila-mermaid-error');
-                        } catch (e) {
-                            console.warn('[mermaid]', e, src.slice(0, 80));
-                            el.removeAttribute('data-processed');
-                            // Mark the node so the export path (and any debugging)
-                            // can tell "render failed" apart from "still rendering"
-                            // instead of silently leaving raw text behind.
-                            el.setAttribute('data-kmila-mermaid-error', (e && e.message) ? e.message : 'render error');
-                        }
-                    }
-                } while (mermaidPending);
-            } finally {
-                mermaidRunning = false;
-            }
-        };
-        new MutationObserver(() => {
-            mermaid.initialize(kmilaMermaidConfig());
-            document.querySelectorAll('pre.mermaid').forEach(el => {
-                var src = el.getAttribute('data-kmila-mermaid-src');
-                if (src !== null) el.textContent = src;
-                el.removeAttribute('data-processed');
-            });
-            window.kmilaMermaidRun();
-        }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
-        window.addEventListener('load', () => window.kmilaMermaidRun());
-    </script>
+    <!-- Mermaid diagrams: one module for the three hosts (Kmila.Shared/wwwroot/js/kmila-mermaid.mjs). -->
+    <script type="module" src="_content/Kmila.Shared/js/kmila-mermaid.mjs?v=1"></script>
     <!-- ╔═══════════════════════════════════════════════════════════════════╗
          ║   SHARED DESIGN STYLESHEETS — KEEP IN SYNC WITH THE MAUI + WEB     ║
          ║   HOST PAGES. Bump every ?v= together when a referenced file       ║
          ║   changes. See memory: project_dual_host_pages.md.                ║
          ╚═══════════════════════════════════════════════════════════════════╝ -->
-    <link rel="stylesheet" href="_content/Kmila.Shared/css/tokens.css?v=8" />
-    <link rel="stylesheet" href="_content/Kmila.Shared/app.css?v=9" />
-    <link rel="stylesheet" href="_content/Kmila.Shared/css/pages.css?v=62" />
-    <link rel="stylesheet" href="_content/Kmila.Shared/css/buttons.css?v=14" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/tokens.css?v=9" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/app.css?v=11" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/pages.css?v=77" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/buttons.css?v=18" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/ui.css?v=9" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/shell.css?v=4" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/editor.css?v=7" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/learn.css?v=2" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/home.css?v=3" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/practice.css?v=1" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/settings.css?v=2" />
+    <link rel="stylesheet" href="_content/Kmila.Shared/css/visual.css?v=6" />
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="Kmila.Wasm.styles.css" />
     <link rel="icon" href="data:,">
@@ -214,16 +138,14 @@
     <script src="_content/Kmila.Shared/js/vhdl-data/vhdl-data.jp.js"></script>
     <script src="_content/Kmila.Shared/js/vhdl-data/vhdl-data.ar.js"></script>
     <script src="_content/Kmila.Shared/js/vhdl.js"></script>
-    <script src="_content/Kmila.Shared/js/lesson-code.js?v=20261113a"></script>
+    <script src="_content/Kmila.Shared/js/lesson-code.js?v=20261206"></script>
     <!-- Kmila app utilities (file download helpers used by BrowserFileExportService). -->
-    <script src="_content/Kmila.Shared/js/app.js?v=20261011b"></script>
+    <script src="_content/Kmila.Shared/js/app.js?v=20261206e"></script>
+    <script src="_content/Kmila.Shared/js/kmila-ui.js?v=8"></script>
     <!-- Visual Runtime canvas rasteriser + export + recording. -->
-    <script src="_content/Kmila.Shared/js/kmila-canvas-paint.js?v=1"></script>
+    <script src="_content/Kmila.Shared/js/kmila-canvas-paint.js?v=3"></script>
     <script src="_content/Kmila.Shared/js/kmila-canvas-export.js?v=4"></script>
-    <script src="_content/Kmila.Shared/js/kmila-canvas-record.js?v=4"></script>
-    <!-- Welcome tour (first-run coachmark overlay). -->
-    <script src="_content/Kmila.Shared/js/kmila-tutorial.js?v=4"></script>
-
+    <script src="_content/Kmila.Shared/js/kmila-canvas-record.js?v=5"></script>
     <!-- OPFS <-> MEMFS persistence sync for the /kmila tree (DB + project files). -->
     <script src="js/kmila-wasm-fs.js"></script>
 

@@ -7,7 +7,9 @@
 El **esquemático** convierte tu código VHDL en un **dibujo del circuito**: las
 compuertas lógicas y las conexiones que implementarían tu diseño en hardware. Es
 una forma excelente de **entender** qué estás describiendo realmente. Lo abres en
-la pestaña **Esquemático**.
+la vista **Circuito** del editor (modo avanzado), con **Esquemático** elegido.
+Se dibuja a partir de la última compilación: si cambias el código, pulsa
+**Construir diagrama** para actualizarlo.
 
 ![El esquemático en modo Síntesis, con la barra de herramientas](img/kmila_esquematico_sintesis_escritorio.png)
 

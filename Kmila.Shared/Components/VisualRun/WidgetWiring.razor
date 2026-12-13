@@ -1,0 +1,147 @@
+@namespace Kmila.Shared.Components.VisualRun
+@using Kmila.Shared.Services.VisualRun
+@using Parser.Models
+@using Interpreter.Services
+@using static Parser.Models.Constants
+
+@*
+    WidgetWiring (UI1-E; was VisualWiringModal, a dialog over every widget at once): the pins of
+    the selected widget, each with the design ports it can connect to. A widget input reads a
+    design output and a widget output drives a design input; a port wider than the pin is
+    offered whole and by bits (or by natural splits for a bus pin). While the design runs,
+    each connected pin shows the port's live value.
+*@
+
+@if (Entity is null)
+{
+    <p class="vis-field__hint">@Traductor.T("VISUAL_WIRING_NOTHING")</p>
+}
+else
+{
+    var pins = KvizWidgetCatalog.PinsOf(Component, Advanced).ToList();
+    @if (pins.Count == 0)
+    {
+        <p class="vis-field__hint">@Traductor.T("VISUAL_NO_BINDINGS")</p>
+    }
+    <div class="vis-wiring" data-testid="visual-wiring">
+        @foreach (var pin in pins)
+        {
+            var p = pin;
+            var current = Component.Bindings.TryGetValue(p.Name, out var b) ? b : "";
+            <div class="vis-wire @(current.Length == 0 ? "is-unwired" : "")">
+                <span class="vis-wire__pin" title="@Traductor.T(p.Direction == PinDir.In ? "VISUAL_PIN_READS_TIP" : "VISUAL_PIN_DRIVES_TIP")">
+                    <Icon Name="@(p.Direction == PinDir.In ? IconName.BoxArrowInRight : IconName.BoxArrowRight)" />
+                    <code>@p.Name</code>
+                </span>
+                <select class="vis-field__control" value="@current" data-testid="@($"visual-wire-{p.Name}")"
+                        aria-label="@string.Format(Traductor.T("VISUAL_WIRE_PIN_ARIA"), p.Name)"
+                        @onchange="e => SetBindingAsync(p.Name, e.Value?.ToString())">
+                    <option value="">@Traductor.T("VISUAL_UNWIRED")</option>
+                    @foreach (var opt in CompatibleOptions(p))
+                    {
+                        <option value="@opt.Binding">@opt.Display</option>
+                    }
+                </select>
+                @if (LiveValue is not null && current.Length > 0)
+                {
+                    <output class="vis-wire__live k-mono" aria-live="off">@LiveValue(current)</output>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public KvizComponent Component { get; set; } = default!;
+
+    /// <summary>The design's top entity (its ports); null when the design did not load.</summary>
+    [Parameter] public Entity? Entity { get; set; }
+
+    /// <summary>Advanced off: only the raw (effective) pins of the widget are listed.</summary>
+    [Parameter] public bool Advanced { get; set; }
+
+    /// <summary>The live value of a connection (port or slice) while the design runs; null when stopped.</summary>
+    [Parameter] public Func<string, string>? LiveValue { get; set; }
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private async Task SetBindingAsync(string pin, string? binding)
+    {
+        if (string.IsNullOrEmpty(binding)) Component.Bindings.Remove(pin);
+        else Component.Bindings[pin] = binding;
+        await OnChanged.InvokeAsync();
+    }
+
+    /// <summary>The ports a pin may connect to: a widget input reads a design output, and the reverse.</summary>
+    private IEnumerable<Variable> CompatiblePorts(PinDir dir)
+    {
+        foreach (var p in Entity!.Ports)
+        {
+            bool ok = dir == PinDir.In
+                ? p.PortType is PortType.OUT or PortType.BUFFER or PortType.INOUT
+                : p.PortType is PortType.IN or PortType.INOUT;
+            if (ok) yield return p;
+        }
+    }
+
+    /// <summary>One choice of the list: what goes in the .kviz (port, port[N] or port[H:L]) and what it shows.</summary>
+    private readonly record struct BindOpt(string Binding, string Display);
+
+    /// <summary>
+    /// The choices for <paramref name="pin"/>: every compatible port whole, and for a port wider than
+    /// one bit, each bit (a one-bit pin) or the natural splits of the bus (a multi-bit pin).
+    /// </summary>
+    private IEnumerable<BindOpt> CompatibleOptions(KvizPin pin)
+    {
+        bool busPin = IsMultiBitPin(pin.Name);
+        foreach (var p in CompatiblePorts(pin.Direction))
+        {
+            int width = p.Size > 0 ? p.Size : 1;
+            yield return new BindOpt(p.Name, $"{p.Name} ({DirText(p.PortType)})");
+            if (width <= 1) continue;
+            if (!busPin)
+            {
+                for (int bit = width - 1; bit >= 0; bit--)
+                    yield return new BindOpt($"{p.Name}[{bit}]", $"{p.Name}[{bit}]");
+            }
+            else
+            {
+                foreach (var (hi, lo) in NaturalSplits(width))
+                    yield return new BindOpt($"{p.Name}[{hi}:{lo}]", $"{p.Name}[{hi}:{lo}]");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The usual ways to split a bus of <paramref name="width"/> bits: nibbles for 4 and 8, halves
+    /// for 16 to 256, and 7- or 8-bit lanes for 28 and 32 (7-segment digits, packed bytes).
+    /// </summary>
+    private static IEnumerable<(int High, int Low)> NaturalSplits(int width) => width switch
+    {
+        4 => [(3, 0)],
+        8 => [(7, 4), (3, 0)],
+        16 => [(15, 8), (7, 0)],
+        28 => [(27, 21), (20, 14), (13, 7), (6, 0)],
+        32 => [(31, 16), (15, 0), (31, 24), (23, 16), (15, 8), (7, 0)],
+        64 => [(63, 32), (31, 0)],
+        128 => [(127, 64), (63, 0)],
+        256 => [(255, 128), (127, 0)],
+        _ => [],
+    };
+
+    /// <summary>Whether the pin takes several bits at once (offered bus splits rather than single bits).</summary>
+    private static bool IsMultiBitPin(string pinName) =>
+        pinName is "anodes" or "value" or "seg" or "sel" or "freq_hz" or "key" or "red" or "green" or "blue"
+        // An LCD text line (line0..line7): 128 bits for a 16-column HD44780.
+        || (pinName.StartsWith("line", StringComparison.Ordinal) && pinName.Length > 4
+            && int.TryParse(pinName.AsSpan(4), out var line) && line is >= 0 and < 8);
+
+    private static string DirText(PortType t) => t switch
+    {
+        PortType.IN => "in",
+        PortType.OUT => "out",
+        PortType.INOUT => "inout",
+        PortType.BUFFER => "buffer",
+        _ => t.ToString().ToLowerInvariant(),
+    };
+}

@@ -63,6 +63,19 @@ public class WaveformData
     /// <summary>The instant, in femtoseconds, of time <paramref name="ns"/>.</summary>
     public static ulong FsAt(double ns) => ns <= 0 ? 0 : (ulong)(ns * PhysicalTime.FsPerNs);
 
+    /// <summary>
+    /// A time in nanoseconds as people read it, in the largest unit that keeps it at or above 1
+    /// (<c>40 ns</c>, <c>1.5 µs</c>, <c>2 ms</c>, <c>1 s</c>): the waveform's axis, its export, the
+    /// timeline's step time and the inspector's "value at" line.
+    /// </summary>
+    public static string FormatNs(long ns)
+    {
+        if (Math.Abs(ns) >= 1_000_000_000) return $"{ns / 1_000_000_000.0:0.##} s";
+        if (Math.Abs(ns) >= 1_000_000)     return $"{ns / 1_000_000.0:0.##} ms";
+        if (Math.Abs(ns) >= 1_000)         return $"{ns / 1_000.0:0.##} µs";
+        return $"{ns} ns";
+    }
+
     /// <summary>The length of the run in whole nanoseconds, its last instant included.</summary>
     public long TotalNs => NsAt(TotalFs) + 1;
 

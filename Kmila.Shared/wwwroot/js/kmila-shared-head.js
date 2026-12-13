@@ -37,12 +37,29 @@
         }
     };
     try {
-        var t = localStorage.getItem("kmila-theme") || "auto";
+        // UI1: «B · Estudio» was designed dark, so a device with no stored choice starts dark.
+        var t = localStorage.getItem("kmila-theme") || "dark";
         document.documentElement.setAttribute(
             "data-bs-theme",
             window.kmilaResolveTheme(t)
         );
-    } catch (_) { /* localStorage may be unavailable in some embeds */ }
+        // UI1: interface mode before first paint (.adv-only / .simple-only). Everyone starts in
+        // Simple; UiModeState (C#) owns the value after the app starts.
+        document.documentElement.setAttribute(
+            "data-mode",
+            localStorage.getItem("kmila-ui-mode") === "advanced" ? "advanced" : "simple"
+        );
+        // UI1-G: the lessons' reading mode (a centred column); ReadingModeState owns it afterwards.
+        document.documentElement.setAttribute(
+            "data-reading",
+            localStorage.getItem("kmila-reading") === "on" ? "on" : "off"
+        );
+    } catch (_) {
+        // localStorage may be unavailable in some embeds: dark + Simple, the defaults.
+        document.documentElement.setAttribute("data-bs-theme", "dark");
+        document.documentElement.setAttribute("data-mode", "simple");
+        document.documentElement.setAttribute("data-reading", "off");
+    }
 
 
     // -------------------------------------------------------------------------
@@ -315,8 +332,15 @@
     document.addEventListener(
         "keydown",
         function (e) {
-            if ((!e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey) return;
             if (document.documentElement.getAttribute("data-route") !== "editor") return;
+            // F5 simulates (UI1, B · Estudio), the same command as ⌘/Ctrl+Enter.
+            if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.kmilaRunEditorCommand("run");
+                return;
+            }
+            if ((!e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey) return;
             var cmd = KMILA_EDITOR_KEYS[e.code];
             if (!cmd) return;
             e.preventDefault();
@@ -381,109 +405,6 @@
         } catch (e) {
             console.warn("[kmilaSetMonacoMarkers]", e);
         }
-    };
-
-
-    // -------------------------------------------------------------------------
-    // 7) Pointer-driven resize for the editor dock. Razor passes its .NET
-    //    ref + the starting Y; we compute new height as
-    //    (startingHeight + (startingY - currentY)) — dragging UP shrinks the
-    //    dock body since the grabber sits on top of it. PointerEvents
-    //    unify mouse/touch/pen with one code path.
-    // -------------------------------------------------------------------------
-    window.kmilaDockDragStart = function (dotnetRef, startY, pointerId) {
-        var dockEl = document.querySelector(".kmila-dock");
-        var grabEl = document.querySelector(".kmila-dock__grabber");
-        if (!dockEl || !grabEl) return;
-        var startHeight = dockEl.getBoundingClientRect().height;
-        var moved = false;
-        // Tracked so onUp can snap based on where the user *wanted* the dock
-        // to end up, not where it currently sits. On mobile the CSS pins
-        // .kmila-dock to `height: var(--dock-h) !important` (snap-class
-        // driven), so getBoundingClientRect never reflects mid-drag intent.
-        var lastNext = startHeight;
-        // Capture the pointer on the grabber and listen on IT, not on window.
-        // The grabber is only a few px tall, so the pointer leaves it instantly;
-        // capture routes every subsequent move/up back to it. This is what makes
-        // the drag work inside the macOS/iOS WKWebView (the MAUI BlazorWebView
-        // host): there, a trackpad/mouse drag otherwise hands the gesture to the
-        // WebView's own pan recogniser, which fires `pointercancel` (or stops
-        // dispatching `pointermove` to window) and the old window-listener drag
-        // never tracked — only hover (CSS) and collapse (no interop) worked.
-        // Falls back to window listeners where capture is unavailable.
-        var captured = false;
-        try {
-            if (pointerId != null) {
-                grabEl.setPointerCapture(pointerId);
-                captured = true;
-            }
-        } catch (e) {
-            captured = false;
-        }
-        var evTarget = captured ? grabEl : window;
-        function onMove(ev) {
-            ev.preventDefault();
-            var delta = startY - ev.clientY;
-            if (Math.abs(delta) > 2) moved = true;
-            // Clamp to the SAME bounds C# SetHeight uses (200..1200) so the
-            // committed height on release matches what was shown mid-drag.
-            var next = Math.max(
-                200,
-                Math.min(
-                    Math.min(window.innerHeight - 80, 1200),
-                    Math.round(startHeight + delta)
-                )
-            );
-            lastNext = next;
-            // Drive the height DIRECTLY on the DOM for a smooth, round-trip-free
-            // drag. Previously every pointermove called OnGrabberMove, so each
-            // pixel of movement forced a Blazor Server round-trip (SetHeight ->
-            // OnChange -> PersistAsync's 3 localStorage writes + a full
-            // re-render). A real drag fires dozens of moves/second, flooding the
-            // SignalR circuit until the dock looked frozen — resize "did nothing"
-            // while hover/collapse (no per-move interop) kept working. We now
-            // commit to C# once, on pointer-up.
-            dockEl.style.setProperty("--kmila-dock-height", next + "px");
-        }
-        function end() {
-            evTarget.removeEventListener("pointermove", onMove);
-            evTarget.removeEventListener("pointerup", end);
-            evTarget.removeEventListener("pointercancel", end);
-            grabEl.removeEventListener("lostpointercapture", end);
-            try { if (captured) grabEl.releasePointerCapture(pointerId); } catch (e) {}
-            // Snap to closest preset on phones. Use lastNext (dragged intent)
-            // not the rect height — see the lastNext comment above.
-            if (window.matchMedia("(max-width: 768px)").matches && moved) {
-                var vh = window.innerHeight;
-                var snap =
-                    lastNext < vh * 0.34
-                        ? "peek"
-                        : lastNext < vh * 0.69
-                            ? "half"
-                            : "full";
-                if (window.kmilaSetDockSnap) window.kmilaSetDockSnap(snap);
-            }
-            // Commit the final height to C# ONCE (persists to localStorage and
-            // keeps DockState.Height in sync for reloads), then run OnGrabberUp.
-            // Skipped when the drag never moved, to avoid a spurious write on a
-            // plain click.
-            if (moved) {
-                dotnetRef
-                    .invokeMethodAsync("OnGrabberMove", lastNext)
-                    .then(function () {
-                        return dotnetRef.invokeMethodAsync("OnGrabberUp");
-                    })
-                    .catch(function () {});
-            } else {
-                dotnetRef.invokeMethodAsync("OnGrabberUp").catch(function () {});
-            }
-            // Ref lifetime is owned by EditorDock.razor (_selfRef, disposed in
-            // Dispose()). Disposing here breaks every drag after the first.
-        }
-        evTarget.addEventListener("pointermove", onMove, { passive: false });
-        evTarget.addEventListener("pointerup", end);
-        evTarget.addEventListener("pointercancel", end);
-        grabEl.addEventListener("lostpointercapture", end);
     };
 
 
@@ -702,71 +623,6 @@
 
 
     // -------------------------------------------------------------------------
-    // 9) Restore the saved dock snap point on first paint (mobile only).
-    //
-    //    The CSS now defaults the dock to half-sheet (50dvh) on mobile so a
-    //    first-time visitor sees panel content immediately. This handler
-    //    restores a previously-chosen 'peek' / 'half' / 'full' so reload
-    //    doesn't reset the user's last sheet position.
-    //
-    //    The dock element is rendered by Blazor after first paint, so we wait
-    //    for it via a MutationObserver instead of querying once on DOMReady.
-    // -------------------------------------------------------------------------
-    var _kmilaDockSnapApplied = false;
-    function applySavedDockSnap() {
-        if (_kmilaDockSnapApplied) return;
-        if (!window.matchMedia("(max-width: 768px)").matches) return;
-        var dock = document.querySelector(".kmila-dock");
-        if (!dock) return;
-        try {
-            var saved = localStorage.getItem("kmila-dock-snap");
-            if (saved === "peek" || saved === "half" || saved === "full") {
-                if (window.kmilaSetDockSnap) {
-                    window.kmilaSetDockSnap(saved);
-                    _kmilaDockSnapApplied = true;
-                }
-            } else {
-                // No saved value — CSS default (half) already shows content;
-                // mark applied so we don't keep observing.
-                _kmilaDockSnapApplied = true;
-            }
-        } catch (_) {
-            _kmilaDockSnapApplied = true;
-        }
-    }
-
-    function watchForDock() {
-        applySavedDockSnap();
-        if (_kmilaDockSnapApplied) return;
-        var obs = new MutationObserver(function () {
-            applySavedDockSnap();
-            if (_kmilaDockSnapApplied) obs.disconnect();
-        });
-        obs.observe(document.documentElement, {
-            childList: true,
-            subtree: true
-        });
-        // Safety net: stop observing after 30s even if the dock never appears
-        // (e.g. user is on a non-editor page).
-        setTimeout(function () { obs.disconnect(); }, 30000);
-    }
-
-    // Re-apply on viewport breakpoint flips (e.g. iPad rotated from
-    // landscape→portrait crossing 768 px). Keep this lightweight; the
-    // _kmilaDockSnapApplied flag prevents redundant work.
-    window.addEventListener("resize", function () {
-        _kmilaDockSnapApplied = false;
-        applySavedDockSnap();
-    });
-
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", watchForDock);
-    } else {
-        watchForDock();
-    }
-
-
-    // -------------------------------------------------------------------------
     // 6) KmilaTooltip anchor-position sync (v=6, 2026-07-19 Phase 3 followup).
     //
     // The KmilaTooltip bubble is rendered as a ::after pseudo-element on the
@@ -918,8 +774,8 @@
     // press; `false` lets MainActivity finish the activity (exit app).
     //
     // Priority order for "close the topmost open thing":
-    //   1. Any visible modal (BlazorBootstrap `.modal.show` OR custom
-    //      `.kviz-wiring-modal` / `.examples-gallery-modal` etc.):
+    //   1. Any visible BlazorBootstrap modal (`.modal.show`); the UI1 layers (KDrawer, KMenu…)
+    //      follow in 1.2:
     //      click its close/done button if we can find one; else dispatch
     //      Escape at the modal so any component listening closes.
     //   2. Any `<details open>` popover in the top bar / profile menu.
@@ -944,14 +800,9 @@
     function _kmilaVisibleModal() {
         // BB Modal wraps content in `.modal.show` (or `.modal.fade.show`).
         var bb = document.querySelector(".modal.show, .modal.fade.show");
-        if (_kmilaModalTakesSpace(bb)) return bb;
-        // Custom modals — VisualWiringModal + ExamplesGallery — mount their
-        // .modal element only while open, so any visible one qualifies.
-        var custom = document.querySelector(
-            ".kviz-wiring-modal, .examples-gallery-modal, .kmila-template-modal"
-        );
-        if (_kmilaModalTakesSpace(custom)) return custom;
-        return null;
+        // «Open an example» (UI1-F) and «New project» (UI1-H) are KDrawers: they stay mounted
+        // while closed, so they are closed through the layer stack (1.2), never here.
+        return _kmilaModalTakesSpace(bb) ? bb : null;
     }
 
     function _kmilaCloseModal(modal) {
@@ -984,6 +835,10 @@
             var modal = _kmilaVisibleModal();
             if (modal && _kmilaCloseModal(modal)) return true;
 
+            // 1.2) UI1 layers (KPopover, KMenu, KDrawer): the top one closes through
+            //      its own component so Blazor state stays in sync (kmila-ui.js).
+            if (window.kmilaUi && window.kmilaUi.overlays && window.kmilaUi.overlays.closeTop("back")) return true;
+
             // 1.5) Fullscreen SchematicViewer / FlowDiagramViewer (Z10).
             //      Click the same toggle button the user's own toolbar
             //      exposes so Blazor state stays in sync (a raw
@@ -999,9 +854,9 @@
                 return true;
             }
 
-            // 2) Any open <details> popover (ProfileMenu, FPGA picker,
-            //    file-menu burger, etc. — all use <details><summary>).
-            var openDetails = document.querySelector("details[open]");
+            // 2) Any open <details> popover still in use (file-menu burger,
+            //    etc.); KPopover/KDrawer already closed in step 1.2.
+            var openDetails = document.querySelector("details[open]:not([data-no-auto-close])");
             if (openDetails) {
                 openDetails.removeAttribute("open");
                 return true;
@@ -1050,7 +905,7 @@
     //
     // Any CSS rule that needs to respect the keyboard cap should use these,
     // e.g. `max-height: min(85dvh, var(--kmila-viewport-h, 100dvh) - 32px)`
-    // or `html[data-kmila-kbd="open"] .kmila-dock { display: none }`.
+    // or `html[data-kmila-kbd="open"] .ed-tl { display: none }`.
     //
     // Fallback path: browsers without visualViewport (very old WebKit) use
     // `resize` + `orientationchange` writing innerHeight directly, so the
@@ -1081,16 +936,16 @@
 
 
     // -------------------------------------------------------------------------
-    // Z13) Mirror `.kmila-shell[dir]` onto <html>[dir].
+    // Z13) Mirror `.app-shell[dir]` onto <html>[dir].
     //
-    // MainLayout.razor:41 writes `dir="rtl"` onto `.kmila-shell` when
+    // AppShell.razor writes `dir="rtl"` onto `.app-shell` when
     // Traductor.IsRtl is true (i.e. current language is Arabic). Bootstrap's
     // bundled JS however keys off `document.documentElement.dir` (see the
     // vendored `bootstrap.bundle.min.js` around `p=()=>"rtl"===document.documentElement.dir`)
     // — without a bridge, Bootstrap's own RTL branch NEVER activates: its
     // utility classes (.ms-*, .me-*, dropdown chevrons, popover placement,
     // form-control padding, close-button alignment) all stay LTR even when
-    // the Kmila descendants inside `.kmila-shell` correctly flip. Bubbling
+    // the Kmila descendants inside `.app-shell` correctly flip. Bubbling
     // the attribute one node up unlocks the vendored library's ~100 built-in
     // RTL adjustments at no CSS cost.
     //
@@ -1098,7 +953,7 @@
     // `dir` attribute mutations. This survives Blazor's SSR → interactive
     // rehydration (the shell node gets replaced between phases, so a direct
     // observer attached to the SSR node would leak to a detached element).
-    // The callback checks target.matches(".kmila-shell") and short-circuits
+    // The callback checks target.matches(".app-shell") and short-circuits
     // otherwise. Idempotent: same-value writes are guarded.
     // -------------------------------------------------------------------------
     // F-083 (R9 2026-08-05, CDP-discovered): the SSR `<html lang="en">` in
@@ -1108,7 +963,7 @@
     // key off `<html>[lang]` — being wrong on Arabic content is a real
     // accessibility regression. Piggyback on the existing dir mirror.
     var __kmilaMirrorShellDir = function () {
-        var shell = document.querySelector(".kmila-shell");
+        var shell = document.querySelector(".app-shell");
         if (!shell) return;
         var d = shell.getAttribute("dir") || "ltr";
         if (document.documentElement.getAttribute("dir") !== d) {
@@ -1127,7 +982,7 @@
                 // mutations bubble as target=changed-element. Either can
                 // signal a shell dir/lang change (shell mounted OR shell's
                 // own attribute flipped), so we just re-query and mirror.
-                if (t && (t.classList && t.classList.contains("kmila-shell")
+                if (t && (t.classList && t.classList.contains("app-shell")
                           || muts[i].type === "childList")) {
                     __kmilaMirrorShellDir();
                     return;

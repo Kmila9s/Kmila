@@ -10,28 +10,30 @@ Este capítulo te muestra cómo crear proyectos, abrirlos y manejar sus archivos
 
 ## La pantalla de Proyectos
 
-Haz clic en **Proyectos** (barra lateral) para ver tu biblioteca:
+Haz clic en **Proyectos** (en el riel) para ver tu biblioteca:
 
 ![Pantalla de Proyectos con sus acciones señaladas](img/kmila_proyectos_escritorio.png)
 
-1. **Buscar** — filtra tus proyectos escribiendo parte del nombre.
-2. **Probar un ejemplo** — abre al instante un proyecto de demostración listo
-   para simular. Perfecto para conocer la herramienta.
-3. **Ejemplos** — abre la galería de ejemplos y plantillas incluidos.
-4. **Crear un proyecto nuevo** — empieza uno desde cero (ver más abajo).
-5. **Las tarjetas** — cada tarjeta es un proyecto, con su nombre, descripción y
-   fecha. **Haz clic en una tarjeta para abrirla.** Al pasar el cursor por
-   encima aparecen los botones para **abrir** o **eliminar** ese proyecto.
+1. **Importar** — trae un proyecto de un paquete `.kmila` (ver «Exportar e
+   importar» más abajo).
+2. **Abrir un ejemplo** — abre la galería de ejemplos incluidos (y los que tú
+   guardaste); elige uno y Kmila lo crea y lo abre, listo para simular.
+3. **Nuevo proyecto** — empieza uno desde una plantilla (ver más abajo).
+4. **Buscar** — filtra tus proyectos escribiendo parte del nombre.
+5. **La lista** — cada fila es un proyecto, con su nombre, su descripción y
+   cuándo lo abriste; **el último que abriste va primero**. **Toca una fila para
+   abrirla.** Su menú **⋯** tiene **Abrir proyecto**, **Detalles del
+   proyecto**, **Exportar proyecto** y **Eliminar proyecto**.
 
 ---
 
 ## Crear un proyecto nuevo
 
-Al pulsar **«Crear un proyecto nuevo»** se abre la ventana **Elegir una
-plantilla**. Una *plantilla* es solo un punto de partida con archivos de
+Al pulsar **Nuevo proyecto** se abre, a un lado, el panel **Nuevo proyecto**
+con la lista **Elegir una plantilla**. Una *plantilla* es solo un punto de partida con archivos de
 ejemplo; **siempre puedes cambiar todo después**.
 
-![Ventana para elegir plantilla y nombrar el proyecto](img/kmila_plantillas_proyecto_escritorio.png)
+![Panel para elegir plantilla y nombrar el proyecto](img/kmila_plantillas_proyecto_escritorio.png)
 
 1. **Elige una plantilla** según lo que vayas a hacer:
 
@@ -43,7 +45,8 @@ ejemplo; **siempre puedes cambiar todo después**.
    | **Máquina de estados Moore** | Practicar una FSM con el patrón IDLE / WORK / DONE. |
    | **Contador genérico** | Un contador configurable con *reset*, *enable* y acarreo. |
 
-2. **Escribe el nombre** del proyecto (es obligatorio, lo marca el asterisco `*`).
+2. **Escribe el nombre** del proyecto (es obligatorio, lo marca el asterisco
+   `*`). Debajo verás el nombre de la carpeta que tendrá.
 3. **Pulsa «Crear un proyecto»**. Kmila lo crea y te lleva directo al editor.
 
 > ✅ **Consejo** — ¿No sabes cuál elegir? Usa **Esqueleto vacío** para
@@ -51,11 +54,12 @@ ejemplo; **siempre puedes cambiar todo después**.
 
 ---
 
-## Abrir, duplicar o borrar un proyecto
+## Abrir, renombrar o borrar un proyecto
 
-- **Abrir**: haz clic en su tarjeta (o en el botón de abrir que aparece al pasar
-  el cursor).
-- **Eliminar**: usa el ícono de papelera de la tarjeta.
+- **Abrir**: toca su fila (o **⋯ › Abrir proyecto**).
+- **Renombrar o cambiar la descripción**: **⋯ › Detalles del proyecto** (también
+  desde el menú **⋯** del editor). Renombrar no mueve sus archivos.
+- **Eliminar**: **⋯ › Eliminar proyecto**; Kmila te pide confirmarlo.
 
 > ⚠️ **Atención** — Borrar un proyecto quita su contenido de tu equipo. Si te
 > interesa conservarlo, **expórtalo primero** (ver «Exportar e importar» más
@@ -65,10 +69,10 @@ ejemplo; **siempre puedes cambiar todo después**.
 
 ## Los archivos de un proyecto
 
-Dentro del editor, la pestaña **Archivos** (en el panel inferior) lista todos los
-archivos del proyecto:
+Dentro del editor, el **árbol** de la izquierda lista todos los archivos del
+proyecto (en el teléfono, ábrelo con el botón de la barra del editor):
 
-![Pestaña de archivos del proyecto](img/kmila_archivos_proyecto_escritorio.png)
+![Archivos del proyecto en el árbol del editor](img/kmila_archivos_proyecto_escritorio.png)
 
 Reconocerás estos tipos:
 
@@ -78,33 +82,37 @@ Reconocerás estos tipos:
 - **`.bvhdl`** — el diseño guardado como **bloques** (ver [Cap. 5](05-editor-bloques.md)).
 - **`.kviz`** — la configuración del **tablero visual** (ver [Cap. 11](11-runtime-visual.md)).
 
-Para **añadir un archivo** usa el botón **Nuevo archivo** de la barra de
-ejecución; para abrir uno, haz clic en su nombre.
+Para **añadir un archivo** usa el botón del árbol de archivos o **⋯ › Nuevo
+archivo** en la barra del editor; para abrir uno, haz clic en su nombre. El menú
+de cada archivo te deja renombrarlo, borrarlo o marcarlo como **punto de
+entrada** (el archivo que se simula).
 
 ---
 
-## Guardar tu trabajo y crear versiones
+## Guardar tu trabajo
 
-Kmila marca el proyecto como **MODIFICADO** en cuanto detecta cambios sin
-guardar. Desde el selector de proyecto (arriba, junto a las migas de pan) puedes:
+En cuanto hay cambios sin guardar, la barra del editor lo dice junto al nombre
+del proyecto; ese aviso es también el botón para **guardar**. Cuando todo está
+guardado verás **Guardado**.
 
-- **Guardar cambios** — actualiza la versión actual.
-- **Guardar como…** — crea una **nueva versión guardada**, conservando la
-  anterior. Útil antes de un cambio grande, para poder volver atrás.
-
-> ✅ **Consejo** — En la app de escritorio funciona el atajo **Ctrl+S** (⌘S en
-> macOS) para guardar rápido.
+> ✅ **Consejo** — El atajo **Ctrl+S** (⌘S en macOS) guarda rápido. Para llevar
+> un historial de versiones de tu proyecto, usa el **control de versiones**
+> ([Cap. 13](13-control-de-versiones.md)).
 
 ---
 
 ## Exportar e importar (llevar un proyecto a otra parte)
 
-En **Configuración ▸ Paquete de proyecto** puedes:
+Un proyecto viaja como un **paquete** `.kmila` (un solo archivo). Puedes:
 
-- **Exportar** un proyecto a un archivo (un «paquete») para respaldarlo o
-  compartirlo con un compañero o tu profesor.
-- **Importar** un paquete que te hayan pasado, para seguir trabajándolo en tu
-  Kmila.
+- **Exportar** un proyecto para respaldarlo o compartirlo con un compañero o tu
+  profesor: **⋯ › Exportar proyecto** en su fila de Proyectos o en el editor, o
+  **Ajustes › Paquetes de proyecto**.
+- **Importar** un paquete que te hayan pasado: **Importar** en Proyectos,
+  **⋯ › Importar proyecto…** en el editor o **Ajustes › Paquetes de proyecto**.
+  Kmila te pregunta si lo quieres como **proyecto** o guardarlo como **ejemplo**
+  tuyo (aparece en «Abrir un ejemplo»). Si el archivo no es un paquete válido,
+  te dice por qué y en qué parte se rompe.
 
 > 💡 **¿Sabías que…?** El paquete incluye los archivos del proyecto y su
 > configuración, así que al importarlo la otra persona ve exactamente lo mismo

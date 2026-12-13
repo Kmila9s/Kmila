@@ -14,21 +14,19 @@
 <div class="sc-panel">
     @if (!(_demo?.AllowGitHubLogin ?? true))
     {
-        <div class="kmila-dock__empty">
-            <div class="kmila-dock__empty-icon"><Icon Name="IconName.Git" /></div>
+        <KEmptyState Icon="IconName.Git">
             <p>@Traductor.T("VC_UNAVAILABLE_DEMO")</p>
-        </div>
+        </KEmptyState>
     }
     else if (!GitHubAuth.IsLoggedIn)
     {
-        <div class="kmila-dock__empty">
-            <div class="kmila-dock__empty-icon"><Icon Name="IconName.Github" /></div>
+        <KEmptyState Icon="IconName.Github">
             <p>@Traductor.T("VC_SIGN_IN_PROMPT")</p>
             <a href="/settings" class="kmila-btn kmila-btn--accent kmila-btn--sm">
                 <Icon Name="IconName.GearFill" />
                 <span>@Traductor.T("VC_GO_SETTINGS")</span>
             </a>
-        </div>
+        </KEmptyState>
     }
     else if (_link == null)
     {
@@ -89,8 +87,7 @@
         }
         else
         {
-            <div class="kmila-dock__empty">
-                <div class="kmila-dock__empty-icon"><Icon Name="IconName.Git" /></div>
+            <KEmptyState Icon="IconName.Git">
                 <h4>@Traductor.T("VC_NOT_LINKED_TITLE")</h4>
                 <p>@Traductor.T("VC_NOT_LINKED_BODY")</p>
                 <div class="sc-form__actions">
@@ -101,7 +98,7 @@
                         <Icon Name="IconName.PlusLg" /> <span>@Traductor.T("VC_CREATE_NEW")</span>
                     </button>
                 </div>
-            </div>
+            </KEmptyState>
         }
     }
     else

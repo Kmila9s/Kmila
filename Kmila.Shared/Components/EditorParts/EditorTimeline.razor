@@ -1,0 +1,250 @@
+@*
+    EditorTimeline (UI1; replaces the bottom dock's Waveforms, Runs and Output tabs, the RunBar's
+    progress line and the Replay view's transport): the band under the canvas. Its header says
+    what is happening: an idle line, the run's progress with pause and resume, or the
+    step-by-step transport of the last run; in Advanced also the saved-runs picker and the
+    Waves, Problems and Output tabs; in Simple a chip with the problems of the last check.
+    It folds to its header (remembered on this device). The waves are the editor page's
+    fragment, kept mounted while folded or on another tab, so ⋯ › Export still reaches them.
+*@
+@implements IDisposable
+@inject EditorUiState UiState
+@inject UiModeState Mode
+@inject SimulationControl SimControl
+@inject SimulationParameters Sim
+@inject ProblemsList Problems
+@inject ReplayState Replay
+
+<section class="ed-tl @(UiState.Folded ? "is-folded" : "")" aria-label="@Traductor.T("ED_TIMELINE")" data-testid="timeline">
+    <header class="ed-tl__head">
+        <h2 class="ed-panel-title ed-tl__title">@Traductor.T("ED_TIMELINE")</h2>
+
+        @if (Running)
+        {
+            <div class="ed-tl__running" data-testid="timeline-progress">
+                <span class="ed-tl__bar" role="progressbar" aria-label="@Traductor.T("ED_SIMULATION")"
+                      aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Pct">
+                    <span style="--p:@((SimControl.Progress / 100).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))"></span>
+                </span>
+                <span class="k-mono">@Pct %</span>
+                <span class="ed-tl__eta k-muted">@Eta</span>
+            </div>
+            <button type="button" class="ed-icon-btn" data-testid="timeline-pause"
+                    @onclick="TogglePause"
+                    aria-label="@Traductor.T(SimControl.IsPaused ? "SIM_RESUME" : "SIM_PAUSE")" title="@Traductor.T(SimControl.IsPaused ? "SIM_RESUME" : "SIM_PAUSE")">
+                <Icon Name="@(SimControl.IsPaused ? IconName.PlayFill : IconName.PauseFill)" />
+            </button>
+            @if (Replay.IsLiveActive && Replay.IsLivePaused)
+            {
+                <button type="button" class="ed-icon-btn" @onclick="Replay.LiveStep"
+                        aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")">
+                    <Icon Name="IconName.SkipEnd" />
+                </button>
+            }
+        }
+        else if (Replay.Current is { Steps.Count: > 0 })
+        {
+            <ReplayTransport />
+        }
+        else if (!HasWaves)
+        {
+            <p class="ed-tl__idle">@Traductor.T("ED_TIMELINE_IDLE")</p>
+        }
+
+        @if (Mode.IsAdvanced && ProjectId > 0)
+        {
+            <KPopover @ref="_runsPop" Placement="top-start" Class="ed-runs" Label="@Traductor.T("EDITOR_TAB_RUNS")" Sheet="true">
+                <Trigger Context="pop">
+                    <button type="button" class="ed-pick" @onclick="pop.Toggle" aria-haspopup="dialog"
+                            aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id" data-testid="timeline-runs"
+                            aria-label="@Traductor.T("EDITOR_TAB_RUNS")" title="@Traductor.T("EDITOR_TAB_RUNS")">
+                        <Icon Name="IconName.ClockHistory" />
+                        <span>@Traductor.T("EDITOR_TAB_RUNS")</span>
+                        <Icon Name="IconName.ChevronDown" Class="ed-pick__caret" />
+                    </button>
+                </Trigger>
+                <ChildContent>
+                    <RunsPanel ProjectId="@ProjectId"
+                               OnLoadSnapshot="LoadSnapshotAsync"
+                               OnCompareSnapshots="CompareAsync" />
+                </ChildContent>
+            </KPopover>
+        }
+
+        <span class="ed-tl__fill"></span>
+
+        @if (!Mode.IsAdvanced && Problems.Items.Count > 0)
+        {
+            var first = Problems.Items[0];
+            <button type="button" class="ed-tl__warn @(Problems.Errors > 0 ? "is-error" : "")" data-testid="timeline-problems-chip"
+                    @onclick="() => OnProblemPicked.InvokeAsync(first)">
+                <Icon Name="@(Problems.Errors > 0 ? IconName.XOctagon : IconName.ExclamationTriangle)" />
+                <span>@CountLabel</span>
+                <span class="k-mono ed-tl__warn-where">@first.Where</span>
+            </button>
+        }
+
+        @if (Mode.IsAdvanced)
+        {
+            <KSegmented TValue="TimelineTab" Variant="KSegVariant.Underline" Class="ed-tl__tabs"
+                        Label="@Traductor.T("ED_TIMELINE")" Options="TabOptions"
+                        Value="UiState.Tab" ValueChanged="UiState.ShowTab" TestId="timeline-tabs">
+                <Badge Context="tab">
+                    @if (tab == TimelineTab.Problems && Problems.Items.Count > 0)
+                    {
+                        <span class="k-badge @(Problems.Errors > 0 ? "is-err" : "is-warn")">@Problems.Items.Count</span>
+                    }
+                </Badge>
+            </KSegmented>
+        }
+
+        <button type="button" class="ed-icon-btn ed-tl__fold" @onclick="ToggleFoldAsync" data-testid="timeline-fold"
+                aria-expanded="@(UiState.Folded ? "false" : "true")" aria-controls="ed-tl-body"
+                aria-label="@Traductor.T(UiState.Folded ? "ED_TL_UNFOLD" : "ED_TL_FOLD")" title="@Traductor.T(UiState.Folded ? "ED_TL_UNFOLD" : "ED_TL_FOLD")">
+            <Icon Name="IconName.ChevronDown" />
+        </button>
+    </header>
+
+    <div class="ed-tl__body" id="ed-tl-body" hidden="@UiState.Folded">
+        <div class="ed-tl__panel" hidden="@(Shown != TimelineTab.Waves)" data-panel="waves">
+            @if (HasWaves) { @Waves }
+            else
+            {
+                <KEmptyState Icon="IconName.Activity" Title="@Traductor.T("ED_NO_WAVES_TITLE")">
+                    <p>@Traductor.T("ED_TIMELINE_IDLE")</p>
+                </KEmptyState>
+            }
+        </div>
+        @if (Mode.IsAdvanced)
+        {
+            <div class="ed-tl__panel" hidden="@(Shown != TimelineTab.Problems)" data-panel="problems">
+                @if (Problems.Items.Count == 0)
+                {
+                    <KEmptyState Icon="IconName.CheckCircle">
+                        <p>@Traductor.T(Sim.State == SimState.Idle ? "ED_NO_BUILD_YET" : "ED_NO_PROBLEMS")</p>
+                    </KEmptyState>
+                }
+                else
+                {
+                    <ul class="ed-problems" data-testid="problems-list">
+                        @foreach (var p in Problems.Items)
+                        {
+                            var problem = p;
+                            <li>
+                                <button type="button" class="ed-problems__item @(problem.IsError ? "is-error" : "")"
+                                        @onclick="() => OnProblemPicked.InvokeAsync(problem)">
+                                    <Icon Name="@(problem.IsError ? IconName.XOctagon : IconName.ExclamationTriangle)" />
+                                    <span class="ed-problems__msg">@problem.Diagnostic.Message</span>
+                                    <span class="ed-problems__where k-mono">@problem.Where</span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+            <div class="ed-tl__panel" hidden="@(Shown != TimelineTab.Output)" data-panel="output">
+                <OutputPanel />
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>The waveform view (with its saved-run banner); the editor page owns it.</summary>
+    [Parameter] public RenderFragment? Waves { get; set; }
+
+    /// <summary>There is a waveform to show (live, last run, a saved run or a comparison).</summary>
+    [Parameter] public bool HasWaves { get; set; }
+
+    /// <summary>The open project (its saved runs).</summary>
+    [Parameter] public int ProjectId { get; set; }
+
+    /// <summary>A saved run was opened from the picker.</summary>
+    [Parameter] public EventCallback<SimulationSnapshot> OnLoadSnapshot { get; set; }
+
+    /// <summary>Two or more saved runs were chosen to compare.</summary>
+    [Parameter] public EventCallback<List<SimulationSnapshot>> OnCompare { get; set; }
+
+    /// <summary>A problem was chosen (the chip or the Problems list).</summary>
+    [Parameter] public EventCallback<Problem> OnProblemPicked { get; set; }
+
+    /// <summary>A signal run of this project is running or paused.</summary>
+    private bool Running => SimControl.IsActive && !SimControl.IsVisualRun && SimControl.RunningProjectId == ProjectId;
+
+    /// <summary>The panel on show: Simple has only the waves.</summary>
+    private TimelineTab Shown => Mode.IsAdvanced ? UiState.Tab : TimelineTab.Waves;
+
+    private string Pct => SimControl.Progress.ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
+
+    private string Eta => SimControl.IsPaused ? Traductor.T("RUNBAR_ETA_PAUSED")
+        : Sim.RemainingSeconds is { } rem ? $"{FormatDuration(rem)} {Traductor.T("RUNBAR_ETA_REMAINING")}"
+        : Traductor.T("RUNBAR_ETA_CALCULATING");
+
+    private string CountLabel => Problems.Errors > 0
+        ? (Problems.Errors == 1 ? Traductor.T("ED_ERR_ONE") : Traductor.T("ED_ERR_MANY_FMT", Problems.Errors))
+        : (Problems.Warnings == 1 ? Traductor.T("ED_WARN_ONE") : Traductor.T("ED_WARN_MANY_FMT", Problems.Warnings));
+
+    private IReadOnlyList<KOption<TimelineTab>> TabOptions =>
+    [
+        new(TimelineTab.Waves, Traductor.T("ED_WAVES"), null, "timeline-tab-waves"),
+        new(TimelineTab.Problems, Traductor.T("ED_PROBLEMS"), null, "timeline-tab-problems"),
+        new(TimelineTab.Output, Traductor.T("EDITOR_TAB_OUTPUT"), null, "timeline-tab-output"),
+    ];
+
+    protected override void OnInitialized()
+    {
+        UiState.Changed += OnStateChanged;
+        Mode.Changed += OnStateChanged;
+        Sim.OnChange += OnStateChanged;
+        Problems.Changed += OnStateChanged;
+        Replay.OnChange += OnStateChanged;
+        Replay.OnLiveChanged += OnStateChanged;
+        Traductor.StaticOnLangChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void TogglePause()
+    {
+        if (SimControl.IsPaused) SimControl.Resume();
+        else SimControl.Pause();
+    }
+
+    private KPopover? _runsPop;
+
+    // The picker closes once a run is opened or a comparison starts: the waves show it.
+    private async Task LoadSnapshotAsync(SimulationSnapshot s)
+    {
+        if (_runsPop is not null) await _runsPop.Close();
+        await OnLoadSnapshot.InvokeAsync(s);
+    }
+
+    private async Task CompareAsync(List<SimulationSnapshot> runs)
+    {
+        if (_runsPop is not null) await _runsPop.Close();
+        await OnCompare.InvokeAsync(runs);
+    }
+
+    private Task ToggleFoldAsync() => UiState.SetFoldedAsync(!UiState.Folded);
+
+    /// <summary>A short human duration for the run's time left: "&lt;1s", "5s", "1m 20s", "1h 3m".</summary>
+    private static string FormatDuration(double seconds)
+    {
+        if (seconds < 1) return "<1s";
+        var ts = TimeSpan.FromSeconds(Math.Round(seconds));
+        if (ts.TotalHours >= 1) return $"{(int)ts.TotalHours}h {ts.Minutes}m";
+        if (ts.TotalMinutes >= 1) return $"{ts.Minutes}m {ts.Seconds}s";
+        return $"{ts.Seconds}s";
+    }
+
+    public void Dispose()
+    {
+        UiState.Changed -= OnStateChanged;
+        Mode.Changed -= OnStateChanged;
+        Sim.OnChange -= OnStateChanged;
+        Problems.Changed -= OnStateChanged;
+        Replay.OnChange -= OnStateChanged;
+        Replay.OnLiveChanged -= OnStateChanged;
+        Traductor.StaticOnLangChanged -= OnStateChanged;
+    }
+}

@@ -1,10 +1,10 @@
 @*
-    PortsPanel — content for the Ports dock tab.
+    PortsPanel — the stimuli of the design's input ports, in the inspector's Stimuli section (Advanced).
 
     Renders one PortMomentInput per IN port across all parsed entities. The
     time / scale / running flag come from <see cref="SimulationParameters"/>,
     and port moment edits are pushed back into the same service — no local
-    copies, no manual sync with the Run bar.
+    copies, no manual sync with the simulation settings.
 
     Empty states:
       • no entities           → "Build your design first" with inline Build button
@@ -17,7 +17,7 @@
 @inject SimulationParameters Sim
 
 @{
-    IEnumerable<Entity> entities = Builder?.Design?.Entities ?? Enumerable.Empty<Entity>();
+    IEnumerable<Entity> entities = Design?.Entities ?? Enumerable.Empty<Entity>();
     var hasEntities = entities.Any();
     var hasInputs = entities.SelectMany(e => e.Ports).Any(p => p.PortType is PortType.IN or PortType.INOUT);
     var running = Sim.State == SimState.Running || Sim.State == SimState.Paused;
@@ -25,15 +25,14 @@
 
 @if (!hasEntities)
 {
-    <div class="kmila-dock__empty">
-        <div class="kmila-dock__empty-icon"><Icon Name="IconName.Diagram3" /></div>
+    <KEmptyState Icon="IconName.Diagram3">
         <p>@Traductor.T("EDITOR_EMPTY_PORTS_NO_BUILD")</p>
         <button type="button" class="kmila-btn kmila-btn--accent kmila-btn--sm"
                 @onclick="() => OnBuildRequested.InvokeAsync()">
             <Icon Name="IconName.Tools" />
             <span>@Traductor.T("SIM_BUILD")</span>
         </button>
-    </div>
+    </KEmptyState>
 }
 else
 {
@@ -67,10 +66,9 @@ else
             <section class="ports-panel__testbench">
                 @if (tbFiles.Count == 0)
                 {
-                    <div class="kmila-dock__empty">
-                        <div class="kmila-dock__empty-icon"><Icon Name="IconName.FileEarmarkCode" /></div>
+                    <KEmptyState Icon="IconName.FileEarmarkCode">
                         <p>@Traductor.T("WORKBENCH_NO_TB_FILES")</p>
-                    </div>
+                    </KEmptyState>
                 }
                 else
                 {
@@ -95,10 +93,9 @@ else
         }
         else if (!hasInputs)
         {
-            <div class="kmila-dock__empty">
-                <div class="kmila-dock__empty-icon"><Icon Name="IconName.Plugin" /></div>
+            <KEmptyState Icon="IconName.Plugin">
                 <p>@Traductor.T("EDITOR_EMPTY_PORTS_NO_IN")</p>
-            </div>
+            </KEmptyState>
         }
         else
         {
@@ -128,6 +125,12 @@ else
 }
 
 @code {
+    /// <summary>
+    /// The open project's built design (null before its first build); its IN ports get stimuli.
+    /// Never the shared ProgramBuilder's own, which can belong to the last project built (UI1-D3).
+    /// </summary>
+    [Parameter] public Kmila.Frontend.DesignResult? Design { get; set; }
+
     /// <summary>Per-field inputs of record ports, built once per port object.</summary>
     private readonly Dictionary<Variable, IReadOnlyList<Variable>> _fieldInputs = new(ReferenceEqualityComparer.Instance);
 

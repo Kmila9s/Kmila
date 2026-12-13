@@ -1,10 +1,10 @@
 @*
-    RunsPanel — content for the Runs dock tab.
+    RunsPanel — the saved runs of the project, in the timeline's runs picker (Advanced).
 
     Lists every captured snapshot for the current project, newest first.
-    Clicking a card replays that run into the Waveforms tab. Checkboxes
+    Clicking a card replays that run into the timeline's waves. Checkboxes
     select multiple runs for compare mode — when two or more are selected,
-    a banner appears with a "Compare in Waveforms" CTA that hands the
+    a banner appears with a "Compare" action that hands the
     selection off to the parent Editor.
 
     Per-row actions (reachable via hover): rename, pin (exempt from LRU
@@ -34,17 +34,16 @@
 
 @if (_snapshots == null)
 {
-    <div class="kmila-dock__empty">
+    <KEmptyState>
         <Spinner Type="SpinnerType.Border" Color="SpinnerColor.Primary" />
-    </div>
+    </KEmptyState>
 }
 else if (_snapshots.Count == 0)
 {
-    <div class="kmila-dock__empty">
-        <div class="kmila-dock__empty-icon"><Icon Name="IconName.ClockHistory" /></div>
+    <KEmptyState Icon="IconName.ClockHistory">
         <p>@Traductor.T("RUNS_EMPTY")</p>
         <small class="text-muted">@Traductor.T("RUNS_EMPTY_HINT")</small>
-    </div>
+    </KEmptyState>
 }
 else
 {
@@ -336,16 +335,7 @@ else
         var safe = SanitizeFile(full.Label);
         var fileName = $"kmila-run-{full.Id}-{safe}.json";
         var result = await Export.SaveTextAsync(ExportCategory.Runs, fileName, "application/json", payload);
-        if (result.Saved)
-        {
-            var msg = result.Path != null ? Traductor.T("COMMON_SAVED_TO_FMT", result.Path) : Traductor.T("RUNS_EXPORT_OK");
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Success));
-        }
-        else
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
-                result.Error ?? Traductor.T("RUNS_EXPORT_FAILED"), ToastType.Danger));
-        }
+        ToastService.Exported(Traductor, result, Traductor.T("RUNS_EXPORT_OK"), Traductor.T("RUNS_EXPORT_FAILED"));
     }
 
     /// <summary>

@@ -145,7 +145,25 @@ public sealed class VisualRunCoordinator : IDisposable
     /// <param name="portName">Name of the port to read.</param>
     /// <returns>The port's current value as a string, or empty if unknown.</returns>
     public string LatestPortValue(string portName) =>
-        _latestPorts is { } latest && latest.TryGetValue(portName, out var value) ? value : "";
+        (_shownPorts ?? _latestPorts) is { } latest && latest.TryGetValue(portName, out var value) ? value : "";
+
+    // The frame the user is looking at while paused (the transport steps through Frames): the
+    // widgets read it instead of the live values until Show(null) or Resume.
+    private volatile IReadOnlyDictionary<string, string>? _shownPorts;
+
+    /// <summary>The tick of the frame shown with <see cref="Show"/>, or null while the widgets show the live values.</summary>
+    public ulong? ShownTick { get; private set; }
+
+    /// <summary>
+    /// Makes the widgets read <paramref name="frame"/>'s values (a step back or forward through
+    /// <see cref="Frames"/> while paused); null returns them to the live values, as
+    /// <see cref="Resume"/> does. The run itself does not move.
+    /// </summary>
+    public void Show(VisualFrame? frame)
+    {
+        _shownPorts = frame?.PortValues;
+        ShownTick = frame?.Tick;
+    }
 
     // The ports' values at the start and after each frame: what the UI thread reads, never the engine
     // itself (the engine writes its store on the loop's thread; a whole snapshot is swapped in at once).
@@ -189,7 +207,7 @@ public sealed class VisualRunCoordinator : IDisposable
     /// Write-side fan-in (Ring 5): store a per-slice contribution for a
     /// packed input port. Called via <see cref="WriteInput"/> when a binding
     /// string like "cols_in[0]" is resolved. Contributions are re-composed
-    /// each drain via <see cref="SliceHelper.Compose"/> — disjoint slices
+    /// each drain via <see cref="SliceHelper.Compose(int, IEnumerable{KeyValuePair{BitSlice, string}}, Interpreter.Ir.IrRange?)"/> — disjoint slices
     /// from different widgets pack correctly; undriven bits default to '0'.
     /// </summary>
     public void SetSlicedInput(string binding, string value)
@@ -247,6 +265,7 @@ public sealed class VisualRunCoordinator : IDisposable
         // common path is "Resume past the breakpoint and continue", which
         // needs the next tick to NOT immediately re-break. We keep the
         // marker; only a fresh Run (Start) re-arms it.
+        Show(null);
         IsPaused = false;
     }
 

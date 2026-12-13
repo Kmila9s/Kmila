@@ -8,155 +8,66 @@
 <PageTitle>@(_lessonTitle ?? Traductor.T("CONCEPTS_TITLE"))</PageTitle>
 
 @*
-    ConceptView — one Concepts lesson page.
-
-    Mirrors LessonView.razor's shape (chrome + body + footer) but swaps the
-    sample-VHDL CTA for an optional embedded ExecutionPlayer driven by the
-    lesson's pre-recorded timeline JSON.
+    ConceptView (UI1-G): one lesson of a Concepts track inside LessonFrame: its text, the optional
+    execution player driven by the lesson's recorded timeline, and its quick check (passing it
+    marks the lesson done).
 *@
 
-<section class="lesson-page">
-    <div class="lesson-page__chrome">
-        <div class="lesson-page__crumb-row">
-            <a href="/concepts" class="lesson-crumb">
-                <Icon Name="IconName.ArrowLeft" />
-                <span>@Traductor.T("CONCEPTS_ALL_CONCEPTS")</span>
-            </a>
-            @if (_indexGroups.Count > 0)
-            {
-                <LessonIndex @ref="_index" Groups="_indexGroups" />
-            }
-        </div>
-
-        @if (_module != null && _concept != null)
+<LessonFrame BackHref="/learn#pistas" BackLabel="@Traductor.T("CONCEPTS_ALL_CONCEPTS")"
+             ModuleTitle="@(_module is null ? string.Empty : ConceptCatalog.Localize(_module.Titles, _lang, _module.Id))"
+             IndexGroups="_indexGroups" Loading="_loading" Found="@(_module != null && _concept != null)"
+             NotFoundTitle="@Traductor.T("CONCEPTS_LESSON_NOT_FOUND")" NotFoundBody="@Traductor.T("CONCEPTS_LESSON_NOT_FOUND_BODY")"
+             CatalogLabel="@Traductor.T("CONCEPTS_BACK_CATALOG")"
+             Completed="_completed" OnToggleCompleted="ToggleCompletedAsync"
+             Prev="@Link(_prev)" Next="@Link(_next)">
+    <Chips>
+        @if (_concept != null)
         {
-            <div class="lesson-chip-row">
-                <span class="learn-card__chip learn-card__chip--@LevelClass(_concept.Level)">@LevelLabel(_concept.Level)</span>
-                <span class="lesson-chip lesson-chip--kind">
-                    <Icon Name="@KindIcon(_concept.Kind)" />
-                    @KindLabel(_concept.Kind)
-                </span>
-                <span class="lesson-chip lesson-chip--time">
-                    <Icon Name="IconName.ClockHistory" />
-                    ~@_concept.EstimatedMinutes @Traductor.T("CONCEPTS_MINUTES_SHORT")
-                </span>
-                @if (_completed)
+            <span class="learn-card__tag learn-card__tag--@LevelClass(_concept.Level)">@LevelLabel(_concept.Level)</span>
+            <span class="lesson-chip"><Icon Name="@KindIcon(_concept.Kind)" />@KindLabel(_concept.Kind)</span>
+            <span class="lesson-chip" dir="ltr"><Icon Name="IconName.ClockHistory" />~@_concept.EstimatedMinutes @Traductor.T("CONCEPTS_MINUTES_SHORT")</span>
+        }
+    </Chips>
+    <ChildContent>
+        @if (_concept != null)
+        {
+            <div class="lesson-body" data-testid="lesson-body">
+                @if (_fellBackToEnglish)
                 {
-                    <span class="lesson-chip lesson-chip--done">
-                        <Icon Name="IconName.CheckCircleFill" />
-                        @Traductor.T("CONCEPTS_DONE")
-                    </span>
+                    <div class="lesson-fallback-banner" role="note">
+                        <Icon Name="IconName.Translate" />
+                        <span>@Traductor.T("CONCEPTS_FALLBACK_TO_EN")</span>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(_body))
+                {
+                    <div class="lesson-markdown">
+                        @MarkdownRenderer.Render(_body)
+                    </div>
+                }
+                else
+                {
+                    <div class="lesson-missing" role="alert">
+                        <Icon Name="IconName.ExclamationTriangleFill" />
+                        <span>@Traductor.T("CONCEPTS_LESSON_BODY_MISSING")</span>
+                    </div>
+                }
+
+                @if (_timeline != null && _timeline.Steps.Count > 0)
+                {
+                    <ExecutionPlayer Doc="_timeline" Lang="@_lang" />
+                }
+
+                @if (_concept.Quizlet != null && _concept.Quizlet.Options.Count > 0)
+                {
+                    <QuizletPanel Quizlet="_concept.Quizlet"
+                                  Lang="@_lang"
+                                  OnPassed="OnQuizletPassedAsync" />
                 }
             </div>
         }
-    </div>
-
-    @if (_loading)
-    {
-        <div class="learn-empty">
-            <Spinner Type="SpinnerType.Border" Color="SpinnerColor.Primary" />
-        </div>
-    }
-    else if (_module == null || _concept == null)
-    {
-        <div class="learn-empty">
-            <div class="learn-empty__icon"><Icon Name="IconName.FileEarmarkX" /></div>
-            <h2>@Traductor.T("CONCEPTS_LESSON_NOT_FOUND")</h2>
-            <p>@Traductor.T("CONCEPTS_LESSON_NOT_FOUND_BODY")</p>
-            <a class="kmila-btn kmila-btn--accent" href="/concepts">@Traductor.T("CONCEPTS_BACK_CATALOG")</a>
-        </div>
-    }
-    else
-    {
-        <article class="lesson-body">
-            @if (_fellBackToEnglish)
-            {
-                <div class="lesson-fallback-banner">
-                    <Icon Name="IconName.Translate" />
-                    <span>@Traductor.T("CONCEPTS_FALLBACK_TO_EN")</span>
-                </div>
-            }
-            @if (!string.IsNullOrEmpty(_body))
-            {
-                <div class="lesson-markdown">
-                    @MarkdownRenderer.Render(_body)
-                </div>
-            }
-            else
-            {
-                <div class="lesson-missing">
-                    <Icon Name="IconName.ExclamationTriangleFill" />
-                    <span>@Traductor.T("CONCEPTS_LESSON_BODY_MISSING")</span>
-                </div>
-            }
-
-            @if (_timeline != null && _timeline.Steps.Count > 0)
-            {
-                <ExecutionPlayer Doc="_timeline" Lang="@_lang" />
-            }
-
-            @if (_concept.Quizlet != null && _concept.Quizlet.Options.Count > 0)
-            {
-                <QuizletPanel Quizlet="_concept.Quizlet"
-                              Lang="@_lang"
-                              OnPassed="OnQuizletPassedAsync" />
-            }
-        </article>
-
-        <footer class="lesson-footer">
-            <KmilaTooltip TextKey="@(_completed ? "CONCEPTS_MARK_INCOMPLETE_TIP" : "CONCEPTS_MARK_COMPLETE_TIP")">
-                <button type="button"
-                        data-tour="concept-complete-btn"
-                        class="kmila-btn @(_completed ? "kmila-btn--ghost kmila-btn--primary" : "kmila-btn--success")"
-                        @onclick="ToggleCompletedAsync">
-                    <Icon Name="@(_completed ? IconName.ArrowCounterclockwise : IconName.CheckCircleFill)" />
-                    <span>@Traductor.T(_completed ? "CONCEPTS_MARK_INCOMPLETE" : "CONCEPTS_MARK_COMPLETE")</span>
-                </button>
-            </KmilaTooltip>
-
-            <div class="lesson-footer__nav">
-                @if (_prev != null)
-                {
-                    <a class="lesson-nav-btn lesson-nav-btn--prev" href="@PrevHref()">
-                        <Icon Name="IconName.ArrowLeft" />
-                        <div>
-                            <small>@Traductor.T("CONCEPTS_PREV")</small>
-                            <span>@LocalizedConceptTitle(_prev)</span>
-                        </div>
-                    </a>
-                }
-                else
-                {
-                    <span class="lesson-nav-btn lesson-nav-btn--disabled" aria-hidden="true"></span>
-                }
-
-                @if (_next != null)
-                {
-                    <a class="lesson-nav-btn lesson-nav-btn--next" href="@NextHref()">
-                        <div>
-                            <small>@Traductor.T("CONCEPTS_NEXT")</small>
-                            <span>@LocalizedConceptTitle(_next)</span>
-                        </div>
-                        <Icon Name="IconName.ArrowRight" />
-                    </a>
-                }
-                else
-                {
-                    <span class="lesson-nav-btn lesson-nav-btn--disabled" aria-hidden="true"></span>
-                }
-            </div>
-
-            @if (LessonIndexBuilder.PositionOf(_indexGroups) is { } pos)
-            {
-                <button type="button" class="lesson-footer__index" @onclick="() => _index?.Open()">
-                    <Icon Name="IconName.ListOl" />
-                    <span>@Traductor.T("LESSON_INDEX_JUMP")</span>
-                    <span class="lesson-footer__index-pos" dir="ltr">@pos.Index / @pos.Total</span>
-                </button>
-            }
-        </footer>
-    }
-</section>
+    </ChildContent>
+</LessonFrame>
 
 @code {
     [Parameter] public string ModuleId { get; set; } = string.Empty;
@@ -173,7 +84,6 @@
     private bool _loading = true;
     private string _lang = "en";
     private bool _fellBackToEnglish;
-    private LessonIndex? _index;
     private List<LessonIndexGroup> _indexGroups = new();
 
     protected override void OnInitialized()
@@ -285,10 +195,8 @@
         });
     }
 
-    private string LocalizedConceptTitle(Concept l) => ConceptCatalog.Localize(l.Titles, _lang, l.Id);
-
-    private string PrevHref() => _prev == null || _module == null ? "/concepts" : $"/concepts/{_module.Id}/{_prev.Id}";
-    private string NextHref() => _next == null || _module == null ? "/concepts" : $"/concepts/{_module.Id}/{_next.Id}";
+    private LessonLink? Link(Concept? l) =>
+        l is null || _module is null ? null : new($"/concepts/{_module.Id}/{l.Id}", ConceptCatalog.Localize(l.Titles, _lang, l.Id));
 
     private string LevelLabel(ConceptLevel l) => l switch
     {

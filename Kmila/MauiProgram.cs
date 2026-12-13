@@ -103,12 +103,6 @@ public static class MauiProgram
         // Configuration service for saving/loading simulation configurations
         builder.Services.AddSingleton<ConfigurationService>();
 
-        // Shared UI state for the custom sidebar (collapse / mobile drawer)
-        builder.Services.AddSingleton<SidebarState>();
-
-        // Shared state for the Editor bottom dock (active tab + collapse)
-        builder.Services.AddSingleton<EditorDockState>();
-
         // Cross-component cursor bus tying the schematic's Debug mode to
         // the waveform viewer (cursor tick + selected net).
         builder.Services.AddSingleton<SignalCursorBus>();
@@ -251,7 +245,8 @@ public static class MauiProgram
                 provider.GetRequiredService<SelectedFPGA>(),
                 provider.GetRequiredService<SimulationParameters>(),
                 provider.GetRequiredService<UserAssetStore>(),
-                provider.GetRequiredService<ILoggerFactory>().CreateLogger<ProjectTemplateService>()));
+                provider.GetRequiredService<ILoggerFactory>().CreateLogger<ProjectTemplateService>(),
+                provider.GetRequiredService<Traductor>()));
 
         // Practice persistence — scoped so it shares the circuit's DbContext.
         // Stores every Submit click + the aggregate progress row.
@@ -271,6 +266,8 @@ public static class MauiProgram
         builder.Services.AddScoped<ProjectBundleService>();
         // User-authored samples (import-as-sample gallery entries).
         builder.Services.AddScoped<UserSampleService>();
+        // Opens a built-in example as a new project (Inicio and Proyectos).
+        builder.Services.AddScoped<Kmila.Shared.Services.Examples.ExampleProjectFactory>();
 
         // Cross-platform file export — MAUI heads write to
         // ~/Documents/Kmila/<Category>/ on macOS, iOS, and Android (via
@@ -282,6 +279,8 @@ public static class MauiProgram
         // Stored in localStorage (browser/WebView) keyed by project id.
         builder.Services.AddScoped<EditorSessionStore>();
         builder.Services.AddScoped<SafeJs>();
+        // UI1: preferences, theme and Simple/Advanced mode, the same in the three hosts.
+        Kmila.Shared.Services.Ui.UiServiceCollectionExtensions.AddKmilaUi(builder.Services);
 
         // GitHub Device-Flow OAuth + issue submission. Login is optional;
         // the auth state propagates via the service's OnChange event so

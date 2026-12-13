@@ -1,25 +1,21 @@
 @*
     Privacy page — single source of truth for what Kmila stores, where, and
-    what (if anything) leaves the device. Linked from Settings and from the
-    layout footer; structured as four settings-card sections so the visual
-    language matches the rest of the app.
+    what (if anything) leaves the device. Linked from Ajustes › Acerca de (its bar leads back
+    there); four settings-card sections, so it reads like Ajustes.
 *@
 @page "/privacy"
 @implements IDisposable
 
 <PageTitle>@Traductor.T("PRIVACY_TITLE")</PageTitle>
 
-<section class="settings-page">
-    <header class="settings-page__header">
-        <span class="home-section__eyebrow">@Traductor.T("PRIVACY_EYEBROW")</span>
-        <h1>@Traductor.T("PRIVACY_TITLE")</h1>
-        <p class="settings-page__intro">@Traductor.T("PRIVACY_INTRO")</p>
-    </header>
+<section class="settings-page" data-testid="privacy-page">
+    <KPageBar Title="@Traductor.T("PRIVACY_TITLE")" BackHref="/settings" BackLabel="@Traductor.T("NAV_SETTINGS")" TestId="privacy-bar" />
+    <p class="settings-page__intro">@Traductor.T("PRIVACY_INTRO")</p>
 
     <div class="settings-page__grid">
 
         @* --- Local storage inventory --- *@
-        <article class="settings-card" data-tour="privacy-local">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--accent">
                     <Icon Name="IconName.HddFill" />
@@ -62,10 +58,10 @@
                     <span>@Traductor.T("PRIVACY_LOCAL_NOTE")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- GitHub feedback round-trip --- *@
-        <article class="settings-card" data-tour="privacy-feedback">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--info">
                     <Icon Name="IconName.Github" />
@@ -106,10 +102,10 @@
                     <span>@Traductor.T("PRIVACY_VC_NOTE")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- Kmila website links (bug report + survey) --- *@
-        <article class="settings-card">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--info">
                     <Icon Name="IconName.Globe" />
@@ -140,10 +136,10 @@
                     <span>@Traductor.T("PRIVACY_KMILA_NOTE")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- Third-party fonts / CDNs --- *@
-        <article class="settings-card" data-tour="privacy-cdn">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--warning">
                     <Icon Name="IconName.Cloud" />
@@ -160,10 +156,10 @@
                     <span>@Traductor.T("PRIVACY_CDN_NOTE")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
         @* --- Data deletion / export rights --- *@
-        <article class="settings-card" data-tour="privacy-rights">
+        <section class="settings-card">
             <header class="settings-card__head">
                 <span class="settings-card__icon settings-card__icon--success">
                     <Icon Name="IconName.ShieldLock" />
@@ -187,7 +183,7 @@
                     <span>@Traductor.T("PRIVACY_RIGHTS_NOTE")</span>
                 </p>
             </div>
-        </article>
+        </section>
 
     </div>
 </section>

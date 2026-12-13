@@ -1,780 +1,336 @@
 @namespace Kmila.Shared.Components.VisualRun
-@implements IDisposable
+@implements IAsyncDisposable
 @using Kmila.Shared.Models
 @using Kmila.Shared.Repositories
 @using Kmila.Shared.Services.VisualRun
-@using Kmila.Shared.Modals
 @using Parser.Models
 @using Interpreter.Services
 @inject Projects ProjectsRepo
 @inject ProjectFiles ProjectFilesRepo
-@inject Microsoft.AspNetCore.Components.NavigationManager Nav
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject Kmila.Shared.Services.SimulationParameters Sim
 @inject Kmila.Shared.Services.VisualRun.VisualRunRegistry Registry
+@inject UiModeState Mode
 
 @*
-    VisualPanel — the reusable canvas surface. Used in two places:
-      • `Pages/Visual.razor` route `/visual/{ProjectId}` (EmbeddedMode=false)
-      • Editor.razor's view-tabs strip (Code · Blocks · Replay · Visual) where
-        it lives inline as the 4th view (EmbeddedMode=true). The Editor
-        surrounds it with its own breadcrumb + tab strip, so the panel's
-        own header is hidden to avoid the title bar duplication.
+    VisualPanel (UI1-E): the Visual editor, a canvas of widgets (buttons, LEDs, displays…) wired
+    to the design's ports. Mounted by the Editor as its Visual view (EmbeddedMode: the editor's
+    top bar runs and stops it) and by /visual/{ProjectId} (its own bar, back link and Run).
 
-    State is fully self-contained: the panel parses the project's entity on
-    OnParametersSetAsync and owns its own VisualRunCoordinator. When the
-    Editor mounts a VisualPanel inline, the panel re-parses (cheap), which
-    means the Visual surface is always coherent with the on-disk project,
-    even after a Code-tab Build that touched the VHDL.
+    One row of tools over three areas: the widget palette (a column from 48em, a drawer below),
+    the canvas, and the inspector of the selected widget, with its connections and settings (a
+    column from 64em, a bottom sheet below). Every change is saved on its own a moment later;
+    there is no Save button. While the design runs, the transport pauses it and steps through
+    the frames it kept.
+
+    State is self-contained: the panel parses the project's top entity and owns its
+    VisualRunCoordinator. The Editor keeps it mounted while another view shows (IsActiveTab),
+    so the canvas survives view switches and the run pauses while hidden.
 *@
 
-<section class="visual-page @(EmbeddedMode ? "visual-page--embedded" : "") @(_isFullscreen ? "is-fullscreen" : "")">
+<section class="vis @(EmbeddedMode ? "vis--embedded" : "") @(_isFullscreen ? "is-fullscreen" : "")"
+         data-testid="visual-panel" data-tick="@ShownTick" data-speed="@SpeedLabel"
+         data-bps="@string.Join(",", _breakpoints)" data-scrub-pct="@ScrubPercent">
     @if (!EmbeddedMode)
     {
-        <header class="visual-page__header">
-            <KmilaTooltip TextKey="VISUAL_BACK">
-                <button class="kmila-btn-icon" @onclick="GoBack"
-                        aria-label="@Traductor.T("VISUAL_BACK")">←</button>
-            </KmilaTooltip>
-            <div class="visual-page__title">
-                <span class="visual-page__project">@(_project?.Name ?? "")</span>
-                <span class="visual-page__entity">@(_entity?.Name ?? Traductor.T("VISUAL_NO_ENTITY"))</span>
-            </div>
-            <div class="visual-page__toolbar">
-                @RenderToolbar()
-            </div>
-        </header>
-    }
-    else
-    {
-        <div class="visual-page__toolbar visual-page__toolbar--embedded">
-            @RenderToolbar()
-        </div>
+        <KPageBar Title="@(_project?.Name ?? Traductor.T("PAGE_TITLE_VISUAL"))" BackHref="@($"/editor/{_projectId}")"
+                  BackLabel="@Traductor.T("VISUAL_BACK")" TestId="visual-pagebar">
+            @* Inside @if, Razor reads <Meta> as the HTML void element: the design's entity goes in the actions slot. *@
+            <span class="vis-entity k-mono" title="@Traductor.T("VISUAL_ENTITY_TIP")">@(_entity?.Name ?? Traductor.T("VISUAL_NO_ENTITY"))</span>
+        </KPageBar>
     }
 
-    @* Phase 2 run controls — speed slider + custom delay + Pause/Continue +
-       scrub slider + tick breakpoints. Visible only while running or paused. *@
-    @if (_coord != null && (_coord.IsRunning || _coord.IsPaused))
-    {
-        <div class="visual-page__runbar">
-            <div class="visual-page__runbar-row">
-                <label class="visual-page__runbar-cell">
-                    <small>@Traductor.T("VISUAL_SPEED")</small>
-                    <input type="range" min="0" max="@VisualSpeedScale.SliderMax" step="1"
-                           class="visual-page__speed-slider"
-                           value="@_speedPos"
-                           @oninput="OnSpeedSliderInput" />
-                    <span class="visual-page__speed-label">@SpeedLabel</span>
-                </label>
-                <label class="visual-page__runbar-cell">
-                    <small>@Traductor.T("VISUAL_MS_PER_TICK")</small>
-                    <input type="number" min="0" max="@VisualSpeedScale.SlowestMs" step="1"
-                           class="kmila-input visual-page__delay-input"
-                           placeholder="@Traductor.T("VISUAL_DELAY_AUTO")"
-                           value="@(_customDelayMs?.ToString() ?? "")"
-                           @onchange="OnCustomDelayChange" />
-                </label>
-                <KmilaTooltip TextKey="@(_coord.IsPaused ? "VISUAL_CONTINUE_TIP" : "VISUAL_PAUSE_TIP")">
-                    <button class="kmila-btn visual-page__pause-btn"
-                            data-testid="visual-pause-continue"
-                            @onclick="TogglePause">
-                        <Icon Name="@(_coord.IsPaused ? IconName.PlayFill : IconName.PauseFill)" />
-                        <span>@Traductor.T(_coord.IsPaused ? "VISUAL_CONTINUE" : "VISUAL_PAUSE")</span>
-                    </button>
-                </KmilaTooltip>
-                <span class="visual-page__tick-readout">
-                    @Traductor.T("VISUAL_TICK") <code>@_coord.CurrentTick</code>
-                    @if (_lastBreakHitTick is { } hitTick)
-                    {
-                        <span class="visual-page__bp-hit"> · @Traductor.T("VISUAL_BREAKPOINT") @hitTick</span>
-                    }
-                </span>
-            </div>
+    <div class="vis-bar @(Running ? "is-running" : null)" role="toolbar" aria-label="@Traductor.T("VISUAL_TOOLBAR")">
+        @if (!Running)
+        {
+            <button type="button" class="ed-icon-btn vis-bar__pal" @onclick="() => _palOpen = true"
+                    aria-label="@Traductor.T("VISUAL_PALETTE_TITLE")" title="@Traductor.T("VISUAL_PALETTE_TITLE")"
+                    aria-expanded="@(_palOpen ? "true" : "false")" data-testid="visual-palette-toggle">
+                <Icon Name="IconName.PlusSquare" />
+            </button>
+        }
 
-            @{
-                var hasFrames = _coord.Frames.Count > 0;
-                var canScrub = _coord.IsPaused && hasFrames;
+        @if (!EmbeddedMode)
+        {
+            @if (Running)
+            {
+                <button type="button" class="ed-run is-running" @onclick="StopRunAsync" data-testid="visual-stop"
+                        title="@Traductor.T("VISUAL_STOP_TIP")">
+                    <Icon Name="IconName.StopFill" />
+                    <span class="ed-run__label">@Traductor.T("VISUAL_STOP")</span>
+                </button>
             }
-            <div class="visual-page__runbar-row visual-page__runbar-row--scrub @(canScrub ? "" : "visual-page__runbar-row--disabled")">
-                <label class="visual-page__runbar-cell visual-page__runbar-cell--grow">
-                    <small>@Traductor.T("VISUAL_SCRUB")</small>
-                    <input type="range"
-                           min="@_coord.Frames.OldestTick"
-                           max="@_coord.Frames.NewestTick"
-                           step="1"
-                           class="visual-page__scrub-slider"
-                           value="@_scrubTick"
-                           disabled="@(!canScrub)"
-                           @oninput="OnScrubInput" />
-                    <span class="visual-page__scrub-readout">
-                        @if (canScrub) { @($"{Traductor.T("VISUAL_TICK")} {_scrubTick} / [{_coord.Frames.OldestTick}..{_coord.Frames.NewestTick}]") }
-                        else { <em>@Traductor.T("VISUAL_SCRUB_HINT")</em> }
-                    </span>
-                </label>
-            </div>
+            else
+            {
+                <button type="button" class="ed-run" @onclick="StartRunAsync" disabled="@(_entity == null)" data-testid="visual-run"
+                        title="@Traductor.T("VISUAL_RUN_TIP")">
+                    <Icon Name="IconName.PlayFill" />
+                    <span class="ed-run__label">@Traductor.T("VISUAL_RUN")</span>
+                </button>
+            }
+        }
 
-            <div class="visual-page__runbar-row visual-page__runbar-row--bp">
-                <label class="visual-page__runbar-cell">
-                    <small>@Traductor.T("VISUAL_PAUSE_AT_TICK")</small>
-                    <input type="number" min="0" step="1"
-                           class="kmila-input visual-page__bp-input"
-                           value="@_bpInput"
-                           @onchange="OnBpInputChange" />
-                </label>
-                <KmilaTooltip TextKey="VISUAL_BP_ADD_TIP">
-                    <button class="kmila-btn" data-testid="visual-bp-add" @onclick="AddBreakpoint">@Traductor.T("VISUAL_BP_ADD")</button>
-                </KmilaTooltip>
-                @if (_coord.TickBreakpoints.Count > 0)
+        @if (Running)
+        {
+            <TransportBar Class="vis-bar__transport" Label="@Traductor.T("VISUAL_TRANSPORT")" TestId="visual-transport"
+                          Playing="Playing" Position="@($"{Traductor.T("VISUAL_TICK")} {ShownTick}")"
+                          CanBack="CanStepBack" CanForward="CanStepForward"
+                          OnRestart="StepToStart" OnBack="StepBack" OnPlayPause="TogglePause" OnForward="StepForward" />
+            @if (_lastBreakHitTick is { } hit)
+            {
+                <span class="vis-bar__hit" role="status" data-testid="visual-breakpoint-hit">
+                    <Icon Name="IconName.PauseCircle" /> @string.Format(Traductor.T("VISUAL_BREAKPOINT_HIT"), hit)
+                </span>
+            }
+        }
+        else
+        {
+            <button type="button" class="ed-icon-btn" @onclick="UndoOnce" disabled="@(_undo.Count == 0)" data-testid="visual-undo"
+                    aria-label="@Traductor.T("VISUAL_UNDO_TOOLTIP")" title="@Traductor.T("VISUAL_UNDO_TOOLTIP")">
+                <Icon Name="IconName.ArrowCounterclockwise" />
+            </button>
+            <button type="button" class="ed-icon-btn" @onclick="RedoOnce" disabled="@(_redo.Count == 0)" data-testid="visual-redo"
+                    aria-label="@Traductor.T("VISUAL_REDO_TOOLTIP")" title="@Traductor.T("VISUAL_REDO_TOOLTIP")">
+                <Icon Name="IconName.ArrowClockwise" />
+            </button>
+        }
+
+        @if (_save == SaveState.Failed)
+        {
+            <button type="button" class="vis-save is-failed" @onclick="SaveNowAsync" data-testid="visual-save-state"
+                    title="@_saveError">
+                <Icon Name="IconName.ExclamationTriangle" />
+                <span class="vis-save__txt">@Traductor.T("VISUAL_AUTOSAVE_RETRY")</span>
+            </button>
+        }
+        else
+        {
+            <span class="vis-save @(_save == SaveState.Saved ? "" : "is-pending")" role="status" data-testid="visual-save-state"
+                  data-state="@_save.ToString().ToLowerInvariant()" title="@string.Format(Traductor.T("VISUAL_AUTOSAVE_TIP"), KvizFileName)">
+                <Icon Name="@(_save == SaveState.Saved ? IconName.Check2 : IconName.ArrowRepeat)" />
+                <span class="vis-save__txt">@Traductor.T(_save == SaveState.Saved ? "VISUAL_SAVED" : "VISUAL_AUTOSAVE_SAVING")</span>
+            </span>
+        }
+
+        <span class="vis-bar__push" aria-hidden="true"></span>
+
+        @if (_recState != RecState.Idle)
+        {
+            <span class="vis-rec" role="status" data-testid="visual-record-elapsed" title="@Traductor.T("VISUAL_RECORD_ELAPSED")">
+                <Icon Name="IconName.RecordCircleFill" /> <span class="k-mono">@FormatElapsed(_recElapsedMs, _recCapMs)</span>
+            </span>
+            <button type="button" class="ed-icon-btn" @onclick="StopRecording" disabled="@(_recState == RecState.Stopping)"
+                    data-testid="visual-record-stop" aria-label="@Traductor.T("VISUAL_RECORD_STOP")" title="@Traductor.T("VISUAL_RECORD_STOP")">
+                <Icon Name="IconName.StopCircle" />
+            </button>
+        }
+
+        <span class="vis-bar__zoom">
+            <button type="button" class="ed-icon-btn vis-bar__step" @onclick="() => ZoomBy(0.8)" data-testid="visual-zoom-out"
+                    aria-label="@Traductor.T("WAVEFORM_ZOOM_OUT")" title="@Traductor.T("WAVEFORM_ZOOM_OUT")">
+                <Icon Name="IconName.ZoomOut" />
+            </button>
+            <button type="button" class="ed-icon-btn" @onclick="ZoomToFit" data-testid="visual-zoom-fit"
+                    aria-label="@Traductor.T("VISUAL_ZOOM_FIT")" title="@Traductor.T("VISUAL_ZOOM_FIT_TIP")">
+                <Icon Name="IconName.ArrowsAngleContract" />
+            </button>
+            <button type="button" class="ed-icon-btn vis-bar__step" @onclick="() => ZoomBy(1.25)" data-testid="visual-zoom-in"
+                    aria-label="@Traductor.T("WAVEFORM_ZOOM_IN")" title="@Traductor.T("WAVEFORM_ZOOM_IN")">
+                <Icon Name="IconName.ZoomIn" />
+            </button>
+        </span>
+
+        <button type="button" class="ed-icon-btn vis-bar__insp" @onclick="() => _inspOpen = true"
+                aria-label="@Traductor.T("VISUAL_INSPECTOR")" title="@Traductor.T("VISUAL_INSPECTOR")"
+                aria-expanded="@(_inspOpen ? "true" : "false")" data-testid="visual-inspector-toggle">
+            <Icon Name="IconName.LayoutSidebarReverse" />
+        </button>
+
+        <KMenu Label="@Traductor.T("VISUAL_MORE")" Placement="bottom-end" Class="vis-more">
+            <Trigger Context="pop">
+                <button type="button" class="ed-icon-btn" @onclick="pop.Toggle" data-testid="visual-more-toggle"
+                        aria-haspopup="menu" aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id"
+                        aria-label="@Traductor.T("VISUAL_MORE")" title="@Traductor.T("VISUAL_MORE")">
+                    <Icon Name="IconName.ThreeDots" />
+                </button>
+            </Trigger>
+            <ChildContent>
+                @foreach (var preset in SpeedPresets)
                 {
-                    <div class="visual-page__bp-list">
-                        @foreach (var bp in _coord.TickBreakpoints.OrderBy(t => t))
-                        {
-                            var b = bp;
-                            <KmilaTooltip TextKey="VISUAL_BP_REMOVE_TITLE">
-                                <button class="visual-page__bp-chip"
-                                        @onclick="() => RemoveBreakpoint(b)">
-                                    @b ×
-                                </button>
-                            </KmilaTooltip>
-                        }
-                    </div>
+                    var p = preset;
+                    <KMenuItem Icon="IconName.Speedometer2" Checked="@(_customDelayMs == p.TickDelayMs())"
+                               OnClick="() => SetSpeed(p.TickDelayMs())" TestId="@($"visual-speed-{p.ToString().ToLowerInvariant()}")">
+                        @Traductor.T("VISUAL_SPEED") @(p == VisualSpeed.Free ? Traductor.T("VISUAL_SPEED_FREE") : p.DisplayLabel())
+                    </KMenuItem>
                 }
-            </div>
-        </div>
-    }
+                <KMenuItem Icon="IconName.Sliders" Detail="@SpeedLabel" OnClick="() => _runOptsOpen = true" TestId="visual-run-options-open">
+                    @Traductor.T("VISUAL_RUN_OPTIONS")
+                </KMenuItem>
+                <KMenuSeparator />
+                <KMenuItem Icon="IconName.Bezier2" Checked="_showWires" OnClick="ToggleWires" TestId="visual-toggle-wires">
+                    @Traductor.T("VISUAL_SHOW_WIRES")
+                </KMenuItem>
+                <KMenuItem Icon="@(_isFullscreen ? IconName.FullscreenExit : IconName.ArrowsFullscreen)" OnClick="ToggleFullscreen" TestId="visual-fullscreen">
+                    @Traductor.T(_isFullscreen ? "SCHEMATIC_FULLSCREEN_EXIT" : "SCHEMATIC_FULLSCREEN_ENTER")
+                </KMenuItem>
+                <KMenuSeparator />
+                <KMenuItem Icon="IconName.FileEarmarkImage" OnClick="() => ExportCanvasAsync(CanvasExport.Png)" TestId="visual-export-png">@Traductor.T("VISUAL_EXPORT_PNG")</KMenuItem>
+                <KMenuItem Icon="IconName.FileEarmarkCode" OnClick="() => ExportCanvasAsync(CanvasExport.Svg)" TestId="visual-export-svg">@Traductor.T("VISUAL_EXPORT_SVG")</KMenuItem>
+                <KMenuItem Icon="IconName.FileEarmarkPdf" OnClick="() => ExportCanvasAsync(CanvasExport.Pdf)" TestId="visual-export-pdf">@Traductor.T("VISUAL_EXPORT_PDF")</KMenuItem>
+                <KMenuSeparator />
+                <KMenuItem Icon="IconName.RecordCircle" Disabled="@(_recState != RecState.Idle)"
+                           OnClick="() => StartRecording(withRunbar: false)" TestId="visual-record">@Traductor.T("VISUAL_RECORD")</KMenuItem>
+                <KMenuItem Icon="IconName.LayoutSplit" Disabled="@(_recState != RecState.Idle)"
+                           OnClick="() => StartRecording(withRunbar: true)" TestId="visual-record-split">@Traductor.T("VISUAL_RECORD_SPLIT")</KMenuItem>
+            </ChildContent>
+        </KMenu>
+    </div>
 
     @if (_loadError is not null)
     {
-        <div class="visual-page__error">@_loadError</div>
+        <div class="vis-error" role="alert" data-testid="visual-error">
+            <Icon Name="IconName.ExclamationTriangle" /> <span>@_loadError</span>
+        </div>
     }
 
-    <div class="visual-page__workspace">
-        @* Widget palette — left rail; replaces the toolbar add-buttons.
-           Disabled while a run is in flight so the user can't add widgets
-           mid-trace (matches the old per-button disabled guard). HTML5 DnD
-           is wired through OnDragStart/OnDragEnd: the dragged widget type
-           lives in _paletteDraggedType until the canvas drop fires. *@
-        <WidgetPalette OnSelected="OnPaletteSelected"
-                       OnDragStart="OnPaletteDragStart"
-                       OnDragEnd="OnPaletteDragEnd"
-                       Disabled="@(_coord?.IsRunning == true)" />
+    <div class="vis-work">
+        <KDrawer @bind-Open="_palOpen" Side="start" InlineFrom="xl" Title="@Traductor.T("VISUAL_PALETTE_TITLE")"
+                 Label="@Traductor.T("VISUAL_PALETTE_LABEL")" Class="vis-pal-col" TestId="visual-palette">
+            <WidgetPalette OnSelected="OnPaletteSelected"
+                           OnDragStart="OnPaletteDragStart"
+                           OnDragEnd="OnPaletteDragEnd"
+                           Disabled="Running" />
+        </KDrawer>
 
-        <div class="visual-page__canvas-stack">
-          @* Everything inside this wrap is transformed together by the
-             kmilaAttachPanZoom handle attached to the stack root. Canvas,
-             wire overlay, and floating props all live in the same
-             transformed coordinate space so they scroll + zoom in sync. *@
-          <div class="visual-page__canvas-wrap"
-               style="width:@(_doc.Canvas.Width)px; height:@(_doc.Canvas.Height)px;">
-            <CascadingValue Name="AdvancedMode" Value="@_advancedMode" IsFixed="false">
-            <VisualCanvas Doc="@_doc"
-                          Coordinator="@_coord"
-                          EditMode="@(_coord?.IsRunning != true)"
-                          FrameVersion="@_frameVersion"
-                          EmptyHint="@EmptyHintText"
-                          OnLayoutChanged="MarkDirty"
-                          SelectedId="@_selectedId"
-                          SelectedIdChanged="@OnSelectedIdChanged"
-                          IsSwitchOnLookup="@IsSwitchOn"
-                          OnSwitchToggle="@OnSwitchToggle"
-                          MultiSwitchStatesLookup="@MultiSwitchStates"
-                          OnMultiSwitchToggle="@OnMultiSwitchToggle"
-                          OnDrop="@OnCanvasDrop" />
-            </CascadingValue>
+        <div class="vis-main">
+            @* The pan-zoom handle (kmilaAttachPanZoom) moves and scales everything in .vis-canvas
+               together: the widgets and the wire overlay stay in one coordinate space. *@
+            <div class="vis-stage">
+                <div class="vis-canvas" style="width:@(_doc.Canvas.Width)px; height:@(_doc.Canvas.Height)px;">
+                    <CascadingValue Name="AdvancedMode" Value="@Mode.IsAdvanced" IsFixed="false">
+                        <VisualCanvas Doc="@_doc"
+                                      Coordinator="@_coord"
+                                      EditMode="@(!Running)"
+                                      FrameVersion="@_frameVersion"
+                                      EmptyHint="@EmptyHintText"
+                                      OnLayoutChanged="MarkDirty"
+                                      SelectedId="@_selectedId"
+                                      SelectedIdChanged="@OnSelectedIdChanged"
+                                      IsSwitchOnLookup="@IsSwitchOn"
+                                      OnSwitchToggle="@OnSwitchToggle"
+                                      MultiSwitchStatesLookup="@MultiSwitchStates"
+                                      OnMultiSwitchToggle="@OnMultiSwitchToggle"
+                                      OnDrop="@OnCanvasDrop" />
+                    </CascadingValue>
 
-            @* Phase 3 wire-visualization overlay. SVG sits on top of the
-               canvas with pointer-events: none so it never steals clicks
-               from widgets. Inner SVG content is built in code-behind as a
-               MarkupString because Razor's parser treats lowercase <text>
-               as a reserved escape construct, which collides with SVG's
-               <text> element. Lines go from each placed widget's anchor to
-               a port-name label hanging off the right canvas edge. *@
-            @if (_showWires && _doc.Components.Count > 0)
+                    @* The wire overlay: a line from each wired widget to its port's name at the
+                       canvas edge. It never takes clicks. Built as markup because Razor reserves a
+                       lowercase <text> element for itself. *@
+                    @if (_showWires && _doc.Components.Count > 0)
+                    {
+                        <svg class="vis-wires" width="@_doc.Canvas.Width" height="@_doc.Canvas.Height"
+                             viewBox="0 0 @_doc.Canvas.Width @_doc.Canvas.Height" preserveAspectRatio="none" aria-hidden="true">
+                            @((MarkupString)BuildWireOverlaySvg())
+                        </svg>
+                    }
+                </div>
+            </div>
+
+            @* Below the inspector's column width: what is selected, and the way to its connections
+               and settings (the inspector is a bottom sheet there). *@
+            @if (Selected is { } cur)
             {
-                <svg class="visual-page__wires"
-                     width="@_doc.Canvas.Width" height="@_doc.Canvas.Height"
-                     viewBox="0 0 @_doc.Canvas.Width @_doc.Canvas.Height"
-                     preserveAspectRatio="none">
-                    @((MarkupString)BuildWireOverlaySvg())
-                </svg>
+                <div class="vis-selbar" data-testid="visual-selbar">
+                    <Icon Name="@KvizWidgetKinds.IconOf(cur.Type)" />
+                    <span class="vis-selbar__name">@KvizWidgetKinds.DisplayName(cur, Mode.IsAdvanced, Traductor.T)</span>
+                    <button type="button" class="kmila-btn vis-selbar__open" @onclick="() => _inspOpen = true" data-testid="visual-selbar-open">
+                        @Traductor.T("VISUAL_INSP_OPEN")
+                    </button>
+                </div>
             }
+        </div>
 
-            @* Floating props card — anchored to the selected widget so
-               settings appear next to the piece the user is touching
-               (matches R3-8 "like Schematic"). Sits inside canvas-stack
-               so it scrolls with the canvas and stays attached during
-               drag. Position is computed from sel.Position + a per-type
-               width, flipping to the widget's left when the widget is
-               close enough to the right edge that the card would clip. *@
-            @if (_selectedId is not null && Selected is { } sel)
-            {
-                var anchor = PropsAnchor(sel);
-                <aside class="visual-page__props"
-                       style="left:@(anchor.Left)px; top:@(anchor.Top)px;">
-                    <div class="visual-page__props-header">
-                        <span class="visual-page__props-icon" aria-hidden="true">
-                            <Icon Name="@PropsIconFor(sel.Type)" />
-                        </span>
-                        <h6 class="visual-page__props-title">@Traductor.T(PropsTitleKeyFor(sel.Type))</h6>
-                        @{
-                            var dir = KvizWidgetCatalog.DirectionOf(sel.Type);
-                            var pinCounts = KvizWidgetCatalog.PinCountsByDir(sel, _advancedMode);
-                            bool mixed = dir is null && pinCounts.InCount > 0 && pinCounts.OutCount > 0;
-                        }
-                        @if (dir is WidgetDirection wdir)
-                        {
-                            <span class="visual-page__props-dir visual-page__props-dir--@(wdir == WidgetDirection.Input ? "in" : "out")"
-                                  title="@Traductor.T(wdir == WidgetDirection.Input ? "VISUAL_WIDGET_DIRECTION_INPUT_HINT" : "VISUAL_WIDGET_DIRECTION_OUTPUT_HINT")">
-                                @Traductor.T(wdir == WidgetDirection.Input ? "VISUAL_WIDGET_DIRECTION_INPUT" : "VISUAL_WIDGET_DIRECTION_OUTPUT")
-                            </span>
-                        }
-                        else if (mixed)
-                        {
-                            <span class="visual-page__props-dir visual-page__props-dir--in"
-                                  title="@Traductor.T("VISUAL_WIDGET_DIRECTION_INPUT_HINT")">
-                                @string.Format(Traductor.T("VISUAL_WIDGET_DIRECTION_INPUT_N"), pinCounts.InCount)
-                            </span>
-                            <span class="visual-page__props-dir visual-page__props-dir--out"
-                                  title="@Traductor.T("VISUAL_WIDGET_DIRECTION_OUTPUT_HINT")">
-                                @string.Format(Traductor.T("VISUAL_WIDGET_DIRECTION_OUTPUT_N"), pinCounts.OutCount)
-                            </span>
-                        }
-                        @* In-place delete for the selected widget (2026-07-19).
-                           A trash icon also lives in the top toolbar, but on
-                           mobile the toolbar horizontally-scrolls and the icon
-                           frequently ends up off-screen — placing a second
-                           entry point next to the props card keeps removal
-                           discoverable without hunting. Reuses RemoveSelected
-                           (same undo push, same run-guard). *@
-                        <KmilaTooltip TextKey="VISUAL_DELETE">
-                            <button type="button"
-                                    class="visual-page__props-delete"
-                                    data-testid="visual-props-delete"
-                                    @onclick="RemoveSelected"
-                                    disabled="@(_coord?.IsRunning == true)"
-                                    aria-label="@Traductor.T("VISUAL_DELETE")">
-                                <Icon Name="IconName.Trash" />
-                            </button>
-                        </KmilaTooltip>
-                        <button type="button"
-                                class="visual-page__props-close"
-                                aria-label="@Traductor.T("COMMON_CLOSE")"
-                                @onclick="() => _selectedId = null">×</button>
-                    </div>
-                    @if (sel.Type == "led")
-                    {
-                        <label>@Traductor.T("VISUAL_PROP_COLOR")
-                            <select class="kmila-input"
-                                    value="@LedColor(sel)"
-                                    @onchange="@(e => OnLedColorChange(sel, e))">
-                                <option value="red">@Traductor.T("VISUAL_MATRIX_COLOR_RED")</option>
-                                <option value="green">@Traductor.T("VISUAL_MATRIX_COLOR_GREEN")</option>
-                                <option value="blue">@Traductor.T("VISUAL_MATRIX_COLOR_BLUE")</option>
-                                <option value="yellow">@Traductor.T("VISUAL_MATRIX_COLOR_YELLOW")</option>
-                                <option value="white">@Traductor.T("VISUAL_MATRIX_COLOR_WHITE")</option>
-                            </select>
-                        </label>
-                    }
-                    else if (sel.Type == "button")
-                    {
-                        <label>@Traductor.T("VISUAL_PROP_LABEL")
-                            <input class="kmila-input"
-                                   value="@ButtonLabel(sel)"
-                                   @onchange="@(e => OnButtonLabelChange(sel, e))" />
-                        </label>
-                        @* Contact-bounce simulation is an expert realism option —
-                           hidden unless Advanced mode is on so beginners get a
-                           clean (debounced) button by default. *@
-                        @if (_advancedMode)
-                        {
-                            <label class="visual-page__props-checkbox">
-                                <input type="checkbox"
-                                       checked="@ButtonBounce(sel)"
-                                       @onchange="@(e => OnButtonBounceChange(sel, e))" />
-                                <span>@Traductor.T("VISUAL_PROP_BOUNCE")</span>
-                            </label>
-                            <small class="kmila-muted">@Traductor.T("VISUAL_PROP_BOUNCE_HINT")</small>
-                        }
-                    }
-                    else if (sel.Type == "switch")
-                    {
-                        <label>@Traductor.T("VISUAL_PROP_LABEL")
-                            <input class="kmila-input"
-                                   value="@SwitchLabel(sel)"
-                                   @onchange="@(e => OnSwitchLabelChange(sel, e))" />
-                        </label>
-                        <label>@Traductor.T("VISUAL_PROP_DEFAULT_STATE")
-                            <select class="kmila-input"
-                                    value="@SwitchDefault(sel)"
-                                    @onchange="@(e => OnSwitchDefaultChange(sel, e))">
-                                <option value="0">@Traductor.T("VISUAL_DEFAULT_STATE_OFF")</option>
-                                <option value="1">@Traductor.T("VISUAL_DEFAULT_STATE_ON")</option>
-                            </select>
-                        </label>
-                    }
-                    else if (sel.Type == "stepper")
-                    {
-                        <label>@Traductor.T("VISUAL_PROP_STEPS_PER_REV")
-                            <input class="kmila-input" type="number" min="4" max="4096" step="1"
-                                   value="@StepperStepsPerRev(sel)"
-                                   @onchange="@(e => OnStepperStepsChange(sel, e))" />
-                        </label>
-                        <label>@Traductor.T("VISUAL_PROP_DIRECTION")
-                            <select class="kmila-input"
-                                    value="@StepperDirection(sel)"
-                                    @onchange="@(e => OnStepperDirectionChange(sel, e))">
-                                <option value="auto">@Traductor.T("VISUAL_DIRECTION_AUTO")</option>
-                                <option value="cw">@Traductor.T("VISUAL_DIRECTION_CW")</option>
-                                <option value="ccw">@Traductor.T("VISUAL_DIRECTION_CCW")</option>
-                            </select>
-                        </label>
-                    }
-                    else if (sel.Type == "seven-seg")
-                    {
-                        @* The decoded "Expert" modes (hex/dec) exist only in Advanced
-                           mode; with it OFF the widget is always raw a..g (even if the
-                           file stores hex/dec — see KvizWidgetCatalog.EffectiveMode),
-                           so there is nothing to choose and the select is hidden. *@
-                        @if (_advancedMode)
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_MODE")
-                                <select class="kmila-input"
-                                        value="@SevenSegMode(sel)"
-                                        @onchange="@(e => OnSevenSegModeChange(sel, e))">
-                                    <option value="raw">@Traductor.T("VISUAL_SEVEN_SEG_MODE_RAW")</option>
-                                    <option value="hex">@Traductor.T("VISUAL_SEVEN_SEG_MODE_HEX")</option>
-                                    <option value="dec">@Traductor.T("VISUAL_SEVEN_SEG_MODE_DEC")</option>
-                                </select>
-                            </label>
-                        }
-                        @if (SevenSegMode(sel) == "raw")
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_POLARITY")
-                                <select class="kmila-input"
-                                        value="@SevenSegPolarity(sel)"
-                                        @onchange="@(e => OnSevenSegPolarityChange(sel, e))">
-                                    <option value="cathode">@Traductor.T("VISUAL_SEVEN_SEG_POLARITY_CATHODE")</option>
-                                    <option value="anode">@Traductor.T("VISUAL_SEVEN_SEG_POLARITY_ANODE")</option>
-                                </select>
-                            </label>
-                        }
-                        <label>@Traductor.T("VISUAL_PROP_COLOR")
-                            <select class="kmila-input"
-                                    value="@LedColor(sel)"
-                                    @onchange="@(e => OnLedColorChange(sel, e))">
-                                <option value="red">@Traductor.T("VISUAL_MATRIX_COLOR_RED")</option>
-                                <option value="green">@Traductor.T("VISUAL_MATRIX_COLOR_GREEN")</option>
-                                <option value="blue">@Traductor.T("VISUAL_MATRIX_COLOR_BLUE")</option>
-                                <option value="yellow">@Traductor.T("VISUAL_MATRIX_COLOR_YELLOW")</option>
-                                <option value="white">@Traductor.T("VISUAL_MATRIX_COLOR_WHITE")</option>
-                            </select>
-                        </label>
-                    }
-                    else if (sel.Type == "seven-seg-bank")
-                    {
-                        <label>@Traductor.T("VISUAL_PROP_DIGITS")
-                            <input class="kmila-input" type="number" min="2" max="8"
-                                   value="@SevenSegBankDigits(sel)"
-                                   @onchange="@(e => OnSevenSegBankDigitsChange(sel, e))" />
-                        </label>
-                        <label>@Traductor.T("VISUAL_PROP_MODE")
-                            <select class="kmila-input"
-                                    value="@SevenSegBankMode(sel)"
-                                    @onchange="@(e => OnSevenSegBankModeChange(sel, e))">
-                                <option value="raw">@Traductor.T("VISUAL_SEVEN_SEG_MODE_RAW")</option>
-                                @if (_advancedMode)
-                                {
-                                    <option value="hex">@Traductor.T("VISUAL_SEVEN_SEG_MODE_HEX")</option>
-                                    <option value="dec">@Traductor.T("VISUAL_SEVEN_SEG_MODE_DEC")</option>
-                                }
-                                <option value="mux">@Traductor.T("VISUAL_SEVEN_SEG_MODE_MUX")</option>
-                            </select>
-                        </label>
-                        @* Packed vector wiring (raw `value` / mux `seg`+`sel`) is an
-                           Advanced-only convenience; with Advanced OFF the bank is
-                           always wired pin-by-pin, so there is nothing to choose. *@
-                        @if (_advancedMode && (SevenSegBankMode(sel) == "mux" || SevenSegBankMode(sel) == "raw"))
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_WIRING")
-                                <select class="kmila-input"
-                                        value="@SevenSegBankWiring(sel)"
-                                        @onchange="@(e => OnSevenSegBankWiringChange(sel, e))">
-                                    <option value="packed">@Traductor.T("VISUAL_SEVEN_SEG_WIRING_PACKED")</option>
-                                    <option value="explicit">@Traductor.T("VISUAL_SEVEN_SEG_WIRING_EXPLICIT")</option>
-                                </select>
-                            </label>
-                        }
-                        @if (SevenSegBankMode(sel) == "mux")
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_SELECT_LEVEL")
-                                <select class="kmila-input"
-                                        value="@(SevenSegBankSelectActiveLow(sel) ? "low" : "high")"
-                                        @onchange="@(e => OnSevenSegBankSelectLevelChange(sel, e))">
-                                    <option value="low">@Traductor.T("VISUAL_SEVEN_SEG_SELECT_ACTIVE_LOW")</option>
-                                    <option value="high">@Traductor.T("VISUAL_SEVEN_SEG_SELECT_ACTIVE_HIGH")</option>
-                                </select>
-                            </label>
-                            <label class="kmila-check">
-                                <input type="checkbox"
-                                       checked="@SevenSegBankPersistence(sel)"
-                                       @onchange="@(e => OnSevenSegBankPersistenceChange(sel, e))" />
-                                @Traductor.T("VISUAL_PROP_PERSISTENCE")
-                            </label>
-                        }
-                        @if (SevenSegBankMode(sel) == "raw" || SevenSegBankMode(sel) == "mux")
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_POLARITY")
-                                <select class="kmila-input"
-                                        value="@SevenSegBankPolarity(sel)"
-                                        @onchange="@(e => OnSevenSegBankPolarityChange(sel, e))">
-                                    <option value="cathode">@Traductor.T("VISUAL_SEVEN_SEG_POLARITY_CATHODE")</option>
-                                    <option value="anode">@Traductor.T("VISUAL_SEVEN_SEG_POLARITY_ANODE")</option>
-                                </select>
-                            </label>
-                        }
-                        <label>@Traductor.T("VISUAL_PROP_COLOR")
-                            <select class="kmila-input"
-                                    value="@LedColor(sel)"
-                                    @onchange="@(e => OnLedColorChange(sel, e))">
-                                <option value="red">@Traductor.T("VISUAL_MATRIX_COLOR_RED")</option>
-                                <option value="green">@Traductor.T("VISUAL_MATRIX_COLOR_GREEN")</option>
-                                <option value="blue">@Traductor.T("VISUAL_MATRIX_COLOR_BLUE")</option>
-                                <option value="yellow">@Traductor.T("VISUAL_MATRIX_COLOR_YELLOW")</option>
-                                <option value="white">@Traductor.T("VISUAL_MATRIX_COLOR_WHITE")</option>
-                            </select>
-                        </label>
-                    }
-                    else if (sel.Type == "led-array")
-                    {
-                        <label>@Traductor.T("VISUAL_PROP_LENGTH")
-                            <input class="kmila-input" type="number" min="1" max="64"
-                                   value="@LedArrayLength(sel)"
-                                   @onchange="@(e => OnLedArrayLengthChange(sel, e))" />
-                        </label>
-                        <label>@Traductor.T("VISUAL_PROP_COLOR")
-                            <select class="kmila-input"
-                                    value="@LedColor(sel)"
-                                    @onchange="@(e => OnLedColorChange(sel, e))">
-                                <option value="red">@Traductor.T("VISUAL_MATRIX_COLOR_RED")</option>
-                                <option value="green">@Traductor.T("VISUAL_MATRIX_COLOR_GREEN")</option>
-                                <option value="blue">@Traductor.T("VISUAL_MATRIX_COLOR_BLUE")</option>
-                                <option value="yellow">@Traductor.T("VISUAL_MATRIX_COLOR_YELLOW")</option>
-                                <option value="white">@Traductor.T("VISUAL_MATRIX_COLOR_WHITE")</option>
-                            </select>
-                        </label>
-                        <label>@Traductor.T("VISUAL_PROP_ORIENTATION")
-                            <select class="kmila-input"
-                                    value="@LedArrayOrientation(sel)"
-                                    @onchange="@(e => OnLedArrayOrientationChange(sel, e))">
-                                <option value="h">@Traductor.T("VISUAL_ORIENT_H")</option>
-                                <option value="v">@Traductor.T("VISUAL_ORIENT_V")</option>
-                            </select>
-                        </label>
-                    }
-                    else if (sel.Type == "lcd-hd44780")
-                    {
-                        <label>@Traductor.T("VISUAL_PROP_MODE")
-                            <select class="kmila-input"
-                                    value="@LcdMode(sel)"
-                                    @onchange="@(e => OnLcdModeChange(sel, e))">
-                                @* HD44780 controller (4/8-bit) + raw glass (no
-                                   controller) are the real pin-level paths, always
-                                   shown. Assisted `text` stays behind Advanced mode. *@
-                                <option value="raw-4bit">@Traductor.T("VISUAL_LCD_MODE_RAW_4BIT")</option>
-                                <option value="raw-8bit">@Traductor.T("VISUAL_LCD_MODE_RAW_8BIT")</option>
-                                <option value="raw-panel">@Traductor.T("VISUAL_LCD_MODE_RAW_PANEL")</option>
-                                @if (_advancedMode)
-                                {
-                                    <option value="text">@Traductor.T("VISUAL_LCD_MODE_TEXT")</option>
-                                }
-                            </select>
-                        </label>
-                        @if (LcdMode(sel) == "raw-panel")
-                        {
-                            <label>@Traductor.T("VISUAL_LCD_GLASS_ROWS")
-                                <input class="kmila-input" type="number" min="1" max="16" step="1"
-                                       value="@LcdGlassRows(sel)"
-                                       @onchange="@(e => OnLcdGlassRowsChange(sel, e))" />
-                            </label>
-                            <label>@Traductor.T("VISUAL_LCD_GLASS_COLS")
-                                <input class="kmila-input" type="number" min="1" max="40" step="1"
-                                       value="@LcdGlassCols(sel)"
-                                       @onchange="@(e => OnLcdGlassColsChange(sel, e))" />
-                            </label>
-                        }
-                        else
-                        {
-                            <label>@Traductor.T("VISUAL_LCD_ROWS")
-                                <select class="kmila-input"
-                                        value="@LcdRows(sel)"
-                                        @onchange="@(e => OnLcdRowsChange(sel, e))">
-                                    <option value="2">2</option>
-                                    <option value="4">4</option>
-                                </select>
-                            </label>
-                            <label>@Traductor.T("VISUAL_LCD_COLS")
-                                <select class="kmila-input"
-                                        value="@LcdCols(sel)"
-                                        @onchange="@(e => OnLcdColsChange(sel, e))">
-                                    <option value="16">16</option>
-                                    <option value="20">20</option>
-                                </select>
-                            </label>
-                        }
-                    }
-                    else if (sel.Type == "dot-matrix")
-                    {
-                        <label>@Traductor.T("VISUAL_DOTMATRIX_ROWS")
-                            <input class="kmila-input" type="number" min="1" max="16" step="1"
-                                   value="@DotMatrixRows(sel)"
-                                   @onchange="@(e => OnDotMatrixRowsChange(sel, e))" />
-                        </label>
-                        <label>@Traductor.T("VISUAL_DOTMATRIX_COLS")
-                            <input class="kmila-input" type="number" min="1" max="16" step="1"
-                                   value="@DotMatrixCols(sel)"
-                                   @onchange="@(e => OnDotMatrixColsChange(sel, e))" />
-                        </label>
-                        <label>@Traductor.T("VISUAL_PROP_COLOR")
-                            <select class="kmila-input"
-                                    value="@DotMatrixColor(sel)"
-                                    @onchange="@(e => OnDotMatrixColorChange(sel, e))">
-                                <option value="red">@Traductor.T("VISUAL_MATRIX_COLOR_RED")</option>
-                                <option value="green">@Traductor.T("VISUAL_MATRIX_COLOR_GREEN")</option>
-                                <option value="blue">@Traductor.T("VISUAL_MATRIX_COLOR_BLUE")</option>
-                                <option value="white">@Traductor.T("VISUAL_MATRIX_COLOR_WHITE")</option>
-                            </select>
-                        </label>
-                        <label>@Traductor.T("VISUAL_PROP_BRIGHTNESS")
-                            <input class="kmila-input" type="range" min="0" max="100" step="1"
-                                   value="@DotMatrixBrightness(sel)"
-                                   @onchange="@(e => OnDotMatrixBrightnessChange(sel, e))" />
-                        </label>
-                    }
-                    else if (sel.Type == "keypad-matrix")
-                    {
-                        @* Decoded (key+pressed) is the Expert binding; beginners
-                           implement the row/col scan themselves (raw-scan). *@
-                        @if (_advancedMode)
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_MODE")
-                                <select class="kmila-input"
-                                        value="@KeypadMode(sel)"
-                                        @onchange="@(e => OnKeypadModeChange(sel, e))">
-                                    <option value="decoded">@Traductor.T("VISUAL_KEYPAD_MODE_DECODED")</option>
-                                    <option value="raw-scan">@Traductor.T("VISUAL_KEYPAD_MODE_RAW")</option>
-                                </select>
-                            </label>
-                        }
-                        <label>@Traductor.T("VISUAL_KEYPAD_ROWS")
-                            <input class="kmila-input" type="number" min="3" max="4" step="1"
-                                   value="@KeypadRows(sel)"
-                                   @onchange="@(e => OnKeypadRowsChange(sel, e))" />
-                        </label>
-                        <label>@Traductor.T("VISUAL_KEYPAD_COLS")
-                            <input class="kmila-input" type="number" min="3" max="4" step="1"
-                                   value="@KeypadCols(sel)"
-                                   @onchange="@(e => OnKeypadColsChange(sel, e))" />
-                        </label>
-                    }
-                    else if (sel.Type == "buzzer-piezo")
-                    {
-                        @* freq_hz+enable is the Expert binding; beginners drive the
-                           raw PWM `signal` pin and build the divider themselves. *@
-                        @if (_advancedMode)
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_MODE")
-                                <select class="kmila-input"
-                                        value="@BuzzerMode(sel)"
-                                        @onchange="@(e => OnBuzzerModeChange(sel, e))">
-                                    <option value="freq">@Traductor.T("VISUAL_BUZZER_MODE_FREQ")</option>
-                                    <option value="signal">@Traductor.T("VISUAL_BUZZER_MODE_SIGNAL")</option>
-                                </select>
-                            </label>
-                        }
-                        <small class="kmila-muted">@Traductor.T("VISUAL_BUZZER_UNLOCK_HINT")</small>
-                    }
-                    else if (sel.Type == "matrix-3x3-rgb")
-                    {
-                        @* Planes (3×9-bit) is the Expert binding; beginners drive the
-                           27 raw per-cell colour anodes. *@
-                        @if (_advancedMode)
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_MODE")
-                                <select class="kmila-input"
-                                        value="@RgbMatrixMode(sel)"
-                                        @onchange="@(e => OnRgbMatrixModeChange(sel, e))">
-                                    <option value="planes">@Traductor.T("VISUAL_RGB_MATRIX_MODE_PLANES")</option>
-                                    <option value="raw">@Traductor.T("VISUAL_RGB_MATRIX_MODE_RAW")</option>
-                                </select>
-                            </label>
-                        }
-                        <label>@Traductor.T("VISUAL_PROP_BRIGHTNESS")
-                            <input class="kmila-input" type="range" min="0" max="100" step="1"
-                                   value="@RgbMatrixBrightness(sel)"
-                                   @onchange="@(e => OnRgbMatrixBrightnessChange(sel, e))" />
-                        </label>
-                    }
-                    else if (sel.Type == "matrix-3x3")
-                    {
-                        @* 9-bit value is the Expert binding; beginners drive the raw
-                           per-cell anode/cathode pins. *@
-                        @if (_advancedMode)
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_MODE")
-                                <select class="kmila-input"
-                                        value="@LedMatrixMode(sel)"
-                                        @onchange="@(e => OnLedMatrixModeChange(sel, e))">
-                                    <option value="value">@Traductor.T("VISUAL_MATRIX_MODE_VALUE")</option>
-                                    <option value="raw">@Traductor.T("VISUAL_MATRIX_MODE_RAW")</option>
-                                </select>
-                            </label>
-                        }
-                        <label>@Traductor.T("VISUAL_PROP_COLOR")
-                            <select class="kmila-input"
-                                    value="@LedColor(sel)"
-                                    @onchange="@(e => OnLedColorChange(sel, e))">
-                                <option value="red">@Traductor.T("VISUAL_MATRIX_COLOR_RED")</option>
-                                <option value="green">@Traductor.T("VISUAL_MATRIX_COLOR_GREEN")</option>
-                                <option value="blue">@Traductor.T("VISUAL_MATRIX_COLOR_BLUE")</option>
-                                <option value="white">@Traductor.T("VISUAL_MATRIX_COLOR_WHITE")</option>
-                            </select>
-                        </label>
-                        <label>@Traductor.T("VISUAL_PROP_BRIGHTNESS")
-                            <input class="kmila-input" type="range" min="0" max="100" step="1"
-                                   value="@LedMatrixBrightness(sel)"
-                                   @onchange="@(e => OnLedMatrixBrightnessChange(sel, e))" />
-                        </label>
-                    }
-                    else if (sel.Type == "multi-switch")
-                    {
-                        @* `vector` collapses the bank to one std_logic_vector port —
-                           the Expert binding. Beginners wire one raw pin per switch
-                           (per-bit). *@
-                        @if (_advancedMode)
-                        {
-                            <label>@Traductor.T("VISUAL_PROP_MODE")
-                                <select class="kmila-input"
-                                        value="@MultiSwitchMode(sel)"
-                                        @onchange="@(e => OnMultiSwitchModeChange(sel, e))">
-                                    <option value="per-bit">@Traductor.T("VISUAL_MULTI_SWITCH_MODE_PER_BIT")</option>
-                                    <option value="vector">@Traductor.T("VISUAL_MULTI_SWITCH_MODE_VECTOR")</option>
-                                </select>
-                            </label>
-                        }
-                        <label>@Traductor.T("VISUAL_PROP_COUNT")
-                            <input class="kmila-input" type="number" min="2" max="8" step="1"
-                                   value="@MultiSwitchCount(sel)"
-                                   @onchange="@(e => OnMultiSwitchCountChange(sel, e))" />
-                        </label>
-                        @if (_advancedMode)
-                        {
-                            <label class="visual-page__props-checkbox">
-                                <input type="checkbox"
-                                       checked="@MultiSwitchBounce(sel)"
-                                       @onchange="@(e => OnMultiSwitchBounceChange(sel, e))" />
-                                <span>@Traductor.T("VISUAL_PROP_BOUNCE")</span>
-                            </label>
-                            <small class="kmila-muted">@Traductor.T("VISUAL_PROP_BOUNCE_HINT")</small>
-                        }
-                    }
-                    <h6 class="visual-page__props-section">@Traductor.T("VISUAL_PIN_TO_PORT")</h6>
-                    <div class="visual-page__props-binding">
-                        @{
-                            // Advanced OFF + a file that stores an Expert mode: the widget
-                            // runs raw, so list its raw pins (wired or not) instead of the
-                            // stored Expert bindings it no longer reads.
-                            var bindingRows = !_advancedMode
-                                && KvizWidgetCatalog.IsExpertMode(sel.Type, KvizWidgetCatalog.StoredMode(sel))
-                                ? KvizWidgetCatalog.PinsOf(sel, advanced: false)
-                                    .Select(p => new KeyValuePair<string, string>(p.Name,
-                                        sel.Bindings.TryGetValue(p.Name, out var bv) ? bv : ""))
-                                    .ToList()
-                                : sel.Bindings.ToList();
-                        }
-                        @foreach (var b in bindingRows)
-                        {
-                            var wired = !string.IsNullOrEmpty(b.Value);
-                            <div class="visual-page__props-binding-row">
-                                <code>@b.Key</code>
-                                <span class="visual-page__props-binding-arrow" aria-hidden="true">→</span>
-                                <span class="visual-page__props-binding-port @(wired ? null : "visual-page__props-binding-port--unwired")">
-                                    @(wired ? b.Value : Traductor.T("VISUAL_UNWIRED"))
-                                </span>
-                            </div>
-                        }
-                        @if (bindingRows.Count == 0)
-                        {
-                            <div class="visual-page__props-binding-empty">@Traductor.T("VISUAL_NO_BINDINGS")</div>
-                        }
-                    </div>
-                </aside>
-            }
-          </div> @* /visual-page__canvas-wrap *@
-
-          @* §6 Item 4 (2026-07-05) — locator popover. Floats over the
-             canvas-stack (position: absolute; top-right) so it doesn't
-             steal layout from the toolbar. Lists every widget in the
-             doc; per-row Focus button snaps pan-zoom to its position. *@
-          @if (_showLocator && _doc.Components.Count > 0)
-          {
-              <aside class="visual-page__locator" data-testid="visual-locator-panel">
-                  <div class="visual-page__locator-header">
-                      <h6>@Traductor.T("VISUAL_LOCATOR")</h6>
-                      <button type="button" class="visual-page__locator-close"
-                              @onclick="() => _showLocator = false"
-                              aria-label="@Traductor.T("COMMON_CLOSE")">×</button>
-                  </div>
-                  <ul class="visual-page__locator-list">
-                      @foreach (var comp in _doc.Components)
-                      {
-                          var localC = comp;
-                          <li>
-                              <button type="button"
-                                      data-testid="@($"visual-locator-focus-{localC.Id}")"
-                                      class="visual-page__locator-item @(_selectedId == localC.Id ? "is-active" : "")"
-                                      @onclick="() => FocusWidget(localC)">
-                                  <span class="visual-page__locator-item-label">@LocatorLabelFor(localC)</span>
-                              </button>
-                          </li>
-                      }
-                  </ul>
-              </aside>
-          }
-        </div> @* /visual-page__canvas-stack *@
+        <KDrawer @bind-Open="_inspOpen" Side="bottom" InlineFrom="lg" Title="@Traductor.T("VISUAL_INSPECTOR")"
+                 Label="@Traductor.T("VISUAL_INSPECTOR")" Class="vis-insp-col" TestId="visual-inspector">
+            <VisualInspector Doc="_doc"
+                             Selected="Selected"
+                             Entity="_entity"
+                             Advanced="Mode.IsAdvanced"
+                             Running="Running"
+                             LiveValue="_liveValue"
+                             EmptyHint="@EmptyHintText"
+                             OnChanged="MarkDirty"
+                             OnDelete="RemoveSelected"
+                             OnDeselect="() => _selectedId = null"
+                             OnPick="PickWidgetAsync"
+                             OnSwitchDefaultChanged="id => _switchStates.Remove(id)" />
+        </KDrawer>
     </div>
 </section>
 
-<VisualWiringModal IsOpen="_wiringOpen"
-                   Title="@Traductor.T("VISUAL_WIRING_TITLE")"
-                   Doc="_doc"
-                   Entity="_entity"
-                   AdvancedMode="_advancedMode"
-                   OnClose="CloseWiring"
-                   OnChanged="MarkDirty" />
+@* Speed and pauses of a run: the fine speed control and the ticks where the run pauses. *@
+<KDrawer @bind-Open="_runOptsOpen" Side="end" Title="@Traductor.T("VISUAL_RUN_OPTIONS")" TestId="visual-run-options">
+    <div class="vis-opts">
+        <label class="vis-field">
+            <span class="vis-field__label">@Traductor.T("VISUAL_SPEED") <output class="k-mono">@SpeedLabel</output></span>
+            <input type="range" min="0" max="@VisualSpeedScale.SliderMax" step="1" class="vis-opts__range"
+                   value="@_speedPos" @oninput="OnSpeedSliderInput" data-testid="visual-speed-slider" />
+        </label>
+        <label class="vis-field">
+            <span class="vis-field__label">@Traductor.T("VISUAL_MS_PER_TICK")</span>
+            <input type="number" min="0" max="@VisualSpeedScale.SlowestMs" step="1" class="vis-field__control"
+                   placeholder="@Traductor.T("VISUAL_DELAY_AUTO")" value="@(_customDelayMs?.ToString() ?? "")"
+                   @onchange="OnCustomDelayChange" data-testid="visual-speed-ms" />
+            <span class="vis-field__hint">@Traductor.T("VISUAL_MS_PER_TICK_HINT")</span>
+        </label>
+
+        <h3 class="vis-insp__h">@Traductor.T("VISUAL_PAUSE_AT_TICK")</h3>
+        <div class="vis-opts__bp">
+            <input type="number" min="0" step="1" class="vis-field__control" value="@_bpInput" @onchange="OnBpInputChange"
+                   aria-label="@Traductor.T("VISUAL_PAUSE_AT_TICK")" data-testid="visual-bp-input" />
+            <button type="button" class="kmila-btn" @onclick="AddBreakpoint" data-testid="visual-bp-add" title="@Traductor.T("VISUAL_BP_ADD_TIP")">
+                @Traductor.T("VISUAL_BP_ADD")
+            </button>
+        </div>
+        @if (_bpError is not null)
+        {
+            <p class="vis-field__hint is-error" role="alert">@_bpError</p>
+        }
+        <p class="vis-field__hint">@Traductor.T("VISUAL_PAUSE_AT_HINT")</p>
+        @if (_breakpoints.Count > 0)
+        {
+            <ul class="vis-opts__chips" aria-label="@Traductor.T("VISUAL_PAUSE_AT_TICK")">
+                @foreach (var bp in _breakpoints)
+                {
+                    var b = bp;
+                    <li>
+                        <button type="button" class="vis-chip" @onclick="() => RemoveBreakpoint(b)" data-testid="@($"visual-bp-{b}")"
+                                aria-label="@($"{Traductor.T("VISUAL_BP_REMOVE_TITLE")} {b}")" title="@Traductor.T("VISUAL_BP_REMOVE_TITLE")">
+                            <span class="k-mono">@b</span> <Icon Name="IconName.XLg" />
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</KDrawer>
 
 @code {
     [Parameter] public string ProjectId { get; set; } = "";
 
-    // When true, the panel is mounted inline inside the Editor's view-tabs
-    // strip. The header (back-button + title) is suppressed so the toolbar
-    // sits flush against the editor's own breadcrumb + tab row.
+    /// <summary>Mounted inside the Editor (its top bar runs and stops it); false on /visual/{id}.</summary>
     [Parameter] public bool EmbeddedMode { get; set; }
 
-    // Editor.razor keeps the VisualPanel mounted (display:none) when the user
-    // switches to Code/Blocks/Replay — otherwise the coord's Task.Run loop
-    // would keep ticking against a hidden subtree. Editor drives this
-    // parameter from _editorCardTab == Visual; on the standalone /visual/{id}
-    // route it stays true. Transitions are handled in OnParametersSetAsync:
-    // true→false auto-pauses the coord, false→true auto-resumes it (only when
-    // WE paused it — a user Pause via the toolbar sets no flag, so auto-resume
-    // never overrules the user's intent).
+    // Editor.razor keeps the VisualPanel mounted (hidden) while another view shows, so the
+    // canvas survives view switches; it drives this from its view. Going hidden pauses a running
+    // design (and silences buzzers) and saves pending changes; coming back resumes it only when
+    // the hide paused it, never over a pause the user chose.
     [Parameter] public bool IsActiveTab { get; set; } = true;
     private bool _lastIsActiveTab = true;
     private bool _autoPausedByTabHide;
 
     private int _projectId = -1;
     private Project? _project;
-    private List<ProjectFile> _files = new();
     private ProjectFile? _designFile;
     private ProjectFile? _kvizFile;
     private Entity? _entity;
@@ -783,43 +339,40 @@
     private KvizDoc _doc = new();
     private VisualRunCoordinator? _coord;
     private string? _selectedId;
-    private bool _wiringOpen;
-    private bool _dirty;
     private int _frameVersion;
     private string? _loadError;
     private System.Threading.Timer? _repaintTimer;
 
-    // R3-6 sub-task A — undo/redo history over the whole KvizDoc.
-    // Snapshots are JSON produced by KvizSerializer.Serialize. Every
-    // mutation funnels through MarkDirty(), which pushes the previous
-    // baseline to _undo and re-baselines _lastSnapshot. Load and Save
-    // set _savedSnapshot so _dirty can be computed as
-    // (_lastSnapshot != _savedSnapshot) — including "you undid past
-    // the save and came back to a clean state."
+    private bool _palOpen;
+    private bool _inspOpen;
+    private bool _runOptsOpen;
+
+    // A connection's live value while the design runs (the inspector shows it); null when stopped.
+    private Func<string, string>? _liveValue;
+
+    // Undo/redo over the whole KvizDoc, as JSON snapshots (KvizSerializer). Every change goes
+    // through MarkDirty, which pushes the previous snapshot. _savedSnapshot is what is on disk.
     private readonly LinkedList<string> _undo = new();
     private readonly LinkedList<string> _redo = new();
     private string _lastSnapshot = "";
     private string _savedSnapshot = "";
     private const int UndoCap = 50;
 
-    // Playback pacing. The continuous slider drives `_customDelayMs` (the real
-    // per-tick delay in ms; 0 = Free) as the single source of truth; `_speedPos`
-    // is its slider position. The legacy `_speedIndex`/`VisualSpeed` enum is kept
-    // only to map old `.kviz` DefaultSpeed strings on load.
-    private VisualSpeed _speedIndex = VisualSpeed.Normal;
+    // Playback pacing: _customDelayMs is the per-tick delay (0 = Free), _speedPos its slider position.
     private int? _customDelayMs = VisualSpeed.Normal.TickDelayMs();
     private int _speedPos = VisualSpeedScale.SliderFromDelay(VisualSpeed.Normal.TickDelayMs());
+    private static readonly VisualSpeed[] SpeedPresets = [VisualSpeed.Half, VisualSpeed.Normal, VisualSpeed.Fast, VisualSpeed.Free];
     private int _settingsRingBuffer;
     private Interpreter.Models.InitialValuePolicy _initialValues;
-    private ulong _scrubTick;
-    private string _bpInput = string.Empty;
     private ulong? _lastBreakHitTick;
 
-    // Phase 3 (2026-06-26): "Show wires" toolbar toggle overlays an SVG that
-    // draws straight lines from each placed widget's anchor to the port-name
-    // label hanging off the canvas edge. Default off — the canvas stays
-    // clean for first-open; users opt in when they want to read the
-    // pin-to-port routing at a glance.
+    // The ticks where a run pauses. Kept here, so they can be set before Run and survive Stop;
+    // each run's coordinator gets a copy.
+    private readonly SortedSet<ulong> _breakpoints = new();
+    private string _bpInput = string.Empty;
+    private string? _bpError;
+
+    // The wire overlay; off by default so a first look at the canvas stays clean.
     private bool _showWires;
 
     private string SpeedLabel => VisualSpeedScale.DelayLabel(_customDelayMs, Traductor.T("VISUAL_SPEED_FREE"));
@@ -829,91 +382,25 @@
     private KvizComponent? Selected =>
         _selectedId is null ? null : _doc.Components.FirstOrDefault(c => c.Id == _selectedId);
 
-    // Header icon for the floating props card — mirrors WidgetPalette's
-    // per-widget IconName mapping so a user sees the same glyph on the
-    // palette chip and on the selected widget's popover.
-    private static IconName PropsIconFor(string type) => type switch
-    {
-        "led"       => IconName.Lightbulb,
-        "button"    => IconName.CircleFill,
-        "switch"    => IconName.ToggleOn,
-        "led-array" => IconName.Grid,
-        "stepper"   => IconName.ArrowRepeat,
-        "seven-seg" => IconName.Display,
-        "seven-seg-bank" => IconName.Display,
-        "multi-switch" => IconName.Sliders,
-        "matrix-3x3" => IconName.Grid3X3Gap,
-        "matrix-3x3-rgb" => IconName.Grid3X3GapFill,
-        "buzzer-piezo" => IconName.VolumeUpFill,
-        "keypad-matrix" => IconName.Grid,
-        "lcd-hd44780" => IconName.Display,
-        "dot-matrix" => IconName.Grid3X3Gap,
-        _           => IconName.Gear,
-    };
+    private bool Running => _coord?.IsRunning == true;
+    private bool Playing => Running && _coord!.IsPaused == false;
 
-    // Dictionary key for the header title — reuses the palette label
-    // strings so "Button", "LED", … stay in sync across the palette chip
-    // and the props card. Falls back to the raw type slug for unknowns.
-    private static string PropsTitleKeyFor(string type) => type switch
-    {
-        "led"       => "VISUAL_PALETTE_LED",
-        "button"    => "VISUAL_PALETTE_BUTTON",
-        "switch"    => "VISUAL_PALETTE_SWITCH",
-        "led-array" => "VISUAL_PALETTE_LED_ARRAY",
-        "stepper"   => "VISUAL_PALETTE_STEPPER",
-        "seven-seg" => "VISUAL_PALETTE_SEVEN_SEG",
-        "seven-seg-bank" => "VISUAL_PALETTE_SEVEN_SEG_BANK",
-        "multi-switch" => "VISUAL_PALETTE_MULTI_SWITCH",
-        "matrix-3x3" => "VISUAL_PALETTE_LED_MATRIX",
-        "matrix-3x3-rgb" => "VISUAL_PALETTE_RGB_MATRIX",
-        "buzzer-piezo" => "VISUAL_PALETTE_BUZZER",
-        "keypad-matrix" => "VISUAL_PALETTE_KEYPAD",
-        "lcd-hd44780" => "VISUAL_PALETTE_LCD",
-        "dot-matrix" => "VISUAL_PALETTE_DOT_MATRIX",
-        _           => type,
-    };
+    // The tick the widgets show: a frame stepped to while paused, or the run's current tick.
+    private ulong ShownTick => _coord is null ? 0 : _coord.ShownTick ?? _coord.CurrentTick;
 
-    // Anchor the floating props card next to the selected widget. Prefers
-    // widget-right; flips to widget-left when the card would fall off the
-    // canvas right edge. Y clamps between top gap and (canvas.Height -
-    // estimated card height) so the card never renders past the canvas box.
-    // Card width matches the CSS: 240 px on phones, 260 px elsewhere — use
-    // 240 as the smaller of the two so anchor decisions err on "keep it in".
-    private (double Left, double Top) PropsAnchor(KvizComponent sel)
+    private bool CanStepBack => Running && _coord!.Frames.Count > 0 && ShownTick > _coord.Frames.OldestTick;
+    private bool CanStepForward => Running && _coord!.IsPaused && _coord.ShownTick is { } t && t < _coord.Frames.NewestTick;
+
+    // Where the shown tick sits in the kept frames (0..100), for the split recording's band.
+    private int ScrubPercent
     {
-        const double CardWidth = 288;   // matches .visual-page__props width in pages.css
-        const double CardHeight = 320;  // conservative estimate; scroll handles overflow
-        const double Gap = 12;
-        double widgetW = sel.Type switch
+        get
         {
-            "led"        => 64,
-            "button"     => 80,
-            "switch"     => 80,
-            "seven-seg"  => 80,
-            "seven-seg-bank" => Math.Clamp(sel.Config.GetInt("digits", 4), 2, 8) * 70 + 16,
-            "stepper"    => 130,
-            "led-array"  => Math.Max(60, sel.Config.GetInt("length", 4) * 20 + 20),
-            "multi-switch" => Math.Clamp(sel.Config.GetInt("count", 4), 2, 8) * 32 + 16,
-            "matrix-3x3" => 108,
-            "matrix-3x3-rgb" => 108,
-            "buzzer-piezo" => 130,
-            "keypad-matrix" => Math.Clamp(sel.Config.GetInt("cols", 4), 3, 4) * 42 + 12,
-            "lcd-hd44780" => LcdMode(sel) == "raw-panel"
-                ? Math.Clamp(sel.Config.GetInt("glassCols", 5), 1, 40) * 10 + 20
-                : Math.Clamp(sel.Config.GetInt("cols", 16), 16, 20) * 14 + 20,
-            "dot-matrix" => Math.Clamp(sel.Config.GetInt("cols", 8), 1, 16) * 12 + 16,
-            _            => 90,
-        };
-        double x = sel.Position.X + widgetW + Gap;
-        if (x + CardWidth > _doc.Canvas.Width)
-        {
-            x = Math.Max(Gap, sel.Position.X - CardWidth - Gap);
+            if (_coord is null || _coord.Frames.Count == 0) return 0;
+            ulong oldest = _coord.Frames.OldestTick, newest = _coord.Frames.NewestTick, shown = Math.Max(ShownTick, oldest);
+            if (newest <= oldest) return 100;
+            return (int)Math.Min(100UL, (shown - oldest) * 100 / (newest - oldest));
         }
-        x = Math.Clamp(x, Gap, Math.Max(Gap, _doc.Canvas.Width - CardWidth - Gap));
-
-        double y = sel.Position.Y;
-        y = Math.Clamp(y, Gap, Math.Max(Gap, _doc.Canvas.Height - CardHeight - Gap));
-        return (x, y);
     }
 
     private string EmptyHintText =>
@@ -921,452 +408,12 @@
             ? Traductor.T("VISUAL_EMPTY_NO_ENTITY")
             : Traductor.T("VISUAL_EMPTY_DEFAULT");
 
-    // The toolbar is rendered in two places (header bar standalone / inline
-    // strip embedded), so extract it as a RenderFragment to avoid drift.
-    private RenderFragment RenderToolbar() => __builder =>
-    {
-        <text>
-            @* Group 1 — primary action. Run/Stop stands alone as the CTA. *@
-            @if (_coord?.IsRunning == true)
-            {
-                <KmilaTooltip TextKey="VISUAL_STOP_TIP" Placement="Bottom">
-                    <button class="kmila-btn kmila-btn--danger" data-testid="visual-stop" @onclick="StopRun">
-                        <Icon Name="IconName.StopFill" />
-                        <span>@Traductor.T("VISUAL_STOP")</span>
-                    </button>
-                </KmilaTooltip>
-            }
-            else
-            {
-                <KmilaTooltip TextKey="VISUAL_RUN_TIP" Placement="Bottom">
-                    <button class="kmila-btn kmila-btn--primary" data-testid="visual-run"
-                            disabled="@(_entity == null)"
-                            @onclick="StartRun">
-                        <Icon Name="IconName.PlayFill" />
-                        <span>@Traductor.T("VISUAL_RUN")</span>
-                    </button>
-                </KmilaTooltip>
-            }
-
-            <span class="kmila-slot-toolbar-divider" aria-hidden="true"></span>
-
-            @* Group 2 — design edits on the currently-open canvas. Wire keeps
-               its label because it's the discoverable path to bind pins;
-               Delete goes icon-only since it's a per-selection ephemeral
-               action and would repeat the same label + Trash idiom used
-               everywhere else in the app. *@
-            <KmilaTooltip TextKey="VISUAL_WIRE_TIP" Placement="Bottom">
-                <button class="kmila-btn" data-testid="visual-wire" @onclick="OpenWiring" disabled="@(_entity == null)">
-                    <Icon Name="IconName.Link45Deg" />
-                    <span>@Traductor.T("VISUAL_WIRE")</span>
-                </button>
-            </KmilaTooltip>
-            <KmilaTooltip TextKey="VISUAL_DELETE">
-                <button class="kmila-btn-icon" data-testid="visual-delete"
-                        @onclick="RemoveSelected"
-                        disabled="@(_selectedId == null || _coord?.IsRunning == true)"
-                        aria-label="@Traductor.T("VISUAL_DELETE")">
-                    <Icon Name="IconName.Trash" />
-                </button>
-            </KmilaTooltip>
-            <KmilaTooltip TextKey="VISUAL_UNDO_TOOLTIP">
-                <button class="kmila-btn-icon" data-testid="visual-undo"
-                        @onclick="UndoOnce"
-                        disabled="@(_undo.Count == 0 || _coord?.IsRunning == true)"
-                        aria-label="@Traductor.T("VISUAL_UNDO_TOOLTIP")">
-                    <Icon Name="IconName.ArrowCounterclockwise" />
-                </button>
-            </KmilaTooltip>
-            <KmilaTooltip TextKey="VISUAL_REDO_TOOLTIP">
-                <button class="kmila-btn-icon" data-testid="visual-redo"
-                        @onclick="RedoOnce"
-                        disabled="@(_redo.Count == 0 || _coord?.IsRunning == true)"
-                        aria-label="@Traductor.T("VISUAL_REDO_TOOLTIP")">
-                    <Icon Name="IconName.ArrowClockwise" />
-                </button>
-            </KmilaTooltip>
-
-            <span class="kmila-slot-toolbar-divider" aria-hidden="true"></span>
-
-            @* Group 3 — persistence. Save carries the dirty-state text so the
-               user sees "Save*" / "Saved" without having to hover. *@
-            <KmilaTooltip TextKey="VISUAL_SAVE_TIP" Placement="Bottom">
-                <button class="kmila-btn @(_dirty ? "is-dirty" : "")" data-testid="visual-save" @onclick="SaveAsync" disabled="@(!_dirty)">
-                    <Icon Name="@(_dirty ? IconName.Save : IconName.Check2)" />
-                    <span>@(_dirty ? Traductor.T("VISUAL_SAVE_DIRTY") : Traductor.T("VISUAL_SAVED"))</span>
-                </button>
-            </KmilaTooltip>
-            <KmilaTooltip TextKey="VISUAL_CLEAR_CHANGES_TOOLTIP">
-                <button class="kmila-btn kmila-btn--ghost" data-testid="visual-clear-changes"
-                        @onclick="ClearChanges"
-                        disabled="@(!_dirty || _coord?.IsRunning == true)">
-                    <Icon Name="IconName.ArrowClockwise" />
-                    @Traductor.T("VISUAL_CLEAR_CHANGES")
-                </button>
-            </KmilaTooltip>
-
-            <span class="kmila-slot-toolbar-divider kmila-slot-toolbar-divider--pusher" aria-hidden="true"></span>
-
-            @* Group 4 — view controls (right cluster). All icon-only, all
-               carry `data-tip` so hover shows a styled bubble that survives
-               the app's varied host chromes (title tooltips render poorly on
-               MAUI WebView and are invisible on touch). Native `title` +
-               `aria-label` stay for keyboard/screen-reader users. Secondary
-               actions (Fit, Locator, Export, Record) live inside a "More"
-               dropdown so this cluster stays legible on narrow viewports. *@
-            <KmilaTooltip TextKey="@(_showWires ? "VISUAL_HIDE_WIRES" : "VISUAL_SHOW_WIRES")">
-                <button class="kmila-btn-icon @(_showWires ? "is-active" : "")"
-                        data-testid="visual-toggle-wires"
-                        @onclick="ToggleWires"
-                        aria-pressed="@_showWires.ToString().ToLowerInvariant()"
-                        aria-label="@Traductor.T(_showWires ? "VISUAL_HIDE_WIRES" : "VISUAL_SHOW_WIRES")">
-                    <Icon Name="@(_showWires ? IconName.EyeSlash : IconName.Eye)" />
-                </button>
-            </KmilaTooltip>
-            <KmilaTooltip TextKey="WAVEFORM_ZOOM_OUT">
-                <button class="kmila-btn-icon" data-testid="visual-zoom-out"
-                        @onclick="() => ZoomBy(0.8)"
-                        aria-label="@Traductor.T("WAVEFORM_ZOOM_OUT")">
-                    <Icon Name="IconName.ZoomOut" />
-                </button>
-            </KmilaTooltip>
-            <KmilaTooltip TextKey="WAVEFORM_ZOOM_RESET">
-                <button class="kmila-btn-icon" data-testid="visual-zoom-reset"
-                        @onclick="ResetZoom"
-                        aria-label="@Traductor.T("WAVEFORM_ZOOM_RESET")">
-                    <Icon Name="IconName.ArrowCounterclockwise" />
-                </button>
-            </KmilaTooltip>
-            <KmilaTooltip TextKey="WAVEFORM_ZOOM_IN">
-                <button class="kmila-btn-icon" data-testid="visual-zoom-in"
-                        @onclick="() => ZoomBy(1.25)"
-                        aria-label="@Traductor.T("WAVEFORM_ZOOM_IN")">
-                    <Icon Name="IconName.ZoomIn" />
-                </button>
-            </KmilaTooltip>
-
-            @* Recording state must stay INLINE regardless of the More menu —
-               the elapsed chip is critical user feedback and would be hidden
-               behind a click if buried in the dropdown. Idle "Record" lives
-               inside the More dropdown instead (declutters the toolbar). *@
-            @if (_recState != RecState.Idle)
-            {
-                <span class="kmila-btn kmila-btn--danger kmila-tip" data-testid="visual-record-elapsed"
-                      data-tip="@Traductor.T("VISUAL_RECORD_ELAPSED")"
-                      title="@Traductor.T("VISUAL_RECORD_ELAPSED")">
-                    <Icon Name="IconName.RecordCircleFill" /> @FormatElapsed(_recElapsedMs, _recCapMs)
-                </span>
-                <KmilaTooltip TextKey="VISUAL_RECORD_STOP">
-                    <button class="kmila-btn kmila-btn--ghost"
-                            data-testid="visual-record-stop"
-                            @onclick="StopRecording"
-                            aria-label="@Traductor.T("VISUAL_RECORD_STOP")"
-                            disabled="@(_recState == RecState.Stopping)">
-                        @Traductor.T("VISUAL_RECORD_STOP")
-                    </button>
-                </KmilaTooltip>
-            }
-
-            <KmilaTooltip TextKey="@(_isFullscreen ? "SCHEMATIC_FULLSCREEN_EXIT" : "SCHEMATIC_FULLSCREEN_ENTER")">
-                <button class="kmila-btn-icon @(_isFullscreen ? "is-active" : "")"
-                        data-testid="visual-fullscreen"
-                        @onclick="ToggleFullscreen"
-                        aria-label="@Traductor.T(_isFullscreen ? "SCHEMATIC_FULLSCREEN_EXIT" : "SCHEMATIC_FULLSCREEN_ENTER")">
-                    <Icon Name="@(_isFullscreen ? IconName.FullscreenExit : IconName.ArrowsFullscreen)" />
-                </button>
-            </KmilaTooltip>
-
-            @* Overflow "More" dropdown — houses secondary/less-common view
-               actions (Fit, Locator, Export PNG/SVG, Record). Menu items
-               show icon + text label so users don't have to guess what
-               each glyph means. Anchored on the trigger via position:
-               absolute on `.visual-page__more-menu`. Backdrop closes on
-               outside click. *@
-            <div class="visual-page__more-wrap">
-                <KmilaTooltip TextKey="VISUAL_MORE">
-                    <button class="kmila-btn-icon @(_moreOpen ? "is-active" : "")"
-                            data-testid="visual-more-toggle"
-                            @onclick="ToggleMore"
-                            aria-haspopup="menu"
-                            aria-expanded="@_moreOpen.ToString().ToLowerInvariant()"
-                            aria-label="@Traductor.T("VISUAL_MORE")">
-                        <Icon Name="IconName.ThreeDotsVertical" />
-                    </button>
-                </KmilaTooltip>
-                @if (_moreOpen)
-                {
-                    <div class="visual-page__more-backdrop" @onclick="CloseMore"></div>
-                    <div class="visual-page__more-menu" role="menu" data-testid="visual-more-menu">
-                        <KmilaTooltip TextKey="VISUAL_ZOOM_FIT_TIP" Placement="Left">
-                            <button class="visual-page__more-item"
-                                    data-testid="visual-zoom-fit"
-                                    role="menuitem"
-                                    @onclick="OnMoreZoomFit">
-                                <Icon Name="IconName.ArrowsAngleContract" />
-                                <span>@Traductor.T("VISUAL_ZOOM_FIT")</span>
-                            </button>
-                        </KmilaTooltip>
-                        <KmilaTooltip TextKey="VISUAL_LOCATOR_TIP" Placement="Left">
-                            <button class="visual-page__more-item @(_showLocator ? "is-active" : "")"
-                                    data-testid="visual-locator-toggle"
-                                    role="menuitem"
-                                    @onclick="OnMoreLocator">
-                                <Icon Name="IconName.ListUl" />
-                                <span>@Traductor.T("VISUAL_LOCATOR")</span>
-                            </button>
-                        </KmilaTooltip>
-                        <div class="visual-page__more-sep" aria-hidden="true"></div>
-                        <KmilaTooltip TextKey="VISUAL_EXPORT_PNG_TIP" Placement="Left">
-                            <button class="visual-page__more-item"
-                                    data-testid="visual-export-png"
-                                    role="menuitem"
-                                    @onclick="OnMoreExportPng">
-                                <Icon Name="IconName.FileEarmarkImage" />
-                                <span>@Traductor.T("VISUAL_EXPORT_PNG")</span>
-                            </button>
-                        </KmilaTooltip>
-                        <KmilaTooltip TextKey="VISUAL_EXPORT_SVG_TIP" Placement="Left">
-                            <button class="visual-page__more-item"
-                                    data-testid="visual-export-svg"
-                                    role="menuitem"
-                                    @onclick="OnMoreExportSvg">
-                                <Icon Name="IconName.FileEarmarkCode" />
-                                <span>@Traductor.T("VISUAL_EXPORT_SVG")</span>
-                            </button>
-                        </KmilaTooltip>
-                        <KmilaTooltip TextKey="VISUAL_EXPORT_PDF_TIP" Placement="Left">
-                            <button class="visual-page__more-item"
-                                    data-testid="visual-export-pdf"
-                                    role="menuitem"
-                                    @onclick="OnMoreExportPdf">
-                                <Icon Name="IconName.FileEarmarkPdf" />
-                                <span>@Traductor.T("VISUAL_EXPORT_PDF")</span>
-                            </button>
-                        </KmilaTooltip>
-                        @if (_recState == RecState.Idle)
-                        {
-                            <div class="visual-page__more-sep" aria-hidden="true"></div>
-                            <KmilaTooltip TextKey="VISUAL_RECORD_TIP" Placement="Left">
-                                <button class="visual-page__more-item"
-                                        data-testid="visual-record"
-                                        role="menuitem"
-                                        @onclick="OnMoreRecord">
-                                    <Icon Name="IconName.RecordCircle" />
-                                    <span>@Traductor.T("VISUAL_RECORD")</span>
-                                </button>
-                            </KmilaTooltip>
-                            <KmilaTooltip TextKey="VISUAL_RECORD_SPLIT_TIP" Placement="Left">
-                                <button class="visual-page__more-item"
-                                        data-testid="visual-record-split"
-                                        role="menuitem"
-                                        @onclick="OnMoreRecordSplit">
-                                    <Icon Name="IconName.LayoutSplit" />
-                                    <span>@Traductor.T("VISUAL_RECORD_SPLIT")</span>
-                                </button>
-                            </KmilaTooltip>
-                        }
-                    </div>
-                }
-            </div>
-        </text>
-    };
-
-    // Audit F-E-03 (2026-07-11): canvas exports used to write bare
-    // `kmila-canvas.<ext>` — no project or timestamp — so a second export
-    // silently overwrote the first in the downloads folder. This helper
-    // builds `kmila-canvas-<projectSlug>-<yyyyMMdd-HHmmss>.<ext>` with the
-    // project slug omitted when unavailable.
-    private string BuildCanvasFilename(string ext)
-    {
-        var slug = (_project?.Name ?? string.Empty)
-            .ToLowerInvariant()
-            .Replace(' ', '-');
-        slug = System.Text.RegularExpressions.Regex.Replace(slug, @"[^a-z0-9\-]", string.Empty);
-        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-        return string.IsNullOrEmpty(slug)
-            ? $"kmila-canvas-{stamp}.{ext}"
-            : $"kmila-canvas-{slug}-{stamp}.{ext}";
-    }
-
-    private async Task ExportCanvasSvg()
-    {
-        await SafeJs.TryInvokeAsync<bool>("kmilaCanvasExportSvg", ".kviz-canvas", BuildCanvasFilename("svg"));
-    }
-
-    private async Task ExportCanvasPng()
-    {
-        await SafeJs.TryInvokeAsync<bool>("kmilaCanvasExportPng", ".kviz-canvas", BuildCanvasFilename("png"));
-    }
-
-    // §6 Item 2 (2026-07-26) — PDF export via vendored jspdf 2.5.2.
-    // Rasterizer path identical to PNG; jspdf wraps the bitmap into a
-    // single-page PDF at native canvas dimensions.
-    private async Task ExportCanvasPdf()
-    {
-        await SafeJs.TryInvokeAsync<bool>("kmilaCanvasExportPdf", ".kviz-canvas", BuildCanvasFilename("pdf"));
-    }
-
-    // §6 Item 4 (2026-07-05) — zoom-to-fit uses the shared pan-zoom lib's
-    // internal fitToView, now exposed as kmilaPanZoomFit(id). Snapshot
-    // recovery for users who panned the canvas into the void.
-    private bool _showLocator;
-
-    // Overflow "More" dropdown state — a small menu that houses secondary
-    // view actions (Fit, Locator, Export PNG/SVG, Record) to keep the main
-    // toolbar legible on narrow viewports. Each dispatcher closes the menu
-    // before invoking the underlying handler.
-    private bool _moreOpen;
-
-    private void ToggleMore() => _moreOpen = !_moreOpen;
-    private void CloseMore() => _moreOpen = false;
-
-    private async Task OnMoreZoomFit() { _moreOpen = false; await ZoomToFit(); }
-    private void OnMoreLocator() { _moreOpen = false; _showLocator = !_showLocator; }
-    private async Task OnMoreExportPng() { _moreOpen = false; await ExportCanvasPng(); }
-    private async Task OnMoreExportSvg() { _moreOpen = false; await ExportCanvasSvg(); }
-    private async Task OnMoreExportPdf() { _moreOpen = false; await ExportCanvasPdf(); }
-    private async Task OnMoreRecord()      { _moreOpen = false; await StartRecording(withRunbar: false); }
-    private async Task OnMoreRecordSplit() { _moreOpen = false; await StartRecording(withRunbar: true);  }
-
-    private async Task ZoomToFit()
-    {
-        if (_panZoomId <= 0) return;
-        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFit", _panZoomId);
-    }
-
-    private async Task FocusWidget(KvizComponent c)
-    {
-        if (_panZoomId <= 0) return;
-        // Widget bounding-box in canvas coords is approximate — we only
-        // know Position; use a generic 220×140 rect (largest common
-        // widget footprint) so the focus animation always lands with the
-        // widget comfortably inside the viewport.
-        const int approxW = 220;
-        const int approxH = 140;
-        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFocus", _panZoomId,
-                c.Position.X, c.Position.Y, approxW, approxH,
-                new { padding = 60 });
-        _selectedId = c.Id;
-    }
-
-    private string LocatorLabelFor(KvizComponent c)
-    {
-        var typeKey = c.Type switch
-        {
-            "led" => "VISUAL_PALETTE_LED",
-            "button" => "VISUAL_PALETTE_BUTTON",
-            "switch" => "VISUAL_PALETTE_SWITCH",
-            "multi-switch" => "VISUAL_PALETTE_MULTI_SWITCH",
-            "led-array" => "VISUAL_PALETTE_LED_ARRAY",
-            "matrix-3x3" => "VISUAL_PALETTE_LED_MATRIX",
-            "matrix-3x3-rgb" => "VISUAL_PALETTE_RGB_MATRIX",
-            "buzzer-piezo" => "VISUAL_PALETTE_BUZZER",
-            "keypad-matrix" => "VISUAL_PALETTE_KEYPAD",
-            "lcd-hd44780" => "VISUAL_PALETTE_LCD",
-            "dot-matrix" => "VISUAL_PALETTE_DOT_MATRIX",
-            "stepper" => "VISUAL_PALETTE_STEPPER",
-            "seven-seg" => "VISUAL_PALETTE_SEVEN_SEG",
-            "seven-seg-bank" => "VISUAL_PALETTE_SEVEN_SEG_BANK",
-            _ => "",
-        };
-        var name = typeKey.Length == 0 ? c.Type : Traductor.T(typeKey);
-        return $"{name} ({(int)c.Position.X}, {(int)c.Position.Y})";
-    }
-
-    // §6 Item 1 (2026-07-05) — canvas recording state machine. Idle →
-    // Recording → Stopping → Idle. A 500 ms Timer polls the JS status
-    // so the elapsed chip stays in sync without triggering render on
-    // every rAF. Auto-stops on 2-min hard cap (fired from JS side).
-    private enum RecState { Idle, Recording, Stopping }
-    private RecState _recState = RecState.Idle;
-    private int _recSessionId = -1;
-    private int _recElapsedMs;
-    private int _recCapMs = 120_000;
-    private System.Threading.Timer? _recPoll;
-
-    private async Task StartRecording(bool withRunbar = false)
-    {
-        if (_recState != RecState.Idle) return;
-        try
-        {
-            var fname = BuildCanvasFilename("webm");
-            if (withRunbar) fname = fname.Replace(".webm", "-split.webm");
-            var result = await JS.InvokeAsync<System.Text.Json.JsonElement>(
-                "kmilaCanvasRecordStart",
-                ".kviz-canvas",
-                new { fps = 20, hardCapSeconds = 120,
-                      filename = fname,
-                      withRunbar = withRunbar, runbarHeight = 80 });
-            if (result.TryGetProperty("ok", out var ok) && ok.GetBoolean()
-                && result.TryGetProperty("sessionId", out var idEl))
-            {
-                _recSessionId = idEl.GetInt32();
-                _recState = RecState.Recording;
-                _recElapsedMs = 0;
-                _recPoll?.Dispose();
-                _recPoll = new System.Threading.Timer(async _ => await PollRecordStatus(),
-                    null, 500, 500);
-                StateHasChanged();
-            }
-        }
-        catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaCanvasRecordStart")) { /* JS not ready — no-op; user can retry */ }
-    }
-
-    private async Task StopRecording()
-    {
-        if (_recState != RecState.Recording) return;
-        _recState = RecState.Stopping;
-        StateHasChanged();
-        await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStop", _recSessionId);
-        _recPoll?.Dispose();
-        _recPoll = null;
-        _recState = RecState.Idle;
-        _recSessionId = -1;
-        _recElapsedMs = 0;
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task PollRecordStatus()
-    {
-        if (_recState != RecState.Recording) return;
-        var s = await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStatus", _recSessionId);
-        // No status (the call failed, already logged): the next poll asks again.
-        if (s.ValueKind != System.Text.Json.JsonValueKind.Object) return;
-        if (s.TryGetProperty("elapsedMs", out var em)) _recElapsedMs = em.GetInt32();
-        if (s.TryGetProperty("capMs", out var cm)) _recCapMs = cm.GetInt32();
-        if (s.TryGetProperty("state", out var st) && st.GetString() == "idle")
-        {
-            // JS-side hard-cap force-stopped us — resync UI.
-            _recPoll?.Dispose();
-            _recPoll = null;
-            _recState = RecState.Idle;
-            _recSessionId = -1;
-            _recElapsedMs = 0;
-        }
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private static string FormatElapsed(int elapsedMs, int capMs)
-    {
-        int es = elapsedMs / 1000, cs = capMs / 1000;
-        return $"{es / 60:D2}:{es % 60:D2} / {cs / 60:D2}:{cs % 60:D2}";
-    }
-
-    // Advanced mode (2026-10-06). When false (default), the property pane hides
-    // the per-widget "Expert (…)" bindings and newly-added widgets stay on their
-    // raw/basic surface, so beginners only ever wire real device pins. It is
-    // ENFORCED (2026-11): with it OFF a .kviz that stores an Expert `mode` is
-    // still shown, wired and run raw (KvizWidgetCatalog.EffectiveMode); the
-    // widgets get the flag via the "AdvancedMode" cascading value. Source of
-    // truth is the per-user localStorage copy (read in OnAfterRenderAsync);
-    // missing → OFF. The shared SQLite copy is NOT used as a seed: on the web
-    // host one user turning it ON must not leak to everyone else.
-    // See AppSettings.KEY_ADVANCED_MODE.
-    private bool _advancedMode;
+    // ── Lifecycle ──────────────────────────────────────────────────────────
 
     protected override async Task OnInitializedAsync()
     {
         Traductor.StaticOnLangChanged += OnLanguageChanged;
+        Mode.Changed += OnModeChanged;
         // GetSettingAsync logs a read failure and returns null: the defaults stay.
         var raw = await DbContext.GetSettingAsync(AppSettings.KEY_VISUAL_RING_BUFFER);
         if (int.TryParse(raw, out var rb) && rb >= 256 && rb <= 16384)
@@ -1377,13 +424,14 @@
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
 
+    // Advanced on: the widgets offer their assisted modes; off: every widget shows and runs raw
+    // (KvizWidgetCatalog.EffectiveMode). The bindings of both stay (Sanitize keeps them).
+    private void OnModeChanged() => InvokeAsync(StateHasChanged);
+
     protected override async Task OnParametersSetAsync()
     {
-        // Auto pause/resume on tab-switch. Handled BEFORE the project-id check
-        // because a tab flip on the same project fires OnParametersSetAsync
-        // without pid change; we must still react. When WE paused it we set
-        // _autoPausedByTabHide; a user-initiated Pause via the toolbar leaves
-        // that flag false so the auto-resume path below skips it.
+        // A view switch on the same project only flips IsActiveTab; it is handled before the
+        // project check.
         if (IsActiveTab != _lastIsActiveTab)
         {
             _lastIsActiveTab = IsActiveTab;
@@ -1393,10 +441,11 @@
                 {
                     _coord.Pause();
                     _autoPausedByTabHide = true;
-                    // Hidden tab keeps the AudioContext alive, so silence the
-                    // buzzers now instead of droning in the background.
+                    // A hidden view keeps the AudioContext alive: silence the buzzers now.
                     await SafeJs.TryInvokeVoidAsync("kmilaAudio.stopAll");
                 }
+                // The other views read the project's files: the canvas goes to disk now.
+                await SaveNowAsync();
             }
             else if (_autoPausedByTabHide)
             {
@@ -1408,59 +457,48 @@
         if (!int.TryParse(ProjectId, out var pid)) return;
         if (pid == _projectId) return;
 
-        // Project changed. Kill any coord bound to the previous project's
-        // Entity — otherwise the loop keeps ticking against a stale object
-        // and pollutes Sim.RunningProjectId with the wrong id. StopRun
-        // handles cancellation + join; Sim/Registry cleanup happens in the
-        // OnStopped callback wired in StartRun.
-        if (_coord != null) await StopRun();
+        // Another project: stop a run bound to the previous project's design (its OnStopped
+        // clears Sim and the registry) and save what the previous canvas still had pending.
+        if (_coord != null) await StopRunAsync();
+        await SaveNowAsync();
         _autoPausedByTabHide = false;
 
         _projectId = pid;
         await LoadProjectAsync();
     }
 
+    // ── Speed and pauses ───────────────────────────────────────────────────
+
     private void OnSpeedSliderInput(ChangeEventArgs e)
     {
         if (!int.TryParse(e.Value?.ToString(), out var pos)) pos = _speedPos;
-        _speedPos = Math.Clamp(pos, 0, VisualSpeedScale.SliderMax);
-        _customDelayMs = VisualSpeedScale.DelayFromSlider(_speedPos); // 0 = Free
-        ApplySpeedToCoordAndDoc();
+        SetSpeed(VisualSpeedScale.DelayFromSlider(Math.Clamp(pos, 0, VisualSpeedScale.SliderMax)));
     }
 
     private void OnCustomDelayChange(ChangeEventArgs e)
     {
         var s = e.Value?.ToString();
-        if (string.IsNullOrWhiteSpace(s))
-        {
-            // Blank = fastest (Free), matching the slider's far-right end.
-            _customDelayMs = 0;
-        }
-        else if (int.TryParse(s, out var d) && d >= 0 && d <= VisualSpeedScale.SlowestMs)
-        {
-            _customDelayMs = d;
-        }
-        // Keep the slider position in sync with the exact value the user typed.
-        _speedPos = VisualSpeedScale.SliderFromDelay(_customDelayMs ?? 0);
-        ApplySpeedToCoordAndDoc();
+        // Blank = fastest (Free), as the slider's far end; a value out of range keeps the current one.
+        if (string.IsNullOrWhiteSpace(s)) SetSpeed(0);
+        else if (int.TryParse(s, out var d) && d >= 0 && d <= VisualSpeedScale.SlowestMs) SetSpeed(d);
     }
 
-    // Push the current playback speed to the live coordinator and record it on
-    // the doc so it persists on the next Save. Recomputes the dirty flag
-    // WITHOUT touching the undo stack — a speed change is a lightweight setting,
-    // not a canvas edit, so it shouldn't flood undo history on every drag step.
-    private void ApplySpeedToCoordAndDoc()
+    /// <summary>
+    /// Sets the per-tick delay (0 = Free) on the live run and on the canvas file, which keeps it
+    /// for the next time. A speed is a setting, not an edit: it is saved but not undone.
+    /// </summary>
+    private void SetSpeed(int delayMs)
     {
+        _customDelayMs = delayMs;
+        _speedPos = VisualSpeedScale.SliderFromDelay(delayMs);
         if (_coord != null) _coord.CustomTickDelayMs = _customDelayMs;
         _doc.Settings.DefaultTickDelayMs = _customDelayMs;
         _lastSnapshot = KvizSerializer.Serialize(_doc);
-        _dirty = (_lastSnapshot != _savedSnapshot);
+        QueueSave();
     }
 
-    // Seed the slider/box from the loaded doc's persisted speed. Prefers the
-    // numeric DefaultTickDelayMs; falls back to the legacy DefaultSpeed enum
-    // name for older sidecars; defaults to Normal. Read-only — does not mutate
-    // the doc, so loading an old file that lacks the key stays non-dirty.
+    // The speed a canvas file keeps: DefaultTickDelayMs, else the older DefaultSpeed name, else
+    // Normal. Reading it does not change the file.
     private void ApplySpeedFromSettings()
     {
         int delay;
@@ -1474,6 +512,33 @@
         _speedPos = VisualSpeedScale.SliderFromDelay(delay);
     }
 
+    private void OnBpInputChange(ChangeEventArgs e)
+    {
+        _bpInput = e.Value?.ToString() ?? string.Empty;
+        _bpError = null;
+    }
+
+    private void AddBreakpoint()
+    {
+        if (!ulong.TryParse(_bpInput.Trim(), out var t))
+        {
+            _bpError = string.Format(Traductor.T("VISUAL_BP_INVALID"), _bpInput);
+            return;
+        }
+        _bpError = null;
+        _breakpoints.Add(t);
+        _coord?.TickBreakpoints.Add(t);
+        _bpInput = string.Empty;
+    }
+
+    private void RemoveBreakpoint(ulong t)
+    {
+        _breakpoints.Remove(t);
+        _coord?.TickBreakpoints.Remove(t);
+    }
+
+    // ── Transport (a running design) ───────────────────────────────────────
+
     private void TogglePause()
     {
         if (_coord == null) return;
@@ -1485,56 +550,46 @@
         else
         {
             _coord.Pause();
-            _scrubTick = _coord.Frames.NewestTick;
         }
     }
 
-    private void OnScrubInput(ChangeEventArgs e)
+    // One frame back: pauses a playing run first. Frames are kept in a ring, so the oldest one
+    // is as far back as it goes.
+    private void StepBack()
     {
-        if (_coord == null || !_coord.IsPaused) return;
-        if (!ulong.TryParse(e.Value?.ToString(), out var t)) return;
-        _scrubTick = t;
-        var frame = _coord.Frames.Nearest(t);
-        if (frame is { } f)
-        {
-            ApplyScrubFrame(f);
-            _frameVersion++;
-        }
+        if (_coord is not { IsRunning: true } c) return;
+        if (!c.IsPaused) c.Pause();
+        if (c.Frames.Neighbor(ShownTick, -1) is { } f) ShowFrame(f);
     }
 
-    private void ApplyScrubFrame(VisualFrame f)
+    private void StepForward()
     {
-        if (_coord == null || _entity == null) return;
-        foreach (var p in _entity.Ports)
-        {
-            if (f.PortValues.TryGetValue(p.Name, out var v))
-            {
-                p.Value = v;
-            }
-        }
+        if (_coord is not { IsRunning: true, IsPaused: true } c || c.ShownTick is not { } t) return;
+        if (c.Frames.Neighbor(t, +1) is { } f) ShowFrame(f);
     }
 
-    private void OnBpInputChange(ChangeEventArgs e)
+    private void StepToStart()
     {
-        _bpInput = e.Value?.ToString() ?? string.Empty;
+        if (_coord is not { IsRunning: true } c) return;
+        if (!c.IsPaused) c.Pause();
+        if (c.Frames.Nearest(c.Frames.OldestTick) is { } f) ShowFrame(f);
     }
 
-    private void AddBreakpoint()
+    // The newest frame is the live state: showing it returns the widgets to the live values.
+    private void ShowFrame(VisualFrame f)
     {
-        if (_coord == null) return;
-        if (!ulong.TryParse(_bpInput, out var t)) return;
-        _coord.TickBreakpoints.Add(t);
-        _bpInput = string.Empty;
+        _coord!.Show(f.Tick >= _coord.Frames.NewestTick ? null : f);
+        _frameVersion++;
     }
 
-    private void RemoveBreakpoint(ulong t)
-    {
-        _coord?.TickBreakpoints.Remove(t);
-    }
+    // ── Load ───────────────────────────────────────────────────────────────
 
     private async Task LoadProjectAsync()
     {
         _loadError = null;
+        _selectedId = null;
+        _save = SaveState.Saved;
+        _saveError = null;
         try
         {
             _project = await ProjectsRepo.GetByAsync(_projectId);
@@ -1544,10 +599,8 @@
                 return;
             }
             var allFiles = await ProjectFilesRepo.GetProjectFilesAsync(_project);
-            _files = allFiles.Where(f => !IsKviz(f)).ToList();
             _kvizFile = allFiles.FirstOrDefault(IsKviz);
-
-            _designFile = _files.FirstOrDefault(f => Kmila.Frontend.HdlLanguages.IsHdlSource(f.FileName));
+            _designFile = allFiles.FirstOrDefault(f => !IsKviz(f) && Kmila.Frontend.HdlLanguages.IsHdlSource(f.FileName));
 
             if (_kvizFile != null)
             {
@@ -1555,17 +608,11 @@
                 if (!KvizSerializer.TryRead(content ?? "", out var loaded, out var kvizError) && kvizError is not null)
                     ToastService.Failure(Traductor.T("ERR_OP_READ_KVIZ"), kvizError, _kvizFile.FileName);
                 _doc = loaded ?? FreshDoc();
-                // Baseline against what's on disk before sanitize touches
-                // the doc — that way if Sanitize prunes stale bindings, the
-                // resulting in-memory state is legitimately dirty and the
-                // user is prompted to save the cleanup.
+                // The baseline is what is on disk; dropping stale bindings (a mode changed, a
+                // hand edit) leaves the canvas changed, and the next save writes the cleanup.
                 _savedSnapshot = KvizSerializer.Serialize(_doc);
-                // Drop bindings whose pin key no longer matches the widget's
-                // declared pin set (mode changes, hand-edits, stale saves).
-                // R3-5 data-integrity gate — the wiring modal already
-                // enforces direction on write, but historical saves may
-                // still carry mis-directed keys.
-                KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
+                KvizWidgetCatalog.Sanitize(_doc, Mode.IsAdvanced);
+                if (string.IsNullOrEmpty(_doc.DesignFile)) _doc.DesignFile = _designFile?.FileName ?? "";
                 _lastSnapshot = KvizSerializer.Serialize(_doc);
             }
             else
@@ -1578,10 +625,10 @@
             _redo.Clear();
 
             await ParseEntityAsync();
-            _dirty = (_lastSnapshot != _savedSnapshot);
         }
         catch (Exception ex)
         {
+            Console.Error.WriteLine($"[Visual] loading project {_projectId} failed: {ex}");
             _loadError = string.Format(Traductor.T("VISUAL_LOAD_FAILED"), ex.Message);
         }
     }
@@ -1648,7 +695,7 @@
                 // otherwise silently drive nothing (every widget stays dark).
                 Console.Error.WriteLine($"[Visual] elaboration failed for '{_entity?.Name}': {elabEx.GetType().Name}: {elabEx.Message}");
                 ToastService.Notify(Message(Traductor.T("SIM_LOG_ERROR"),
-                    $"\"{_entity?.Name}\" could not be elaborated with the project's files ({elabEx.Message}); its own text runs, so its instances do not move",
+                    string.Format(Traductor.T("VISUAL_ELAB_FAILED"), _entity?.Name, elabEx.Message),
                     ToastType.Warning));
             }
         }
@@ -1660,21 +707,17 @@
         }
     }
 
-    // Phase 3: wire-overlay toggle. Persisted in .kviz? Not yet — the
-    // toggle is per-session so the user can flip it for inspection without
-    // mutating the saved canvas. Could promote to KvizSettings later.
+    // ── Wire overlay ───────────────────────────────────────────────────────
+
+    // Per session: showing the wires to read the routing does not change the canvas file.
     private void ToggleWires() => _showWires = !_showWires;
 
-    // Phase 3 wire-route geometry. Each wired widget pin contributes one
-    // straight line from the widget's anchor to a port-name chip pinned to
-    // the right edge of the canvas. Stacked vertically when multiple wires
-    // would share the same Y so they don't overlap.
+    // Each wired pin: a straight line from the widget's anchor to a chip with the port's name
+    // at the canvas's right edge, stacked so two chips never overlap.
     private readonly record struct WireRoute(double X1, double Y1, double X2, double Y2, string Port);
 
-    // Build the SVG inner content as a string so we can render it via
-    // MarkupString — Razor reserves the lowercase <text> tag for its own
-    // escape-from-C# mechanism and refuses to emit an SVG <text> element
-    // directly. Outputs are HTML-escaped + culture-invariant.
+    // Built as a string for a MarkupString (Razor reserves a lowercase <text> element); the
+    // port names are HTML-encoded and the numbers culture-invariant.
     private string BuildWireOverlaySvg()
     {
         var sb = new System.Text.StringBuilder(512);
@@ -1685,15 +728,15 @@
               .Append("\" y1=\"").Append(w.Y1.ToString(inv))
               .Append("\" x2=\"").Append(w.X2.ToString(inv))
               .Append("\" y2=\"").Append(w.Y2.ToString(inv))
-              .Append("\" class=\"visual-page__wire-line\" />");
+              .Append("\" class=\"vis-wires__line\" />");
             double chipW = Math.Max(48, w.Port.Length * 8 + 12);
             sb.Append("<rect x=\"").Append((w.X2 - 4).ToString(inv))
               .Append("\" y=\"").Append((w.Y2 - 10).ToString(inv))
               .Append("\" width=\"").Append(chipW.ToString(inv))
-              .Append("\" height=\"20\" rx=\"4\" class=\"visual-page__wire-chip\" />");
+              .Append("\" height=\"20\" rx=\"4\" class=\"vis-wires__chip\" />");
             sb.Append("<text x=\"").Append((w.X2 + 4).ToString(inv))
               .Append("\" y=\"").Append((w.Y2 + 4).ToString(inv))
-              .Append("\" class=\"visual-page__wire-label\">")
+              .Append("\" class=\"vis-wires__label\">")
               .Append(System.Net.WebUtility.HtmlEncode(w.Port))
               .Append("</text>");
         }
@@ -1703,17 +746,12 @@
     private IEnumerable<WireRoute> ComputeWireRoutes()
     {
         if (_doc.Components.Count == 0) yield break;
-        // Right-edge X for port labels — leave a margin so chips don't
-        // overflow the workspace card on a 1200-px canvas.
+        // The port chips' column, with room for the chips on the canvas.
         double edgeX = _doc.Canvas.Width - 110;
-        // Approximate per-widget anchor offsets. The widgets vary in size
-        // but a constant pad is good enough for an at-a-glance overlay;
-        // exact pin geometry would need each widget to report its anchor.
+        // An approximate anchor inside each widget: enough for an at-a-glance overlay.
         const double anchorPadX = 60;
         const double anchorPadY = 50;
 
-        // Stack-aware Y: track used Y values so two widgets near the same
-        // height get their port chips on different rows.
         var usedY = new List<double>();
         foreach (var c in _doc.Components.OrderBy(c => c.Position.Y))
         {
@@ -1724,7 +762,7 @@
             {
                 if (string.IsNullOrEmpty(port)) continue;
                 double targetY = cy;
-                // Push down until at least 26 px away from any existing chip.
+                // Down until at least 26 canvas units from every other chip.
                 while (usedY.Any(y => Math.Abs(y - targetY) < 26))
                 {
                     targetY += 26;
@@ -1735,16 +773,30 @@
         }
     }
 
-    private async Task StartRun()
+    // ── Run ────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Runs the design with the widgets (the Editor's Simulate in the Visual view, or this panel's
+    /// own Run): re-parses the design so the run matches the files, then starts the loop.
+    /// </summary>
+    public async Task StartRunAsync()
     {
-        if (_entity == null) return;
-        // Unlock the audio context on this Run click — the buzzer widget
-        // needs a user-gestured resume() before iOS Safari + Android
-        // WebView will actually play. Idempotent + safe on browsers
-        // without WebAudio.
+        if (Running) return;
+        if (_entity == null)
+        {
+            // Nothing to run: say why where the user looks (the canvas shows the same hint).
+            ToastService.Show(KmilaToastLevel.Warning, _loadError ?? Traductor.T("VISUAL_EMPTY_NO_ENTITY"), Traductor.T("VISUAL_RUN"));
+            return;
+        }
+        // The buzzer needs an AudioContext resumed by a user gesture (iOS Safari, Android
+        // WebView): this click is it. Harmless without WebAudio.
         await SafeJs.TryInvokeVoidAsync("kmilaAudio.unlock");
         await ParseEntityAsync();
-        if (_ir == null) return;
+        if (_ir == null)
+        {
+            StateHasChanged();
+            return;
+        }
         _coord?.Dispose();
         var userDrivenPorts = _doc.Components
             .Where(c => c.Type == "switch" || c.Type == "button")
@@ -1753,40 +805,48 @@
             .ToList();
         int ringTicks = Math.Max(_doc.Settings.RingBufferTicks, _settingsRingBuffer);
         if (ringTicks <= 0) ringTicks = 2000;
-        _coord = new VisualRunCoordinator(_ir, ringTicks, userDrivenPorts, Traductor);
-        _coord.Speed = _speedIndex;
-        _coord.InitialValues = _initialValues;
-        _coord.CustomTickDelayMs = _customDelayMs;
-        var coordForCallbacks = _coord;
+        var coord = _coord = new VisualRunCoordinator(_ir, ringTicks, userDrivenPorts, Traductor);
+        coord.InitialValues = _initialValues;
+        coord.CustomTickDelayMs = _customDelayMs;
+        coord.TickBreakpoints.UnionWith(_breakpoints);
         var pidForCallbacks = _projectId;
-        _coord.OnFrame += _ => RequestRepaint();
-        _coord.OnError += msg => { _loadError = msg; InvokeAsync(StateHasChanged); };
-        _coord.OnEnded += msg => InvokeAsync(() =>
+        _lastBreakHitTick = null;
+        _liveValue = b => coord.LatestSlicedValue(b);
+        coord.OnFrame += _ => RequestRepaint();
+        coord.OnError += msg => { _loadError = msg; InvokeAsync(StateHasChanged); };
+        coord.OnEnded += msg => InvokeAsync(() =>
             ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), msg, ToastType.Info)));
-        _coord.OnStopped += () =>
+        coord.OnStopped += () =>
         {
-            // Capture pid + coord in the closure: if the user hopped to a new
-            // project and started a fresh visual sim before this old coord's
-            // loop task got around to raising OnStopped, we must NOT clear the
-            // NEW project's Sim.RunningProjectId. Registry.Unregister keys off
-            // (pid, coord) too so a fresh Start's registration survives.
-            Registry.Unregister(pidForCallbacks, coordForCallbacks);
+            // pid and coord are captured: when the user moved to another project and started a
+            // new run before this loop raised OnStopped, the new run's state must stay.
+            Registry.Unregister(pidForCallbacks, coord);
             if (Sim.RunningMode == Kmila.Shared.Services.SimMode.Visual
                 && Sim.RunningProjectId == pidForCallbacks)
             {
                 Sim.EndRun();
             }
-            if (pidForCallbacks == _projectId) _autoPausedByTabHide = false;
-            InvokeAsync(StateHasChanged);
+            _ = InvokeAsync(async () =>
+            {
+                // However the run ended (Stop here, the Editor's Stop, the end of the
+                // simulation), the repaint ticker and the buzzers stop with it.
+                if (ReferenceEquals(_coord, coord))
+                {
+                    StopRepaintTicker();
+                    _liveValue = null;
+                    _autoPausedByTabHide = false;
+                    await SafeJs.TryInvokeVoidAsync("kmilaAudio.stopAll");
+                }
+                StateHasChanged();
+            });
         };
-        _coord.OnBreakpointHit += t =>
+        coord.OnBreakpointHit += t =>
         {
             _lastBreakHitTick = t;
-            _scrubTick = t;
             InvokeAsync(StateHasChanged);
         };
-        await _coord.StartAsync();
-        Registry.Register(_projectId, _coord);
+        await coord.StartAsync();
+        Registry.Register(_projectId, coord);
         Sim.BeginRun(_projectId, Kmila.Shared.Services.SimMode.Visual);
         SeedSwitchInputs();
         StartRepaintTicker();
@@ -1809,13 +869,13 @@
         }
     }
 
-    private async Task StopRun()
+    /// <summary>Stops the run; the widgets go back to editing.</summary>
+    public async Task StopRunAsync()
     {
         var coord = _coord;
         if (coord == null) return;
         coord.Stop();
-        // Silence any buzzer immediately — the sim has halted, so no more
-        // frames will arrive to switch tones off on their own.
+        // The run halted: no frame will switch a buzzer's tone off any more.
         await SafeJs.TryInvokeVoidAsync("kmilaAudio.stopAll");
         StopRepaintTicker();
         // WhenAny never throws: a stop that faults or takes longer than 2 s just ends the wait.
@@ -1850,652 +910,66 @@
         _repaintTimer = null;
     }
 
-    private void OpenWiring() { _wiringOpen = true; }
-    private Task CloseWiring() { _wiringOpen = false; return Task.CompletedTask; }
+    // ── Palette ────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Dispatcher for the new <see cref="WidgetPalette"/>. Routes the chip's
-    /// widget-type identifier to the existing AddXxx spawn methods so the
-    /// palette can replace the toolbar's 6 inline add-buttons without
-    /// duplicating any positioning / config defaults.
+    /// A tap on a palette chip: the widget lands at its kind's place, selected, and the palette
+    /// drawer closes; below the inspector's column width the inspector opens on it, because
+    /// connecting it is the next step.
     /// </summary>
-    private void OnPaletteSelected(string widgetType) => SpawnByType(widgetType);
-
-    private void SpawnByType(string widgetType)
+    private void OnPaletteSelected(string widgetType)
     {
-        switch (widgetType)
-        {
-            case "led":       AddLed();      break;
-            case "button":    AddButton();   break;
-            case "switch":    AddSwitch();   break;
-            case "led-array": AddLedArray(); break;
-            case "stepper":   AddStepper();  break;
-            case "seven-seg": AddSevenSeg(); break;
-            case "seven-seg-bank": AddSevenSegBank(); break;
-            case "multi-switch": AddMultiSwitch(); break;
-            case "matrix-3x3": AddLedMatrix(); break;
-            case "matrix-3x3-rgb": AddRgbMatrix(); break;
-            case "buzzer-piezo": AddBuzzer(); break;
-            case "keypad-matrix": AddKeypad(); break;
-            case "lcd-hd44780": AddLcd(); break;
-            case "dot-matrix": AddDotMatrix(); break;
-        }
+        if (Spawn(widgetType) is not { } added) return;
+        _selectedId = added.Id;
+        _palOpen = false;
+        _inspOpen = true;
     }
 
-    /// <summary>
-    /// Stashes the widget type when an HTML5 drag from the palette starts so
-    /// the subsequent canvas drop knows what to spawn. Blazor's DataTransfer
-    /// doesn't expose SetData/GetData (only Files/Items/Types), hence the
-    /// component-local field instead of going through the standard
-    /// <c>event.dataTransfer.setData()</c> path.
-    /// </summary>
+    private KvizComponent? Spawn(string widgetType)
+    {
+        if (Running) return null;
+        if (KvizWidgetKinds.Of(widgetType) is not { } kind)
+        {
+            // The palette lists only known kinds: this is a programming error, said in the log.
+            Console.Error.WriteLine($"[Visual] the palette asked for an unknown widget type «{widgetType}»");
+            return null;
+        }
+        var c = kind.Spawn();
+        _doc.Components.Add(c);
+        MarkDirty();
+        return c;
+    }
+
+    // Blazor's DataTransfer has no SetData/GetData, so the dragged type waits here for the drop.
     private string? _paletteDraggedType;
 
     private void OnPaletteDragStart(string widgetType)
     {
-        if (_coord?.IsRunning == true) return;   // mirror the chip's Disabled gate
+        if (Running) return;
         _paletteDraggedType = widgetType;
     }
 
-    private void OnPaletteDragEnd()
-    {
-        // Always clear, even when the drop fired — defensive against the
-        // dragend firing AFTER drop on some browsers; the field is null on
-        // both paths so subsequent drops on stale state aren't possible.
-        _paletteDraggedType = null;
-    }
+    // Cleared on every drag end, before or after the drop, so a stale type never spawns.
+    private void OnPaletteDragEnd() => _paletteDraggedType = null;
 
     private void OnCanvasDrop(Microsoft.AspNetCore.Components.Web.DragEventArgs e)
     {
         if (_paletteDraggedType is null) return;
         var type = _paletteDraggedType;
         _paletteDraggedType = null;
-
-        // Spawn via the same path the chip-click takes, then patch the new
-        // widget's position to the drop point. The AddXxx methods always
-        // append to _doc.Components, so the last entry is the one we just
-        // added.
-        SpawnByType(type);
-        var spawned = _doc.Components.LastOrDefault();
-        if (spawned != null)
-        {
-            spawned.Position.X = Math.Max(0, (int)e.OffsetX);
-            spawned.Position.Y = Math.Max(0, (int)e.OffsetY);
-            MarkDirty();
-        }
-    }
-
-    private void AddLed()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("led"),
-            Type = "led",
-            Position = new KvizPosition { X = 320, Y = 220 },
-            Config = new() { ["color"] = System.Text.Json.JsonSerializer.SerializeToElement("red") },
-            Bindings = new(),
-        });
+        if (Running || KvizWidgetKinds.Of(type) is not { } kind) return;
+        var c = kind.Spawn();
+        c.Position.X = Math.Max(0, (int)e.OffsetX);
+        c.Position.Y = Math.Max(0, (int)e.OffsetY);
+        _doc.Components.Add(c);
+        _selectedId = c.Id;
         MarkDirty();
     }
 
-    private void AddButton()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("btn"),
-            Type = "button",
-            Position = new KvizPosition { X = 120, Y = 220 },
-            Config = new() { ["label"] = System.Text.Json.JsonSerializer.SerializeToElement("BTN") },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
+    // ── Inputs the user drives (switches) ──────────────────────────────────
 
-    private void AddSwitch()
-    {
-        var id = NewId("sw");
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = id,
-            Type = "switch",
-            Position = new KvizPosition { X = 220, Y = 220 },
-            Config = new()
-            {
-                ["label"] = System.Text.Json.JsonSerializer.SerializeToElement("SW"),
-                ["defaultState"] = System.Text.Json.JsonSerializer.SerializeToElement("0"),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private void AddStepper()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("step"),
-            Type = "stepper",
-            // Phone-safe default: (60, 340) lands inside a ~400 CSS-px
-            // viewport and clears the top row where LED/Button/Switch spawn.
-            Position = new KvizPosition { X = 60, Y = 340 },
-            Config = new()
-            {
-                ["stepsPerRev"] = System.Text.Json.JsonSerializer.SerializeToElement(200),
-                ["direction"] = System.Text.Json.JsonSerializer.SerializeToElement("auto"),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private void AddSevenSeg()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("7seg"),
-            Type = "seven-seg",
-            // Phone-safe default: (220, 340) lands next to the stepper spawn
-            // and stays under 400 CSS-px so a phone viewport shows both.
-            Position = new KvizPosition { X = 220, Y = 340 },
-            Config = new()
-            {
-                // Raw a..g is the beginner default (real hardware); the decoded
-                // "Expert" modes are opt-in via Advanced mode.
-                ["mode"]     = System.Text.Json.JsonSerializer.SerializeToElement("raw"),
-                ["polarity"] = System.Text.Json.JsonSerializer.SerializeToElement("cathode"),
-                ["color"]    = System.Text.Json.JsonSerializer.SerializeToElement("red"),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private void AddSevenSegBank()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("7segbank"),
-            Type = "seven-seg-bank",
-            Position = new KvizPosition { X = 60, Y = 340 },
-            Config = new()
-            {
-                ["digits"] = System.Text.Json.JsonSerializer.SerializeToElement(4),
-                ["color"]  = System.Text.Json.JsonSerializer.SerializeToElement("red"),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private void AddMultiSwitch()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("mswitch"),
-            Type = "multi-switch",
-            // Phone-safe default: (60, 460) matches led-array's row — the
-            // widget can reach ~272 CSS-px wide at count=8 (8*32+16), so
-            // start on the far left to stay inside a ~400 CSS-px viewport.
-            Position = new KvizPosition { X = 60, Y = 460 },
-            Config = new()
-            {
-                ["mode"]   = System.Text.Json.JsonSerializer.SerializeToElement("per-bit"),
-                ["count"]  = System.Text.Json.JsonSerializer.SerializeToElement(4),
-                ["bounce"] = System.Text.Json.JsonSerializer.SerializeToElement(false),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private void AddLedMatrix()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("mtx"),
-            Type = "matrix-3x3",
-            // Phone-safe default: (60, 340) — ~108 CSS-px footprint stays
-            // well inside a ~400 CSS-px viewport and clears the top row.
-            Position = new KvizPosition { X = 60, Y = 340 },
-            Config = new()
-            {
-                ["mode"]       = System.Text.Json.JsonSerializer.SerializeToElement("raw"),
-                ["color"]      = System.Text.Json.JsonSerializer.SerializeToElement("red"),
-                ["brightness"] = System.Text.Json.JsonSerializer.SerializeToElement(100),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private void AddRgbMatrix()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("rgb"),
-            Type = "matrix-3x3-rgb",
-            // Phone-safe default: (60, 460) — clears the mono-matrix row
-            // above. ~108 CSS-px footprint stays inside phone viewport.
-            Position = new KvizPosition { X = 60, Y = 460 },
-            Config = new()
-            {
-                ["mode"]       = System.Text.Json.JsonSerializer.SerializeToElement("raw"),
-                ["brightness"] = System.Text.Json.JsonSerializer.SerializeToElement(100),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private string RgbMatrixMode(KvizComponent c) => KvizWidgetCatalog.EffectiveMode(c, _advancedMode);
-
-    private static int RgbMatrixBrightness(KvizComponent c)
-        => Math.Clamp(c.Config.GetInt("brightness", 100), 0, 100);
-
-    private void OnRgbMatrixModeChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = (e.Value?.ToString() == "raw") ? "raw" : "planes";
-        c.Config["mode"] = System.Text.Json.JsonSerializer.SerializeToElement(v);
-        // Mode change swaps pin surface — Sanitize drops any binding whose
-        // key isn't valid for the new mode (r|g|b{r}{c} ↔ red/green/blue).
-        KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-        MarkDirty();
-    }
-
-    private void OnRgbMatrixBrightnessChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 0, 100);
-            c.Config["brightness"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            MarkDirty();
-        }
-    }
-
-    private void AddLcd()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("lcd"),
-            Type = "lcd-hd44780",
-            // Phone-safe default: (60, 340). 16×2 default footprint is
-            // ~240 CSS-px wide, fits inside a ~400-px phone viewport.
-            Position = new KvizPosition { X = 60, Y = 340 },
-            Config = new()
-            {
-                ["mode"] = System.Text.Json.JsonSerializer.SerializeToElement("raw-4bit"),
-                ["rows"] = System.Text.Json.JsonSerializer.SerializeToElement(2),
-                ["cols"] = System.Text.Json.JsonSerializer.SerializeToElement(16),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private string LcdMode(KvizComponent c) => KvizWidgetCatalog.EffectiveMode(c, _advancedMode);
-    private static int LcdRows(KvizComponent c) => Math.Clamp(c.Config.GetInt("rows", 2), 2, 4);
-    private static int LcdCols(KvizComponent c) => Math.Clamp(c.Config.GetInt("cols", 16), 16, 20);
-    private static int LcdGlassRows(KvizComponent c) => Math.Clamp(c.Config.GetInt("glassRows", 8), 1, 16);
-    private static int LcdGlassCols(KvizComponent c) => Math.Clamp(c.Config.GetInt("glassCols", 5), 1, 40);
-
-    private void OnLcdModeChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var raw = e.Value?.ToString();
-        var v = raw switch
-        {
-            "raw-4bit" => "raw-4bit",
-            "raw-8bit" => "raw-8bit",
-            "raw-panel" => "raw-panel",
-            _ => "text",
-        };
-        c.Config["mode"] = System.Text.Json.JsonSerializer.SerializeToElement(v);
-        KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-        MarkDirty();
-    }
-
-    private void OnLcdGlassRowsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 1, 16);
-            c.Config["glassRows"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            MarkDirty();
-        }
-    }
-
-    private void OnLcdGlassColsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 1, 40);
-            c.Config["glassCols"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            MarkDirty();
-        }
-    }
-
-    private void AddDotMatrix()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("dmx"),
-            Type = "dot-matrix",
-            // Phone-safe default: an 8×8 grid of 12px cells is ~100 CSS-px wide.
-            Position = new KvizPosition { X = 60, Y = 340 },
-            Config = new()
-            {
-                ["rows"] = System.Text.Json.JsonSerializer.SerializeToElement(8),
-                ["cols"] = System.Text.Json.JsonSerializer.SerializeToElement(8),
-                ["color"] = System.Text.Json.JsonSerializer.SerializeToElement("red"),
-                ["brightness"] = System.Text.Json.JsonSerializer.SerializeToElement(100),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private static int DotMatrixRows(KvizComponent c) => Math.Clamp(c.Config.GetInt("rows", 8), 1, 16);
-    private static int DotMatrixCols(KvizComponent c) => Math.Clamp(c.Config.GetInt("cols", 8), 1, 16);
-    private static string DotMatrixColor(KvizComponent c) => c.Config.GetString("color", "red");
-    private static int DotMatrixBrightness(KvizComponent c) => Math.Clamp(c.Config.GetInt("brightness", 100), 0, 100);
-
-    private void OnDotMatrixRowsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 1, 16);
-            c.Config["rows"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            MarkDirty();
-        }
-    }
-
-    private void OnDotMatrixColsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 1, 16);
-            c.Config["cols"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            MarkDirty();
-        }
-    }
-
-    private void OnDotMatrixColorChange(KvizComponent c, ChangeEventArgs e)
-    {
-        c.Config["color"] = System.Text.Json.JsonSerializer.SerializeToElement(e.Value?.ToString() ?? "red");
-        MarkDirty();
-    }
-
-    private void OnDotMatrixBrightnessChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 0, 100);
-            c.Config["brightness"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            MarkDirty();
-        }
-    }
-
-    private void OnLcdRowsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 2, 4);
-            c.Config["rows"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            MarkDirty();
-        }
-    }
-
-    private void OnLcdColsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 16, 20);
-            c.Config["cols"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            MarkDirty();
-        }
-    }
-
-    private void AddKeypad()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("kpd"),
-            Type = "keypad-matrix",
-            // Phone-safe default: (60, 340) — 4×4 default footprint is
-            // ~180 CSS-px wide, fits inside a ~400-px phone viewport.
-            Position = new KvizPosition { X = 60, Y = 340 },
-            Config = new()
-            {
-                ["mode"] = System.Text.Json.JsonSerializer.SerializeToElement("raw-scan"),
-                ["rows"] = System.Text.Json.JsonSerializer.SerializeToElement(4),
-                ["cols"] = System.Text.Json.JsonSerializer.SerializeToElement(4),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private string KeypadMode(KvizComponent c) => KvizWidgetCatalog.EffectiveMode(c, _advancedMode);
-    private static int KeypadRows(KvizComponent c) => Math.Clamp(c.Config.GetInt("rows", 4), 3, 4);
-    private static int KeypadCols(KvizComponent c) => Math.Clamp(c.Config.GetInt("cols", 4), 3, 4);
-
-    private void OnKeypadModeChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = (e.Value?.ToString() == "raw-scan") ? "raw-scan" : "decoded";
-        c.Config["mode"] = System.Text.Json.JsonSerializer.SerializeToElement(v);
-        // Mode swaps the pin surface entirely — Sanitize drops stale
-        // keys (`key`/`pressed` ↔ `row{N}`/`col{N}`).
-        KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-        MarkDirty();
-    }
-
-    private void OnKeypadRowsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 3, 4);
-            c.Config["rows"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            MarkDirty();
-        }
-    }
-
-    private void OnKeypadColsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 3, 4);
-            c.Config["cols"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            MarkDirty();
-        }
-    }
-
-    private void AddBuzzer()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("buz"),
-            Type = "buzzer-piezo",
-            // Phone-safe default: (60, 580) — clears the RGB matrix row.
-            Position = new KvizPosition { X = 60, Y = 580 },
-            Config = new()
-            {
-                ["mode"] = System.Text.Json.JsonSerializer.SerializeToElement("signal"),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
-    private string BuzzerMode(KvizComponent c) => KvizWidgetCatalog.EffectiveMode(c, _advancedMode);
-
-    private void OnBuzzerModeChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = (e.Value?.ToString() == "signal") ? "signal" : "freq";
-        c.Config["mode"] = System.Text.Json.JsonSerializer.SerializeToElement(v);
-        // Mode change swaps the pin surface — Sanitize drops any binding
-        // whose key isn't valid for the new mode (freq_hz/enable ↔ signal).
-        KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-        MarkDirty();
-    }
-
-    private string LedMatrixMode(KvizComponent c) => KvizWidgetCatalog.EffectiveMode(c, _advancedMode);
-
-    private static int LedMatrixBrightness(KvizComponent c)
-        => Math.Clamp(c.Config.GetInt("brightness", 100), 0, 100);
-
-    private void OnLedMatrixModeChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = (e.Value?.ToString() == "raw") ? "raw" : "value";
-        c.Config["mode"] = System.Text.Json.JsonSerializer.SerializeToElement(v);
-        // Mode change swaps the pin surface — Sanitize drops any binding
-        // whose key isn't valid for the new mode (a{r}{c}/k{r}{c} ↔ value).
-        KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-        MarkDirty();
-    }
-
-    private void OnLedMatrixBrightnessChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 0, 100);
-            c.Config["brightness"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            MarkDirty();
-        }
-    }
-
-    // Pane mode getters return the EFFECTIVE mode (Advanced-mode enforced).
-    private string SevenSegMode(KvizComponent c) => KvizWidgetCatalog.EffectiveMode(c, _advancedMode);
-
-    private void OnSevenSegModeChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = e.Value?.ToString();
-        if (v != "raw" && v != "hex" && v != "dec") v = "raw";
-        // Mode change invalidates the previous pin set — drop bindings that
-        // don't apply to the new mode so the user isn't left with orphaned
-        // wires. Raw uses a..g+dp; decoded uses value+dp.
-        var keep = v == "raw"
-            ? new HashSet<string> { "a", "b", "c", "d", "e", "f", "g", "dp" }
-            : new HashSet<string> { "value", "dp" };
-        var dropped = c.Bindings.Keys.Where(k => !keep.Contains(k)).ToList();
-        foreach (var k in dropped) c.Bindings.Remove(k);
-        SetCfg(c, "mode", v);
-    }
-
-    private static string SevenSegPolarity(KvizComponent c) => c.Config.GetString("polarity", "cathode");
-
-    private void OnSevenSegPolarityChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = e.Value?.ToString();
-        if (v != "cathode" && v != "anode") v = "cathode";
-        SetCfg(c, "polarity", v);
-    }
-
-    private static int SevenSegBankDigits(KvizComponent c) => Math.Clamp(c.Config.GetInt("digits", 4), 2, 8);
-
-    private void OnSevenSegBankDigitsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 2, 8);
-            c.Config["digits"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            // In mux+explicit wiring the digit count drives the an{d} pin set;
-            // a shrink leaves orphan an{d} bindings — Sanitize prunes them.
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            MarkDirty();
-        }
-    }
-
-    private string SevenSegBankMode(KvizComponent c) => KvizWidgetCatalog.EffectiveMode(c, _advancedMode);
-
-    private void OnSevenSegBankModeChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = e.Value?.ToString();
-        if (v != "raw" && v != "hex" && v != "dec" && v != "mux") v = "raw";
-        // raw/hex/dec share the single `value` port, but "mux" swaps the pin
-        // surface entirely (seg/sel or a..g + an{d}). Set the mode first, then
-        // let Sanitize drop any binding that no longer matches PinsOf.
-        c.Config.Put("mode", v);
-        KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-        MarkDirty();
-    }
-
-    private string SevenSegBankWiring(KvizComponent c) => KvizWidgetCatalog.EffectiveWiring(c, _advancedMode);
-
-    private void OnSevenSegBankWiringChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = e.Value?.ToString() == "explicit" ? "explicit" : "packed";
-        // Wiring swaps the pin surface (raw: value ↔ d{N}_a..g; mux: seg/sel ↔ a..g/an{d}).
-        c.Config.Put("wiring", v);
-        KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-        MarkDirty();
-    }
-
-    private static bool SevenSegBankSelectActiveLow(KvizComponent c) => c.Config.GetBool("selectActiveLow", true);
-
-    private void OnSevenSegBankSelectLevelChange(KvizComponent c, ChangeEventArgs e)
-        => SetCfgBool(c, "selectActiveLow", (e.Value?.ToString() ?? "low") != "high");
-
-    private static bool SevenSegBankPersistence(KvizComponent c) => c.Config.GetBool("persistence", true);
-
-    private void OnSevenSegBankPersistenceChange(KvizComponent c, ChangeEventArgs e)
-        => SetCfgBool(c, "persistence", e.Value is bool b && b);
-
-    private static string SevenSegBankPolarity(KvizComponent c) => c.Config.GetString("polarity", "cathode");
-
-    private void OnSevenSegBankPolarityChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = e.Value?.ToString();
-        if (v != "cathode" && v != "anode") v = "cathode";
-        SetCfg(c, "polarity", v);
-    }
-
-    private static int StepperStepsPerRev(KvizComponent c) => c.Config.GetInt("stepsPerRev", 200);
-    private static string StepperDirection(KvizComponent c) => c.Config.GetString("direction", "auto");
-
-    private void OnStepperStepsChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n) && n >= 4 && n <= 4096)
-        {
-            c.Config["stepsPerRev"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            MarkDirty();
-        }
-    }
-
-    private void OnStepperDirectionChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = e.Value?.ToString();
-        if (v != "cw" && v != "ccw" && v != "auto") v = "auto";
-        SetCfg(c, "direction", v);
-    }
-
-    private void AddLedArray()
-    {
-        _doc.Components.Add(new KvizComponent
-        {
-            Id = NewId("ledarr"),
-            Type = "led-array",
-            // Phone-safe default: 4 LEDs in a horizontal strip (~120 CSS-px
-            // wide) at (60, 460) — stays under the 400-px phone viewport
-            // and clears the stepper+7seg row.
-            Position = new KvizPosition { X = 60, Y = 460 },
-            Config = new()
-            {
-                ["length"] = System.Text.Json.JsonSerializer.SerializeToElement(4),
-                ["color"] = System.Text.Json.JsonSerializer.SerializeToElement("red"),
-                ["orientation"] = System.Text.Json.JsonSerializer.SerializeToElement("h"),
-            },
-            Bindings = new(),
-        });
-        MarkDirty();
-    }
-
+    // Switch positions, kept here so they survive Run/Stop; a switch never toggled shows its
+    // configured default.
     private readonly Dictionary<string, bool> _switchStates = new();
 
     private bool IsSwitchOn(KvizComponent c)
@@ -2514,23 +988,7 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    private static string SwitchLabel(KvizComponent c) => c.Config.GetString("label", "SW");
-    private static string SwitchDefault(KvizComponent c) => c.Config.GetString("defaultState", "0");
-
-    private void OnSwitchLabelChange(KvizComponent c, ChangeEventArgs e)
-        => SetCfg(c, "label", e.Value?.ToString() ?? "SW");
-
-    private void OnSwitchDefaultChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = (e.Value?.ToString() ?? "0") == "1" ? "1" : "0";
-        SetCfg(c, "defaultState", v);
-        _switchStates.Remove(c.Id);
-    }
-
-    // Multi-switch — per-lever states owned here so they survive Run/Stop
-    // cycles (same rationale as _switchStates). Array length matches the
-    // component's configured count; a mid-simulation count change reshapes
-    // the array via OnMultiSwitchCountChange.
+    // Multi-switch levers, kept here so they survive Run/Stop; the array follows the configured count.
     private readonly Dictionary<string, bool[]> _multiSwitchStates = new();
 
     private bool[] MultiSwitchStates(KvizComponent c)
@@ -2539,8 +997,7 @@
         if (_multiSwitchStates.TryGetValue(c.Id, out var arr))
         {
             if (arr.Length == n) return arr;
-            // Resize preserving the leading bits — count went up (append
-            // false) or down (truncate).
+            // The count changed: keep the leading levers, add or drop the rest.
             var resized = new bool[n];
             Array.Copy(arr, resized, Math.Min(arr.Length, n));
             _multiSwitchStates[c.Id] = resized;
@@ -2560,18 +1017,14 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    // Emit the current per-lever state through the coordinator. Handles
-    // both variants: per-bit publishes one bit per bound "out{i}" pin;
-    // vector assembles an MSB-first bit string on "value". When bounce
-    // is enabled and vector-mode has a wired port, the coordinator's
-    // FIFO chatter overlay wobbles the value briefly on each change
-    // (raw per-bit callers stay chatter-free — see the plan invariant).
+    // The levers' state into the run: per-bit writes one bit per wired out{i}; vector writes an
+    // MSB-first bit string on "value" and, with bounce on (a whole port, not a slice), chatters
+    // a few ticks first. Per-bit never debounces: students see chatter unless they opt in.
     private void PushMultiSwitchToCoordinator(KvizComponent c, bool[] states)
     {
         if (_coord == null) return;
         var bounce = c.Config.GetBool("bounce", false);
-        var mode = MultiSwitchMode(c);
-        if (mode == "vector")
+        if (KvizWidgetCatalog.EffectiveMode(c, Mode.IsAdvanced) == "vector")
         {
             if (!c.Bindings.TryGetValue("value", out var port) || string.IsNullOrEmpty(port)) return;
             var chars = new char[states.Length];
@@ -2579,14 +1032,9 @@
                 chars[states.Length - 1 - i] = states[i] ? '1' : '0';
             var bits = new string(chars);
             _coord.WriteInput(port, bits);
-            // Bounce needs a raw port name — sliced vector bindings skip
-            // bounce (deferred, same rationale as ButtonWidget).
             bool sliced = port.IndexOf('[') >= 0;
             if (bounce && !sliced)
             {
-                // 6-tick alternation between prior and new bit strings —
-                // reuse the existing EnqueueBounce FIFO by simulating a
-                // "flap" on the whole vector.
                 var flap = InvertBits(bits);
                 _coord.EnqueueBounce(port, new[] { flap, bits, flap, bits, flap, bits });
             }
@@ -2596,11 +1044,7 @@
             for (int i = 0; i < states.Length; i++)
             {
                 if (!c.Bindings.TryGetValue($"out{i}", out var port) || string.IsNullOrEmpty(port)) continue;
-                var bit = states[i] ? "1" : "0";
-                _coord.WriteInput(port, bit);
-                // Raw per-bit variant intentionally never debounces — the
-                // handoff invariant is that students see chatter unless
-                // they opt in explicitly via the assisted vector mode.
+                _coord.WriteInput(port, states[i] ? "1" : "0");
             }
         }
     }
@@ -2613,63 +1057,26 @@
         return new string(chars);
     }
 
-    private string MultiSwitchMode(KvizComponent c) => KvizWidgetCatalog.EffectiveMode(c, _advancedMode);
+    // ── Selection and edits ────────────────────────────────────────────────
 
-    private static int MultiSwitchCount(KvizComponent c) =>
-        Math.Clamp(c.Config.GetInt("count", 4), 2, 8);
+    private void OnSelectedIdChanged(string? id) => _selectedId = id;
 
-    private static bool MultiSwitchBounce(KvizComponent c) => c.Config.GetBool("bounce", false);
-
-    private void OnMultiSwitchModeChange(KvizComponent c, ChangeEventArgs e)
+    // A widget picked in the inspector's list: selected and brought into view.
+    private async Task PickWidgetAsync(KvizComponent c)
     {
-        var v = (e.Value?.ToString() == "vector") ? "vector" : "per-bit";
-        c.Config["mode"] = System.Text.Json.JsonSerializer.SerializeToElement(v);
-        // Mode change swaps the pin surface — Sanitize drops any binding
-        // whose key isn't valid for the new mode (out{i} ↔ value).
-        KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-        MarkDirty();
+        _selectedId = c.Id;
+        if (_panZoomId <= 0) return;
+        // Only the position is known, not the widget's size: a generous box keeps it inside the view.
+        const int approxW = 220;
+        const int approxH = 140;
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFocus", _panZoomId,
+                c.Position.X, c.Position.Y, approxW, approxH,
+                new { padding = 60 });
     }
-
-    private void OnMultiSwitchCountChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n))
-        {
-            n = Math.Clamp(n, 2, 8);
-            c.Config["count"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            // Count shrink invalidates trailing out{i} bindings — Sanitize
-            // catches those. Also reshape the state array so the widget's
-            // next render sees the right number of levers.
-            KvizWidgetCatalog.Sanitize(_doc, _advancedMode);
-            _ = MultiSwitchStates(c);
-            MarkDirty();
-        }
-    }
-
-    private void OnMultiSwitchBounceChange(KvizComponent c, ChangeEventArgs e)
-    {
-        var v = e.Value is bool b ? b : (e.Value?.ToString() == "on" || e.Value?.ToString() == "True");
-        c.Config["bounce"] = System.Text.Json.JsonSerializer.SerializeToElement(v);
-        MarkDirty();
-    }
-
-    private static int LedArrayLength(KvizComponent c) => c.Config.GetInt("length", 4);
-    private static string LedArrayOrientation(KvizComponent c) => c.Config.GetString("orientation", "h");
-
-    private void OnLedArrayLengthChange(KvizComponent c, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var n) && n >= 1 && n <= 64)
-        {
-            c.Config["length"] = System.Text.Json.JsonSerializer.SerializeToElement(n);
-            MarkDirty();
-        }
-    }
-
-    private void OnLedArrayOrientationChange(KvizComponent c, ChangeEventArgs e)
-        => SetCfg(c, "orientation", (e.Value?.ToString() ?? "h") == "v" ? "v" : "h");
 
     private void RemoveSelected()
     {
-        if (_selectedId == null) return;
+        if (_selectedId == null || Running) return;
         _switchStates.Remove(_selectedId);
         _multiSwitchStates.Remove(_selectedId);
         _doc.Components.RemoveAll(c => c.Id == _selectedId);
@@ -2677,42 +1084,8 @@
         MarkDirty();
     }
 
-    private void SetCfg(KvizComponent c, string key, string value)
-    {
-        c.Config.Put(key, value);
-        MarkDirty();
-    }
-
-    private void SetCfgBool(KvizComponent c, string key, bool value)
-    {
-        c.Config.Put(key, value);
-        MarkDirty();
-    }
-
-    private static string LedColor(KvizComponent c) => c.Config.GetString("color", "red");
-    private static string ButtonLabel(KvizComponent c) => c.Config.GetString("label", "BTN");
-
-    private void OnLedColorChange(KvizComponent c, ChangeEventArgs e)
-        => SetCfg(c, "color", e.Value?.ToString() ?? "red");
-
-    private void OnButtonLabelChange(KvizComponent c, ChangeEventArgs e)
-        => SetCfg(c, "label", e.Value?.ToString() ?? "BTN");
-
-    private static bool ButtonBounce(KvizComponent c) => c.Config.GetBool("bounce", false);
-
-    private void OnButtonBounceChange(KvizComponent c, ChangeEventArgs e)
-    {
-        bool on = e.Value is bool b ? b : false;
-        c.Config.Put("bounce", on);
-        MarkDirty();
-    }
-
-    // Single mutation-commit hook. Every mutation site funnels through
-    // here (many still say `_dirty = true` inline — route them via
-    // MarkDirty() so snapshot capture stays uniform). The previous
-    // baseline is pushed onto the undo stack, then _lastSnapshot is
-    // re-baselined against the current post-mutation doc. Redo is
-    // invalidated by any new user action.
+    // Every change ends here: the previous snapshot goes to undo, redo is cleared, the canvas
+    // re-fits its widgets and the change is queued for saving.
     private void MarkDirty()
     {
         RecomputeCanvasBounds();
@@ -2720,17 +1093,12 @@
         while (_undo.Count > UndoCap) _undo.RemoveFirst();
         _lastSnapshot = KvizSerializer.Serialize(_doc);
         _redo.Clear();
-        _dirty = (_lastSnapshot != _savedSnapshot);
+        QueueSave();
     }
 
-    // Widgets are absolutely positioned inside .visual-page__canvas-wrap,
-    // which is inline-styled to Canvas.Width × Canvas.Height. Auto-fit
-    // model: the canvas is sized to the widget bounding box + padding,
-    // rounded up to a CanvasGrowStep boundary so pixel-scale drag doesn't
-    // re-fire size changes. Grows when a widget moves past the edge;
-    // shrinks when the outermost widget moves inward or is deleted
-    // (with a 2-step hysteresis to avoid oscillation). Minimum floor
-    // stays at 1200×800 so the empty canvas still feels roomy.
+    // The canvas is sized to the widgets' bounding box plus room, in CanvasGrowStep steps so a
+    // drag does not resize it at every pixel: it grows as soon as a widget passes an edge and
+    // shrinks only after two steps of slack. It never gets smaller than 1200 × 800.
     private const int WidgetOverflowPad = 240;
     private const int CanvasGrowStep    = 400;
     private const int MinCanvasW        = 1200;
@@ -2750,175 +1118,307 @@
         int targetH = ((neededH / CanvasGrowStep) + 1) * CanvasGrowStep;
 
         bool changed = false;
-        // Grow immediately when a widget passes the edge.
-        if (targetW > _doc.Canvas.Width)
+        if (targetW > _doc.Canvas.Width || _doc.Canvas.Width - targetW >= 2 * CanvasGrowStep)
         {
             _doc.Canvas.Width = targetW;
             changed = true;
         }
-        // Shrink only when the gap exceeds 2 * step so tiny drags don't
-        // ping-pong the canvas size on every mutation.
-        else if (_doc.Canvas.Width - targetW >= 2 * CanvasGrowStep)
-        {
-            _doc.Canvas.Width = targetW;
-            changed = true;
-        }
-
-        if (targetH > _doc.Canvas.Height)
+        if (targetH > _doc.Canvas.Height || _doc.Canvas.Height - targetH >= 2 * CanvasGrowStep)
         {
             _doc.Canvas.Height = targetH;
             changed = true;
         }
-        else if (_doc.Canvas.Height - targetH >= 2 * CanvasGrowStep)
-        {
-            _doc.Canvas.Height = targetH;
-            changed = true;
-        }
-
         if (changed) _pendingPanZoomInvalidate = true;
     }
 
     private void UndoOnce()
     {
-        if (_undo.Count == 0) return;
+        if (_undo.Count == 0 || Running) return;
         _redo.AddLast(_lastSnapshot);
         var prev = _undo.Last!.Value;
         _undo.RemoveLast();
-        var restored = KvizSerializer.Deserialize(prev);
-        if (restored != null) _doc = restored;
-        _lastSnapshot = prev;
-        _dirty = (_lastSnapshot != _savedSnapshot);
-        // Widget IDs may not exist in the restored doc — safer to
-        // drop selection than to reference a stale id.
-        _selectedId = null;
-        StateHasChanged();
+        Restore(prev);
     }
 
     private void RedoOnce()
     {
-        if (_redo.Count == 0) return;
+        if (_redo.Count == 0 || Running) return;
         _undo.AddLast(_lastSnapshot);
         while (_undo.Count > UndoCap) _undo.RemoveFirst();
         var next = _redo.Last!.Value;
         _redo.RemoveLast();
-        var restored = KvizSerializer.Deserialize(next);
-        if (restored != null) _doc = restored;
-        _lastSnapshot = next;
-        _dirty = (_lastSnapshot != _savedSnapshot);
-        _selectedId = null;
+        Restore(next);
+    }
+
+    private void Restore(string snapshot)
+    {
+        if (KvizSerializer.Deserialize(snapshot) is { } restored) _doc = restored;
+        _lastSnapshot = snapshot;
+        // The restored canvas may not have the selected widget.
+        if (_selectedId is not null && _doc.Components.All(c => c.Id != _selectedId)) _selectedId = null;
+        _pendingPanZoomInvalidate = true;
+        QueueSave();
         StateHasChanged();
     }
 
-    // R3-6 sub-task B — revert every in-memory change back to the
-    // last-saved snapshot. Not destructive: the discarded state is
-    // pushed to the undo stack first so the user can regret the
-    // revert with Ctrl/Cmd+Z. Idempotent when already clean.
-    private void ClearChanges()
+    // ── Saving (on its own, a moment after each change) ────────────────────
+
+    private enum SaveState { Saved, Pending, Saving, Failed }
+    private SaveState _save = SaveState.Saved;
+    private string? _saveError;
+    private CancellationTokenSource? _saveDelay;
+    private bool _saveInFlight;
+    private bool _saveAgain;
+    private const int AutosaveDelayMs = 700;
+
+    private string KvizFileName =>
+        _kvizFile?.FileName ?? (_designFile?.FileName?.Split('.').FirstOrDefault() ?? "design") + KvizExt;
+
+    // A change waits a moment so a burst of edits (a drag, typing a label) is one write.
+    private void QueueSave()
     {
-        if (_lastSnapshot == _savedSnapshot) return;
-        _undo.AddLast(_lastSnapshot);
-        while (_undo.Count > UndoCap) _undo.RemoveFirst();
-        var restored = KvizSerializer.Deserialize(_savedSnapshot);
-        if (restored != null) _doc = restored;
-        _lastSnapshot = _savedSnapshot;
-        _redo.Clear();
-        _dirty = false;
-        _selectedId = null;
-        ToastService.Notify(Message(
-            Traductor.T("COMMON_MESSAGE"),
-            Traductor.T("VISUAL_CLEAR_CHANGES_TOAST"),
-            ToastType.Info));
+        _saveDelay?.Cancel();
+        if (_lastSnapshot == _savedSnapshot)
+        {
+            // Undone back to what is on disk: nothing to write.
+            _save = SaveState.Saved;
+            return;
+        }
+        if (_save != SaveState.Failed) _save = SaveState.Pending;
+        var cts = _saveDelay = new CancellationTokenSource();
+        _ = DelayThenSaveAsync(cts.Token);
+    }
+
+    private async Task DelayThenSaveAsync(CancellationToken token)
+    {
+        try { await Task.Delay(AutosaveDelayMs, token); }
+        // A newer change restarted the wait; its own wait saves.
+        catch (TaskCanceledException) { return; }
+        await InvokeAsync(SaveNowAsync);
+    }
+
+    /// <summary>
+    /// Writes the canvas to its .kviz file now, when it differs from what is on disk. A failure
+    /// keeps the changes on screen, says why (rule 25) and turns the save status into Retry.
+    /// </summary>
+    private async Task SaveNowAsync()
+    {
+        _saveDelay?.Cancel();
+        if (_project is null || _lastSnapshot == _savedSnapshot)
+        {
+            _save = SaveState.Saved;
+            return;
+        }
+        if (_saveInFlight)
+        {
+            // A write is under way: this snapshot goes right after it.
+            _saveAgain = true;
+            return;
+        }
+        _saveInFlight = true;
+        _save = SaveState.Saving;
+        var snapshot = _lastSnapshot;
+        var error = await WriteKvizAsync(snapshot);
+        _saveInFlight = false;
+        if (error is null)
+        {
+            _savedSnapshot = snapshot;
+            _saveError = null;
+            _save = _lastSnapshot == _savedSnapshot ? SaveState.Saved : SaveState.Pending;
+        }
+        else
+        {
+            _saveError = string.Format(Traductor.T("VISUAL_AUTOSAVE_FAILED"), KvizFileName, error);
+            _save = SaveState.Failed;
+            ToastService.Show(KmilaToastLevel.Danger, _saveError, Traductor.T("ERR_OP_SAVE_FILE"), durationMs: 10000);
+        }
+        if (_saveAgain)
+        {
+            _saveAgain = false;
+            if (error is null && _lastSnapshot != _savedSnapshot) await SaveNowAsync();
+        }
         StateHasChanged();
     }
 
-    private void OnSelectedIdChanged(string? id)
+    /// <summary>Writes <paramref name="json"/> to the project's .kviz (created on the first save); the reason when it fails.</summary>
+    private async Task<string?> WriteKvizAsync(string json)
     {
-        var isNew = id is not null && id != _selectedId;
-        _selectedId = id;
-        if (isNew) _pendingPropsScroll = id;
+        var project = _project!;
+        try
+        {
+            if (_kvizFile == null)
+            {
+                var name = KvizFileName;
+                var newFile = new ProjectFile
+                {
+                    FileName = name,
+                    DirectoryPath = string.Empty,
+                    Content = json,
+                    ProjectId = project.Id,
+                    Project = project,
+                };
+                if (!await ProjectFilesRepo.CreateAsync(newFile)) return ProjectFilesRepo.LastError;
+                var refreshed = await ProjectFilesRepo.GetProjectFilesAsync(project);
+                _kvizFile = refreshed.FirstOrDefault(f => IsKviz(f) && f.FileName == name);
+                return _kvizFile is null ? string.Format(Traductor.T("VISUAL_AUTOSAVE_NOT_LISTED"), name) : null;
+            }
+            _kvizFile.Content = json;
+            _kvizFile.Project = project;
+            return await ProjectFilesRepo.UpdateAsync(_kvizFile) ? null : ProjectFilesRepo.LastError;
+        }
+        catch (Exception ex)
+        {
+            // The repositories report their own failures in LastError; anything else lands here.
+            Console.Error.WriteLine($"[Visual] saving «{KvizFileName}» of project {project.Id} failed: {ex}");
+            return ex.Message;
+        }
     }
 
-    // Deferred until OnAfterRenderAsync so the props card's DOM exists when
-    // the JS reads its rect — Razor renders the card in the same pass that
-    // sets _selectedId, but Blazor commits the render before this hook runs.
-    private string? _pendingPropsScroll;
+    // ── Export and recording ───────────────────────────────────────────────
 
-    // Pan/zoom + fullscreen state. Pan-zoom is a JS-managed transform on
-    // .kviz-canvas driven by the shared kmilaAttachPanZoom library (same
-    // one Schematic + Waveform use). Attach happens on the first render
-    // pass; detach happens on Dispose. When fullscreen toggles the panel
-    // pins to the viewport via CSS, but the pan-zoom handle survives —
-    // no reattach needed because the root element identity stays the same.
+    private enum CanvasExport { Png, Svg, Pdf }
+
+    // kmila-canvas-<project>-<yyyyMMdd-HHmmss>.<ext>: a second export never overwrites the first.
+    private string CanvasFileName(string ext) =>
+        $"kmila-canvas-{ExportFileName.Safe(_project?.Name, "project")}-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}";
+
+    private async Task ExportCanvasAsync(CanvasExport kind)
+    {
+        var (fn, ext) = kind switch
+        {
+            CanvasExport.Svg => ("kmilaCanvasExportSvg", "svg"),
+            CanvasExport.Pdf => ("kmilaCanvasExportPdf", "pdf"),
+            _ => ("kmilaCanvasExportPng", "png"),
+        };
+        var file = CanvasFileName(ext);
+        // The export functions log their own failures; false here means nothing was written.
+        if (!await SafeJs.TryInvokeAsync<bool>(fn, ".kviz-canvas", file))
+            ToastService.Show(KmilaToastLevel.Danger, string.Format(Traductor.T("VISUAL_EXPORT_FAILED"), file), Traductor.T("VISUAL_MORE"));
+    }
+
+    // Recording: Idle → Recording → Stopping → Idle. A 500 ms timer reads the JS status so the
+    // elapsed time stays current without a render per animation frame; JS stops it at its cap.
+    private enum RecState { Idle, Recording, Stopping }
+    private RecState _recState = RecState.Idle;
+    private int _recSessionId = -1;
+    private int _recElapsedMs;
+    private int _recCapMs = 120_000;
+    private System.Threading.Timer? _recPoll;
+
+    private async Task StartRecording(bool withRunbar = false)
+    {
+        if (_recState != RecState.Idle) return;
+        var fname = CanvasFileName(withRunbar ? "split.webm" : "webm");
+        var result = await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>(
+            "kmilaCanvasRecordStart",
+            ".kviz-canvas",
+            new { fps = 20, hardCapSeconds = 120,
+                  filename = fname,
+                  withRunbar = withRunbar, runbarHeight = 80 });
+        if (result.ValueKind == System.Text.Json.JsonValueKind.Object
+            && result.TryGetProperty("ok", out var ok) && ok.ValueKind == System.Text.Json.JsonValueKind.True
+            && result.TryGetProperty("sessionId", out var idEl))
+        {
+            _recSessionId = idEl.GetInt32();
+            _recState = RecState.Recording;
+            _recElapsedMs = 0;
+            _recPoll?.Dispose();
+            _recPoll = new System.Threading.Timer(async _ => await PollRecordStatus(), null, 500, 500);
+            StateHasChanged();
+            return;
+        }
+        var reason = result.ValueKind == System.Text.Json.JsonValueKind.Object
+                     && result.TryGetProperty("reason", out var er) && er.ValueKind == System.Text.Json.JsonValueKind.String
+            ? er.GetString() : null;
+        ToastService.Show(KmilaToastLevel.Danger, string.Format(Traductor.T("VISUAL_RECORD_FAILED"), RecordReason(reason)),
+            Traductor.T("VISUAL_RECORD"));
+    }
+
+    // kmilaCanvasRecordStart's reason codes, as the user reads them; an unknown code is shown as is.
+    private string RecordReason(string? code) => code switch
+    {
+        null => Traductor.T("VISUAL_RECORD_FAILED_UNKNOWN"),
+        "no-supported-codec" => Traductor.T("VISUAL_RECORD_REASON_NO_CODEC"),
+        "target-not-found" or "renderer-missing" => Traductor.T("VISUAL_RECORD_REASON_NO_CANVAS"),
+        _ => code,
+    };
+
+    private async Task StopRecording()
+    {
+        if (_recState != RecState.Recording) return;
+        _recState = RecState.Stopping;
+        StateHasChanged();
+        await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStop", _recSessionId);
+        _recPoll?.Dispose();
+        _recPoll = null;
+        _recState = RecState.Idle;
+        _recSessionId = -1;
+        _recElapsedMs = 0;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task PollRecordStatus()
+    {
+        if (_recState != RecState.Recording) return;
+        var s = await SafeJs.TryInvokeAsync<System.Text.Json.JsonElement>("kmilaCanvasRecordStatus", _recSessionId);
+        // No status (the call failed, already logged): the next poll asks again.
+        if (s.ValueKind != System.Text.Json.JsonValueKind.Object) return;
+        if (s.TryGetProperty("elapsedMs", out var em)) _recElapsedMs = em.GetInt32();
+        if (s.TryGetProperty("capMs", out var cm)) _recCapMs = cm.GetInt32();
+        if (s.TryGetProperty("state", out var st) && st.GetString() == "idle")
+        {
+            // JS stopped at its cap.
+            _recPoll?.Dispose();
+            _recPoll = null;
+            _recState = RecState.Idle;
+            _recSessionId = -1;
+            _recElapsedMs = 0;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private static string FormatElapsed(int elapsedMs, int capMs)
+    {
+        int es = elapsedMs / 1000, cs = capMs / 1000;
+        return $"{es / 60:D2}:{es % 60:D2} / {cs / 60:D2}:{cs % 60:D2}";
+    }
+
+    // ── Pan, zoom, fullscreen ──────────────────────────────────────────────
+
+    // kmilaAttachPanZoom (shared with the schematic and the waves) transforms .vis-canvas inside
+    // .vis-stage; fullscreen only pins the panel to the viewport, so the handle survives it.
     private int _panZoomId = -1;
     private bool _panZoomAttached;
     private bool _isFullscreen;
-    // Set by MarkDirty() when the canvas dims changed (widget dragged past
-    // the previous extent). Consumed on the next render pass to nudge the
-    // pan-zoom lib to re-measure its cached bounds so the fresh inline
-    // width/height on .visual-page__canvas-wrap is honoured.
+    // The canvas changed size: the pan-zoom handle re-measures it on the next render.
     private bool _pendingPanZoomInvalidate;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
-        {
-            // Per-user source of truth for Advanced mode. localStorage is
-            // read here (not in OnInitializedAsync) because JS interop isn't
-            // available during prerender. Falls back to the SQLite seed when
-            // the key was never written in this browser.
-            try
-            {
-                var ls = await JS.InvokeAsync<string?>("localStorage.getItem", "kmila-advanced-mode");
-                if (!string.IsNullOrEmpty(ls))
-                {
-                    var adv = string.Equals(ls, "true", StringComparison.OrdinalIgnoreCase);
-                    if (adv != _advancedMode)
-                    {
-                        _advancedMode = adv;
-                        StateHasChanged();
-                    }
-                }
-            }
-            catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* JS not ready — stay OFF (safe default) */ }
-        }
-
         if (!_panZoomAttached)
         {
-            try
-            {
-                _panZoomId = await JS.InvokeAsync<int>("kmilaAttachPanZoom",
-                    ".visual-page__canvas-stack",
-                    new
-                    {
-                        targetSelector = ".visual-page__canvas-wrap",
-                        minScale = 0.25,
-                        maxScale = 4.0,
-                        fitOnAttach = false,
-                        // Widgets own their own drag; keep pan-zoom off them.
-                        skipTargetSelectors = new[] { ".kviz-widget" },
-                        // Plain mouse wheel pans (Ctrl+wheel still zooms).
-                        panOnWheel = true,
-                        // Smaller clamp than the default 80 px — widgets
-                        // near the far edge of an auto-grown canvas need
-                        // to stay reachable on phone-sized viewports.
-                        minVisible = 24,
-                    });
-                _panZoomAttached = _panZoomId > 0;
-            }
-            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaAttachPanZoom")) { /* JS not ready during prerender / SSR — retry next pass */ }
+            _panZoomId = await SafeJs.TryInvokeAsync<int>("kmilaAttachPanZoom",
+                ".vis-stage",
+                new
+                {
+                    targetSelector = ".vis-canvas",
+                    minScale = 0.25,
+                    maxScale = 4.0,
+                    fitOnAttach = false,
+                    // Widgets own their own drag; keep pan-zoom off them.
+                    skipTargetSelectors = new[] { ".kviz-widget" },
+                    // Plain mouse wheel pans (Ctrl+wheel still zooms).
+                    panOnWheel = true,
+                    // Widgets near the far edge of a grown canvas stay reachable on a phone.
+                    minVisible = 24,
+                });
+            _panZoomAttached = _panZoomId > 0;
         }
 
         if (_pendingPanZoomInvalidate && _panZoomId > 0)
         {
             _pendingPanZoomInvalidate = false;
             await SafeJs.TryInvokeVoidAsync("kmilaPanZoomInvalidateBounds", _panZoomId);
-        }
-
-        if (_pendingPropsScroll is not null)
-        {
-            var id = _pendingPropsScroll;
-            _pendingPropsScroll = null;
-            await SafeJs.TryInvokeVoidAsync("kmilaVisualEnsurePropsVisible", id);
         }
     }
 
@@ -2928,74 +1428,42 @@
         await SafeJs.TryInvokeVoidAsync("kmilaPanZoomZoom", _panZoomId, factor);
     }
 
-    private async Task ResetZoom()
+    private async Task ZoomToFit()
     {
         if (_panZoomId <= 0) return;
-        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
+        await SafeJs.TryInvokeVoidAsync("kmilaPanZoomFit", _panZoomId);
     }
 
     private async Task ToggleFullscreen()
     {
         _isFullscreen = !_isFullscreen;
         StateHasChanged();
-        // The transform on the canvas anchors to the pre-fullscreen root
-        // rect; once the parent snaps to viewport size, clamp/fit needs to
-        // rerun so the content doesn't leave gaps or slip off-viewport.
+        // The transform was fitted to the previous size: fit again once the new size is laid out.
         if (_panZoomId > 0)
         {
-            await Task.Yield();  // let the class flip commit first
+            await Task.Yield();
             await SafeJs.TryInvokeVoidAsync("kmilaPanZoomReset", _panZoomId);
         }
     }
 
-    private async Task SaveAsync()
-    {
-        if (_project == null) return;
-        if (string.IsNullOrEmpty(_doc.DesignFile))
-            _doc.DesignFile = _designFile?.FileName ?? "";
-
-        string json = KvizSerializer.Serialize(_doc);
-        string desiredName = (_designFile?.FileName?.Split('.').FirstOrDefault() ?? "design") + KvizExt;
-
-        if (_kvizFile == null)
-        {
-            var newFile = new ProjectFile
-            {
-                FileName = desiredName,
-                DirectoryPath = string.Empty,
-                Content = json,
-                ProjectId = _project.Id,
-                Project = _project,
-            };
-            await ProjectFilesRepo.CreateAsync(newFile);
-            var refreshed = await ProjectFilesRepo.GetProjectFilesAsync(_project);
-            _kvizFile = refreshed.FirstOrDefault(f => IsKviz(f) && f.FileName == desiredName);
-        }
-        else
-        {
-            _kvizFile.Content = json;
-            _kvizFile.Project = _project;
-            await ProjectFilesRepo.UpdateAsync(_kvizFile);
-        }
-        // Re-baseline: what's now on disk matches _lastSnapshot. Keep
-        // undo/redo intact — undoing past a save is a legitimate flow.
-        _savedSnapshot = _lastSnapshot;
-        _dirty = false;
-    }
-
-    private static string NewId(string prefix) =>
-        $"{prefix}-{Guid.NewGuid().ToString("N").Substring(0, 6)}";
-
-    private void GoBack() => Nav.NavigateTo($"/editor/{_projectId}");
-
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         Traductor.StaticOnLangChanged -= OnLanguageChanged;
+        Mode.Changed -= OnModeChanged;
         StopRepaintTicker();
+        _recPoll?.Dispose();
+        _saveDelay?.Cancel();
+        // Leaving right after a change: the pending change still reaches the disk.
+        if (_project is not null && _lastSnapshot != _savedSnapshot && !_saveInFlight
+            && await WriteKvizAsync(_lastSnapshot) is { } error)
+        {
+            ToastService.Show(KmilaToastLevel.Danger, string.Format(Traductor.T("VISUAL_AUTOSAVE_FAILED"), KvizFileName, error),
+                Traductor.T("ERR_OP_SAVE_FILE"), durationMs: 10000);
+        }
         _coord?.Dispose();
         if (_panZoomId > 0)
         {
-            _ = SafeJs.TryInvokeVoidAsync("kmilaDetachPanZoom", _panZoomId);
+            await SafeJs.TryInvokeVoidAsync("kmilaDetachPanZoom", _panZoomId);
             _panZoomId = -1;
             _panZoomAttached = false;
         }

@@ -1,0 +1,11 @@
+@*
+    LanguageMenuItems (UI1): the radio items of every interface language, for a KMenu
+    (the account menu and Settings' LanguageChanger). The list and the switch are LanguageChoice.
+*@
+@inject LanguageChoice Languages
+
+@foreach (var lang in Languages.Options)
+{
+    <KMenuItem Checked="lang.Code == Languages.Current" Lang="@lang.Tag" Detail="@lang.Code.ToUpperInvariant()"
+               OnClick="() => Languages.SetAsync(lang.Code)" TestId="@("language-" + lang.Code)">@lang.NativeName</KMenuItem>
+}

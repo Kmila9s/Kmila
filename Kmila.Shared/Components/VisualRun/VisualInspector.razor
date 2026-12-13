@@ -1,0 +1,112 @@
+@namespace Kmila.Shared.Components.VisualRun
+@using Kmila.Shared.Services.VisualRun
+@using Parser.Models
+@using Interpreter.Services
+
+@*
+    VisualInspector (UI1-E): the Visual editor's side panel. With a widget selected it shows what
+    the widget is, its connections to the design's ports (WidgetWiring) and its settings
+    (WidgetSettings); it replaces the floating card on the canvas and the wiring dialog. With
+    nothing selected it lists the widgets on the canvas with how many of their pins are
+    connected; picking one selects it and brings it into view (it was the «Locate» panel).
+*@
+
+@if (Selected is { } sel)
+{
+    var dir = KvizWidgetCatalog.DirectionOf(sel.Type);
+    var counts = KvizWidgetCatalog.PinCountsByDir(sel, Advanced);
+    <header class="vis-insp__head" data-testid="visual-inspector-widget">
+        <span class="vis-insp__icon" aria-hidden="true"><Icon Name="@KvizWidgetKinds.IconOf(sel.Type)" /></span>
+        <div class="vis-insp__title">
+            <strong>@NameOf(sel)</strong>
+            <span class="vis-insp__chips">
+                @if (dir is WidgetDirection d)
+                {
+                    <span class="vis-dir vis-dir--@(d == WidgetDirection.Input ? "in" : "out")"
+                          title="@Traductor.T(d == WidgetDirection.Input ? "VISUAL_WIDGET_DIRECTION_INPUT_HINT" : "VISUAL_WIDGET_DIRECTION_OUTPUT_HINT")">
+                        @Traductor.T(d == WidgetDirection.Input ? "VISUAL_WIDGET_DIRECTION_INPUT" : "VISUAL_WIDGET_DIRECTION_OUTPUT")
+                    </span>
+                }
+                else if (counts.InCount > 0 && counts.OutCount > 0)
+                {
+                    <span class="vis-dir vis-dir--in" title="@Traductor.T("VISUAL_WIDGET_DIRECTION_INPUT_HINT")">
+                        @string.Format(Traductor.T("VISUAL_WIDGET_DIRECTION_INPUT_N"), counts.InCount)
+                    </span>
+                    <span class="vis-dir vis-dir--out" title="@Traductor.T("VISUAL_WIDGET_DIRECTION_OUTPUT_HINT")">
+                        @string.Format(Traductor.T("VISUAL_WIDGET_DIRECTION_OUTPUT_N"), counts.OutCount)
+                    </span>
+                }
+            </span>
+        </div>
+        <button type="button" class="ed-icon-btn vis-insp__delete" @onclick="OnDelete" disabled="@Running"
+                data-testid="visual-props-delete" aria-label="@Traductor.T("VISUAL_DELETE")" title="@Traductor.T(Running ? "VISUAL_DELETE_RUNNING_TIP" : "VISUAL_DELETE")">
+            <Icon Name="IconName.Trash" />
+        </button>
+        <button type="button" class="ed-icon-btn" @onclick="OnDeselect" data-testid="visual-inspector-back"
+                aria-label="@Traductor.T("VISUAL_INSP_ALL")" title="@Traductor.T("VISUAL_INSP_ALL")">
+            <Icon Name="IconName.ListUl" />
+        </button>
+    </header>
+
+    <section class="vis-insp__sec" aria-labelledby="vis-insp-wires">
+        <h3 class="vis-insp__h" id="vis-insp-wires">@Traductor.T("VISUAL_INSP_CONNECTIONS")</h3>
+        <WidgetWiring Component="sel" Entity="Entity" Advanced="Advanced" LiveValue="LiveValue" OnChanged="OnChanged" />
+    </section>
+
+    <section class="vis-insp__sec" aria-labelledby="vis-insp-settings">
+        <h3 class="vis-insp__h" id="vis-insp-settings">@Traductor.T("VISUAL_INSP_SETTINGS")</h3>
+        <WidgetSettings Component="sel" Doc="Doc" Advanced="Advanced" OnChanged="OnChanged"
+                        OnSwitchDefaultChanged="OnSwitchDefaultChanged" />
+    </section>
+}
+else
+{
+    <section class="vis-insp__sec" aria-labelledby="vis-insp-list" data-testid="visual-inspector-list">
+        <h3 class="vis-insp__h" id="vis-insp-list">
+            @Traductor.T("VISUAL_INSP_WIDGETS") <span class="vis-insp__count">@Doc.Components.Count</span>
+        </h3>
+        @if (Doc.Components.Count == 0)
+        {
+            <p class="vis-field__hint">@EmptyHint</p>
+        }
+        else
+        {
+            <ul class="vis-list">
+                @foreach (var c in Doc.Components)
+                {
+                    var comp = c;
+                    var pins = KvizWidgetCatalog.PinsOf(comp, Advanced).ToList();
+                    var wired = pins.Count(p => comp.Bindings.TryGetValue(p.Name, out var b) && b.Length > 0);
+                    <li>
+                        <button type="button" class="vis-list__item" @onclick="() => OnPick.InvokeAsync(comp)"
+                                data-testid="@($"visual-locator-focus-{comp.Id}")">
+                            <Icon Name="@KvizWidgetKinds.IconOf(comp.Type)" />
+                            <span class="vis-list__name">@NameOf(comp)</span>
+                            <span class="vis-list__wired @(pins.Count > 0 && wired == pins.Count ? "is-done" : "")"
+                                  title="@Traductor.T("VISUAL_INSP_WIRED_TIP")">@wired/@pins.Count</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public KvizDoc Doc { get; set; } = default!;
+    [Parameter] public KvizComponent? Selected { get; set; }
+    [Parameter] public Entity? Entity { get; set; }
+    [Parameter] public bool Advanced { get; set; }
+    /// <summary>The design runs: widgets cannot be deleted, and connections show live values.</summary>
+    [Parameter] public bool Running { get; set; }
+    [Parameter] public Func<string, string>? LiveValue { get; set; }
+    /// <summary>What to do on an empty canvas.</summary>
+    [Parameter] public string? EmptyHint { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+    [Parameter] public EventCallback OnDeselect { get; set; }
+    [Parameter] public EventCallback<KvizComponent> OnPick { get; set; }
+    [Parameter] public EventCallback<string> OnSwitchDefaultChanged { get; set; }
+
+    private string NameOf(KvizComponent c) => KvizWidgetKinds.DisplayName(c, Advanced, Traductor.T);
+}

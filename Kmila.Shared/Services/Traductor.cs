@@ -74,6 +74,38 @@ public class Traductor : IDisposable
     public IReadOnlyDictionary<string, string> CurrentEntries => _languageKeys;
 
     /// <summary>
+    /// The culture of the current language, for dates and numbers shown in the interface
+    /// (Kmila's codes «ch» and «jp» are Chinese and Japanese).
+    /// </summary>
+    public System.Globalization.CultureInfo Culture
+    {
+        get
+        {
+            var name = _lang switch
+            {
+                "es" => "es-MX",
+                "fr" => "fr-FR",
+                "de" => "de-DE",
+                "ch" => "zh-CN",
+                "jp" => "ja-JP",
+                "ar" => "ar",
+                _ => "en-US",
+            };
+            try
+            {
+                return System.Globalization.CultureInfo.GetCultureInfo(name);
+            }
+            catch (System.Globalization.CultureNotFoundException ex)
+            {
+                // Best effort: WebAssembly loads only the ICU data of the browser's region, so another
+                // culture can be missing there. Dates then use the invariant format; the reason is logged.
+                _logger.LogWarning(ex, "[Traductor] culture {Culture} for language {Lang} is not available: {Reason}", name, _lang, ex.Message);
+                return System.Globalization.CultureInfo.InvariantCulture;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets whether the current language is right-to-left (RTL).
     /// </summary>
     public bool IsRtl => _lang == "ar";
@@ -290,6 +322,14 @@ public class Traductor : IDisposable
     /// <param name="args">Arguments for string formatting.</param>
     /// <returns>The translated and formatted string.</returns>
     public string T(string key, params object[] args) => GetTraduction(key, args);
+
+    /// <summary>
+    /// Where something is in the app, in the UI's own words («Ajustes › Simulación»): a message
+    /// that sends the person somewhere takes this as a parameter, so it never names a section
+    /// that was renamed or moved.
+    /// </summary>
+    /// <param name="keys">The keys of each step, outermost first (e.g. NAV_SETTINGS, SETTINGS_SIMULATION_TITLE).</param>
+    public string Place(params string[] keys) => string.Join(" › ", keys.Select(GetTraduction));
 
     /// <summary>
     /// Initializes the translation service and loads the saved language preference.

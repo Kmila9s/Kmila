@@ -1,162 +1,107 @@
 @namespace Kmila.Shared.Components.VisualRun
-@using Microsoft.AspNetCore.Components
+@using Kmila.Shared.Services.VisualRun
+@inject UserPreferences Prefs
 
 @*
-    WidgetPalette — collapsible category sections of draggable widget chips.
-
-    Widgets are grouped into four families (Inputs / LEDs / Displays / Actuators)
-    so the palette scans quickly on both desktop (vertical rail) and mobile
-    (horizontal strip). Each group header toggles its body. Open/collapsed
-    state is remembered in localStorage under 'kmila-visual-palette-groups'.
-
-    Each chip emits OnSelected(widgetType) on click and OnDragStart on HTML5
-    drag start. VisualPanel's parent handlers spawn the widget at the click
-    origin (SpawnByType) or at the drop point (OnCanvasDrop).
+    WidgetPalette (UI1-E): the widgets the canvas can hold (KvizWidgetKinds), in four families
+    that fold, with a search over their names. A tap adds the widget at its kind's place; a drag
+    drops it where it lands (VisualPanel spawns both). The open families are remembered on this
+    device; a search shows every match whatever is folded.
 *@
 
-<aside class="visual-page__palette"
-       role="toolbar"
-       aria-label="@Traductor.T("VISUAL_PALETTE_LABEL")">
-    <h6 class="visual-page__palette-title">@Traductor.T("VISUAL_PALETTE_TITLE")</h6>
-    @foreach (var group in _groupOrder)
+<div class="vis-pal" role="group" aria-label="@Traductor.T("VISUAL_PALETTE_LABEL")">
+    <label class="vis-pal__search">
+        <Icon Name="IconName.Search" />
+        <input type="search" class="vis-field__control" value="@_filter" @oninput="OnFilter"
+               placeholder="@Traductor.T("VISUAL_PALETTE_SEARCH")" aria-label="@Traductor.T("VISUAL_PALETTE_SEARCH")"
+               data-testid="visual-palette-search" />
+    </label>
+
+    @if (Searching)
     {
-        var isOpen = _openGroups.Contains(group);
-        <div class="visual-page__palette-group" data-open="@(isOpen ? "true" : "false")" data-group="@group">
-            <button type="button"
-                    class="visual-page__palette-group-header"
-                    aria-expanded="@isOpen"
-                    data-testid="@($"visual-palette-group-{group}")"
-                    @onclick="() => ToggleGroup(group)">
-                <span class="visual-page__palette-group-icon" aria-hidden="true">
-                    <Icon Name="@IconForGroup(group)" />
-                </span>
-                <span class="visual-page__palette-group-label">@Traductor.T(LabelKeyForGroup(group))</span>
-                <span class="visual-page__palette-group-chevron" aria-hidden="true">
-                    <Icon Name="IconName.ChevronDown" />
-                </span>
-            </button>
-            <div class="visual-page__palette-group-body">
-                @foreach (var w in _widgets.Where(x => x.Group == group))
-                {
-                    <KmilaTooltip TextKey="@w.LabelKey" Placement="Right">
-                        <button type="button"
-                                class="visual-page__palette-chip"
-                                disabled="@Disabled"
-                                draggable="true"
-                                data-testid="@($"visual-palette-{w.Type}")"
-                                data-widget-type="@w.Type"
-                                @onclick="() => OnSelected.InvokeAsync(w.Type)"
-                                @ondragstart="@(e => OnDragStart.InvokeAsync(w.Type))"
-                                @ondragend="@(e => OnDragEnd.InvokeAsync())"
-                                aria-label="@Traductor.T(w.LabelKey)">
-                            <span class="visual-page__palette-chip-icon" aria-hidden="true">
-                                <Icon Name="@w.Icon" />
-                            </span>
-                            <span class="visual-page__palette-chip-label">@Traductor.T(w.LabelKey)</span>
-                        </button>
-                    </KmilaTooltip>
-                }
+        var matches = KvizWidgetKinds.All.Where(Matches).ToList();
+        @if (matches.Count == 0)
+        {
+            <p class="vis-field__hint" role="status">@string.Format(Traductor.T("VISUAL_PALETTE_NO_MATCH"), _filter)</p>
+        }
+        else
+        {
+            <div class="vis-pal__chips">
+                @foreach (var k in matches) { @Chip(k) }
             </div>
-        </div>
+        }
     }
-</aside>
+    else
+    {
+        @foreach (var group in KvizWidgetKinds.Groups)
+        {
+            var g = group;
+            var open = _open.Contains(g);
+            <section class="vis-pal__group" data-open="@(open ? "true" : "false")">
+                <button type="button" class="vis-pal__head" aria-expanded="@(open ? "true" : "false")"
+                        data-testid="@($"visual-palette-group-{g}")" @onclick="() => ToggleAsync(g)">
+                    <Icon Name="@KvizWidgetKinds.GroupIcon(g)" />
+                    <span class="vis-pal__label">@Traductor.T(KvizWidgetKinds.GroupLabelKey(g))</span>
+                    <Icon Name="IconName.ChevronDown" Class="vis-pal__chev" />
+                </button>
+                @if (open)
+                {
+                    <div class="vis-pal__chips">
+                        @foreach (var k in KvizWidgetKinds.All.Where(x => x.Group == g)) { @Chip(k) }
+                    </div>
+                }
+            </section>
+        }
+    }
+</div>
 
 @code {
     [Parameter] public EventCallback<string> OnSelected { get; set; }
     [Parameter] public EventCallback<string> OnDragStart { get; set; }
     [Parameter] public EventCallback OnDragEnd { get; set; }
+    /// <summary>The design runs: widgets are added only while editing.</summary>
     [Parameter] public bool Disabled { get; set; }
 
-    private enum WidgetGroup { Inputs, Leds, Displays, Actuators }
+    // The two families most used open at first: inputs and LEDs.
+    private HashSet<WidgetGroup> _open = [WidgetGroup.Inputs, WidgetGroup.Leds];
+    private string _filter = string.Empty;
 
-    private record WidgetDef(string Type, string LabelKey, IconName Icon, WidgetGroup Group);
+    private bool Searching => _filter.Trim().Length > 0;
 
-    private static readonly WidgetGroup[] _groupOrder = new[]
+    private bool Matches(WidgetKind k) =>
+        Traductor.T(k.LabelKey).Contains(_filter.Trim(), StringComparison.CurrentCultureIgnoreCase)
+        || k.Type.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private RenderFragment Chip(WidgetKind k) => __builder =>
     {
-        WidgetGroup.Inputs, WidgetGroup.Leds, WidgetGroup.Displays, WidgetGroup.Actuators
+        <button type="button" class="vis-pal__chip" disabled="@Disabled" draggable="@(Disabled ? "false" : "true")"
+                data-testid="@($"visual-palette-{k.Type}")" data-widget-type="@k.Type"
+                @onclick="() => OnSelected.InvokeAsync(k.Type)"
+                @ondragstart="() => OnDragStart.InvokeAsync(k.Type)"
+                @ondragend="() => OnDragEnd.InvokeAsync()">
+            <Icon Name="@k.Icon" />
+            <span>@Traductor.T(k.LabelKey)</span>
+        </button>
     };
 
-    // Default open: Inputs + LEDs (the two most-used families).
-    private HashSet<WidgetGroup> _openGroups = new() { WidgetGroup.Inputs, WidgetGroup.Leds };
-    private bool _stateLoaded;
+    private void OnFilter(ChangeEventArgs e) => _filter = e.Value?.ToString() ?? string.Empty;
 
-    private static readonly WidgetDef[] _widgets = new[]
+    private async Task ToggleAsync(WidgetGroup g)
     {
-        // Inputs
-        new WidgetDef("button",        "VISUAL_PALETTE_BUTTON",         IconName.CircleFill,     WidgetGroup.Inputs),
-        new WidgetDef("switch",        "VISUAL_PALETTE_SWITCH",         IconName.ToggleOn,       WidgetGroup.Inputs),
-        new WidgetDef("multi-switch",  "VISUAL_PALETTE_MULTI_SWITCH",   IconName.Sliders,        WidgetGroup.Inputs),
-        new WidgetDef("keypad-matrix", "VISUAL_PALETTE_KEYPAD",         IconName.Grid,           WidgetGroup.Inputs),
-
-        // LEDs
-        new WidgetDef("led",             "VISUAL_PALETTE_LED",          IconName.Lightbulb,      WidgetGroup.Leds),
-        new WidgetDef("led-array",       "VISUAL_PALETTE_LED_ARRAY",    IconName.Grid,           WidgetGroup.Leds),
-        new WidgetDef("matrix-3x3",      "VISUAL_PALETTE_LED_MATRIX",   IconName.Grid3X3Gap,     WidgetGroup.Leds),
-        new WidgetDef("matrix-3x3-rgb",  "VISUAL_PALETTE_RGB_MATRIX",   IconName.Grid3X3GapFill, WidgetGroup.Leds),
-
-        // Displays
-        new WidgetDef("seven-seg",       "VISUAL_PALETTE_SEVEN_SEG",       IconName.Display, WidgetGroup.Displays),
-        new WidgetDef("seven-seg-bank",  "VISUAL_PALETTE_SEVEN_SEG_BANK",  IconName.Display, WidgetGroup.Displays),
-        new WidgetDef("lcd-hd44780",     "VISUAL_PALETTE_LCD",             IconName.Display, WidgetGroup.Displays),
-        new WidgetDef("dot-matrix",      "VISUAL_PALETTE_DOT_MATRIX",      IconName.Grid3X3Gap, WidgetGroup.Displays),
-
-        // Actuators
-        new WidgetDef("buzzer-piezo",    "VISUAL_PALETTE_BUZZER",       IconName.VolumeUpFill,  WidgetGroup.Actuators),
-        new WidgetDef("stepper",         "VISUAL_PALETTE_STEPPER",      IconName.ArrowRepeat,   WidgetGroup.Actuators),
-    };
-
-    private static string LabelKeyForGroup(WidgetGroup g) => g switch
-    {
-        WidgetGroup.Inputs     => "VISUAL_PALETTE_GROUP_INPUTS",
-        WidgetGroup.Leds       => "VISUAL_PALETTE_GROUP_LEDS",
-        WidgetGroup.Displays   => "VISUAL_PALETTE_GROUP_DISPLAYS",
-        WidgetGroup.Actuators  => "VISUAL_PALETTE_GROUP_ACTUATORS",
-        _                       => string.Empty
-    };
-
-    private static IconName IconForGroup(WidgetGroup g) => g switch
-    {
-        WidgetGroup.Inputs     => IconName.ToggleOn,
-        WidgetGroup.Leds       => IconName.Lightbulb,
-        WidgetGroup.Displays   => IconName.Display,
-        WidgetGroup.Actuators  => IconName.VolumeUpFill,
-        _                       => IconName.Grid
-    };
-
-    private void ToggleGroup(WidgetGroup g)
-    {
-        if (!_openGroups.Add(g)) _openGroups.Remove(g);
-        _ = PersistStateAsync();
-    }
-
-    private async Task PersistStateAsync()
-    {
-        try
-        {
-            var csv = string.Join(",", _openGroups.Select(g => g.ToString()));
-            await JS.InvokeVoidAsync("localStorage.setItem", "kmila-visual-palette-groups", csv);
-        }
-        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.setItem")) { /* localStorage disabled — non-fatal, state resets next load. */ }
+        if (!_open.Add(g)) _open.Remove(g);
+        await Prefs.SetAsync(PrefKey.VisualPaletteGroups, string.Join(",", _open));
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || _stateLoaded) return;
-        _stateLoaded = true;
-        try
-        {
-            var csv = await JS.InvokeAsync<string?>("localStorage.getItem", "kmila-visual-palette-groups");
-            if (!string.IsNullOrWhiteSpace(csv))
-            {
-                var parsed = csv.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                                .Select(s => Enum.TryParse<WidgetGroup>(s.Trim(), out var g) ? (WidgetGroup?)g : null)
-                                .Where(g => g.HasValue)
-                                .Select(g => g!.Value)
-                                .ToHashSet();
-                _openGroups = parsed;
-                StateHasChanged();
-            }
-        }
-        catch (Exception ex) when (SafeJs.Ignore(ex, "localStorage.getItem")) { /* First-mount JS interop can throw during prerender — safe to ignore. */ }
+        if (!firstRender) return;
+        // A missing or unreadable preference keeps the default families open.
+        var csv = await Prefs.GetAsync(PrefKey.VisualPaletteGroups);
+        if (csv is null) return;
+        _open = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                   .Select(s => Enum.TryParse<WidgetGroup>(s, out var g) ? g : (WidgetGroup?)null)
+                   .OfType<WidgetGroup>()
+                   .ToHashSet();
+        StateHasChanged();
     }
 }

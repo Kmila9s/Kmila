@@ -1,0 +1,123 @@
+@*
+    KPopover (UI1): the one popover of the app. It renders its trigger (Trigger, which gets
+    this component to call Toggle/IsOpen) and, while open, a panel placed next to the trigger
+    inside the screen by kmilaUi.place. Esc, a click outside and Android Back close it through
+    the single layer stack of kmila-ui.js (kmilaUi.overlays). KMenu builds on it.
+    Sheet = true turns it into a bottom sheet on phones (signal card, settings).
+    OpenAt(x, y) opens it next to a point of the screen instead of the trigger (the card of a
+    signal clicked in the code, where the anchor is a word inside Monaco).
+*@
+@implements IAsyncDisposable
+@inject SafeJs Js
+
+<CascadingValue Value="this" IsFixed="true">
+    <span class="k-anchor" @ref="_anchor">@Trigger?.Invoke(this)</span>
+    @if (IsOpen)
+    {
+        <div class="k-pop @Class @(Sheet ? "k-pop--sheet" : "")"
+             id="@Id"
+             role="@Role"
+             aria-label="@Label"
+             data-placing
+             @ref="_panel">
+            @ChildContent
+        </div>
+    }
+</CascadingValue>
+
+@code {
+    private static int _seq;
+    private ElementReference _anchor;
+    private ElementReference _panel;
+    private DotNetObjectReference<KPopover>? _self;
+    private bool _placePending;
+    private (double X, double Y)? _point;
+
+    /// <summary>The trigger; call <see cref="Toggle"/> from it and bind <c>aria-expanded</c> to <see cref="IsOpen"/>.</summary>
+    [Parameter] public RenderFragment<KPopover>? Trigger { get; set; }
+
+    /// <summary>The panel's content.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Extra classes for the panel (k-menu, k-pop--form, k-pop--card…).</summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>ARIA role of the panel: dialog (default), menu, listbox.</summary>
+    [Parameter] public string Role { get; set; } = "dialog";
+
+    /// <summary>Accessible name of the panel.</summary>
+    [Parameter] public string? Label { get; set; }
+
+    /// <summary>bottom-start (default), bottom-end, top-start, top-end, right-start, right-end, left-start, left-end (logical in RTL).</summary>
+    [Parameter] public string Placement { get; set; } = "bottom-start";
+
+    /// <summary>On phones the panel becomes a bottom sheet.</summary>
+    [Parameter] public bool Sheet { get; set; }
+
+    /// <summary>Moves the focus into the panel when it opens (menus and forms).</summary>
+    [Parameter] public bool FocusFirst { get; set; } = true;
+
+    /// <summary>Raised after the panel opened or closed.</summary>
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+
+    /// <summary>Whether the panel is open.</summary>
+    public bool IsOpen { get; private set; }
+
+    /// <summary>A stable id for <c>aria-controls</c>.</summary>
+    public string Id { get; } = "kpop-" + Interlocked.Increment(ref _seq);
+
+    public async Task Toggle() { if (IsOpen) await Close(); else await Open(); }
+
+    public async Task Open()
+    {
+        if (IsOpen) return;
+        _point = null;
+        IsOpen = true;
+        _placePending = true;
+        StateHasChanged();
+        await OpenChanged.InvokeAsync(true);
+    }
+
+    /// <summary>Opens (or moves) the panel next to the screen point (<paramref name="x"/>, <paramref name="y"/>).</summary>
+    public async Task OpenAt(double x, double y)
+    {
+        _point = (x, y);
+        var wasOpen = IsOpen;
+        IsOpen = true;
+        _placePending = true;
+        StateHasChanged();
+        if (!wasOpen) await OpenChanged.InvokeAsync(true);
+    }
+
+    public async Task Close()
+    {
+        if (!IsOpen) return;
+        IsOpen = false;
+        await Js.TryInvokeVoidAsync("kmilaUi.overlays.close", Id);
+        StateHasChanged();
+        await OpenChanged.InvokeAsync(false);
+    }
+
+    /// <summary>Esc, a click outside or Android Back (kmila-ui.js).</summary>
+    [JSInvokable]
+    public Task CloseFromJs(string reason) => InvokeAsync(Close);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_placePending || !IsOpen) return;
+        _placePending = false;
+        _self ??= DotNetObjectReference.Create(this);
+        await Js.TryInvokeVoidAsync("kmilaUi.overlays.open", Id, _panel, _anchor, _self,
+            new { focusFirst = FocusFirst });
+        if (_point is { } p)
+            await Js.TryInvokeVoidAsync("kmilaUi.placeAtPointAndShow", _panel, p.X, p.Y, Placement);
+        else
+            await Js.TryInvokeVoidAsync("kmilaUi.placeAndShow", _panel, _anchor, Placement);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (IsOpen) await Js.TryInvokeVoidAsync("kmilaUi.overlays.forget", Id);
+        _self?.Dispose();
+    }
+}

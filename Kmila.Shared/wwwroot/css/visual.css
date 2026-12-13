@@ -1,0 +1,461 @@
+/* ==========================================================================
+   visual.css (UI1-E · «B · Estudio»): the Visual editor, VisualPanel.
+   The Editor's Visual view and /visual/{id}: one row of tools, the widget
+   palette (WidgetPalette), the canvas (VisualCanvas, its widgets keep their
+   kviz-* rules in pages.css), the inspector (VisualInspector: WidgetWiring and
+   WidgetSettings) and the run options drawer.
+   Columns: ≥64em palette · canvas · inspector; 48–64em the inspector is a
+   bottom sheet; <48em the palette is a drawer too. Palette and inspector are
+   KDrawer (InlineFrom), so ui.css loads first.
+   Rule 29: no fixed px (rem, %, fr, clamp, dvh; 1px and 0 allowed).
+   Rule 27: phones and coarse pointers get var(--tap) targets.
+   ========================================================================== */
+
+/* ---------- /visual/{id}: the page fills the shell; only its panels scroll ---------- */
+.app-shell__main:has(> .content > .vis) {
+    block-size: 100dvh;
+    overflow: hidden;
+}
+.app-shell__main > .content:has(> .vis) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.vis {
+    /* The bar compacts by the panel's own width: beside the editor's tree a tablet's panel is a phone's. */
+    container: vis / inline-size;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    min-inline-size: 0;
+    background: var(--canvas);
+    color: var(--text);
+    font-size: var(--fs-ui);
+    line-height: 1.45;
+}
+.vis.is-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+}
+.vis-entity { color: var(--text-3); font-size: var(--fs-ui-xs); }
+
+/* ---------- Tools: one row; it scrolls sideways rather than wrap ---------- */
+.vis-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex: none;
+    min-block-size: var(--bar-h);
+    padding: 0.25rem 0.625rem;
+    background: var(--panel);
+    border-block-end: 1px solid var(--line);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.vis-bar::-webkit-scrollbar { display: none; }
+.vis-bar > * { flex: none; }
+.vis-bar__push { flex: 1 1 auto; }
+.vis-bar__zoom { display: inline-flex; align-items: center; }
+.vis-bar .vis-bar__pal,
+.vis-bar .vis-bar__insp { display: none; }
+.vis-bar__transport { margin-inline: 0.25rem; }
+.vis-bar__hit {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 99em;
+    background: var(--warn-bg);
+    color: var(--warn);
+    font-size: var(--fs-ui-xs);
+    white-space: nowrap;
+}
+
+.vis-save {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-inline-start: 0.375rem;
+    padding: 0.125rem 0.375rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-3);
+    font: inherit;
+    font-size: var(--fs-ui-xs);
+    white-space: nowrap;
+}
+.vis-save.is-pending .bi { animation: vis-spin 1.2s linear infinite; }
+.vis-save.is-failed { background: var(--err-bg); color: var(--err); cursor: pointer; }
+.vis-save.is-failed:hover { text-decoration: underline; text-underline-offset: 0.1875rem; }
+@keyframes vis-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .vis-save.is-pending .bi { animation: none; }
+}
+
+.vis-rec {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--err);
+    font-size: var(--fs-ui-xs);
+    white-space: nowrap;
+}
+
+.vis-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    flex: none;
+    padding: 0.5rem 1rem;
+    background: var(--err-bg);
+    color: var(--err);
+    border-block-end: 1px solid var(--line);
+    font-size: var(--fs-ui-xs);
+}
+
+/* ---------- Palette · canvas · inspector ---------- */
+.vis-work {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-block-size: 0;
+    min-inline-size: 0;
+}
+.vis-main {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    min-inline-size: 0;
+}
+/* The canvas's widgets are laid out left to right whatever the page's direction. */
+.vis-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: hidden;
+    background: var(--canvas);
+    direction: ltr;
+}
+.vis-canvas { position: relative; }
+
+.vis-wires {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: visible;
+}
+.vis-wires__line {
+    stroke: color-mix(in srgb, var(--accent) 70%, transparent);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+    fill: none;
+}
+.vis-wires__chip { fill: var(--raised); stroke: var(--accent); stroke-width: 1; }
+.vis-wires__label {
+    fill: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    dominant-baseline: middle;
+}
+
+/* The selected widget, below the inspector's column width. */
+.vis-selbar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: none;
+    padding: 0.375rem 0.75rem;
+    background: var(--panel);
+    border-block-start: 1px solid var(--line);
+}
+.vis-selbar > .bi { color: var(--accent-text); flex: none; }
+.vis-selbar__name {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+.vis-selbar__open { flex: none; }
+
+/* Columns as the width allows: the canvas first, then the inspector (64em), then the palette (75em);
+   below its width each is a drawer opened from the bar. Beside the editor's tree a tablet keeps
+   the canvas wide. */
+@media (min-width: 64em) {
+    .vis-work { grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); }
+    .vis-insp-col.k-drawer--inline-lg {
+        min-block-size: 0;
+        background: var(--panel);
+        border-inline-start: 1px solid var(--line);
+    }
+    .vis-selbar { display: none; }
+}
+@media (min-width: 75em) {
+    .vis-work { grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr) minmax(16rem, 20rem); }
+    .vis-pal-col.k-drawer--inline-xl {
+        min-block-size: 0;
+        background: var(--panel);
+        border-inline-end: 1px solid var(--line);
+    }
+}
+@media (max-width: 74.99em) {
+    .vis-bar .vis-bar__pal { display: inline-grid; }
+}
+@media (max-width: 63.99em) {
+    .vis-bar .vis-bar__insp { display: inline-grid; }
+}
+@media (max-width: 47.99em) {
+    .vis-bar { padding-inline: 0.375rem; }
+}
+/* A narrow panel's bar still fits: two fingers or ctrl+wheel zoom (the ± buttons go), the save
+   state is its icon (the words stay for screen readers), and a run's transport takes the room of
+   the zoom and the save state (a failed save keeps its Retry, and also shows a toast). */
+/* rem, not em: a container query reads em at the panel's own (smaller) font size. */
+@container vis (max-width: 40rem) {
+    .vis-bar__step,
+    .vis-bar.is-running .vis-bar__zoom,
+    .vis-bar.is-running span.vis-save { display: none; }
+    .vis-save__txt {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+/* ---------- Palette ---------- */
+.vis-pal {
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+    padding: 0.625rem;
+}
+.vis-pal__search { position: relative; display: flex; align-items: center; }
+.vis-pal__search > .bi {
+    position: absolute;
+    inset-inline-start: 0.5rem;
+    color: var(--text-3);
+    pointer-events: none;
+}
+.vis-pal__search > input { padding-inline-start: 1.75rem; }
+.vis-pal__group { display: grid; gap: 0.25rem; }
+.vis-pal__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    inline-size: 100%;
+    min-block-size: var(--ctl-h);
+    padding: 0.25rem 0.375rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--fs-ui-xs);
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+}
+.vis-pal__head:hover { background: var(--raised); color: var(--text); }
+.vis-pal__label { flex: 1 1 auto; }
+.vis-pal__chev { transition: transform 150ms var(--ease-standard); }
+.vis-pal__group[data-open="false"] .vis-pal__chev { transform: rotate(-90deg); }
+[dir="rtl"] .vis-pal__group[data-open="false"] .vis-pal__chev { transform: rotate(90deg); }
+.vis-pal__chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+    gap: 0.375rem;
+}
+.vis-pal__chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-block-size: 3.5rem;
+    padding: 0.375rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--canvas);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-ui-xs);
+    line-height: 1.25;
+    text-align: center;
+    cursor: grab;
+}
+.vis-pal__chip > .bi { font-size: 1.125rem; color: var(--accent-text); }
+.vis-pal__chip:hover:not(:disabled) { border-color: var(--edge); background: var(--raised); }
+.vis-pal__chip:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- Inspector ---------- */
+.vis-insp__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-block-end: 1px solid var(--line);
+}
+.vis-insp__icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border-radius: var(--radius);
+    background: var(--raised);
+    color: var(--accent-text);
+}
+.vis-insp__title { display: grid; gap: 0.25rem; flex: 1 1 auto; min-inline-size: 0; }
+.vis-insp__title > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vis-insp__chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.vis-insp__delete:not(:disabled):hover { color: var(--err); }
+.vis-insp__sec {
+    display: grid;
+    gap: 0.625rem;
+    padding: 0.875rem 1rem;
+    border-block-end: 1px solid var(--line);
+}
+.vis-insp__h {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--fs-ui-xs);
+    font-weight: 600;
+}
+.vis-insp__count { color: var(--text-3); font-weight: 500; }
+
+/* A widget's direction: a dot of the waves' input/output colour and the word. */
+.vis-dir {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.0625rem 0.375rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 99em;
+    color: var(--text-2);
+    font-size: var(--fs-ui-2xs);
+    white-space: nowrap;
+}
+.vis-dir::before {
+    content: "";
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: 50%;
+    background: var(--wv-in);
+}
+.vis-dir--out::before { background: var(--wv-out); }
+
+/* The widgets on the canvas, with how many of their pins are connected. */
+.vis-list { display: grid; gap: 0.125rem; margin: 0; padding: 0; list-style: none; }
+.vis-list__item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    inline-size: 100%;
+    min-block-size: var(--ctl-h);
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+.vis-list__item:hover { background: var(--raised); }
+.vis-list__item > .bi { color: var(--accent-text); flex: none; }
+.vis-list__name { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vis-list__wired { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--text-3); }
+.vis-list__wired.is-done { color: var(--ok); }
+
+/* Connections: a pin, the port it is connected to and, while running, its value. */
+.vis-wiring { display: grid; gap: 0.5rem; }
+.vis-wire {
+    display: grid;
+    grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+}
+.vis-wire__pin { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--text-2); }
+.vis-wire__pin > code { color: var(--text); font-size: var(--fs-ui-xs); }
+.vis-wire.is-unwired .vis-wire__pin > code { color: var(--text-3); }
+.vis-wire__live { grid-column: 2; color: var(--ok); font-size: var(--fs-ui-xs); overflow-wrap: anywhere; }
+
+/* ---------- Fields (settings, run options) ---------- */
+.vis-settings { display: grid; gap: 0.75rem; }
+.vis-field { display: grid; gap: 0.25rem; }
+.vis-field__label {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    color: var(--text-2);
+    font-size: var(--fs-ui-xs);
+    font-weight: 500;
+}
+.vis-field__control {
+    inline-size: 100%;
+    min-block-size: var(--ctl-h);
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    background: var(--canvas);
+    color: var(--text);
+    font: inherit;
+}
+.vis-field__control:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 1px; }
+.vis-field__hint { margin: 0; color: var(--text-3); font-size: var(--fs-ui-xs); line-height: 1.5; }
+.vis-field__hint.is-error { color: var(--err); }
+.vis-check { display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; }
+.vis-check > input { flex: none; inline-size: 1rem; block-size: 1rem; margin-block-start: 0.125rem; accent-color: var(--accent); }
+
+.vis-opts { display: grid; gap: 0.875rem; padding: 1rem; }
+.vis-opts__range { inline-size: 100%; accent-color: var(--accent); }
+.vis-opts__bp { display: flex; gap: 0.5rem; }
+.vis-opts__bp > input { flex: 1 1 auto; }
+.vis-opts__chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
+.vis-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-block-size: var(--ctl-h);
+    padding: 0.125rem 0.625rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 99em;
+    background: var(--raised);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-ui-xs);
+    cursor: pointer;
+}
+.vis-chip:hover { border-color: var(--err); color: var(--err); }
+
+/* ---------- Touch: phones and any coarse pointer ---------- */
+@media (max-width: 47.99em), (pointer: coarse) {
+    .vis-save,
+    .vis-pal__head,
+    .vis-list__item,
+    .vis-chip,
+    .vis-selbar__open,
+    .vis-opts .kmila-btn { min-block-size: var(--tap); }
+    .vis-field__control { min-block-size: var(--tap); font-size: 1rem; }
+    .vis-check > input { inline-size: 1.25rem; block-size: 1.25rem; }
+}
+
+/* Little height (landscape phones): a thinner selection bar. */
+@media (max-height: 32.5em) {
+    .vis-selbar { padding-block: 0.125rem; }
+}

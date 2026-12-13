@@ -5,8 +5,9 @@
 ---
 
 Kmila no es solo un simulador: también es una **plataforma para aprender VHDL**
-desde cero. Tiene tres secciones de aprendizaje en la barra lateral —**Aprender**,
-**Práctica** y **Conceptos**— y una de **Fuentes** (bibliografía).
+desde cero. En el riel tiene dos secciones: **Aprender** (lecciones y
+conceptos) y **Práctica**. La bibliografía (**Fuentes**) está en
+**Ajustes › Acerca de**.
 
 ## Aprender: el curso guiado
 
@@ -15,16 +16,25 @@ con lecturas, ejemplos y proyectos:
 
 ![La pantalla Aprende VHDL con sus partes señaladas](img/kmila_aprender_curriculo_escritorio.png)
 
-1. **Buscar** — encuentra una lección por título o descripción.
-2. **Continúa donde lo dejaste** — retoma la última lección con un clic.
-3. **Tu progreso** — cuántas lecciones has completado (p. ej. `0 / 31`).
-4. **Filtrar por nivel** — Principiante, Fácil, Intermedio, Avanzado, Experto.
-5. **Las lecciones** — cada tarjeta es una lección; haz clic para abrirla.
+1. **Buscar** — en la barra de la página; encuentra una lección por título o
+   descripción.
+2. **Tu progreso** — cuántas lecciones y conceptos has completado.
+3. **Módulos** — el mapa del curso: cada módulo reúne lecciones relacionadas y
+   su tarjeta abre la siguiente lección que te falta; cada tarjeta dice su nivel
+   (Principiante, Fácil, Intermedio, Avanzado o Experto).
+4. **Ruta** o **Asignatura** — agrupa los módulos por pasos sugeridos o por
+   asignatura.
+
+Más abajo están las **pistas de conceptos** e **Inténtalo tú** (ver
+«Conceptos», abajo).
 
 Dentro de una lección encontrarás **lecturas claras**, a veces un botón **«Prueba
 este ejemplo»** que abre un proyecto listo en el editor, y **figuras animadas e
 interactivas** (por ejemplo, el recorrido de una compuerta o una máquina de
-estados) para entender los conceptos moviéndolos tú mismo.
+estados) para entender los conceptos moviéndolos tú mismo. El **índice** de
+la lección (botón de la barra, o la tecla **i**) lista todas las lecciones con
+buscador; **Modo lectura** centra el texto en una columna, y al final
+**Marcar como completada** suma la lección a tu progreso.
 
 > 💡 **¿Sabías que…?** El curso está alineado con el plan de estudios de ESCOM;
 > además de por nivel, puedes agruparlo por **asignatura**.

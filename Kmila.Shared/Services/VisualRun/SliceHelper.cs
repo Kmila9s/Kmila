@@ -17,10 +17,10 @@ namespace Kmila.Shared.Services.VisualRun;
 // "[2]" picks position 2 from the right = '0', "[3:1]" picks "101".
 //
 // Read side: output widgets consume a slice of a multi-bit OUT port
-// via <see cref="Extract"/>.
+// via <see cref="Extract(string, BitSlice?)"/>.
 // Write side (Ring 5, 2026-07-14): input widgets can now bind their
 // Out pins to a slice of a multi-bit IN port. The coordinator stores
-// per-slice contributions and composes them via <see cref="Compose"/>
+// per-slice contributions and composes them via <see cref="Compose(int, IEnumerable{KeyValuePair{BitSlice, string}})"/>
 // at drain time. Disjoint slices from different widgets pack into one
 // port cleanly; overlaps behave as last-writer-wins on the overlap
 // bits (surface as a wiring warning in the modal, not enforced here).
@@ -93,11 +93,11 @@ public static class SliceHelper
     }
 
     /// <summary>
-    /// Range-aware <see cref="Extract"/>. When the port has a declared <paramref name="range"/>
+    /// Range-aware <see cref="Extract(string, BitSlice?)"/>. When the port has a declared <paramref name="range"/>
     /// (e.g. <c>(0 to 3)</c> or <c>(7 downto 4)</c>), the slice indices are mapped through the
     /// engine's index rule (<see cref="Variable.OffsetInRange"/>) so the extracted bits honour
     /// to/downto and non-zero low bounds. Without one it delegates to the legacy downto-0
-    /// <see cref="Extract"/>, so existing (bare-string) behaviour is unchanged.
+    /// <see cref="Extract(string, BitSlice?)"/>, so existing (bare-string) behaviour is unchanged.
     /// </summary>
     public static string Extract(string fullValue, BitSlice? slice, Interpreter.Ir.IrRange? range)
     {
@@ -158,10 +158,10 @@ public static class SliceHelper
     }
 
     /// <summary>
-    /// Range-aware <see cref="Compose"/>. When the port has a declared <paramref name="range"/>,
+    /// Range-aware <see cref="Compose(int, IEnumerable{KeyValuePair{BitSlice, string}})"/>. When the port has a declared <paramref name="range"/>,
     /// each slice bit is placed through the engine's index rule (<see cref="Variable.OffsetInRange"/>)
     /// so composition honours to/downto and non-zero low bounds. Without one it delegates to the
-    /// legacy downto-0 <see cref="Compose"/>.
+    /// legacy downto-0 <see cref="Compose(int, IEnumerable{KeyValuePair{BitSlice, string}})"/>.
     /// </summary>
     public static string Compose(int portWidth, IEnumerable<KeyValuePair<BitSlice, string>> contributions, Interpreter.Ir.IrRange? range)
     {

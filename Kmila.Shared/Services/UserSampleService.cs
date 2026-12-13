@@ -98,21 +98,30 @@ public class UserSampleService
     /// <summary>
     /// Re-imports a stored sample as a fresh project under <paramref name="basePath"/>.
     /// Delegates to <see cref="ProjectBundleService.ImportAsync"/> (non-destructive,
-    /// name-collision safe). Returns the new project or null.
+    /// name-collision safe). The result carries the new project, or why there is none
+    /// (<see cref="ProjectBundleService.BundleImportResult.Describe"/>) so the gallery can say it.
     /// </summary>
-    public async Task<Project?> CreateProjectFromSampleAsync(int id, string basePath)
+    public async Task<ProjectBundleService.BundleImportResult> CreateProjectFromSampleAsync(int id, string basePath)
     {
         try
         {
             await _db.InitDBAsync();
             var row = await _db.UserSamples.Where(s => s.Id == id).FirstOrDefaultAsync();
-            if (row == null || string.IsNullOrWhiteSpace(row.BundleJson)) return null;
-            return await _bundles.ImportAsync(row.BundleJson, basePath);
+            if (row == null || string.IsNullOrWhiteSpace(row.BundleJson))
+            {
+                _logger.LogError("[UserSamples] Sample {Id} has no stored package ({State})", id, row == null ? "no row" : "empty package");
+                return ProjectBundleService.BundleImportResult.Failed(ProjectBundleService.BundleImportFailure.SampleMissing, row?.Title ?? $"#{id}");
+            }
+            var imported = await _bundles.ImportAsync(row.BundleJson, basePath);
+            if (imported.Project == null)
+                _logger.LogError("[UserSamples] Sample {Id} \"{Title}\" could not become a project: {Failure} {Detail}",
+                    id, row.Title, imported.Failure, imported.Detail);
+            return imported;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "[UserSamples] Create-from-sample failed");
-            return null;
+            _logger.LogError(ex, "[UserSamples] Create-from-sample {Id} failed", id);
+            return ProjectBundleService.BundleImportResult.Failed(ProjectBundleService.BundleImportFailure.Error, ex.Message);
         }
     }
 }

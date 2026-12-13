@@ -96,8 +96,6 @@ public static class Program
         builder.Services.AddSingleton<ProgramBuilder>();
         builder.Services.AddSingleton<SelectedFPGA>();
         builder.Services.AddScoped<ConfigurationService>();
-        builder.Services.AddScoped<SidebarState>();
-        builder.Services.AddScoped<EditorDockState>();
         builder.Services.AddScoped<SignalCursorBus>();
         builder.Services.AddScoped<SimulationParameters>();
         builder.Services.AddScoped<BuildLog>();
@@ -161,7 +159,8 @@ public static class Program
                 sp.GetRequiredService<SelectedFPGA>(),
                 sp.GetRequiredService<SimulationParameters>(),
                 sp.GetRequiredService<UserAssetStore>(),
-                sp.GetRequiredService<ILoggerFactory>().CreateLogger<ProjectTemplateService>()));
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger<ProjectTemplateService>(),
+                sp.GetRequiredService<Traductor>()));
 
         builder.Services.AddScoped<Kmila.Shared.Services.Practice.PracticeAttemptStore>();
         builder.Services.AddScoped<Kmila.Shared.Services.Practice.PracticeSessionExportService>();
@@ -169,6 +168,8 @@ public static class Program
         builder.Services.AddScoped<SimulationSnapshotStore>();
         builder.Services.AddScoped<ProjectBundleService>();
         builder.Services.AddScoped<UserSampleService>();
+        // Opens a built-in example as a new project (Inicio and Proyectos).
+        builder.Services.AddScoped<Kmila.Shared.Services.Examples.ExampleProjectFactory>();
 
         // File export — browser anchor-download via JS interop.
         builder.Services.AddScoped<IFileExportService, BrowserFileExportService>();
@@ -176,6 +177,8 @@ public static class Program
         builder.Services.AddScoped<EditorSessionStore>();
 
         builder.Services.AddScoped<SafeJs>();
+        // UI1: preferences, theme and Simple/Advanced mode, the same in the three hosts.
+        Kmila.Shared.Services.Ui.UiServiceCollectionExtensions.AddKmilaUi(builder.Services);
         builder.Services.AddScoped<GitHubAuth>();
         builder.Services.AddScoped<Kmila.Shared.Services.VersionControl.GitHubRemote>();
         builder.Services.AddScoped<Kmila.Shared.Services.VersionControl.IProjectVersionControl,

@@ -1,0 +1,180 @@
+@*
+    NewProjectGallery (UI1-H): «Nuevo proyecto»: pick a starting template, name the project and
+    create it (ProjectTemplateService). Proyectos hosts it in a KDrawer, as «Abrir un ejemplo», and
+    gives it a new @key on each opening, so every opening starts blank. The templates are cards like
+    the examples' (exg__*), one of them chosen. A failure says why, and a project made without some
+    of its files says which (rule 25).
+*@
+@implements IDisposable
+@inject ProjectTemplateService TemplateService
+
+<div class="exg npg" data-testid="new-project">
+    <p class="exg__intro">@Traductor.T("TEMPLATE_GALLERY_SUBTITLE")</p>
+
+    @if (_loading)
+    {
+        <div class="learn-loading" role="status" aria-label="@Traductor.T("COMMON_LOADING")">
+            <Spinner Type="SpinnerType.Border" Color="SpinnerColor.Primary" />
+        </div>
+    }
+    else if (_templates.Count == 0)
+    {
+        <KEmptyState Icon="IconName.ExclamationTriangle" Title="@Traductor.T("TEMPLATE_NONE_TITLE")" Alert="true" TestId="new-project-none">
+            <ChildContent>@Traductor.T("TEMPLATE_NONE_BODY")</ChildContent>
+            <Actions>
+                <a class="kmila-btn kmila-btn--ghost" href="/logs">
+                    <Icon Name="IconName.JournalText" />
+                    <span>@Traductor.T("NAV_LOGS")</span>
+                </a>
+            </Actions>
+        </KEmptyState>
+    }
+    else
+    {
+        <form class="npg__form" @onsubmit="CreateAsync">
+            <h3 class="exg__sub" id="npg-templates">@Traductor.T("TEMPLATE_GALLERY_TITLE")</h3>
+            <div class="exg__list" role="radiogroup" aria-labelledby="npg-templates">
+                @foreach (var t in _templates)
+                {
+                    var template = t;
+                    var chosen = template.Id == _selectedTemplateId;
+                    <button type="button" role="radio" aria-checked="@(chosen ? "true" : "false")"
+                            class="exg__card" data-template-id="@template.Id" data-testid="@($"new-project-template-{template.Id}")"
+                            @onclick="() => SelectTemplate(template.Id)">
+                        <span class="exg__icon" aria-hidden="true"><Icon Name="@ResolveIcon(template.Icon)" /></span>
+                        <span class="exg__text">
+                            <span class="exg__title">@Traductor.T(template.NameKey)</span>
+                            <span class="exg__desc">@Traductor.T(template.DescriptionKey)</span>
+                        </span>
+                    </button>
+                }
+            </div>
+
+            <div class="project-form__field">
+                <label class="project-form__label" for="npg-name">
+                    @Traductor.T("PROJECT_NAME_LABEL")
+                    <span class="project-form__required" aria-hidden="true">*</span>
+                </label>
+                <input id="npg-name" type="text" class="form-control" autocomplete="off" required
+                       placeholder="@Traductor.T("TEMPLATE_PROJECT_NAME_PLACEHOLDER")"
+                       @bind="_projectName" @bind:event="oninput" data-testid="new-project-name" />
+                @if (!string.IsNullOrWhiteSpace(_projectName))
+                {
+                    <small class="project-form__hint">
+                        <Icon Name="IconName.FolderFill" />
+                        <span>@string.Format(Traductor.T("PROJECT_NAME_HINT"), ProjectTemplateService.SanitizeFolder(_projectName))</span>
+                    </small>
+                }
+            </div>
+
+            @if (Selected?.AutoImportAsLibrary == true)
+            {
+                <label class="npg__check">
+                    <input type="checkbox" class="form-check-input" @bind="_registerAsLibrary" data-testid="new-project-library" />
+                    <span>
+                        <strong>@Traductor.T("TEMPLATE_LIBRARY_AUTOIMPORT_LABEL")</strong>
+                        <small>@Traductor.T("TEMPLATE_LIBRARY_AUTOIMPORT_HINT")</small>
+                    </span>
+                </label>
+            }
+
+            <div class="npg__actions">
+                <button type="submit" class="kmila-btn kmila-btn--accent"
+                        disabled="@(_creating || string.IsNullOrWhiteSpace(_projectName) || Selected is null)"
+                        data-testid="new-project-create">
+                    @if (_creating)
+                    {
+                        <Spinner Type="SpinnerType.Border" Size="SpinnerSize.Small" />
+                        <span>@Traductor.T("PROJECT_CREATING")</span>
+                    }
+                    else
+                    {
+                        <Icon Name="IconName.CheckLg" />
+                        <span>@Traductor.T("TEMPLATE_CREATE_BUTTON")</span>
+                    }
+                </button>
+            </div>
+        </form>
+    }
+</div>
+
+@code {
+    /// <summary>The new project, once created: the host closes the drawer and opens it.</summary>
+    [Parameter] public EventCallback<Project> OnProjectCreated { get; set; }
+
+    private List<ProjectTemplate> _templates = new();
+    private string _selectedTemplateId = string.Empty;
+    private string _projectName = string.Empty;
+    private bool _registerAsLibrary;
+    private bool _loading = true;
+    private bool _creating;
+
+    private ProjectTemplate? Selected => _templates.FirstOrDefault(t => t.Id == _selectedTemplateId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Traductor.StaticOnLangChanged += OnLanguageChanged;
+        try
+        {
+            // ListAsync logs an unreadable manifest and returns an empty list: the empty state says so.
+            _templates = (await TemplateService.ListAsync()).ToList();
+            _selectedTemplateId = _templates.FirstOrDefault()?.Id ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            ToastService.Failure(Traductor.T("ERR_OP_LIST_TEMPLATES"), ex);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Traductor.StaticOnLangChanged -= OnLanguageChanged;
+
+    private void SelectTemplate(string id)
+    {
+        _selectedTemplateId = id;
+        // A non-library template has no library to register: the choice does not carry over.
+        if (Selected?.AutoImportAsLibrary != true) _registerAsLibrary = false;
+    }
+
+    /// <summary>The manifest's glyph name; an unknown one (a typo in template.json) shows the file glyph.</summary>
+    private static IconName ResolveIcon(string raw) =>
+        Enum.TryParse<IconName>(raw, ignoreCase: false, out var icon) ? icon : IconName.FileEarmark;
+
+    private async Task CreateAsync()
+    {
+        if (Selected is not { } template || string.IsNullOrWhiteSpace(_projectName) || _creating) return;
+        _creating = true;
+        try
+        {
+            var made = await TemplateService.CreateProjectAsync(template, _projectName.Trim(), description: null,
+                languageCode: Traductor.Lang, registerAsLibrary: _registerAsLibrary);
+            if (made.Project is null)
+            {
+                ToastService.Show(KmilaToastLevel.Danger, made.Error ?? string.Empty, Traductor.T("ERR_OP_CREATE_PROJECT"));
+                return;
+            }
+            if (made.SkippedFiles.Count > 0)
+                ToastService.Show(KmilaToastLevel.Warning,
+                    string.Format(Traductor.T("EXAMPLES_FILES_SKIPPED_FMT"), string.Join("; ", made.SkippedFiles)), made.Project.Name);
+            if (made.LibraryNotRegistered is { } library)
+                ToastService.Show(KmilaToastLevel.Warning, library, made.Project.Name);
+            if (made.SkippedFiles.Count == 0 && made.LibraryNotRegistered is null)
+                ToastService.Show(KmilaToastLevel.Success,
+                    string.Format(Traductor.T("PROJECT_CREATED_SUCCESS_MSG"), made.Project.BasePath), Traductor.T("PROJECT_CREATED_SUCCESS"));
+            await OnProjectCreated.InvokeAsync(made.Project);
+        }
+        catch (Exception ex)
+        {
+            ToastService.Failure(Traductor.T("ERR_OP_CREATE_PROJECT"), ex, _projectName.Trim());
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+}

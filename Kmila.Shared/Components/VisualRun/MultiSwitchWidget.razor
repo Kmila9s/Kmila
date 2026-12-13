@@ -96,7 +96,7 @@
             {
                 return Comp.Bindings.TryGetValue("value", out var p) && !string.IsNullOrEmpty(p)
                     ? p
-                    : "(unwired)";
+                    : Traductor.T("VIS_UNWIRED");
             }
             var wired = 0;
             for (int i = 0; i < Count; i++)
@@ -104,7 +104,7 @@
                 if (Comp.Bindings.TryGetValue($"out{i}", out var pp) && !string.IsNullOrEmpty(pp))
                     wired++;
             }
-            return $"{wired}/{Count} wired";
+            return Traductor.T("VIS_WIRED_COUNT", wired, Count);
         }
     }
 

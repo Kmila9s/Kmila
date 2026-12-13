@@ -1,0 +1,134 @@
+@*
+    CircuitView (UI1, Advanced; replaces the dock's Schematic and Flow tabs): the canvas's Circuit
+    view. The schematic of an entity of the current scope (a picker when there are several) or
+    the control flow of the design, switched by a segmented control. The schematic sits in an
+    ErrorBoundary: a drawing failure shows its reason here and leaves the editor working.
+    «Build diagram» (UI1-D3) is the editor's Check, named for what it does here: both drawings
+    come from the last build, so before one there is an empty state with that button, and after
+    editing the code the same button in the bar draws them again.
+*@
+@implements IDisposable
+
+<div class="ed-circuit" data-testid="circuit-view">
+    <div class="ed-circuit__bar">
+        <KSegmented TValue="bool" Options="Kinds" Value="_flow" ValueChanged="v => _flow = v"
+                    Label="@Traductor.T("ED_VIEW_CIRCUIT")" TestId="circuit-kind" />
+        @if (!_flow && Candidates.Count > 1)
+        {
+            <label class="ed-circuit__pick">
+                <span class="k-sr-only">@Traductor.T("EDITOR_ENTITIES")</span>
+                <select value="@Selected?.Name" @onchange="OnPicked" aria-label="@Traductor.T("EDITOR_ENTITIES")">
+                    @foreach (var e in Candidates)
+                    {
+                        <option value="@e.Name">@e.Name</option>
+                    }
+                </select>
+            </label>
+        }
+        @if (Design is not null)
+        {
+            <span class="ed-circuit__build">
+                <KmilaTooltip TextKey="ED_BUILD_DIAGRAM_TIP" Placement="Bottom">
+                    @BuildButton("circuit-build")
+                </KmilaTooltip>
+            </span>
+        }
+    </div>
+    @if (Design is null)
+    {
+        <KEmptyState Icon="IconName.Diagram3" Title="@Traductor.T("ED_DIAGRAM_EMPTY_TITLE")" Class="ed-circuit__empty" TestId="circuit-empty">
+            <ChildContent><p>@Traductor.T("ED_DIAGRAM_EMPTY_BODY")</p></ChildContent>
+            <Actions>@BuildButton("circuit-build-empty")</Actions>
+        </KEmptyState>
+    }
+    else
+    {
+        <div class="ed-circuit__body" hidden="@_flow">
+            <ErrorBoundary @ref="_boundary">
+                <ChildContent>
+                    <SchematicViewer Design="@DesignOf?.Invoke(Selected)" Waveform="Waveform" />
+                </ChildContent>
+                <ErrorContent Context="ex">
+                    <KEmptyState Icon="IconName.ExclamationTriangle" Title="@Traductor.T("SCHEMATIC_EMPTY")" Alert="true">
+                        <p class="k-mono">@ex.GetType().Name: @ex.Message</p>
+                    </KEmptyState>
+                </ErrorContent>
+            </ErrorBoundary>
+        </div>
+        <div class="ed-circuit__body" hidden="@(!_flow)">
+            <FlowDiagramViewer Design="Design" Visible="@(Shown && _flow)" />
+        </div>
+    }
+</div>
+
+@code {
+    private bool _flow;
+    private ErrorBoundary? _boundary;
+
+    /// <summary>The built design of the open project; null before the first build (empty state).</summary>
+    [Parameter] public Kmila.Frontend.DesignResult? Design { get; set; }
+
+    /// <summary>Whether the Circuit view is on screen (the flow is drawn only then).</summary>
+    [Parameter] public bool Shown { get; set; }
+
+    /// <summary>A build or a run is in progress: «Build diagram» waits for it.</summary>
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>«Build diagram»: the editor's Check (it builds the code in the editor).</summary>
+    [Parameter] public EventCallback OnBuild { get; set; }
+
+    /// <summary>The entities of the current scope that have an architecture to draw.</summary>
+    [Parameter] public IReadOnlyList<Interpreter.Services.Entity> Candidates { get; set; } = [];
+
+    /// <summary>The entity drawn.</summary>
+    [Parameter] public Interpreter.Services.Entity? Selected { get; set; }
+
+    [Parameter] public EventCallback<Interpreter.Services.Entity> SelectedChanged { get; set; }
+
+    /// <summary>The IR of an entity (the editor page resolves it for the scope).</summary>
+    [Parameter] public Func<Interpreter.Services.Entity?, Interpreter.Ir.IrDesign?>? DesignOf { get; set; }
+
+    [Parameter] public WaveformData? Waveform { get; set; }
+
+    /// <summary>Opens the control flow instead of the schematic (a <c>?tab=flow</c> link).</summary>
+    public void ShowFlow(bool flow)
+    {
+        _flow = flow;
+        StateHasChanged();
+    }
+
+    /// <summary>After a build: a schematic that failed to draw gets another chance with the new design.</summary>
+    public void Refresh() => _boundary?.Recover();
+
+    private RenderFragment BuildButton(string testId) => __builder =>
+    {
+        <button type="button" class="kmila-btn kmila-btn--accent ed-circuit__build-btn" disabled="@Busy"
+                aria-busy="@(Busy ? "true" : null)" data-testid="@testId" @onclick="() => OnBuild.InvokeAsync()">
+            @if (Busy)
+            {
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span>@Traductor.T("ED_BUILDING_DIAGRAM")</span>
+            }
+            else
+            {
+                <Icon Name="IconName.Diagram3" />
+                <span>@Traductor.T("ED_BUILD_DIAGRAM")</span>
+            }
+        </button>
+    };
+
+    private IReadOnlyList<KOption<bool>> Kinds =>
+    [
+        new(false, Traductor.T("EDITOR_SCHEMATIC"), IconName.Diagram2, "circuit-schematic"),
+        new(true, Traductor.T("EDITOR_FLOW"), IconName.Bezier2, "circuit-flow"),
+    ];
+
+    private Task OnPicked(ChangeEventArgs e) =>
+        Candidates.FirstOrDefault(x => string.Equals(x.Name, e.Value?.ToString(), StringComparison.OrdinalIgnoreCase)) is { } picked
+            ? SelectedChanged.InvokeAsync(picked)
+            : Task.CompletedTask;
+
+    protected override void OnInitialized() => Traductor.StaticOnLangChanged += OnLang;
+    private void OnLang() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Traductor.StaticOnLangChanged -= OnLang;
+}

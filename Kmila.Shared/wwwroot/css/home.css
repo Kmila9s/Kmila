@@ -1,0 +1,457 @@
+/* ============================================================================
+   Inicio y Proyectos (UI1-F, «B · Estudio»): Inicio (first use, «Continue» in
+   Simple, the launcher in Advanced), the run in miniature (WavePreview), the
+   project list of Proyectos and «Open an example» (ExamplesGallery), shared by
+   both pages. Only the semantic tokens of tokens.css v2; sizes follow rule 29
+   (no px: rem, %, fr, ch, clamp; 1px hairlines and var(--tap)). The search
+   field is the shared .learn-hero__search of learn.css.
+   Global, not scoped: scoped CSS does not ship in the MAUI head.
+   ============================================================================ */
+
+/* ---------- Shared pieces ---------- */
+.home,
+.prj { color: var(--text); }
+
+.home__body,
+.prj__body {
+    display: grid;
+    gap: clamp(1.25rem, 1rem + 1vw, 2rem);
+    min-inline-size: 0;
+}
+
+.home-sec__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem var(--gap);
+    margin-block-end: 0.5rem;
+}
+.home-sec__title {
+    margin: 0;
+    color: var(--text-3);
+    font-size: var(--fs-ui-2xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.home-sec__more { color: var(--accent-text); font-size: var(--fs-ui-xs); text-decoration: none; }
+.home-sec__more:hover { text-decoration: underline; }
+.home-sec__more:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.125rem; border-radius: var(--radius-s); }
+
+/* A card: the «Continue» project, the launcher's preview, a first-use step. */
+.home-continue,
+.home-preview {
+    display: grid;
+    align-content: start;
+    gap: 0.625rem;
+    min-inline-size: 0;
+    padding: clamp(0.875rem, 0.75rem + 0.5vw, 1.25rem);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pop);
+}
+
+/* Loading shimmer, shared by the skeletons of both pages. */
+.home-skeleton > span,
+.home-run--loading,
+.prj-row--skeleton {
+    background: linear-gradient(90deg, var(--panel) 0%, var(--raised) 50%, var(--panel) 100%);
+    background-size: 200% 100%;
+    animation: kmilaShimmer 1.4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    .home-skeleton > span,
+    .home-run--loading,
+    .prj-row--skeleton { animation: none; }
+}
+
+/* ---------- Inicio ---------- */
+.home-skeleton { display: grid; gap: var(--gap); }
+.home-skeleton > span { display: block; block-size: 3.5rem; border-radius: var(--radius-pop); }
+.home-skeleton > span:first-child { block-size: 10rem; }
+
+/* First use: what a project is, the three steps and the ways in. */
+.home-first { display: grid; gap: var(--gap-loose); max-inline-size: 60rem; }
+.home-first__title { margin: 0; font-size: var(--fs-ui-xl); font-weight: 600; line-height: 1.25; }
+.home-first__lede { margin: 0; max-inline-size: var(--read-w); color: var(--text-2); font-size: var(--fs-ui-md); line-height: 1.55; }
+.home-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: home-step;
+}
+.home-steps > li {
+    counter-increment: home-step;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.25rem 0.625rem;
+    padding: 0.875rem 1rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pop);
+}
+.home-steps > li > .bi { grid-row: span 2; color: var(--accent-text); font-size: 1.375rem; }
+.home-steps > li > strong { font-size: var(--fs-ui); font-weight: 600; }
+.home-steps > li > strong::before { content: counter(home-step) ". "; color: var(--text-3); font-family: var(--font-mono); }
+.home-steps > li > span { color: var(--text-2); font-size: var(--fs-ui-xs); line-height: 1.45; }
+.home-first__actions { display: flex; flex-wrap: wrap; gap: var(--gap); }
+
+/* Simple: «Continue» beside the last lesson; the recent projects below. */
+.home-simple {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap);
+    align-items: start;
+}
+@media (min-width: 64em) {
+    .home-simple { grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); }
+    .home-simple > .home-learn { flex-direction: column; }
+    /* In a column the row's flex-basis would be a height: each link keeps its own. */
+    .home-simple > .home-learn > .learn-continue { flex: none; }
+}
+.home-continue__eyebrow { color: var(--text-3); font-size: var(--fs-ui-2xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.home-continue__name { margin: 0; font-size: var(--fs-ui-lg); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.home-continue__name a { color: inherit; text-decoration: none; }
+.home-continue__name a:hover { color: var(--accent-text); }
+.home-continue__name a:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.125rem; border-radius: var(--radius-s); }
+.home-continue__desc,
+.home-preview__desc { margin: 0; color: var(--text-2); font-size: var(--fs-ui); line-height: 1.5; overflow-wrap: anywhere; }
+.home-continue__open { justify-self: start; }
+
+/* The last run of a project: its facts, its ports (launcher) and its waves. */
+.home-run { display: grid; gap: 0.5rem; min-inline-size: 0; }
+.home-run--loading { block-size: 6rem; border-radius: var(--radius); }
+.home-run__meta,
+.home-run__hint {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0;
+    color: var(--text-3);
+    font-size: var(--fs-ui-xs);
+}
+.home-run__meta > .bi,
+.home-run__hint > .bi { color: var(--accent-text); flex: none; }
+
+.home-ports { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.home-ports__title { color: var(--text-3); font-size: var(--fs-ui-2xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.home-port {
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--line);
+    border-inline-start: 0.1875rem solid var(--wv-int);
+    border-radius: var(--radius-s);
+    background: var(--canvas);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-ui-2xs);
+    white-space: nowrap;
+}
+.home-port.is-in { border-inline-start-color: var(--wv-in); }
+.home-port.is-out { border-inline-start-color: var(--wv-out); }
+
+/* The run in miniature (WavePreview): a name column and one stretched trace per port. */
+.wprev {
+    display: grid;
+    grid-template-columns: minmax(3rem, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.25rem 0.625rem;
+    padding: 0.5rem 0.625rem;
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.wprev__name {
+    max-inline-size: 9rem;
+    overflow: hidden;
+    color: var(--text-3);
+    font-family: var(--font-mono);
+    font-size: var(--fs-ui-2xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.wprev__trace { display: block; inline-size: 100%; block-size: 1.5rem; overflow: visible; }
+
+/* The recent projects (Simple). */
+.home-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pop);
+    overflow: hidden;
+}
+.home-rows > li + li { border-block-start: 1px solid var(--line); }
+.home-row,
+.home-option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.625rem;
+    inline-size: 100%;
+    min-block-size: var(--tap);
+    padding: 0.375rem 0.875rem;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    text-align: start;
+    text-decoration: none;
+}
+.home-row > .bi,
+.home-option > .bi { color: var(--text-3); }
+.home-row:hover { background: var(--raised); color: var(--text); }
+.home-row:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: -0.125rem; }
+.home-row__name,
+.home-option__name { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.home-row__date,
+.home-option__date { color: var(--text-3); font-size: var(--fs-ui-xs); white-space: nowrap; }
+
+/* Advanced: the launcher, a list moved through with the keyboard and the selected project's preview. */
+.home-launch {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-loose);
+    align-items: start;
+}
+@media (min-width: 48em) {
+    .home-launch { grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr); }
+    .home-preview { position: sticky; inset-block-start: calc(var(--bar-h) + 1rem); }
+}
+.home-options {
+    display: grid;
+    padding: 0.25rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pop);
+}
+.home-option {
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: transparent;
+    cursor: pointer;
+}
+.home-option:hover { background: var(--raised); }
+.home-option.is-selected { background: var(--accent-soft); border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+.home-option.is-selected > .bi { color: var(--accent-text); }
+.home-option:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.0625rem; }
+/* One column (phone, tablet upright): the list scrolls in place so the preview stays in sight below it. */
+@media (max-width: 47.99em) {
+    .home-options { max-block-size: 40dvh; overflow-y: auto; overscroll-behavior: contain; }
+}
+.home-launch__hint { margin: 0.5rem 0 0; color: var(--text-3); font-size: var(--fs-ui-2xs); }
+@media (pointer: coarse) { .home-launch__hint { display: none; } }
+.home-preview__name { margin: 0; font-size: var(--fs-ui-lg); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.home-preview__actions { display: flex; flex-wrap: wrap; gap: var(--gap); }
+
+/* ---------- Proyectos ---------- */
+.prj .k-pagebar__actions { flex-wrap: wrap; }
+.prj__search { max-inline-size: 26rem; }
+
+.prj-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pop);
+    overflow: hidden;
+}
+.prj-list > li + li { border-block-start: 1px solid var(--line); }
+.prj-row--skeleton { block-size: 3.75rem; }
+.prj-list > .prj-row--skeleton + .prj-row--skeleton { border-block-start: 1px solid var(--line); }
+
+.prj-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding-inline-end: 0.375rem;
+}
+.prj-row:hover { background: var(--raised); }
+.prj-row__link {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    min-inline-size: 0;
+    min-block-size: calc(var(--tap) + 0.75rem);
+    padding: 0.5rem 0.875rem;
+    color: var(--text);
+    text-decoration: none;
+}
+.prj-row__link:hover { color: var(--text); }
+.prj-row__link:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: -0.125rem; border-radius: var(--radius); }
+.prj-row__icon {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: var(--radius);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+}
+.prj-row__main { display: grid; min-inline-size: 0; }
+.prj-row__name { overflow: hidden; font-size: var(--fs-ui); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.prj-row__desc { overflow: hidden; color: var(--text-3); font-size: var(--fs-ui-xs); text-overflow: ellipsis; white-space: nowrap; }
+.prj-row__desc.is-muted { font-style: italic; }
+.prj-row__date { color: var(--text-3); font-size: var(--fs-ui-xs); white-space: nowrap; }
+.prj-row__run {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: var(--fs-ui-2xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+.prj-row__dot { inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: currentColor; animation: kmilaPulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .prj-row__dot { animation: none; } }
+.prj-row__progress {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: 0.1875rem;
+    background: var(--line);
+}
+.prj-row__progress > span { display: block; block-size: 100%; background: var(--accent); transition: inline-size var(--dur) var(--ease); }
+
+/* A narrow screen: the date takes the description's place under the name (a description cut
+   after a few words says little; Detalles shows it whole), the run chip keeps only its dot. */
+@media (max-width: 35.99em) {
+    .prj-row__link { grid-template-columns: auto minmax(0, 1fr); padding-inline: 0.625rem; gap: 0 0.625rem; }
+    .prj-row__desc { display: none; }
+    .prj-row__icon { grid-row: span 2; }
+    .prj-row__date { grid-column: 2; }
+    .prj-row__run { padding: 0.375rem; font-size: 0; gap: 0; }
+    .prj-bar__btn > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .prj-bar__btn--cta > span { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+}
+
+/* ---------- «Open an example» (ExamplesGallery in a KDrawer) ---------- */
+.k-drawer--end.exg-drawer { inline-size: min(38rem, 94vw); }
+.exg { display: grid; gap: 0.875rem; padding: 0.75rem 1rem 1.25rem; min-inline-size: 0; }
+.exg__intro { margin: 0; color: var(--text-2); font-size: var(--fs-ui-xs); line-height: 1.5; }
+.exg__search { max-inline-size: none; }
+.exg__sub {
+    margin: 0.5rem 0 0;
+    color: var(--text-3);
+    font-size: var(--fs-ui-2xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.exg__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.exg__card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.625rem;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: var(--tap);
+    padding: 0.625rem 0.75rem;
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pop);
+    color: var(--text);
+    text-align: start;
+    cursor: pointer;
+}
+.exg__card:hover:not(:disabled) { background: var(--raised); border-color: var(--edge); }
+.exg__card:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.0625rem; }
+.exg__card:disabled { cursor: progress; opacity: 0.6; }
+.exg__card[aria-busy="true"] { opacity: 1; border-color: var(--accent); }
+.exg__icon {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: var(--radius);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 1.125rem;
+}
+.exg__spin { display: inline-grid; animation: kmila-btn-spin 0.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .exg__spin { animation: none; } }
+.exg__text { display: grid; gap: 0.125rem; min-inline-size: 0; }
+.exg__title { font-size: var(--fs-ui); font-weight: 600; overflow-wrap: anywhere; }
+.exg__desc {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--text-3);
+    font-size: var(--fs-ui-xs);
+    line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+.exg__saved { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 0.25rem; }
+.exg__delete { align-self: center; }
+.exg__confirm {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    background: var(--danger-soft);
+    border: 1px solid color-mix(in oklab, var(--danger) 45%, transparent);
+    border-radius: var(--radius-pop);
+    font-size: var(--fs-ui-xs);
+}
+.exg__confirm-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+
+/* ---------- «Nuevo proyecto» (NewProjectGallery in the same drawer): templates are example cards, one chosen ---------- */
+.exg__card[role="radio"][aria-checked="true"] {
+    background: color-mix(in oklab, var(--accent-text) 8%, var(--canvas));
+    border-color: var(--focus);
+    box-shadow: inset 0 0 0 1px var(--focus);
+}
+.npg { padding-block-end: 0; }
+.npg__form { display: grid; gap: 0.875rem; min-inline-size: 0; }
+.npg__check {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pop);
+    cursor: pointer;
+}
+.npg__check input { flex: none; margin-block-start: 0.2em; }
+.npg__check strong { display: block; font-size: var(--fs-ui); font-weight: 600; }
+.npg__check small { display: block; color: var(--text-3); font-size: var(--fs-ui-xs); line-height: 1.45; }
+/* «Create» stays in reach while the list scrolls, also on a phone. */
+.npg__actions {
+    position: sticky;
+    inset-block-end: 0;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-inline: -1rem;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0rem));
+    background: var(--panel);
+    border-block-start: 1px solid var(--line);
+}
+
+@media (pointer: coarse), (max-width: 47.99em) {
+    .exg__delete { min-inline-size: var(--tap); min-block-size: var(--tap); }
+    .home-sec__more,
+    .home-continue__name a { display: inline-flex; align-items: center; min-block-size: var(--tap); }
+}

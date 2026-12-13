@@ -1,0 +1,129 @@
+@*
+    AppShell (UI1, replaces MainLayout): the frame of every page: the rail (AppRail) and the
+    page. Each page brings its own bar; TopBar, Breadcrumbs and the footer are gone.
+    Kept from MainLayout: dir/lang for Arabic (RTL), the spinner until the translations are
+    loaded (children never show raw keys), the toast host, the satisfaction prompt, the
+    unhandled-error bar. The route tours are gone: pages teach in place with KHint (UI1-I).
+    After the first render it starts the theme (ThemeState), the Simple/Advanced mode
+    (UiModeState) and the waveform style (WaveStyleState); at start it restores the target FPGA (FpgaChoice), which ProfileMenu did.
+*@
+@inherits LayoutComponentBase
+@implements IDisposable
+@using Kmila.Shared.Services.Ui
+@* Eagerly construct the auto-error-reporter so its AppLogStore subscription is live for the
+   lifetime of the layout; DI instantiates it once per circuit / app session. *@
+@inject AutoErrorReporter AutoErrorReporter
+@* Same pattern for the simulation coordinator: its constructor wires ProgramBuilder's
+   progress and end events into Sim, and that bridge has to stay live whether or not the
+   Editor is mounted (the rail's run indicator and the project cards depend on it). *@
+@inject SimulationCoordinator SimulationCoordinator
+@inject Kmila.Shared.Services.ReplayState Replay
+@inject ThemeState Theme
+@inject UiModeState Mode
+@inject WaveStyleState WaveStyle
+@inject ReadingModeState Reading
+@inject FpgaChoice Fpgas
+
+@if (!_isLoading)
+{
+    <div class="app-shell" dir="@(Traductor.IsRtl ? "rtl" : "ltr")" lang="@LanguageChoice.TagOf(Traductor.Lang)">
+        @* Skip link: hidden until focused; lets keyboard users bypass the rail. *@
+        <a class="kmila-skip-link" href="#kmila-main-content">@Traductor.T("A11Y_SKIP_TO_CONTENT")</a>
+
+        <AppRail />
+
+        <main class="app-shell__main" id="kmila-main-content" tabindex="-1">
+            <div class="content">
+                @Body
+            </div>
+        </main>
+    </div>
+}
+else
+{
+    <div class="app-shell__boot" role="status" aria-label="@Traductor.T("COMMON_LOADING")">
+        <Spinner Type="SpinnerType.Border" Color="SpinnerColor.Primary" />
+    </div>
+}
+<KmilaToastHost />
+<SatisfactionPrompt @ref="_satisfactionPrompt" />
+<div id="blazor-error-ui" data-nosnippet>
+    @Traductor.T("ERROR_UNHANDLED")
+    <a href="." class="reload">@Traductor.T("COMMON_RELOAD")</a>
+    <button type="button" class="dismiss" aria-label="@Traductor.T("COMMON_CLOSE")">
+        <Icon Name="IconName.XLg" />
+    </button>
+</div>
+
+@code {
+    /// <summary>
+    /// True until the translations are loaded: the shell shows a spinner instead of the
+    /// pages, so no component renders raw keys such as HOME_FEATURE_PROTOTYPING.
+    /// </summary>
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Initialize database tables (creates tables if they don't exist)
+        await DbContext.InitDBAsync();
+
+        // Re-render on language changes (direction and texts).
+        Traductor.StaticOnLangChanged += OnLanguageChanged;
+
+        // Saved language from SQLite; the settings reader keeps Traductor reactive.
+        var savedLanguage = await DbContext.GetSettingAsync(AppSettings.KEY_LANGUAGE);
+        await Traductor.InitializeAsync(savedLanguage, DbContext.GetSettingAsync);
+
+        // The live-replay-during-run preference applies before the first run can start.
+        // Default off (see ReplayState for the memory rationale). Settings reads and writes
+        // log their own failure and never throw (ApplicationDbContext).
+        var raw = await DbContext.GetSettingAsync(AppSettings.KEY_LIVE_REPLAY_DURING_RUN);
+        Replay.LiveReplayDuringRun = string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase);
+
+        // The target FPGA starts empty on every launch; bring back the saved one.
+        await Fpgas.RestoreAsync();
+
+        _isLoading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_isLoading) return;
+
+        // First render after the loading spinner clears: theme, mode, waveform style and reading
+        // mode (they need JS).
+        if (!_layoutReady)
+        {
+            _layoutReady = true;
+            await Theme.InitializeAsync();
+            await Mode.InitializeAsync();
+            await WaveStyle.InitializeAsync();
+            await Reading.InitializeAsync();
+            NavigationManager.LocationChanged += OnRouteChanged;
+        }
+    }
+
+    private bool _layoutReady;
+    private SatisfactionPrompt? _satisfactionPrompt;
+
+    /// <summary>
+    /// An occasional satisfaction-survey invite on navigation: a low per-navigation probability on
+    /// top of the component's own 24 h rate limit and dismiss/answered flags, so it stays rare and
+    /// never nags. TryShowAsync only reads and writes settings, which log their own failure and
+    /// never throw.
+    /// </summary>
+    private async void OnRouteChanged(object? sender,
+        Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (_satisfactionPrompt != null)
+            await _satisfactionPrompt.TryShowAsync(0.12);
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Traductor.StaticOnLangChanged -= OnLanguageChanged;
+        NavigationManager.LocationChanged -= OnRouteChanged;
+    }
+}
