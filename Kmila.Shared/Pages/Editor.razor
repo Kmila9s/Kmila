@@ -613,18 +613,15 @@
         }
         else if (_entityScope == EntityScope.Flattened)
         {
-            // Inline the component hierarchy (same pass simulation uses) and
-            // parse the flat source, so a structural design's schematic shows the
-            // full gate-level netlist instead of black-box instances.
+            // Inline the component hierarchy (same pass simulation uses) in the design's own load (its
+            // packages and libraries, P1), so a structural design's schematic shows the full gate-level
+            // netlist instead of black-box instances. Null: the top is already flat (the built design).
             try
             {
-                var baseDir = _project?.BasePath;
                 var topName = BuiltDesign?.Top?.Name ?? _schematicEntity?.Name;
-                if (BuiltDesign is { } design && !string.IsNullOrEmpty(baseDir) && !string.IsNullOrEmpty(topName))
+                if (BuiltDesign is { } design && !string.IsNullOrEmpty(topName))
                 {
-                    var frontend = Kmila.Frontend.Frontends.For(design.Language);
-                    var flat = frontend.ElaborateSource(design.Sources, topName!);
-                    var unit = flat != null ? frontend.ParseSource(flat) : null;
+                    var unit = Kmila.Frontend.Frontends.For(design.Language).Flatten(design, topName!);
                     if (unit is { Error: null })
                     {
                         merged.AddRange(unit.Entities);

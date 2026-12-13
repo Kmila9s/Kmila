@@ -701,10 +701,9 @@
             // stay dark). Single-file designs have nothing to inline.
             try
             {
-                var flat = frontend.ElaborateSource(frontend.DiscoverSources(_project.BasePath), _entity.Name);
-                if (!string.IsNullOrEmpty(flat))
+                // Flattened in the project's load, with its packages (P1); null: the top is already flat.
+                if (frontend.Flatten(design, _entity.Name) is { } unit)
                 {
-                    var unit = frontend.ParseSource(flat);
                     unit.ThrowIfFailed();
                     if (frontend.PickTop(unit.Entities, _entity.Name) is { } flatTop)
                     {
