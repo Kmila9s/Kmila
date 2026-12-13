@@ -92,7 +92,7 @@
                 {
                     var hiddenName = hidden;
                     <KmilaTooltip TextKey="WAVEFORM_RESTORE_SIGNAL">
-                        <button type="button" class="waveform-hidden-chip"
+                        <button type="button" class="waveform-hidden-chip" data-testid="wave-hidden-chip"
                                 @onclick="() => RestoreSignal(hiddenName)">
                             <span>@hidden</span>
                             <Icon Name="IconName.XLg" />
@@ -101,7 +101,7 @@
                 }
                 <KmilaTooltip TextKey="WAVEFORM_SHOW_ALL_TIP">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
-                            @onclick="RestoreAllSignals">
+                            @onclick="RestoreAllSignals" data-testid="wave-show-all">
                         @Traductor.T("WAVEFORM_SHOW_ALL")
                     </button>
                 </KmilaTooltip>
@@ -212,28 +212,28 @@ else if (Data != null && Data.Signals.Count > 0)
                    (static) or the default 10 µs window (live). *@
                 <KmilaTooltip TextKey="WAVEFORM_ZOOM_IN">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="ZoomIn"
+                            @onclick="ZoomIn" data-testid="wave-zoom-in"
                             aria-label="@Traductor.T("WAVEFORM_ZOOM_IN")">
                         <Icon Name="IconName.ZoomIn" />
                     </button>
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="WAVEFORM_ZOOM_OUT">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="ZoomOut"
+                            @onclick="ZoomOut" data-testid="wave-zoom-out"
                             aria-label="@Traductor.T("WAVEFORM_ZOOM_OUT")">
                         <Icon Name="IconName.ZoomOut" />
                     </button>
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="WAVEFORM_ZOOM_RESET">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="ZoomReset"
+                            @onclick="ZoomReset" data-testid="wave-zoom-reset"
                             aria-label="@Traductor.T("WAVEFORM_ZOOM_RESET")">
                         <Icon Name="IconName.ArrowCounterclockwise" />
                     </button>
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="@(_showClock ? "WAVEFORM_HIDE_CLOCK" : "WAVEFORM_SHOW_CLOCK")">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm @(_showClock ? "" : "is-off")"
-                            @onclick="() => _showClock = !_showClock"
+                            @onclick="() => _showClock = !_showClock" data-testid="wave-clock"
                             aria-pressed="@_showClock">
                         <Icon Name="@(_showClock ? IconName.EyeFill : IconName.EyeSlash)" />
                     </button>
@@ -246,7 +246,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 {
                     <KmilaTooltip TextKey="WAVEFORM_TIME_BP_ADD">
                         <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                @onclick="HandleAddTimeBreakpoint"
+                                @onclick="HandleAddTimeBreakpoint" data-testid="wave-time-bp"
                                 aria-label="@Traductor.T("WAVEFORM_TIME_BP_ADD")">
                             <Icon Name="IconName.RecordCircle" />
                         </button>
@@ -260,7 +260,7 @@ else if (Data != null && Data.Signals.Count > 0)
                    value override this. *@
                 <KmilaTooltip TextKey="WAVEFORM_RADIX_GLOBAL">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm waveform-radix-btn"
-                            @onclick="CycleGlobalRadix"
+                            @onclick="CycleGlobalRadix" data-testid="wave-radix"
                             aria-label="@Traductor.T("WAVEFORM_RADIX_GLOBAL")">
                         <span class="waveform-radix-btn__hash" aria-hidden="true">#</span>
                         <span>@GlobalRadixBadge</span>
@@ -278,7 +278,7 @@ else if (Data != null && Data.Signals.Count > 0)
 
                 <KmilaTooltip TextKey="WAVEFORM_EXPORT_IMAGE">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="OpenExportModalAsync" disabled="@IsLive">
+                            @onclick="OpenExportModalAsync" disabled="@IsLive" data-testid="wave-export-image">
                         <Icon Name="IconName.Image" />
                         <span>@Traductor.T("WAVEFORM_EXPORT_IMAGE_SHORT")</span>
                     </button>
@@ -288,7 +288,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 {
                     <KmilaTooltip TextKey="WAVEFORM_EXPORT_VCD">
                         <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                @onclick="HandleVcdExport" disabled="@IsLive">
+                                @onclick="HandleVcdExport" disabled="@IsLive" data-testid="wave-export-vcd">
                             <Icon Name="IconName.Download" />
                             <span>VCD</span>
                         </button>
@@ -306,7 +306,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 {
                     var hiddenName = hidden;
                     <KmilaTooltip TextKey="WAVEFORM_RESTORE_SIGNAL">
-                        <button type="button" class="waveform-hidden-chip"
+                        <button type="button" class="waveform-hidden-chip" data-testid="wave-hidden-chip"
                                 @onclick="() => RestoreSignal(hiddenName)">
                             <span>@hidden</span>
                             <Icon Name="IconName.XLg" />
@@ -315,7 +315,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 }
                 <KmilaTooltip TextKey="WAVEFORM_SHOW_ALL_TIP">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
-                            @onclick="RestoreAllSignals">
+                            @onclick="RestoreAllSignals" data-testid="wave-show-all">
                         @Traductor.T("WAVEFORM_SHOW_ALL")
                     </button>
                 </KmilaTooltip>
@@ -345,13 +345,14 @@ else if (Data != null && Data.Signals.Count > 0)
                     var valueMode = IsValueMode(signal);
                     var isVector = signal.HasBits;
                     var expanded = isVector && _expandedVectors.Contains(signalName);
-                    <div class="waveform-row @(string.Equals(SelectedSignal, signalName, StringComparison.OrdinalIgnoreCase) ? "is-sel" : "")">
+                    <div class="waveform-row @(string.Equals(SelectedSignal, signalName, StringComparison.OrdinalIgnoreCase) ? "is-sel" : "")"
+                         data-testid="wave-row" data-signal="@signalName">
                         <div class="waveform-row__label">
                             @if (isVector)
                             {
                                 @* Expand/collapse the bus into one std_logic wave
                                    per bit. stopPropagation so it doesn't also hide. *@
-                                <button type="button" class="waveform-row__expand-toggle"
+                                <button type="button" class="waveform-row__expand-toggle" data-testid="wave-expand"
                                         @onclick="() => ToggleExpand(signalName)"
                                         @onclick:stopPropagation="true"
                                         aria-expanded="@expanded"
@@ -389,16 +390,16 @@ else if (Data != null && Data.Signals.Count > 0)
                                the number base; std_logic has no base to cycle. *@
                             @if (signal.HasRadix)
                             {
-                                <button type="button" class="waveform-signal-value waveform-signal-value--radix" style="color:@color"
+                                <button type="button" class="waveform-signal-value waveform-signal-value--radix" style="color:@color" data-testid="wave-value"
                                         @onclick="() => CycleSignalRadix(signalName)" @onclick:stopPropagation="true"
                                         title="@Traductor.T("WAVEFORM_RADIX_CYCLE")">@FormatCursorValue(signal)</button>
                             }
                             else
                             {
-                                <span class="waveform-signal-value" style="color:@color" title="@Traductor.T("WAVEFORM_VALUE_AT_CURSOR")">@FormatCursorValue(signal)</span>
+                                <span class="waveform-signal-value" style="color:@color" data-testid="wave-value" title="@Traductor.T("WAVEFORM_VALUE_AT_CURSOR")">@FormatCursorValue(signal)</span>
                             }
                             @* Per-signal waveform↔value toggle *@
-                            <button type="button" class="waveform-row__mode-toggle"
+                            <button type="button" class="waveform-row__mode-toggle" data-testid="wave-mode"
                                     @onclick="() => ToggleValueMode(signalName)"
                                     @onclick:stopPropagation="true"
                                     title="@Traductor.T(valueMode ? "WAVEFORM_SHOW_AS_WAVE" : "WAVEFORM_SHOW_AS_VALUE")">
@@ -406,7 +407,7 @@ else if (Data != null && Data.Signals.Count > 0)
                             </button>
                             @if (OnSignalPicked.HasDelegate)
                             {
-                                <button type="button" class="waveform-row__hide"
+                                <button type="button" class="waveform-row__hide" data-testid="wave-hide"
                                         @onclick="() => ToggleHidden(signalName)"
                                         @onclick:stopPropagation="true"
                                         aria-label="@($"{Traductor.T("ED_HIDE")} {signalName}")"
@@ -451,7 +452,7 @@ else if (Data != null && Data.Signals.Count > 0)
                         {
                             var bitSig = bits[b];
                             var bitLabel = $"{signalName}[{signal.BitWidth - 1 - b}]";
-                            <div class="waveform-row waveform-row--bit">
+                            <div class="waveform-row waveform-row--bit" data-testid="wave-bit-row">
                                 <div class="waveform-row__label">
                                     <span class="waveform-row__expand-spacer" aria-hidden="true"></span>
                                     <span class="waveform-row__bit-name" title="@bitLabel">@bitLabel</span>
@@ -477,7 +478,7 @@ else if (Data != null && Data.Signals.Count > 0)
                         <span class="waveform-resize-grip" role="separator" aria-orientation="vertical" title="@Traductor.T("WAVEFORM_RESIZE_LABELS")"></span>
                     </div>
                     <div class="waveform-row__track" style="width: @(contentWidthPx)px;">
-                        <div class="waveform-row__track-view" style="width: @(visibleTrackPx)px;"
+                        <div class="waveform-row__track-view" style="width: @(visibleTrackPx)px;" data-testid="wave-ruler"
                              @onclick="@(e => OnRulerClick(e, visibleTrackPx, viewStartFs, viewEndFs))">
                             @((MarkupString)BuildRulerSvg(visibleTrackPx, viewStartFs, viewEndFs))
                         </div>
@@ -1869,6 +1870,7 @@ else if (Data != null && Data.Signals.Count > 0)
         var parameters = new Dictionary<string, object>
         {
             { "TotalFs", Data.ViewEndFs },
+            { "RunEndFs", WaveformData.FsOf(Data.TotalFs) },
             { "OnSubmit", EventCallback.Factory.Create<WaveformExportRequest>(this, HandleExportSubmitAsync) },
             { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync()) }
         };
@@ -1889,7 +1891,12 @@ else if (Data != null && Data.Signals.Count > 0)
         await _exportModal.HideAsync();
 
         var pages = WaveformExporter.PaginateRange(req.FromFs, req.ToFs, req.PageSpanFs).ToList();
-        if (pages.Count == 0) return;
+        if (pages.Count == 0)
+        {
+            // The form rejects such ranges with their reason; reaching here means it let one through.
+            Logger.LogWarning("[WaveformViewer] export of {FromFs}–{ToFs} fs gave no pages; nothing was saved", req.FromFs, req.ToFs);
+            return;
+        }
 
         // Filter hidden signals out of the exported SVG/PNG too (backlog #9).
         // WaveformData.Signals is init-only, so build a thin clone when needed
