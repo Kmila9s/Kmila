@@ -63,12 +63,10 @@ public sealed class ProblemsList(ProgramBuilder builder)
     public void ShowFailure(Diagnostic failure, string file) => Show([failure], file);
 
     /// <summary>
-    /// Shows <paramref name="diagnostics"/> of a load that failed before anything ran (a testbench that does not
-    /// load: <c>DesignLoadException</c>, P7). <paramref name="file"/> is the file that was being loaded.
+    /// Shows <paramref name="diagnostics"/>, errors first, by file and line; one without a file is in
+    /// <paramref name="file"/> (also a load that failed before anything ran: <c>DesignLoadException</c>, P7).
     /// </summary>
-    public void ShowLoadFailure(IEnumerable<Diagnostic> diagnostics, string file) => Show(diagnostics, file);
-
-    private void Show(IEnumerable<Diagnostic> diagnostics, string file)
+    public void Show(IEnumerable<Diagnostic> diagnostics, string file)
     {
         _items = diagnostics
             .Select(d => Problem.Of(d, file))

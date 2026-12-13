@@ -234,7 +234,7 @@ public sealed class SimulationControl(
                 builder.OnEngineReady -= CarryEarlyPause;
                 // The student's design, not the App, failed: information for the log (the user reads it in Output).
                 logger.LogInformation(ex, "[SimulationControl] the testbench {File} of project {Project} did not load", ex.File, projectId);
-                problems.ShowLoadFailure(ex.Diagnostics, ex.File);
+                problems.Show(ex.Diagnostics, ex.File);
                 var failure = ex.Diagnostics[^1].Format(ex.File);
                 sim.SetState(SimState.BuildError);
                 sim.EndRun();
