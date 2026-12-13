@@ -425,6 +425,7 @@
     {
         Traductor.StaticOnLangChanged += OnLanguageChanged;
         Mode.Changed += OnModeChanged;
+        Registry.PauseChanged += OnOutsidePauseChanged;
         // GetSettingAsync logs a read failure and returns null: the defaults stay.
         var raw = await DbContext.GetSettingAsync(AppSettings.KEY_VISUAL_RING_BUFFER);
         if (int.TryParse(raw, out var rb) && rb >= 256 && rb <= 16384)
@@ -438,6 +439,12 @@
     // Advanced on: the widgets offer their assisted modes; off: every widget shows and runs raw
     // (KvizWidgetCatalog.EffectiveMode). The bindings of both stay (Sanitize keeps them).
     private void OnModeChanged() => InvokeAsync(StateHasChanged);
+
+    // A pause or resume from the rail or a project card: no frame comes while paused, so redraw the transport here.
+    private void OnOutsidePauseChanged(int projectId)
+    {
+        if (projectId == _projectId) InvokeAsync(StateHasChanged);
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -1482,6 +1489,7 @@
         _attached?.Detach(this);
         Traductor.StaticOnLangChanged -= OnLanguageChanged;
         Mode.Changed -= OnModeChanged;
+        Registry.PauseChanged -= OnOutsidePauseChanged;
         StopRepaintTicker();
         _recPoll?.Dispose();
         _saveDelay?.Cancel();

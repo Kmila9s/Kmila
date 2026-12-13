@@ -236,7 +236,7 @@ public sealed class SimulationControl(
     {
         if (IsVisualRun)
         {
-            if (VisualCoordinator() is { IsPaused: false } coord) coord.Pause();
+            if (sim.RunningProjectId is int pid) visualRuns.Pause(pid);
             return;
         }
         if (sim.State != SimState.Running) return;
@@ -252,7 +252,7 @@ public sealed class SimulationControl(
     {
         if (IsVisualRun)
         {
-            if (VisualCoordinator() is { IsPaused: true } coord) coord.Resume();
+            if (sim.RunningProjectId is int pid) visualRuns.Resume(pid);
             return;
         }
         if (sim.State != SimState.Paused) return;

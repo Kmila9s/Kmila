@@ -21,6 +21,29 @@ public sealed class VisualRunRegistry
 {
     private readonly ConcurrentDictionary<int, VisualRunCoordinator> _byProject = new();
 
+    /// <summary>
+    /// Raised with the project id after <see cref="Pause"/> or <see cref="Resume"/> changed a run. The coordinator
+    /// raises no event of its own for a pause, and the Visual only redraws on a frame (none comes while paused), so
+    /// without this a pause from the rail or a project card left the Visual's transport saying «Pause».
+    /// </summary>
+    public event Action<int>? PauseChanged;
+
+    /// <summary>Pauses the project's live visual run, if there is one and it is playing (rail, project cards).</summary>
+    public void Pause(int projectId)
+    {
+        if (!_byProject.TryGetValue(projectId, out var c) || c.IsPaused) return;
+        c.Pause();
+        PauseChanged?.Invoke(projectId);
+    }
+
+    /// <summary>Resumes the project's live visual run, if there is one and it is paused (rail, project cards).</summary>
+    public void Resume(int projectId)
+    {
+        if (!_byProject.TryGetValue(projectId, out var c) || !c.IsPaused) return;
+        c.Resume();
+        PauseChanged?.Invoke(projectId);
+    }
+
     /// <summary>Registers <paramref name="coord"/> as the live visual sim for <paramref name="projectId"/>, replacing any prior entry.</summary>
     public void Register(int projectId, VisualRunCoordinator coord)
     {
@@ -33,7 +56,7 @@ public sealed class VisualRunRegistry
         _byProject.TryRemove(new KeyValuePair<int, VisualRunCoordinator>(projectId, coord));
     }
 
-    /// <summary>Looks up the live coordinator for a project. Callers should treat the returned instance as read-only apart from Pause/Resume/Stop.</summary>
+    /// <summary>Looks up the live coordinator for a project. Callers treat it as read-only apart from Stop: pause and resume go through <see cref="Pause"/> and <see cref="Resume"/>.</summary>
     public bool TryGet(int projectId, out VisualRunCoordinator? coord)
     {
         if (_byProject.TryGetValue(projectId, out var c))
