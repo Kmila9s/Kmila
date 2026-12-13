@@ -161,11 +161,11 @@ public sealed class SimulationControl(
     public void SourcesChanged() => _sourcesChanged = true;
 
     /// <summary>
-    /// Checks and records the stimulus choice, then writes every design file to disk: the
-    /// testbench and elaboration paths read the sources from disk, and on the WASM head the
-    /// disk can lag the database. False (with a toast) when the testbench mode has no file.
+    /// Checks and records the stimulus choice, then writes the design files missing on disk from
+    /// the database (<see cref="ProjectFiles.MaterializeToDiskAsync"/>): the testbench and
+    /// elaboration paths read the sources from disk, and on the WASM head the disk can lag the database. False (with a toast) when the testbench mode has no file.
     /// </summary>
-    public async Task<bool> PrepareRunAsync(Project? project, int projectId, IEnumerable<ProjectFile> files)
+    public async Task<bool> PrepareRunAsync(Project? project, int projectId)
     {
         if (UsesTestbench && string.IsNullOrWhiteSpace(sim.TestbenchFile))
         {
@@ -179,7 +179,7 @@ public sealed class SimulationControl(
         else await db.ClearProjectTestbenchAsync(projectId);
 
         // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
-        if (project != null) await projectFiles.MaterializeToDiskAsync(project, files);
+        if (project != null) await projectFiles.MaterializeToDiskAsync(project);
         return true;
     }
 

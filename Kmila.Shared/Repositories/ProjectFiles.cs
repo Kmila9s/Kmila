@@ -184,9 +184,12 @@ public class ProjectFiles : IRepository<ProjectFile>
     }
 
     /// <summary>
-    /// Writes every supplied file's in-memory <see cref="ProjectFile.Content"/> back to
-    /// its location under <paramref name="project"/>.BasePath, creating directories as
-    /// needed. Idempotent and best-effort per file (a single failure never aborts the rest).
+    /// Writes each file of <paramref name="project"/> that is missing on disk from the copy the
+    /// database keeps (updated on every save), under <paramref name="project"/>.BasePath, creating
+    /// directories as needed. Idempotent and best-effort per file (a single failure never aborts the rest).
+    /// The source is the database, never the editor's copies in memory, which can be stale (UI2-C11,
+    /// user decision 2026-12-13); a file already on disk is left as it is, so an edit made outside
+    /// Kmila is never overwritten.
     ///
     /// Why this exists: on the Blazor WASM head the project tree lives in an in-memory
     /// (MEMFS) filesystem mirrored to OPFS. After a reload — or any time the mirror is
@@ -198,11 +201,21 @@ public class ProjectFiles : IRepository<ProjectFile>
     /// sub-entities are missing elaborates to nothing and the waveform is all zeros.
     /// Rematerializing the DB-backed content to disk before a run closes that gap.
     /// </summary>
-    public async Task MaterializeToDiskAsync(Project project, IEnumerable<ProjectFile> files)
+    public async Task MaterializeToDiskAsync(Project project)
     {
         await _initTask;
-        if (project is null || string.IsNullOrEmpty(project.BasePath) || files is null)
+        if (project is null || string.IsNullOrEmpty(project.BasePath))
             return;
+        List<ProjectFile> files;
+        try
+        {
+            files = await _applicationDbContext.ProjectFiles.Where(f => f.ProjectId == project.Id).ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[ProjectFiles] MaterializeToDisk: could not read the files of project '{Project}' from the database", project.Name);
+            return;
+        }
         try
         {
             if (!Directory.Exists(project.BasePath))
@@ -223,7 +236,9 @@ public class ProjectFiles : IRepository<ProjectFile>
                 if (!Directory.Exists(dirOnDisk))
                     Directory.CreateDirectory(dirOnDisk);
                 var path = GetDiskPath(project.BasePath, file);
+                if (File.Exists(path)) continue;
                 await File.WriteAllTextAsync(path, file.Content ?? string.Empty, IoToken);
+                _logger.LogInformation("[ProjectFiles] MaterializeToDisk: '{File}' was missing on disk; written from the database", path);
             }
             catch (Exception ex) when (_disposed && ex is OperationCanceledException or ObjectDisposedException)
             {

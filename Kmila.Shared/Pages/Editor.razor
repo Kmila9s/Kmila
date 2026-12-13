@@ -1248,7 +1248,7 @@
         // the DB-backed content to disk on open so SourceElaborator sees the
         // complete design. Best-effort — never blocks the open.
         // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
-        await ProjectFiles.MaterializeToDiskAsync(_project, _projectFiles);
+        await ProjectFiles.MaterializeToDiskAsync(_project);
 
         // Restore the per-project Workbench selection: if a testbench marker
         // exists (and the file is still present), switch to testbench stimulus
@@ -1959,7 +1959,7 @@
             return;
         }
         // Stimulus choice, its persistence and the files on disk (testbench mode needs a file).
-        if (!await SimControl.PrepareRunAsync(_project, _projectId, _projectFiles)) return;
+        if (!await SimControl.PrepareRunAsync(_project, _projectId)) return;
 
         // Run builds its target (entry point or active tab) when needed and stops on a failed
         // build; an edit (in Code, from Blocks or in the Files card) marks the built design stale.
