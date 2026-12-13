@@ -9,6 +9,7 @@ include:
 stages:
     - build
     - package
+    - ui-tests
     - merge
     - release
     - downstream
@@ -67,6 +68,14 @@ docker-build:
     stage: package
     needs: ["web-wasm-build"]
     image: docker:27
+    # Images (~1 GB per commit) are built on version branches, main and tags; on a work branch
+    # (e.g. ui2-b) it is a manual button, so the homelab's disk does not fill with them.
+    rules:
+        - if: '$CI_COMMIT_TAG'
+        - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+        - if: '$CI_COMMIT_BRANCH =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+        - when: manual
+          allow_failure: true
     services:
         - docker:27-dind
     variables:
@@ -138,3 +147,20 @@ trigger-kmilaweb-wasm:
         - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
         - when: manual
           allow_failure: true
+
+# =====================================================================
+# UI2 · on a work branch (any name but vX.Y.Z and main, e.g. ui2-b), run the pipeline of
+# kmila-9s/Tests on the SAME branch: unit tests and the functional suite (Playwright, on the
+# homelab), against this branch of the App. Tests must have a branch with that name. When the
+# App and Tests change together, push Tests first with `git push -o ci.skip` and then the App,
+# so the suite runs once, with both.
+# =====================================================================
+ui-tests:
+    stage: ui-tests
+    needs: ["web-wasm-build"]
+    rules:
+        - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_COMMIT_BRANCH !~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+    trigger:
+        project: kmila-9s/Tests
+        branch: $CI_COMMIT_BRANCH
+        strategy: depend
