@@ -226,7 +226,6 @@ public class UserAssetStore : IDisposable
         }
     }
 
-
     /// <summary>
     /// Reads the optional <c>__LANG_NAME__</c> entry from a user language file
     /// so the picker can show "Klingon" instead of "klg". Falls back to the
@@ -346,7 +345,6 @@ public class UserAssetStore : IDisposable
         }
         return sources;
     }
-
 
     /// <summary>
     /// Returns the package names declared in <paramref name="filePath"/> for

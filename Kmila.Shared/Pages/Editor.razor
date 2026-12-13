@@ -1958,16 +1958,15 @@
         if (!await SimControl.PrepareRunAsync(_project, _projectId, _projectFiles)) return;
 
         // Run builds its target (entry point or active tab) when needed and stops on a failed
-        // build. The testbench run re-reads every source from disk, and an edit does not mark a
-        // built design stale, so in testbench mode the check runs every time: a failed compile
-        // stays a compile error instead of a run that fails with the same message (UI2-B2, P5).
+        // build; an edit (in Code, from Blocks or in the Files card) marks the built design stale.
+        // The testbench run re-reads every source from disk, so in testbench mode the check runs
+        // every time: a failed compile stays a compile error instead of a run that fails with the
+        // same message (UI2-B2, P5).
         var runTarget = await ResolveRunTargetAsync();
         if (SimControl.UsesTestbench) runTarget = TestbenchCheckTarget(runTarget);
-        // Blocks-mode Run always rebuilds: the blocks may have changed while the build
-        // state still says built, because Monaco's content has not changed yet.
-        var fromBlocks = UiState.Focused == EditorView.Blocks;
-        if (fromBlocks) await SyncBlocksToCodeAsync();
-        if ((fromBlocks || SimControl.UsesTestbench || SimControl.NeedsBuild(runTarget)) && !await RunBuildAsync(runTarget)) return;
+        // A Run from Blocks first writes the blocks into the code (which marks the design stale).
+        if (UiState.Focused == EditorView.Blocks) await SyncBlocksToCodeAsync();
+        if ((SimControl.UsesTestbench || SimControl.NeedsBuild(runTarget)) && !await RunBuildAsync(runTarget)) return;
 
         // A re-run with breakpoints pauses early; without clearing, the old trace would linger.
         _waveformData = null;
@@ -2466,6 +2465,8 @@ end architecture behavioral;",
         // writes this list to disk, so two copies put the code from before the save back (UI2-C11).
         foreach (var tab in _panes.SelectMany(p => p.Tabs))
             if (_projectFiles.FirstOrDefault(f => f.Id == tab.File.Id) is { } reloaded) tab.File = reloaded;
+        // A file added, replaced, renamed, moved or deleted changes the design: the next Run builds again.
+        SimControl.SourcesChanged();
     }
 
     private static bool IsBvhdlSidecar(ProjectFile f) =>
@@ -3149,9 +3150,6 @@ end architecture behavioral;",
         // coordinates can't be trusted until the next Build.
         await SafeJs.TryInvokeVoidAsync("kmilaSetMonacoMarkers", (object)Array.Empty<object>());
 
-        // The compiled design is now older than the code: the next Run builds it again (UI2-C11).
-        if (!IsMarkdownFile) SimControl.SourcesChanged();
-
         if (IsMarkdownFile)
         {
             // Debounced preview refresh: cancel any pending refresh, schedule a
@@ -3173,6 +3171,8 @@ end architecture behavioral;",
                 catch (TaskCanceledException) { /* superseded */ }
             });
         }
+        // The compiled design is now older than the code: the next Run builds it again (UI2-C11).
+        else SimControl.SourcesChanged();
 
         // The status bar (unsaved indicator, line/col) needs the unsaved flag
         // refreshed regardless of file type; the preview itself updates on the

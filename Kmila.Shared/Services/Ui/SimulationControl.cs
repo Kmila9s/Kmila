@@ -54,7 +54,10 @@ public sealed class SimulationControl(
     public bool UsesTestbench => sim.StimulusMode == StimulusSource.Testbench;
 
     /// <summary>The file compiled by the last successful build.</summary>
-    public ProjectFile? LastBuiltFile { get; private set; }
+    private ProjectFile? LastBuiltFile { get; set; }
+
+    /// <summary>A source changed after the last successful build (<see cref="SourcesChanged"/>).</summary>
+    private bool _sourcesChanged;
 
     /// <summary>
     /// Compiles <paramref name="target"/> and refreshes <see cref="ProblemsList"/>. Refuses
@@ -97,6 +100,7 @@ public sealed class SimulationControl(
                 // Build checks the active tab while Run may target the entry point, so "built"
                 // alone no longer says which design is compiled; NeedsBuild compares against this.
                 LastBuiltFile = target;
+                _sourcesChanged = false;
                 sim.SetState(SimState.BuiltOk);
                 log.Success(t.T("SIM_LOG_BUILD_OK"));
             }
@@ -139,11 +143,12 @@ public sealed class SimulationControl(
 
     /// <summary>
     /// Whether <paramref name="target"/> must be compiled before running: nothing is built yet,
-    /// the last build failed (the code may be fixed now), or the built design is another file.
+    /// the last build failed (the code may be fixed now), a source changed since, or the built design
+    /// is another file.
     /// </summary>
     public bool NeedsBuild(ProjectFile? target)
     {
-        if (sim.State is not (SimState.BuiltOk or SimState.Complete)) return true;
+        if (_sourcesChanged || sim.State is not (SimState.BuiltOk or SimState.Complete)) return true;
         return target != null && !ReferenceEquals(target, LastBuiltFile)
             && (LastBuiltFile == null
                 || !string.Equals(target.RelativePath, LastBuiltFile.RelativePath, StringComparison.Ordinal));
@@ -153,7 +158,7 @@ public sealed class SimulationControl(
     /// A design source changed (an edit in Code, or Blocks written into the code): the compiled
     /// design no longer matches it, so the next Run builds again instead of simulating the old one.
     /// </summary>
-    public void SourcesChanged() => LastBuiltFile = null;
+    public void SourcesChanged() => _sourcesChanged = true;
 
     /// <summary>
     /// Checks and records the stimulus choice, then writes every design file to disk: the

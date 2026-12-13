@@ -1921,10 +1921,6 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     box-shadow: var(--shadow-focus);
 }
 .kmila-toast__close svg { width: 16px; height: 16px; }
-/* UI2-C11: the close button measured 28×28 on the phone; rule 27 asks 44×44 to the touch. */
-@media (max-width: 48em) {
-    .kmila-toast__close { inline-size: var(--tap); block-size: var(--tap); }
-}
 
 @keyframes kmila-toast-in {
     from { opacity: 0; transform: translateY(-12px); }
@@ -4557,7 +4553,7 @@ button.waveform-value-readout:focus-visible {
     font: inherit;
 }
 /* UI2-C11: the speed picker measured 27 px high on the phone; rule 27 asks 44×44 to the touch. */
-@media (max-width: 48em) {
+@media (pointer: coarse), (max-width: 47.99em) {
     .kmila-exec-tape__speed select { min-block-size: var(--tap); min-inline-size: var(--tap); }
 }
 
