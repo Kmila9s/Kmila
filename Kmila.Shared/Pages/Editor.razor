@@ -287,6 +287,7 @@
                                                        OnProjectFileRemoved="OnFileRemoved"
                                                        OnNewFileRequested="ShowCreateFileInAsync"
                                                        OnEntryPointChanged="OnEntryPointChangedAsync"
+                                                       OnFilesReloaded="SetProjectFiles"
                                                        Project="_project">
         <HeadStart><WbSectionGrip Id="@WbPanelIds.Files" /></HeadStart>
     </FilesCard>;
@@ -1233,13 +1234,7 @@
         _editorSyncMode = EditorSyncModeExtensions.ParseToken(syncRaw);
         _crossEditorSyncDirty = false;
 
-        var allFiles = await ProjectFiles.GetProjectFilesAsync(_project);
-        // Partition: user-visible .vhd / .md / etc. go into _projectFiles
-        // (the existing pipeline); .bvhdl sidecars stash separately so
-        // they never appear in the file picker but are reachable by
-        // FindBvhdlSidecar for save/load.
-        _projectFiles  = allFiles.Where(f => !IsBvhdlSidecar(f)).ToList();
-        _sidecarFiles  = allFiles.Where(IsBvhdlSidecar).ToList();
+        SetProjectFiles(await ProjectFiles.GetProjectFilesAsync(_project));
 
         // WASM FS gap (2026-10-14): the editor shows every file via the DB
         // fallback in ReadFileContentAsync even when MEMFS is missing them
@@ -2458,6 +2453,16 @@ end architecture behavioral;",
     private List<ProjectFile> _sidecarFiles = new();
 
     private const string BvhdlExtension = ".bvhdl";
+
+    /// <summary>
+    /// The project's files: user-visible ones (.vhd, .md, …) into <c>_projectFiles</c>, .bvhdl sidecars apart so they
+    /// never appear in a picker but are reachable by FindBvhdlSidecar. On opening and after the Files card reloads.
+    /// </summary>
+    private void SetProjectFiles(IReadOnlyList<ProjectFile> allFiles)
+    {
+        _projectFiles = allFiles.Where(f => !IsBvhdlSidecar(f)).ToList();
+        _sidecarFiles = allFiles.Where(IsBvhdlSidecar).ToList();
+    }
 
     private static bool IsBvhdlSidecar(ProjectFile f) =>
         f.FileName.EndsWith(BvhdlExtension, StringComparison.OrdinalIgnoreCase);

@@ -343,6 +343,12 @@
     /// keep the Run-target picker label in sync.</summary>
     [Parameter] public EventCallback<string?> OnEntryPointChanged { get; set; }
 
+    /// <summary>
+    /// Fires after the files are read again (a file created, renamed, moved or deleted here), with every file of the
+    /// project: the editor's own list (the testbench and «What runs» pickers) follows it (UI2-C, B7).
+    /// </summary>
+    [Parameter] public EventCallback<IReadOnlyList<ProjectFile>> OnFilesReloaded { get; set; }
+
     /// <summary>Drawn first in the header (the editor's workbench puts the section's handle there, UI2-A5).</summary>
     [Parameter] public RenderFragment? HeadStart { get; set; }
 
@@ -430,6 +436,7 @@
         if (Project == null) return;
         _projectFiles = await ProjectFiles.GetProjectFilesAsync(Project);
         _directories = await ProjectFiles.GetDirectoriesAsync(Project);
+        await OnFilesReloaded.InvokeAsync(_projectFiles);
     }
 
     public void SetDefaultFile(ProjectFile file)
