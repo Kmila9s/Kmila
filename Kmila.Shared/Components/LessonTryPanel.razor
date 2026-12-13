@@ -65,6 +65,23 @@
         </div>
     }
 
+    @if (_result?.Notices is { Count: > 0 } notices)
+    {
+        @* Rule 26: what Kmila could not read, or GHDL rejects, still ran; the panel says where (user decision 2026-12-13). *@
+        <div class="lesson-try__notices" role="status" data-testid="lesson-try-notices">
+            <p class="lesson-try__error-title">
+                <Icon Name="IconName.ExclamationCircleFill" />
+                @Traductor.T("LEARN_TRY_NOTICES")
+            </p>
+            <ul dir="ltr">
+                @foreach (var notice in notices)
+                {
+                    <li><code>@notice</code></li>
+                }
+            </ul>
+        </div>
+    }
+
     @if (_result?.Waves is { } waves)
     {
         <div class="lesson-try__waves" data-testid="lesson-try-waves">
