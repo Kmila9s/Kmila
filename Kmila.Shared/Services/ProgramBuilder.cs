@@ -98,22 +98,21 @@ public class ProgramBuilder : IDisposable
 
     /// <summary>The fabric <see cref="Hierarchy"/> estimates on (the target FPGA's at build time).</summary>
     public Interpreter.Synthesis.FabricProfile? HierarchyFabric { get; private set; }
-    private IReadOnlyList<string> _hierarchySources = [];
-    private IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>? _hierarchyLibraries;
     private DesignHierarchy? _otherFabricHierarchy;
     private Interpreter.Synthesis.FabricProfile? _otherFabric;
 
     /// <summary>
     /// The last build's hierarchy estimated on <paramref name="fabric"/>: the build's own when it used
-    /// that fabric; otherwise (the target FPGA changed after the build) the same sources read again
-    /// for it, kept until the next build or another fabric. Null before a build.
+    /// that fabric; otherwise (the target FPGA changed after the build) the build's units priced on
+    /// it (<see cref="DesignHierarchy.WithFabric"/>, nothing parsed again), kept until the next build
+    /// or another fabric. Null before a build.
     /// </summary>
     public DesignHierarchy? HierarchyFor(Interpreter.Synthesis.FabricProfile fabric)
     {
         if (Hierarchy is null || Equals(HierarchyFabric, fabric)) return Hierarchy;
         if (_otherFabricHierarchy is null || !Equals(_otherFabric, fabric))
         {
-            _otherFabricHierarchy = DesignHierarchy.Load(_hierarchySources, fabric: fabric, libraries: _hierarchyLibraries);
+            _otherFabricHierarchy = Hierarchy.WithFabric(fabric);
             _otherFabric = fabric;
         }
         return _otherFabricHierarchy;
@@ -323,8 +322,6 @@ public class ProgramBuilder : IDisposable
             // it cannot read is a warning of the build, with the reason.
             Hierarchy = DesignHierarchy.Load(sources, ct, fabric, libraries: compiled);
             HierarchyFabric = fabric ?? Interpreter.Synthesis.FabricProfile.Default;
-            _hierarchySources = sources.ToArray();
-            _hierarchyLibraries = compiled;
             Design.Diagnostics.AddRange(Hierarchy.Diagnostics);
 
             return true;
@@ -365,7 +362,7 @@ public class ProgramBuilder : IDisposable
         var top = Design?.Top
             ?? throw new InvalidOperationException("No entity with architecture found.");
         var frontend = Frontends.For(Design.Ir!);
-        var unit = Flattened(frontend, Design, top.Name, "design", _hierarchySources.Count, failure => failure);
+        var unit = Flattened(frontend, Design, top.Name, "design", Design.Sources.Count, failure => failure);
         var design = (frontend.PickTop(unit.Entities, top.Name) is { } entity ? unit.IrOf(entity) : null)
             ?? throw new InvalidOperationException($"the elaborated design has no entity \"{top.Name}\" with an architecture");
 
