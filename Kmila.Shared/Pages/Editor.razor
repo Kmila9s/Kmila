@@ -806,6 +806,10 @@
         // (Pause/Stop still work — they route through the runner, not here).
         // The full waveform is still built at the end in OnSimulationDataReady.
         if (Sim.FastMode) return;
+        // The engine is shared by every session (ProgramBuilder): this editor follows only the run its own session
+        // started for this project. Without this, an editor of another tab, or of a page closed moments ago whose
+        // session is still kept, attached too, and its own time breakpoints paused this run (UI2-C11).
+        if (Sim.RunningProjectId != _projectId) return;
 
         // Attach SYNCHRONOUSLY with the saved file content so the engine's
         // OnFrameEmitted subscription is in place before the first delta
