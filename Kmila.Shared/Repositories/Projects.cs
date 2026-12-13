@@ -159,8 +159,9 @@ public class Projects : IRepository<Project>
                     Directory.Delete(oldProject.BasePath, true);
                 }
             }
-            // Remove the project record from the database
-            await _applicationDbContext.DeleteAsync(project);
+            // Remove the project record and every row keyed by it, in one transaction (v3.2.8 B)
+            string deleted = await _applicationDbContext.DeleteProjectAsync(oldProject);
+            _logger.LogInformation("[Projects] removed {Deleted}", deleted);
             OnListChanged?.Invoke();
             return true;
         }

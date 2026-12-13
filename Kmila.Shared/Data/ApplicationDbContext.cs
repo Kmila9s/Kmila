@@ -291,6 +291,34 @@ public class ApplicationDbContext : SQLiteAsyncConnection
 
     private static string RunTargetModeKey(int projectId) => $"{RUN_TARGET_MODE_KEY_PREFIX}{projectId}";
 
+    /// <summary>
+    /// Deletes <paramref name="project"/>'s row and every row keyed by its id — its files (<see cref="ProjectFile"/>), saved
+    /// runs (<see cref="SimulationSnapshot"/>), version-control link and snapshot files, and its per-project settings (main
+    /// file, testbench, run target) — in one transaction: all go, or none (v3.2.8 B; before, only the
+    /// <see cref="Project"/> row went and the rest stayed orphaned). Rows only: the schema is not touched (rule 36).
+    /// The project's folder is the caller's (<c>Projects.RemoveAsync</c>).
+    /// </summary>
+    /// <returns>How many rows of each kind were deleted, for the log.</returns>
+    public async Task<string> DeleteProjectAsync(Project project)
+    {
+        int id = project.Id;
+        string mainKey = MainFileKey(id), testbenchKey = TestbenchKey(id), targetKey = RunTargetModeKey(id);
+        string summary = "";
+        await RunInTransactionAsync(db =>
+        {
+            int files = db.Table<ProjectFile>().Delete(f => f.ProjectId == id);
+            int runs = db.Table<SimulationSnapshot>().Delete(s => s.ProjectId == id);
+            int links = db.Table<Models.VersionControl.VcProjectLink>().Delete(l => l.ProjectId == id);
+            int vcFiles = db.Table<Models.VersionControl.VcSnapshotFile>().Delete(f => f.ProjectId == id);
+            // Plain comparisons: sqlite-net cannot translate Contains over an array.
+            int settings = db.Table<AppSettings>().Delete(s => s.Key == mainKey || s.Key == testbenchKey || s.Key == targetKey);
+            int rows = db.Delete(project);
+            summary = $"project {id}: {rows} project row, {files} files, {runs} saved runs, {links} version-control links, {vcFiles} version-control files, {settings} settings";
+        }).ConfigureAwait(false);
+        foreach (var key in (string[])[mainKey, testbenchKey, targetKey]) StaticOnValueChanged?.Invoke(key);
+        return summary;
+    }
+
     /// <summary>Reads the project's Run-target mode, defaulting to
     /// <see cref="RunTargetMode.EntryPoint"/> when unset.</summary>
     public async Task<RunTargetMode> GetProjectRunTargetModeAsync(int projectId)
