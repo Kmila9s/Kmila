@@ -360,9 +360,14 @@ public class ProgramBuilder : IDisposable
         bool fastRun = false,
         InitialValuePolicy initialValues = InitialValuePolicy.Lrm)
     {
-        // The top design unit (the first with a body unless an entry was named).
-        var design = Design?.Ir
+        // The top design unit (the first with a body unless an entry was named), with its instances inlined: a top that
+        // instantiates units of other files runs with them, as the testbench run and the CLI do (UI queue M9).
+        var top = Design?.Top
             ?? throw new InvalidOperationException("No entity with architecture found.");
+        var frontend = Frontends.For(Design.Ir!);
+        var unit = Flattened(frontend, Design, top.Name, "design", _hierarchySources.Count, failure => failure);
+        var design = (frontend.PickTop(unit.Entities, top.Name) is { } entity ? unit.IrOf(entity) : null)
+            ?? throw new InvalidOperationException($"the elaborated design has no entity \"{top.Name}\" with an architecture");
 
         // Build simulation config from UI parameters
         // The clock is the clock-named port, proposed visibly (the «auto clock» badge).
@@ -625,27 +630,8 @@ public class ProgramBuilder : IDisposable
         var tbName = (probe.Top ?? probe.Entities.FirstOrDefault())?.Name
             ?? throw LoadFailed(new InvalidOperationException("The selected testbench has no entity with an architecture."));
 
-        // Elaborate: inline the DUT instantiations into one flat design (in
-        // memory — nothing is written to the user's project tree). A null
-        // result is normal for a single-file testbench (nothing to inline).
-        var unit = probe.Unit!;
-        try
-        {
-            // In the probe's load: its scan (packages, generic packages, entities) is what elaboration reads (v3.2.7 C1/C3).
-            unit = frontend.Flatten(probe, tbName, _cts.Token) ?? unit;
-        }
-        catch (Exception elabEx) when (sources.Count > 1)
-        {
-            // Elaboration THREW on a multi-file design: simulating the testbench alone would show a
-            // DUT that never moves (all zeros). The run stops and says why (v3.2.4 J).
-            throw LoadFailed(new InvalidOperationException(
-                $"the testbench \"{tbName}\" could not be elaborated with the project's {sources.Count} files: {elabEx.Message}", elabEx));
-        }
-        catch (Exception elabEx)
-        {
-            // A single file: nothing to inline, so its own text runs; the console says what failed.
-            Console.Error.WriteLine($"[Sim.TB] elaboration of '{tbName}' failed ({elabEx.GetType().Name}: {elabEx.Message}); its own text is simulated");
-        }
+        // Elaborate: inline the DUT instantiations into one flat design (in memory — nothing is written to the user's project tree).
+        var unit = Flattened(frontend, probe, tbName, "testbench", sources.Count, LoadFailed);
         ThrowIfLoadFailed(unit.ThrowIfFailed);
         if (unit.Entities.Count == 0)
             throw LoadFailed(new InvalidOperationException("Testbench produced no entities."));
@@ -663,6 +649,32 @@ public class ProgramBuilder : IDisposable
             $"clocks={config.Clocks.Count} stimuli={config.Stimuli.Count}");
 
         await RunConfigAsync(config, fastRun);
+    }
+
+    /// <summary>
+    /// <paramref name="load"/>'s text with the instances under <paramref name="top"/> inlined (in memory), in the load's
+    /// own scan (packages, generic packages, entities: what elaboration reads, v3.2.7 C1/C3); its own text when there is
+    /// nothing to inline (a single file). On a multi-file design an elaboration that throws stops the run with
+    /// <paramref name="failed"/>'s exception — simulating the top alone would show instances that never move (all zeros,
+    /// v3.2.4 J); on a single file its own text runs and the console says what failed.
+    /// </summary>
+    private ParsedUnit Flattened(IHdlFrontend frontend, DesignResult load, string top, string what, int sourceCount, Func<Exception, Exception> failed)
+    {
+        var unit = load.Unit!;
+        try
+        {
+            unit = frontend.Flatten(load, top, _cts.Token) ?? unit;
+        }
+        catch (Exception elabEx) when (sourceCount > 1)
+        {
+            throw failed(new InvalidOperationException(
+                $"the {what} \"{top}\" could not be elaborated with the project's {sourceCount} files: {elabEx.Message}", elabEx));
+        }
+        catch (Exception elabEx)
+        {
+            Console.Error.WriteLine($"[Sim] elaboration of '{top}' failed ({elabEx.GetType().Name}: {elabEx.Message}); its own text is simulated");
+        }
+        return unit;
     }
 
     /// <summary>Pauses the running simulation.</summary>
