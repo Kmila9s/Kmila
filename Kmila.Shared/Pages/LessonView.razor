@@ -250,12 +250,20 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (string.IsNullOrEmpty(_body)) return;
+        if (_scrollToStart)
+        {
+            _scrollToStart = false;
+            await SafeJs.TryInvokeVoidAsync("kmilaUi.scrollToStart");
+        }
         await SafeJs.TryInvokeVoidAsync("kmilaMermaidRun");
         // Pipe fenced code blocks through Monaco's tokenizer so VHDL snippets
         // in the body look identical to the Editor. Idempotent — skips blocks
         // already colorized for the current theme. See lesson-code.js.
         await SafeJs.TryInvokeVoidAsync("kmilaColorizeLessonCode", ".lesson-markdown");
     }
+
+    /// <summary>Set when another lesson replaces the one shown: the next render scrolls the page to its top.</summary>
+    private bool _scrollToStart;
 
     private async Task ReloadAsync()
     {
@@ -275,7 +283,9 @@
         if (_lesson is null || !string.Equals(_lesson.Id, pair.Value.Lesson.Id, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(_module?.Id, pair.Value.Module.Id, StringComparison.OrdinalIgnoreCase))
         {
-            // Another lesson: its own sample, closed sheet.
+            // Another lesson: its own sample, closed sheet, and it opens at its top (the same page component keeps
+            // the scroll of the lesson before; UI2-D, found by c11 on the phone).
+            _scrollToStart = _lesson is not null;
             _tryCode = null;
             _tryOpen = false;
         }

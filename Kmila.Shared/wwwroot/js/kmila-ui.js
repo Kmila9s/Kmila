@@ -732,6 +732,14 @@
         return true;
     };
 
+    /** Una página nueva dentro del mismo componente (otra lección) empieza arriba: la ventana y el contenido principal. */
+    ui.scrollToStart = function () {
+        window.scrollTo(0, 0);
+        var main = document.getElementById("kmila-main-content");
+        if (main) main.scrollTop = 0;
+        return true;
+    };
+
     /**
      * Lista de opciones movida con el teclado (listbox de WAI-ARIA con foco itinerante, el lanzador
      * de Inicio): ↑ ↓ pasan a la opción vecina, Inicio y Fin a la primera y la última. Mover el foco
