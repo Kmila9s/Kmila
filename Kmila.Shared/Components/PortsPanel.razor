@@ -145,7 +145,9 @@ else
         if (!_fieldInputs.TryGetValue(port, out var inputs))
             _fieldInputs[port] = inputs = layout.Leaves().Select(leaf =>
             {
-                var input = FieldCodec.Template(leaf.Field, $"{port.Name}.{leaf.Path}");
+                // The design's load says whether an unsigned/signed field is numeric_bit's (starts at '0') or
+                // numeric_std's ('U'), as GHDL (P6).
+                var input = FieldCodec.Template(leaf.Field, $"{port.Name}.{leaf.Path}", Design?.Context.Packages.NumericIsBit ?? false);
                 input.IsPort = true;
                 input.PortType = PortType.IN;
                 return input;

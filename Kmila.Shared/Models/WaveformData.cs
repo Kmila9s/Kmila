@@ -516,6 +516,8 @@ public class WaveformData
             string name = $"{signal.Name}.{leaf.Path}";
             var field = leaf.Field;
             int at = leaf.Offset;
+            // Only the row's type, width and literals come from the template; its values come from the run, so the
+            // load's NumericIsBit (the template's default value, P6) does not matter here.
             var meta = FieldCodec.Template(field, name);
             var (type, width) = Classify(meta);
             return new WaveRow(name, type, width, meta.EnumLiterals?.ToArray(),
