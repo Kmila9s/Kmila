@@ -26,6 +26,7 @@ namespace Kmila.Shared.Services;
 public class SimulationCoordinator : IDisposable
 {
     private readonly ProgramBuilder _builder;
+    private readonly Ui.EngineRunOwner _runOwner;
     private readonly SimulationParameters _sim;
     private readonly SimulationSnapshotStore _snapshots;
     private readonly KmilaToastService _toast;
@@ -54,6 +55,7 @@ public class SimulationCoordinator : IDisposable
     /// <param name="projects">Project repository.</param>
     /// <param name="traductor">Localization/translation service.</param>
     /// <param name="log">Logger.</param>
+    /// <param name="runOwner">Which session started the engine's run: this coordinator acts only on its own session's runs.</param>
     public SimulationCoordinator(
         ProgramBuilder builder,
         SimulationParameters sim,
@@ -63,9 +65,11 @@ public class SimulationCoordinator : IDisposable
         SelectedFPGA fpga,
         Kmila.Shared.Repositories.Projects projects,
         Traductor traductor,
-        ILogger<SimulationCoordinator> log)
+        ILogger<SimulationCoordinator> log,
+        Ui.EngineRunOwner runOwner)
     {
         _builder = builder;
+        _runOwner = runOwner;
         _sim = sim;
         _snapshots = snapshots;
         _toast = toast;
@@ -87,6 +91,7 @@ public class SimulationCoordinator : IDisposable
     /// </summary>
     private void OnSimulationError(string message)
     {
+        if (!_runOwner.IsOwnedBy(_sim)) return; // another session's run (EngineRunOwner)
         try
         {
             _toast.Notify(Kmila.Shared.Models.ToastMessages.Message(
@@ -101,6 +106,7 @@ public class SimulationCoordinator : IDisposable
     /// <summary>Engine progress tick → mirror into Sim so every subscriber re-renders.</summary>
     private void OnProgressAdvanced(double progress)
     {
+        if (!_runOwner.IsOwnedBy(_sim)) return; // another session's run (EngineRunOwner)
         _sim.SetProgress(progress);
     }
 
@@ -113,6 +119,7 @@ public class SimulationCoordinator : IDisposable
     /// </summary>
     private void OnSimulationEnded(bool ended)
     {
+        if (!_runOwner.IsOwnedBy(_sim)) return; // another session's run (EngineRunOwner)
         _lastEndedProjectId = _sim.RunningProjectId ?? 0;
         _sim.SetState(SimState.Complete);
         _sim.SetProgress(ended ? 100 : 0);
@@ -127,6 +134,7 @@ public class SimulationCoordinator : IDisposable
     /// </summary>
     private async void OnSimulationCompleted(Interpreter.Services.SignalHistory history)
     {
+        if (!_runOwner.IsOwnedBy(_sim)) return; // another session's run (EngineRunOwner)
         try
         {
             int projectId = _lastEndedProjectId;

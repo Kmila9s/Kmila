@@ -17,6 +17,7 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<WaveStyleState>();
         services.AddScoped<ReadingModeState>();
         services.AddScoped<ProblemsList>();
+        services.AddSingleton<EngineRunOwner>();
         services.AddScoped<SimulationControl>();
         services.AddScoped<EditorSelection>();
         services.AddScoped<EditorUiState>();

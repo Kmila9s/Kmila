@@ -29,7 +29,8 @@ public sealed class SimulationControl(
     ProjectFiles projectFiles,
     ProblemsList problems,
     KmilaToastService toasts,
-    ILogger<SimulationControl> logger)
+    ILogger<SimulationControl> logger,
+    EngineRunOwner runOwner)
 {
     /// <summary>The project whose simulation is running or paused, if any.</summary>
     public int? RunningProjectId => sim.RunningProjectId;
@@ -196,6 +197,8 @@ public sealed class SimulationControl(
         sim.SetState(SimState.Running);
         sim.SetProgress(0);
         sim.BeginRun(projectId);
+        // The engine is shared by every session: from here on its events are this session's (EngineRunOwner).
+        runOwner.Claim(sim);
         log.Info($"{t.T("SIM_LOG_STARTING")} · {sim.Time} {sim.Scale}");
 
         // The project's clock override wins, otherwise the board's default (or a safe 50 MHz).
@@ -224,7 +227,8 @@ public sealed class SimulationControl(
         void CarryEarlyPause(Interpreter.Services.DeltaCycleEngine _)
         {
             builder.OnEngineReady -= CarryEarlyPause;
-            if (sim.State == SimState.Paused) builder.PauseTimer();
+            // Another session claimed the engine since: this run was replaced, and that engine is not this session's.
+            if (runOwner.IsOwnedBy(sim) && sim.State == SimState.Paused) builder.PauseTimer();
         }
         builder.OnEngineReady += CarryEarlyPause;
         _ = Task.Run(async () =>

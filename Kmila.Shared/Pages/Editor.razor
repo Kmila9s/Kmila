@@ -3,6 +3,7 @@
 @using Kmila.Shared.Services
 @implements IDisposable
 @inject SimulationParameters Sim
+@inject EngineRunOwner RunOwner
 @inject BuildLog Log
 @inject EditorUiState UiState
 @inject WorkbenchState Wb
@@ -809,7 +810,7 @@
         // The engine is shared by every session (ProgramBuilder): this editor follows only the run its own session
         // started for this project. Without this, an editor of another tab, or of a page closed moments ago whose
         // session is still kept, attached too, and its own time breakpoints paused this run (UI2-C11).
-        if (Sim.RunningProjectId != _projectId) return;
+        if (!RunOwner.IsOwnedBy(Sim) || Sim.RunningProjectId != _projectId) return;
 
         // Attach SYNCHRONOUSLY with the saved file content so the engine's
         // OnFrameEmitted subscription is in place before the first delta
@@ -890,6 +891,7 @@
     /// </summary>
     private void OnSimulationProgressUpdate(Interpreter.Services.SignalHistory history)
     {
+        if (!RunOwner.IsOwnedBy(Sim)) return; // another session's run (EngineRunOwner)
         // Don't clobber a saved run the user opened mid-flight — see
         // _liveMergeSuspended. The live run keeps recording into the engine's
         // own SignalHistory regardless; we just stop mirroring it here.
@@ -1413,6 +1415,7 @@
     /// </summary>
     private void OnSimulationEnded(bool ended)
     {
+        if (!RunOwner.IsOwnedBy(Sim)) return; // another session's run (EngineRunOwner)
         InvokeAsync(() =>
         {
             // Run state (Sim.SetState/EndRun) is owned by SimulationCoordinator;
@@ -1444,6 +1447,7 @@
     /// </summary>
     private void OnSimulationError(string message)
     {
+        if (!RunOwner.IsOwnedBy(Sim)) return; // another session's run (EngineRunOwner)
         InvokeAsync(() =>
         {
             Log.Error($"{Traductor.T("SIM_LOG_ERROR")}: {message}");
@@ -1457,6 +1461,7 @@
     /// </summary>
     private void OnRunWatchdogStopped(RunStopReason reason)
     {
+        if (!RunOwner.IsOwnedBy(Sim)) return; // another session's run (EngineRunOwner)
         InvokeAsync(() =>
         {
             var body = Traductor.T(reason == RunStopReason.TraceStorageLimit
@@ -1474,6 +1479,7 @@
     /// </summary>
     private void OnSimulationReport(string message)
     {
+        if (!RunOwner.IsOwnedBy(Sim)) return; // another session's run (EngineRunOwner)
         InvokeAsync(() =>
         {
             Log.Info($"report: {message}");
@@ -3231,6 +3237,7 @@ end architecture behavioral;",
     /// </summary>
     private void OnSimulationDataReady(Interpreter.Services.SignalHistory history)
     {
+        if (!RunOwner.IsOwnedBy(Sim)) return; // another session's run (EngineRunOwner)
         // Raised on the SIMULATOR thread (ProgramBuilder → runner.OnSimulationEnded).
         // Everything below mutates _waveformData (MergeFrom appends to the
         // Transitions lists) while WaveformViewer / SchematicViewer read those lists
