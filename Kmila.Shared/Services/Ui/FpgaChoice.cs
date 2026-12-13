@@ -74,19 +74,47 @@ public sealed class FpgaChoice(
         var saved = await db.GetSettingAsync(AppSettings.KEY_FPGA_PATH);
         if (string.IsNullOrWhiteSpace(saved)) return;
         await LoadAsync();
-        if (!_options.Any(o => string.Equals(o.Path, saved, StringComparison.OrdinalIgnoreCase)))
+        var (option, reason) = Resolve(_options, saved);
+        if (option is null)
         {
-            log.LogWarning("[FpgaChoice] the saved FPGA {Path} is no longer in the list of boards; none is selected", saved);
+            log.LogWarning("[FpgaChoice] the saved FPGA {Path} is not in the list of boards ({Reason}); none is selected: pick one in the editor or in Settings",
+                saved, reason);
             return;
         }
-        var fpga = await files.ReadFPGAJsonFileAsync(saved);
+        if (!string.Equals(option.Path, saved, StringComparison.OrdinalIgnoreCase))
+            log.LogInformation("[FpgaChoice] the saved FPGA {Saved} is not where it was saved; using {Path}, the only board with the same file (the setting keeps what was saved)",
+                saved, option.Path);
+        var fpga = await files.ReadFPGAJsonFileAsync(option.Path);
         if (fpga is null)
         {
-            log.LogWarning("[FpgaChoice] the saved FPGA {Path} could not be read (see the JSONFileReader entry above); none is selected", saved);
+            log.LogWarning("[FpgaChoice] the saved FPGA {Path} could not be read (see the JSONFileReader entry above); none is selected", option.Path);
             return;
         }
-        selected.SetFPGA(fpga, saved);
+        selected.SetFPGA(fpga, option.Path);
     }
+
+    /// <summary>
+    /// The board of <paramref name="options"/> that the saved setting names: the same file or, when the app or
+    /// the data folder moved since it was saved (another install, another version, <c>KMILA_DATA_DIR</c>), the
+    /// only board with the same file name. The setting is an absolute path and keeps it (rule 36: what is saved
+    /// is read with its meaning, never rewritten). Null, with the reason, when no board or several match.
+    /// </summary>
+    public static (FpgaOption? Option, string? Reason) Resolve(IReadOnlyList<FpgaOption> options, string saved)
+    {
+        var exact = options.FirstOrDefault(o => string.Equals(o.Path, saved, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null) return (exact, null);
+        string file = FileOf(saved);
+        var byName = options.Where(o => string.Equals(FileOf(o.Path), file, StringComparison.OrdinalIgnoreCase)).ToList();
+        return byName.Count switch
+        {
+            1 => (byName[0], null),
+            0 => (null, $"no board of the {options.Count} in the list has the file {file}"),
+            _ => (null, $"{byName.Count} boards have the file {file}: {string.Join(", ", byName.Select(o => o.Path))}"),
+        };
+    }
+
+    /// <summary>The file name of a saved path, whichever separator the system that saved it used.</summary>
+    private static string FileOf(string path) => path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
 
     /// <summary>
     /// Picks the board defined in <paramref name="path"/> and saves it for the next launch.

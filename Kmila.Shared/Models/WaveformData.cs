@@ -1186,10 +1186,12 @@ public readonly record struct WaveformWindow(
 /// <para>
 /// Time is kept in femtoseconds since UI2-B4. The constructor and <see cref="TimeNs"/> in ns stay
 /// for compatibility (rule 34 of the handoff: existing tests build transitions in ns); new code
-/// uses <see cref="AtFs"/>. JSON writes <c>TimeFs</c> and still reads the <c>TimeNs</c> of runs
-/// saved before.
+/// uses <see cref="AtFs"/>. JSON (<see cref="WaveformTransitionJsonConverter"/>) writes <c>TimeFs</c> and also
+/// <c>TimeNs</c>, the nanosecond that holds it, so a version before UI2-B4 still reads a run saved now (rule 36);
+/// on reading, <c>TimeFs</c> wins and <c>TimeNs</c> counts only for runs saved before.
 /// </para>
 /// </summary>
+[JsonConverter(typeof(WaveformTransitionJsonConverter))]
 public readonly record struct WaveformTransition
 {
     /// <summary>Compatibility in ns (rule 34): a transition at the start of nanosecond <paramref name="timeNs"/>.</summary>
@@ -1219,14 +1221,58 @@ public readonly record struct WaveformTransition
     /// <summary>The raw per-bit string of a <c>std_logic</c>/<c>std_logic_vector</c>, MSB-first, or null.</summary>
     public string? Bits { get; init; }
 
-    /// <summary>
-    /// The instant in ns as runs saved before UI2-B4 wrote it: read only (a whole ns, so
-    /// <c>TimeNs × 10⁶</c> fs). Never written.
-    /// </summary>
-    [JsonInclude, JsonPropertyName("TimeNs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    private long? LegacyTimeNs
+}
+
+/// <summary>
+/// The stored form of a <see cref="WaveformTransition"/> in a saved run (<c>SimulationSnapshot.WaveformJson</c>):
+/// <c>TimeFs</c>, <c>TimeNs</c>, <c>Value</c>, <c>Label</c>, <c>SourceLine</c>, <c>Bits</c>. <c>TimeNs</c> is written
+/// for the versions that read only it (rule 36, decision of 2026-12-12) and read only when <c>TimeFs</c> is
+/// missing (runs saved before UI2-B4), in whatever order the properties come. Unknown properties are skipped.
+/// </summary>
+public sealed class WaveformTransitionJsonConverter : JsonConverter<WaveformTransition>
+{
+    public override WaveformTransition Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     {
-        get => null;
-        init { if (value is { } ns) TimeFs = WaveformData.StartOfNs(ns); }
+        if (reader.TokenType != System.Text.Json.JsonTokenType.StartObject)
+            throw new System.Text.Json.JsonException($"a waveform transition should be a JSON object, not {reader.TokenType}");
+        long? fs = null, ns = null;
+        double? value = null;
+        string? label = null, bits = null;
+        int line = 0;
+        var cmp = options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        while (reader.Read() && reader.TokenType != System.Text.Json.JsonTokenType.EndObject)
+        {
+            string name = reader.GetString() ?? string.Empty;
+            reader.Read();
+            bool isNull = reader.TokenType == System.Text.Json.JsonTokenType.Null;
+            if (Is(name, nameof(WaveformTransition.TimeFs), options, cmp)) fs = isNull ? null : reader.GetInt64();
+            else if (Is(name, nameof(WaveformTransition.TimeNs), options, cmp)) ns = isNull ? null : reader.GetInt64();
+            else if (Is(name, nameof(WaveformTransition.Value), options, cmp)) value = isNull ? null : reader.GetDouble();
+            else if (Is(name, nameof(WaveformTransition.Label), options, cmp)) label = isNull ? null : reader.GetString();
+            else if (Is(name, nameof(WaveformTransition.SourceLine), options, cmp)) line = isNull ? 0 : reader.GetInt32();
+            else if (Is(name, nameof(WaveformTransition.Bits), options, cmp)) bits = isNull ? null : reader.GetString();
+            else reader.Skip();
+        }
+        long timeFs = fs ?? (ns is { } n ? WaveformData.StartOfNs(n) : 0);
+        return WaveformTransition.AtFs(timeFs, value, label, line, bits);
     }
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, WaveformTransition t, System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WriteNumber(Name(nameof(WaveformTransition.TimeFs), options), t.TimeFs);
+        writer.WriteNumber(Name(nameof(WaveformTransition.TimeNs), options), t.TimeNs);
+        if (t.Value is { } v) writer.WriteNumber(Name(nameof(WaveformTransition.Value), options), v);
+        else writer.WriteNull(Name(nameof(WaveformTransition.Value), options));
+        writer.WriteString(Name(nameof(WaveformTransition.Label), options), t.Label);
+        writer.WriteNumber(Name(nameof(WaveformTransition.SourceLine), options), t.SourceLine);
+        writer.WriteString(Name(nameof(WaveformTransition.Bits), options), t.Bits);
+        writer.WriteEndObject();
+    }
+
+    private static string Name(string property, System.Text.Json.JsonSerializerOptions options) =>
+        options.PropertyNamingPolicy?.ConvertName(property) ?? property;
+
+    private static bool Is(string json, string property, System.Text.Json.JsonSerializerOptions options, StringComparison cmp) =>
+        string.Equals(json, Name(property, options), cmp);
 }
