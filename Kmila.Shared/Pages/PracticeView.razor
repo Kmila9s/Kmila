@@ -610,13 +610,14 @@
             _verdict = await Evaluator.GradeAsync(_exercise, _exercise.DefaultLanguage, code);
             _solved = _verdict.Kind == PracticeVerdictKind.Solved;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Surface as a runtime-error verdict so the UI shows something
-            // — silent failure on Submit was the worst possible UX.
+            // Rule 25: the failure goes to the log with its trace, and the verdict shows what failed
+            // (the exception's type and message) instead of failing silently.
+            Logger.LogError(ex, "[Practice] Grading exercise '{Exercise}' threw", _exercise.Id);
             _verdict = new PracticeAttemptVerdict(
                 PracticeVerdictKind.RuntimeError, _exercise.Id, DateTime.UtcNow,
-                0, 0, Traductor.T("PRACTICE_GRADER_UNEXPECTED"), null,
+                0, 0, Traductor.T("PRACTICE_GRADER_UNEXPECTED"), $"{ex.GetType().Name}: {ex.Message}",
                 new List<PracticeTestResult>());
         }
         finally
