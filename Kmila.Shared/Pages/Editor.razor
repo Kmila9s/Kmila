@@ -2462,6 +2462,10 @@ end architecture behavioral;",
     {
         _projectFiles = allFiles.Where(f => !IsBvhdlSidecar(f)).ToList();
         _sidecarFiles = allFiles.Where(IsBvhdlSidecar).ToList();
+        // An open tab follows the reloaded copy of its file: a save writes the tab's copy and each run
+        // writes this list to disk, so two copies put the code from before the save back (UI2-C11).
+        foreach (var tab in _panes.SelectMany(p => p.Tabs))
+            if (_projectFiles.FirstOrDefault(f => f.Id == tab.File.Id) is { } reloaded) tab.File = reloaded;
     }
 
     private static bool IsBvhdlSidecar(ProjectFile f) =>
