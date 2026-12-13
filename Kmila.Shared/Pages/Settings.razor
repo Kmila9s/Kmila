@@ -1654,6 +1654,14 @@
     /// </summary>
     private async Task DeleteAssetAsync(UserAssetKind kind, string name)
     {
+        // Deleting what the user imported asks first, as resetting the progress does (user decision 2026-12-13).
+        var ask = kind switch
+        {
+            UserAssetKind.Fpga => "SETTINGS_FPGA_DELETE_MSG",
+            UserAssetKind.Language => "SETTINGS_LANG_DELETE_MSG",
+            _ => "SETTINGS_LIB_DELETE_MSG",
+        };
+        if (!await ConfirmDangerAsync(Traductor.T("COMMON_DELETE"), string.Format(Traductor.T(ask), name), Traductor.T("COMMON_DELETE"))) return;
         try
         {
             if (!UserAssets.Delete(kind, name)) return;
@@ -1743,23 +1751,23 @@
     /// </summary>
     private async Task ResetLearnProgressAsync()
     {
-        var options = new ConfirmDialogOptions
-        {
-            YesButtonColor = ButtonColor.Danger,
-            YesButtonText = Traductor.T("SETTINGS_LEARN_RESET"),
-            NoButtonColor = ButtonColor.Secondary,
-            NoButtonText  = Traductor.T("COMMON_CANCEL")
-        };
-        var ok = await _confirmDialog.ShowAsync(
-            title:   Traductor.T("SETTINGS_LEARN_RESET_TITLE"),
-            message1: Traductor.T("SETTINGS_LEARN_RESET_MSG"),
-            confirmDialogOptions: options);
-        if (!ok) return;
+        if (!await ConfirmDangerAsync(Traductor.T("SETTINGS_LEARN_RESET_TITLE"), Traductor.T("SETTINGS_LEARN_RESET_MSG"),
+                Traductor.T("SETTINGS_LEARN_RESET"))) return;
 
         await LearnProgress.ResetAllAsync();
         ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"),
             Traductor.T("SETTINGS_LEARN_RESET_DONE"), ToastType.Info));
     }
+
+    /// <summary>Asks before something that cannot be undone: <paramref name="yes"/> in the danger colour, Cancel beside it.</summary>
+    private Task<bool> ConfirmDangerAsync(string title, string message, string yes) =>
+        _confirmDialog.ShowAsync(title: title, message1: message, confirmDialogOptions: new ConfirmDialogOptions
+        {
+            YesButtonColor = ButtonColor.Danger,
+            YesButtonText = yes,
+            NoButtonColor = ButtonColor.Secondary,
+            NoButtonText = Traductor.T("COMMON_CANCEL")
+        });
 
     private async Task ExportBundleAsync()
     {
