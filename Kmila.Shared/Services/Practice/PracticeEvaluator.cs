@@ -364,11 +364,14 @@ public class PracticeEvaluator
                 continue;
             }
 
+            // An enumeration has no chart number (its Value is null): it is graded by its literal,
+            // case-insensitive as VHDL identifiers are (user decision 2026-12-13).
+            bool byLiteral = expSig.IsEnum || actSig.IsEnum;
             foreach (var t in times)
             {
-                var e = SampleAtNs(expSig, t);
-                var a = SampleAtNs(actSig, t);
-                if (!ValuesEqual(e, a))
+                var e = expSig.ValueAtNs(t);
+                var a = actSig.ValueAtNs(t);
+                if (!SamplesEqual(e, a, byLiteral))
                 {
                     mismatches++;
                     if (firstSig == null)
@@ -395,11 +398,12 @@ public class PracticeEvaluator
     }
 
     /// <summary>
-    /// Step-function lookup: the value once every event of nanosecond <paramref name="ns"/> has happened
-    /// (the most recent transition at or before its last femtosecond), as the grade has always sampled.
+    /// Two samples taken once every event of the graded nanosecond has happened (<see cref="WaveformSignal.ValueAtNs"/>):
+    /// equal values, and for an enumeration (<paramref name="byLiteral"/>) also the same literal.
     /// </summary>
-    private static double? SampleAtNs(WaveformSignal sig, long ns)
-        => sig.IndexAtOrBeforeFs(WaveformData.EndOfNs(ns)) is var i and >= 0 ? sig.Transitions[i].Value : null;
+    private static bool SamplesEqual((double? Value, string? Label) a, (double? Value, string? Label) b, bool byLiteral)
+        => ValuesEqual(a.Value, b.Value)
+           && (!byLiteral || string.Equals(a.Label, b.Label, StringComparison.OrdinalIgnoreCase));
 
     private static bool ValuesEqual(double? a, double? b)
     {
@@ -408,8 +412,10 @@ public class PracticeEvaluator
         return Math.Abs(a!.Value - b!.Value) < 1e-9;
     }
 
-    private static string FormatValue(double? v, WaveformSignal sig)
+    private static string FormatValue((double? Value, string? Label) sample, WaveformSignal sig)
     {
+        if (sig.IsEnum) return sample.Label ?? "U";
+        var v = sample.Value;
         if (!v.HasValue) return "U";
         if (sig.DataType == "std_logic") return ((int)Math.Round(v.Value)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         return $"{(long)Math.Round(v.Value)} (0x{(long)Math.Round(v.Value):X})";
