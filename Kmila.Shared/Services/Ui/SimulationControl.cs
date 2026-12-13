@@ -227,6 +227,20 @@ public sealed class SimulationControl(
                     await builder.RunSimulationAsync(ports, durationNs,
                         systemClockMhz: clockMhz, fastRun: fast, initialValues: initialValues);
             }
+            catch (Kmila.Frontend.DesignLoadException ex)
+            {
+                // The testbench did not load (analysis, elaboration, no entity): nothing ran, so it is a failed
+                // compilation with its problems, not a simulation error (P7). The last diagnostic is the failure.
+                builder.OnEngineReady -= CarryEarlyPause;
+                // The student's design, not the App, failed: information for the log (the user reads it in Output).
+                logger.LogInformation(ex, "[SimulationControl] the testbench {File} of project {Project} did not load", ex.File, projectId);
+                problems.ShowLoadFailure(ex.Diagnostics, ex.File);
+                var failure = ex.Diagnostics[^1].Format(ex.File);
+                sim.SetState(SimState.BuildError);
+                sim.EndRun();
+                log.Error($"{t.T("SIM_LOG_BUILD_FAILED")}: {failure}");
+                toasts.Notify(ToastMessages.Message(t.T("SIM_LOG_BUILD_FAILED"), failure, ToastType.Danger));
+            }
             catch (Exception ex)
             {
                 // The whole exception (stack and inner) goes to the application log; the user

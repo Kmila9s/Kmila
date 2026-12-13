@@ -52,14 +52,7 @@ public sealed class ProblemsList(ProgramBuilder builder)
     public void Refresh()
     {
         var design = builder.Design;
-        var file = design?.SourcePath ?? string.Empty;
-        _items = (design?.Diagnostics ?? [])
-            .Select(d => Problem.Of(d, file))
-            .OrderBy(p => p.IsError ? 0 : 1)
-            .ThenBy(p => p.File, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(p => p.Line)
-            .ToList();
-        Changed?.Invoke();
+        Show(design?.Diagnostics ?? [], design?.SourcePath ?? string.Empty);
     }
 
     /// <summary>
@@ -67,9 +60,22 @@ public sealed class ProblemsList(ProgramBuilder builder)
     /// (an unknown library), so the builder still holds the previous design, whose problems are
     /// not this build's (UI2-B2). <paramref name="file"/> is the file that was being built.
     /// </summary>
-    public void ShowFailure(Diagnostic failure, string file)
+    public void ShowFailure(Diagnostic failure, string file) => Show([failure], file);
+
+    /// <summary>
+    /// Shows <paramref name="diagnostics"/> of a load that failed before anything ran (a testbench that does not
+    /// load: <c>DesignLoadException</c>, P7). <paramref name="file"/> is the file that was being loaded.
+    /// </summary>
+    public void ShowLoadFailure(IEnumerable<Diagnostic> diagnostics, string file) => Show(diagnostics, file);
+
+    private void Show(IEnumerable<Diagnostic> diagnostics, string file)
     {
-        _items = [Problem.Of(failure, file)];
+        _items = diagnostics
+            .Select(d => Problem.Of(d, file))
+            .OrderBy(p => p.IsError ? 0 : 1)
+            .ThenBy(p => p.File, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Line)
+            .ToList();
         Changed?.Invoke();
     }
 

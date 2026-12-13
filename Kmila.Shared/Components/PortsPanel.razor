@@ -45,14 +45,14 @@ else
             <div class="kmila-segmented">
                 <button type="button"
                         class="kmila-segmented__btn @(Sim.StimulusMode == StimulusSource.PortMoments ? "kmila-segmented__btn--active" : "")"
-                        disabled="@running"
+                        disabled="@running" data-testid="stimuli-mode-ports"
                         @onclick="() => Sim.SetStimulusMode(StimulusSource.PortMoments)">
                     <Icon Name="IconName.Sliders" />
                     <span>@Traductor.T("STIMULUS_PORT_MOMENTS")</span>
                 </button>
                 <button type="button"
                         class="kmila-segmented__btn @(Sim.StimulusMode == StimulusSource.Testbench ? "kmila-segmented__btn--active" : "")"
-                        disabled="@running"
+                        disabled="@running" data-testid="stimuli-mode-testbench"
                         @onclick="() => Sim.SetStimulusMode(StimulusSource.Testbench)">
                     <Icon Name="IconName.FileEarmarkCode" />
                     <span>@Traductor.T("STIMULUS_TESTBENCH")</span>
