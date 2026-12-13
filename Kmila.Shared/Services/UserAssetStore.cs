@@ -126,7 +126,8 @@ public class UserAssetStore : IDisposable
             var problem = Check(kind, ms.ToArray());
             if (problem is not null)
             {
-                _logger.LogWarning("[UserAssetStore] Rejected {Kind} import {Name}: {Failure} {Detail} (line {Line}, position {Position})",
+                // The user's file, not the App, is at fault and the import toast says why: information for the log.
+                _logger.LogInformation("[UserAssetStore] Rejected {Kind} import {Name}: {Failure} {Detail} (line {Line}, position {Position})",
                     kind, safeName, problem.Failure, problem.Detail, problem.Line, problem.Position);
                 return problem;
             }
@@ -187,23 +188,18 @@ public class UserAssetStore : IDisposable
         _ => UserLibrariesDir,
     };
 
-    /// <summary>Deletes a user FPGA file by base name (ignores directory component).</summary>
-    public bool DeleteFpga(string fileName)
+    /// <summary>
+    /// Deletes the user file <paramref name="fileName"/> (its base name: a directory part is ignored) of
+    /// <paramref name="kind"/>. False when it is not there (nothing to do); a file the system will not delete throws
+    /// (<see cref="IOException"/>, <see cref="UnauthorizedAccessException"/>) so the caller can say why.
+    /// </summary>
+    public bool Delete(UserAssetKind kind, string fileName)
     {
-        try
-        {
-            var name = Path.GetFileName(fileName);
-            var path = Path.Combine(UserDevicesDir, name);
-            if (!File.Exists(path)) return false;
-            File.Delete(path);
-            OnChange?.Invoke();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "[UserAssetStore] Delete FPGA failed: {Name}", fileName);
-            return false;
-        }
+        var path = Path.Combine(FolderOf(kind), Path.GetFileName(fileName));
+        if (!File.Exists(path)) return false;
+        File.Delete(path);
+        OnChange?.Invoke();
+        return true;
     }
 
     // ------------------------------------------------------------------
@@ -230,24 +226,6 @@ public class UserAssetStore : IDisposable
         }
     }
 
-    /// <summary>Deletes a user language pack by base name.</summary>
-    public bool DeleteLanguage(string fileName)
-    {
-        try
-        {
-            var name = Path.GetFileName(fileName);
-            var path = Path.Combine(UserDictionariesDir, name);
-            if (!File.Exists(path)) return false;
-            File.Delete(path);
-            OnChange?.Invoke();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "[UserAssetStore] Delete language failed: {Name}", fileName);
-            return false;
-        }
-    }
 
     /// <summary>
     /// Reads the optional <c>__LANG_NAME__</c> entry from a user language file
@@ -369,24 +347,6 @@ public class UserAssetStore : IDisposable
         return sources;
     }
 
-    /// <summary>Deletes a user library file by base name (ignores directory component).</summary>
-    public bool DeleteLibrary(string fileName)
-    {
-        try
-        {
-            var name = Path.GetFileName(fileName);
-            var path = Path.Combine(UserLibrariesDir, name);
-            if (!File.Exists(path)) return false;
-            File.Delete(path);
-            OnChange?.Invoke();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "[UserAssetStore] Delete library failed: {Name}", fileName);
-            return false;
-        }
-    }
 
     /// <summary>
     /// Returns the package names declared in <paramref name="filePath"/> for

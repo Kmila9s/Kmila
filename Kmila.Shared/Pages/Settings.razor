@@ -128,7 +128,7 @@
                     <div class="settings-row__control">
                         <select class="form-select form-select-sm"
                                 value="@_editorSyncMode.ToToken()"
-                                @onchange="OnEditorSyncModeChanged">
+                                @onchange="OnEditorSyncModeChanged" data-testid="settings-editor-sync">
                             <option value="auto">@Traductor.T("SETTINGS_EDITOR_SYNC_MODE_AUTO")</option>
                             <option value="manual">@Traductor.T("SETTINGS_EDITOR_SYNC_MODE_MANUAL")</option>
                         </select>
@@ -220,7 +220,7 @@
                                    role="switch"
                                    aria-label="@Traductor.T("SETTINGS_LIVE_REPLAY_TITLE")"
                                    checked="@_liveReplayDuringRun"
-                                   @onchange="OnLiveReplayChanged" />
+                                   @onchange="OnLiveReplayChanged" data-testid="settings-live-replay" />
                         </label>
                     </div>
                 </div>
@@ -236,7 +236,7 @@
                                    role="switch"
                                    aria-label="@Traductor.T("SETTINGS_DIDACTIC_INITIAL_TITLE")"
                                    checked="@_didacticInitialValues"
-                                   @onchange="OnDidacticInitialValuesChanged" />
+                                   @onchange="OnDidacticInitialValuesChanged" data-testid="settings-initial-values" />
                         </label>
                     </div>
                 </div>
@@ -259,7 +259,7 @@
                                style="max-width: 8em;"
                                min="256" max="16384" step="256"
                                value="@_visualRingBuffer"
-                               @onchange="OnVisualRingBufferChanged" />
+                               @onchange="OnVisualRingBufferChanged" data-testid="settings-ring-buffer" />
                     </div>
                 </div>
             </div>
@@ -285,7 +285,7 @@
                     <div class="settings-row__control">
                         <select class="form-select form-select-sm"
                                 value="@_libBuildMode.ToToken()"
-                                @onchange="OnLibBuildModeChanged">
+                                @onchange="OnLibBuildModeChanged" data-testid="settings-lib-build">
                             <option value="ondemand">@Traductor.T("SETTINGS_LIB_BUILD_ONDEMAND")</option>
                             <option value="process">@Traductor.T("SETTINGS_LIB_BUILD_PROCESS")</option>
                             <option value="persistent">@Traductor.T("SETTINGS_LIB_BUILD_PERSISTENT")</option>
@@ -301,7 +301,7 @@
                 <div class="settings-card__actions">
                     <KmilaTooltip TextKey="SETTINGS_LIB_CACHE_CLEAR_TIP">
                         <button type="button" class="kmila-btn kmila-btn--danger"
-                                @onclick="ClearLibraryCache">
+                                @onclick="ClearLibraryCache" data-testid="settings-lib-cache-clear">
                             <Icon Name="IconName.Trash" />
                             <span>@Traductor.T("SETTINGS_LIB_CACHE_CLEAR")</span>
                         </button>
@@ -326,14 +326,14 @@
                    ghosts back to secondary so the two filled solids don't compete. *@
                 <div class="settings-card__actions">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary"
-                            @onclick="DownloadFpgaTemplate">
+                            @onclick="DownloadFpgaTemplate" data-testid="settings-fpga-template">
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SETTINGS_DOWNLOAD_TEMPLATE")</span>
                     </button>
                     <label class="kmila-btn kmila-btn--accent settings-import-btn">
                         <Icon Name="IconName.FileEarmarkPlus" />
                         <span>@Traductor.T("SETTINGS_IMPORT_FPGA")</span>
-                        <InputFile OnChange="OnFpgaImportAsync" accept=".json" class="d-none" />
+                        <InputFile OnChange="OnFpgaImportAsync" accept=".json" class="d-none" data-testid="settings-fpga-import" />
                     </label>
                 </div>
 
@@ -350,13 +350,13 @@
                             <li class="settings-list__item">
                                 <div class="settings-list__info">
                                     <Icon Name="IconName.FileEarmarkCode" />
-                                    <span class="settings-list__name">@name</span>
+                                    <span class="settings-list__name" data-testid="settings-asset-name">@name</span>
                                 </div>
                                 @* slot/list-row-actions — Family-14 icon button fits the row height
                                    cleanly; --danger reveals destructive intent on hover only. *@
                                 <KmilaTooltip TextKey="COMMON_DELETE">
                                     <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--danger kmila-btn-icon--sm"
-                                            @onclick="() => DeleteFpga(name)"
+                                            @onclick="() => DeleteAssetAsync(UserAssetKind.Fpga, name)" data-testid="settings-fpga-delete"
                                             aria-label="@Traductor.T("COMMON_DELETE")">
                                         <Icon Name="IconName.Trash" />
                                     </button>
@@ -383,19 +383,19 @@
                 @* slot/section-actions — Import headline (accent); Download ghosts. *@
                 <div class="settings-card__actions">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary"
-                            @onclick="DownloadLanguageTemplate">
+                            @onclick="DownloadLanguageTemplate" data-testid="settings-lang-template">
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SETTINGS_DOWNLOAD_TEMPLATE")</span>
                     </button>
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary"
-                            @onclick="DownloadCurrentDictionary">
+                            @onclick="DownloadCurrentDictionary" data-testid="settings-lang-export">
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SETTINGS_EXPORT_DICTIONARY")</span>
                     </button>
                     <label class="kmila-btn kmila-btn--accent settings-import-btn">
                         <Icon Name="IconName.FileEarmarkPlus" />
                         <span>@Traductor.T("SETTINGS_IMPORT_LANG")</span>
-                        <InputFile OnChange="OnLangImportAsync" accept=".json" class="d-none" />
+                        <InputFile OnChange="OnLangImportAsync" accept=".json" class="d-none" data-testid="settings-lang-import" />
                     </label>
                 </div>
 
@@ -413,13 +413,13 @@
                             <li class="settings-list__item">
                                 <div class="settings-list__info">
                                     <Icon Name="IconName.Translate" />
-                                    <span class="settings-list__name">@display</span>
+                                    <span class="settings-list__name" data-testid="settings-asset-name">@display</span>
                                     <span class="settings-list__code">@name</span>
                                 </div>
                                 @* slot/list-row-actions — Family-14 icon, danger on hover. *@
                                 <KmilaTooltip TextKey="COMMON_DELETE">
                                     <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--danger kmila-btn-icon--sm"
-                                            @onclick="() => DeleteLang(name)"
+                                            @onclick="() => DeleteAssetAsync(UserAssetKind.Language, name)" data-testid="settings-lang-delete"
                                             aria-label="@Traductor.T("COMMON_DELETE")">
                                         <Icon Name="IconName.Trash" />
                                     </button>
@@ -452,7 +452,7 @@
                     <label class="kmila-btn kmila-btn--accent settings-import-btn">
                         <Icon Name="IconName.FileEarmarkPlus" />
                         <span>@Traductor.T("SETTINGS_IMPORT_LIB")</span>
-                        <InputFile OnChange="OnLibraryImportAsync" accept="@string.Join(",", Kmila.Frontend.HdlLanguages.Vhdl.Extensions)" class="d-none" />
+                        <InputFile OnChange="OnLibraryImportAsync" accept="@string.Join(",", Kmila.Frontend.HdlLanguages.Vhdl.Extensions)" class="d-none" data-testid="settings-lib-import" />
                     </label>
                 </div>
 
@@ -470,7 +470,7 @@
                             <li class="settings-list__item">
                                 <div class="settings-list__info">
                                     <Icon Name="IconName.FileEarmarkCode" />
-                                    <span class="settings-list__name">@name</span>
+                                    <span class="settings-list__name" data-testid="settings-asset-name">@name</span>
                                     @if (packages.Count > 0)
                                     {
                                         <span class="settings-list__code">
@@ -483,14 +483,14 @@
                                 <div class="d-flex gap-1 align-items-center">
                                     <KmilaTooltip TextKey="SETTINGS_LIB_VIEW">
                                         <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                                                @onclick="() => ViewLibrary(path)"
+                                                @onclick="() => ViewLibrary(path)" data-testid="settings-lib-view"
                                                 aria-label="@Traductor.T("SETTINGS_LIB_VIEW")">
                                             <Icon Name="IconName.Eye" />
                                         </button>
                                     </KmilaTooltip>
                                     <KmilaTooltip TextKey="COMMON_DELETE">
                                         <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--danger kmila-btn-icon--sm"
-                                                @onclick="() => DeleteLibrary(name)"
+                                                @onclick="() => DeleteAssetAsync(UserAssetKind.Library, name)" data-testid="settings-lib-delete"
                                                 aria-label="@Traductor.T("COMMON_DELETE")">
                                             <Icon Name="IconName.Trash" />
                                         </button>
@@ -557,12 +557,12 @@
                 <div class="settings-row">
                     <div class="settings-row__label">
                         <strong>@Traductor.T("SETTINGS_LEARN_COMPLETED")</strong>
-                        <small>@string.Format(Traductor.T("SETTINGS_LEARN_COMPLETED_N"), _learnCompleted)</small>
+                        <small data-testid="settings-learn-count">@string.Format(Traductor.T("SETTINGS_LEARN_COMPLETED_N"), _learnCompleted)</small>
                     </div>
                     <div class="settings-row__control">
                         <KmilaTooltip TextKey="SETTINGS_LEARN_RESET_TIP">
                             <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--danger kmila-btn--sm"
-                                    @onclick="ResetLearnProgressAsync"
+                                    @onclick="ResetLearnProgressAsync" data-testid="settings-learn-reset"
                                     disabled="@(_learnCompleted == 0)">
                                 <Icon Name="IconName.ArrowCounterclockwise" />
                                 <span>@Traductor.T("SETTINGS_LEARN_RESET")</span>
@@ -1095,7 +1095,7 @@
    imported library row. Plain <pre> rendering keeps the VHDL source
    readable without dragging in a Monaco instance for what's
    effectively a one-off browse. *@
-<Modal @ref="_libraryViewModal" Title="@_libraryViewName" Size="ModalSize.Large">
+<Modal @ref="_libraryViewModal" Title="@_libraryViewName" Size="ModalSize.Large" data-testid="settings-lib-viewer">
     <BodyTemplate>
         <pre class="library-source-view"
              style="max-height:60vh; overflow:auto; white-space:pre; font-family:var(--bs-font-monospace);">@_libraryViewSource</pre>
@@ -1648,21 +1648,29 @@
             Traductor.Place("NAV_SETTINGS", "SETTINGS_APPEARANCE_TITLE", "SETTINGS_LANGUAGE")), Traductor.T("COMMON_MESSAGE"));
     }
 
-    private async Task DeleteFpga(string name)
+    /// <summary>
+    /// Deletes a user FPGA, language or library file. One that is no longer there needs nothing (the list
+    /// follows); one the system will not delete says which file and why, and the log keeps the trace (rule 25).
+    /// </summary>
+    private async Task DeleteAssetAsync(UserAssetKind kind, string name)
     {
-        if (UserAssets.DeleteFpga(name))
+        try
         {
-            await Fpgas.ReloadAsync();
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_FPGA_REMOVED"), ToastType.Info));
+            if (!UserAssets.Delete(kind, name)) return;
         }
-    }
-
-    private void DeleteLang(string name)
-    {
-        if (UserAssets.DeleteLanguage(name))
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_LANG_REMOVED"), ToastType.Info));
+            ToastService.Failure(Traductor.T("ERR_OP_DELETE_ASSET"), ex, name);
+            return;
         }
+        if (kind == UserAssetKind.Fpga) await Fpgas.ReloadAsync();
+        var removed = kind switch
+        {
+            UserAssetKind.Fpga => "SETTINGS_FPGA_REMOVED",
+            UserAssetKind.Language => "SETTINGS_LANG_REMOVED",
+            _ => "SETTINGS_LIB_REMOVED",
+        };
+        ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T(removed), ToastType.Info));
     }
 
     /// <summary>
@@ -1682,14 +1690,6 @@
         ToastService.Success(Traductor.T("SETTINGS_LIB_IMPORTED"), Traductor.T("COMMON_MESSAGE"));
     }
 
-    private void DeleteLibrary(string name)
-    {
-        if (UserAssets.DeleteLibrary(name))
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_LIB_REMOVED"), ToastType.Info));
-        }
-    }
-
     /// <summary>
     /// Opens a modal with the raw .vhd contents so the user can inspect
     /// what's actually in their imported library without leaving the app.
@@ -1697,16 +1697,18 @@
     /// </summary>
     private async Task ViewLibrary(string absolutePath)
     {
+        _libraryViewName = System.IO.Path.GetFileName(absolutePath);
         try
         {
-            _libraryViewName   = System.IO.Path.GetFileName(absolutePath);
             _libraryViewSource = System.IO.File.Exists(absolutePath)
                 ? await System.IO.File.ReadAllTextAsync(absolutePath)
                 : string.Empty;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _libraryViewSource = $"-- Failed to read file: {ex.Message}";
+            // Which file and why, in a toast and the log (rule 25); the viewer does not open on nothing.
+            ToastService.Failure(Traductor.T("ERR_OP_READ_LIBRARY"), ex, _libraryViewName);
+            return;
         }
         await _libraryViewModal.ShowAsync();
     }
