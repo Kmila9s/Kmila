@@ -2080,6 +2080,10 @@ document.addEventListener('keydown', function (e) {
     }
     // Delete / Backspace removes the selected widget: the inspector's Delete, when it is on
     // screen (the Editor keeps the Visual view mounted but hidden behind the other views).
+    // Not from a pin's port list or any other form control: there the key belongs to the control
+    // (UI2-C6: Backspace in a wiring <select> deleted its widget). Undo/redo still work there,
+    // since a wire chosen in a list is an edit of the board.
+    if ((e.key === 'Delete' || e.key === 'Backspace') && t && (t.tagName === 'SELECT' || t.isContentEditable)) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
         const btn = document.querySelector('[data-testid="visual-props-delete"]');
         if (btn && !btn.disabled && btn.offsetParent !== null) { e.preventDefault(); btn.click(); }
