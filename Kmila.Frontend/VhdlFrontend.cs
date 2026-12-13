@@ -199,6 +199,11 @@ public sealed class VhdlFrontend : HdlFrontendBase
     public override Interpreter.Ir.IrPortRef? ResolvePort(Interpreter.Ir.IrDesign design, string path) =>
         Interpreter.Ir.Vhdl.VhdlPorts.Resolve(design, path);
 
+    /// <inheritdoc />
+    /// <remarks>The parser's hot-path counters of the design's load (v3.2.7 C1), when <c>ParseProfile</c> is enabled.</remarks>
+    public override string? LoadCounters(Interpreter.Ir.IrDesign design) =>
+        Parser.Services.ParseProfile.Enabled ? design.Context.Parser.Profile.Summarize() : null;
+
     protected override Interpreter.Ir.IrDesign Lower(Entity unit, ElaborationLineMap? lineMap) =>
         Interpreter.Ir.Vhdl.VhdlDesignAdapter.From(unit, lineMap);
 

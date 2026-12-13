@@ -1,3 +1,5 @@
+using Kmila.Frontend;
+
 namespace Kmila.CLI.Tui;
 
 /// <summary>
@@ -6,8 +8,11 @@ namespace Kmila.CLI.Tui;
 /// no cross-line state) — enough to make the editor readable without a full
 /// language service.
 /// </summary>
-public static class VhdlHighlighter
+public sealed class VhdlHighlighter : IHighlighter
 {
+    /// <inheritdoc />
+    public HdlLanguage Language => HdlLanguages.Vhdl;
+
     private static readonly HashSet<string> Keywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "entity","architecture","is","of","begin","end","port","generic","map","in","out",
@@ -23,7 +28,7 @@ public static class VhdlHighlighter
     /// Returns a per-character attribute array for <paramref name="line"/>.
     /// Index i is the color for character i.
     /// </summary>
-    public static Attr[] Colorize(string line)
+    public Attr[] Colorize(string line)
     {
         var attrs = new Attr[line.Length];
         int i = 0, n = line.Length;

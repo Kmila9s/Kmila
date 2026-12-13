@@ -190,9 +190,8 @@ public sealed class HeadlessSimulator
         if (runner.Engine != null)
             log.Add($"[diag] {runner.Engine.GetDiagnosticSummary()}");
         // F-G-08 pass 5 (2026-07-22): parse-side hot-path counters (env-gated).
-        if (Parser.Services.ParseProfile.Enabled)
+        if (Kmila.Frontend.Frontends.For(config.Design).LoadCounters(config.Design) is { } profileLine)
         {
-            string profileLine = config.Design.Context.Parser.Profile.Summarize(); // the load's counters (v3.2.7 C1)
             log.Add($"[diag] {profileLine}");
             if (phaseTrace) Console.Error.WriteLine(profileLine);
         }

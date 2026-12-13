@@ -11,15 +11,22 @@ namespace Kmila.TestKit.Reference;
 /// <c>-fsynopsys -frelaxed</c>. Works in <c>%TEMP%/kmila-bench/&lt;guid&gt;</c>,
 /// deleted afterwards.
 /// </summary>
-public sealed partial class GhdlReferenceSimulator : IReferenceSimulator
+public sealed partial class GhdlReferenceSimulator : IReferenceSimulator, IReferenceSynthesizer
 {
     private readonly string _ghdl;
 
     /// <summary>Uses <paramref name="ghdlPath"/> (default: <c>ghdl</c> on the PATH).</summary>
     public GhdlReferenceSimulator(string ghdlPath = "ghdl") { _ghdl = ghdlPath; }
 
-    /// <inheritdoc />
+    /// <inheritdoc cref="IReferenceSimulator.Language" />
     public HdlLanguage Language => HdlLanguages.Vhdl;
+
+    /// <inheritdoc />
+    public string ToolName => "ghdl";
+
+    /// <inheritdoc />
+    public Task<(string? Verilog, string Log)> SynthVerilogAsync(IReadOnlyList<string> sources, string top, CancellationToken ct = default) =>
+        SynthAsync(sources, top, "verilog", ct);
 
     /// <inheritdoc />
     public async Task<(bool Installed, string Version)> VersionAsync(CancellationToken ct = default)

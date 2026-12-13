@@ -613,7 +613,7 @@ public sealed class TuiApp
             // Syntax-highlighted line content, clipped to the panel width.
             int textX = x + 1 + num.Length;
             int textW = cols - num.Length;
-            var cattr = VhdlHighlighter.Colorize(ln);
+            var cattr = Highlighters.Colorize(_openPath, ln);
             for (int cc = 0; cc < ln.Length && cc < textW; cc++)
                 _buf.Set(textX + cc, y + 1 + r, ln[cc], cattr[cc]);
             // Cursor cell highlight when editing.
