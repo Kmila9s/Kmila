@@ -21,7 +21,7 @@
             <label class="kmila-export-scope__opt">
                 <input type="radio" name="prex-format"
                        checked="@(_format == PracticeSessionExportFormat.Markdown)"
-                       @onchange="() => _format = PracticeSessionExportFormat.Markdown" />
+                       @onchange="() => _format = PracticeSessionExportFormat.Markdown" data-testid="practice-export-md" />
                 <div class="kmila-export-scope__body">
                     <strong>@Traductor.T("PRACTICE_EXPORT_FORMAT_MD")</strong>
                     <small>@Traductor.T("PRACTICE_EXPORT_FORMAT_MD_HINT")</small>
@@ -30,7 +30,7 @@
             <label class="kmila-export-scope__opt">
                 <input type="radio" name="prex-format"
                        checked="@(_format == PracticeSessionExportFormat.Zip)"
-                       @onchange="() => _format = PracticeSessionExportFormat.Zip" />
+                       @onchange="() => _format = PracticeSessionExportFormat.Zip" data-testid="practice-export-zip" />
                 <div class="kmila-export-scope__body">
                     <strong>@Traductor.T("PRACTICE_EXPORT_FORMAT_ZIP")</strong>
                     <small>@Traductor.T("PRACTICE_EXPORT_FORMAT_ZIP_HINT")</small>
@@ -70,11 +70,11 @@
     </section>
 
     <footer class="kmila-export-footer">
-        <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm" @onclick="CancelAsync">
+        <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm" @onclick="CancelAsync" data-testid="practice-export-cancel">
             @Traductor.T("EXPORT_MODAL_CANCEL")
         </button>
         <button type="button" class="kmila-btn kmila-btn--accent kmila-btn--sm" @onclick="SubmitAsync"
-                disabled="@(AttemptCount == 0)">
+                disabled="@(AttemptCount == 0)" data-testid="practice-export-submit">
             <Icon Name="IconName.Download" />
             <span>@Traductor.T("EXPORT_MODAL_SUBMIT")</span>
         </button>

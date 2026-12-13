@@ -171,7 +171,7 @@
                     <h3 class="practice-section-title">
                         <Icon Name="IconName.ListCheck" /> @Traductor.T("PRACTICE_RESULTS")
                     </h3>
-                    <div class="practice-verdict practice-verdict--@VerdictClass(_verdict.Kind)">
+                    <div class="practice-verdict practice-verdict--@VerdictClass(_verdict.Kind)" data-testid="practice-verdict" data-kind="@_verdict.Kind">
                         <div class="practice-verdict__head">
                             <Icon Name="@VerdictIcon(_verdict.Kind)" />
                             <strong>@VerdictLabel(_verdict.Kind)</strong>
@@ -181,7 +181,7 @@
                         </div>
                         @if (!string.IsNullOrEmpty(_verdict.BuildErrorMessage))
                         {
-                            <div class="practice-verdict__build-error">
+                            <div class="practice-verdict__build-error" data-testid="practice-build-error">
                                 <code>@_verdict.BuildErrorMessage</code>
                                 @if (!string.IsNullOrEmpty(_verdict.BuildErrorDetail))
                                 {
@@ -192,7 +192,7 @@
                         @if (_verdict.Notices is { Count: > 0 } notices)
                         {
                             @* Rule 26: forms GHDL rejects that ran anyway; the attempt is graded by behaviour. *@
-                            <div class="practice-verdict__notices">
+                            <div class="practice-verdict__notices" data-testid="practice-notices">
                                 <strong>@Traductor.T("PRACTICE_GHDL_NOTICES")</strong>
                                 <ul>
                                     @foreach (var notice in notices)
@@ -207,7 +207,7 @@
                             @foreach (var r in _verdict.TestResults)
                             {
                                 idx++;
-                                <li class="@(r.Passed ? "ok" : "ko")">
+                                <li class="@(r.Passed ? "ok" : "ko")" data-testid="practice-test-result" data-passed="@(r.Passed ? "true" : "false")">
                                     <Icon Name="@(r.Passed ? IconName.CheckCircleFill : IconName.XCircleFill)" />
                                     <span class="t-name">
                                         @($"#{idx}")
@@ -246,7 +246,7 @@
                         <Icon Name="IconName.LightbulbFill" /> @Traductor.T("PRACTICE_HINTS_TITLE")
                         @if (_hintRevealed > 0)
                         {
-                            <span class="practice-hints__used">
+                            <span class="practice-hints__used" data-testid="practice-hint-used">
                                 <Icon Name="IconName.InfoCircle" /> @Traductor.T("PRACTICE_HINT_USED_NOTE")
                             </span>
                         }
@@ -255,7 +255,7 @@
                         @* Revealed levels — rendered open, newest escalation last. *@
                         @foreach (var h in hints.Where(x => x.Level <= _hintRevealed).OrderBy(x => x.Level))
                         {
-                            <details class="practice-hint practice-hint--l@(h.Level)" open>
+                            <details class="practice-hint practice-hint--l@(h.Level)" open data-testid="practice-hint" data-level="@h.Level">
                                 <summary>
                                     <span class="practice-hint__badge">@HintLevelLabel(h.Level)</span>
                                     <span class="practice-hint__count">
@@ -278,7 +278,7 @@
                                 {
                                     <button type="button"
                                             class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                            @onclick="() => RevealNextHintAsync(false)">
+                                            @onclick="() => RevealNextHintAsync(false)" data-testid="practice-hint-reveal">
                                         <Icon Name="IconName.Unlock" />
                                         <span>
                                             @(_hintRevealed == 0
@@ -289,14 +289,14 @@
                                 }
                                 else
                                 {
-                                    <p class="practice-hints__locked">
+                                    <p class="practice-hints__locked" data-testid="practice-hint-locked">
                                         <Icon Name="IconName.LockFill" />
                                         @string.Format(Traductor.T("PRACTICE_HINT_LOCKED_FMT"),
                                                        Math.Max(0, HintFailThreshold(nextLevel) - FailedRevisions))
                                     </p>
                                     <button type="button"
                                             class="kmila-btn kmila-btn--ghost kmila-btn--sm practice-hints__force"
-                                            @onclick="() => RevealNextHintAsync(true)">
+                                            @onclick="() => RevealNextHintAsync(true)" data-testid="practice-hint-stuck">
                                         <Icon Name="IconName.EmojiFrown" />
                                         <span>@Traductor.T("PRACTICE_HINT_STUCK")</span>
                                     </button>
@@ -312,7 +312,7 @@
                         <Icon Name="IconName.ClockHistory" />
                         @string.Format(Traductor.T("PRACTICE_PAST_ATTEMPTS_TITLE"), _pastAttempts.Count)
                     </h3>
-                    <details class="practice-history">
+                    <details class="practice-history" data-testid="practice-history">
                         <summary>@Traductor.T("PRACTICE_PAST_ATTEMPTS_TOGGLE")</summary>
                         <ul class="practice-history__list">
                             @foreach (var a in _pastAttempts)
@@ -326,7 +326,7 @@
                                     <span class="practice-history__time">@a.TotalDurationMs ms</span>
                                     <button type="button"
                                             class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm practice-history__load"
-                                            @onclick="() => LoadAttemptAsync(a)"
+                                            @onclick="() => LoadAttemptAsync(a)" data-testid="practice-history-load"
                                             disabled="@(_grading || !_monacoReady)">
                                         <Icon Name="IconName.BoxArrowUpRight" />
                                         <span>@Traductor.T("PRACTICE_LOAD_THIS_CODE")</span>
@@ -342,7 +342,7 @@
                     <h3 class="practice-section-title">
                         <Icon Name="IconName.UnlockFill" /> @Traductor.T("PRACTICE_ALL_TESTS_REVEAL")
                     </h3>
-                    <div class="practice-reveal">
+                    <div class="practice-reveal" data-testid="practice-reveal">
                         @foreach (var tc in _exercise.TestCases)
                         {
                             <details class="practice-test-reveal" open="@tc.Visible">

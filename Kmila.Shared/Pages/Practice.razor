@@ -39,8 +39,8 @@
         <p class="learn-top__lede">@Traductor.T("PRACTICE_SUBTITLE")</p>
         <div class="learn-progress" role="group" aria-label="@Traductor.T("LEARN_YOUR_PROGRESS")" data-testid="practice-progress">
             <span class="learn-progress__title">@Traductor.T("LEARN_YOUR_PROGRESS")</span>
-            <ProgressMeter Label="@Traductor.T("PRACTICE_PROGRESS_SOLVED")" Done="Count(PracticeStatus.Solved)" Total="_total" />
-            <ProgressMeter Label="@Traductor.T("PRACTICE_STATUS_IN_PROGRESS")" Done="Count(PracticeStatus.InProgress)" Total="_total" />
+            <ProgressMeter Label="@Traductor.T("PRACTICE_PROGRESS_SOLVED")" Done="Count(PracticeStatus.Solved)" Total="_total" TestId="practice-progress-solved" />
+            <ProgressMeter Label="@Traductor.T("PRACTICE_STATUS_IN_PROGRESS")" Done="Count(PracticeStatus.InProgress)" Total="_total" TestId="practice-progress-in-progress" />
         </div>
     </div>
 
@@ -76,7 +76,7 @@
 
             @if (filtered.Count == 0)
             {
-                <p class="prc-empty" role="status">
+                <p class="prc-empty" role="status" data-testid="practice-empty">
                     <Icon Name="@(bucket.Count == 0 ? IconName.Hourglass : IconName.Search)" />
                     @Traductor.T(bucket.Count == 0 ? "PRACTICE_BUCKET_EMPTY" : "CATALOG_NO_MATCH")
                 </p>
