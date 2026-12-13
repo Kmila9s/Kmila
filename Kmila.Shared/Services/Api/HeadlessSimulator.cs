@@ -127,8 +127,6 @@ public sealed class HeadlessSimulator
         var ct = requestCts.Token;
 
         Phase("load-begin");
-        // std.textio files (`file f : text open read_mode is "data.txt"`) open from the project, as GHDL from its working directory.
-        Interpreter.Models.TextioFiles.BaseDirectory = projectPath;
         var sources = SourceOrder.Sort(projectPath,
             Directory.EnumerateFiles(projectPath, "*.*", SearchOption.AllDirectories).Where(HdlLanguages.IsHdlSource),
             options.Files);
@@ -137,6 +135,8 @@ public sealed class HeadlessSimulator
         {
             Root      = projectPath,
             Files     = sources,
+            // std.textio files (`file f : text open read_mode is "data.txt"`) open from the project, as GHDL from its working directory.
+            TextioDirectory = projectPath,
             Entry     = options.EntryPoint,
             EntryIsExplicit = options.EntryIsExplicit,
             // Inline sub-component instances into one flat design when an
@@ -192,7 +192,7 @@ public sealed class HeadlessSimulator
         // F-G-08 pass 5 (2026-07-22): parse-side hot-path counters (env-gated).
         if (Parser.Services.ParseProfile.Enabled)
         {
-            var profileLine = Parser.Services.ParseProfile.Summarize();
+            string profileLine = config.Design.Context.Parser.Profile.Summarize(); // the load's counters (v3.2.7 C1)
             log.Add($"[diag] {profileLine}");
             if (phaseTrace) Console.Error.WriteLine(profileLine);
         }

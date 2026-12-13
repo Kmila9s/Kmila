@@ -4,17 +4,25 @@ namespace Kmila.TestKit.Runners;
 
 /// <summary>
 /// Kmila in this process: a <see cref="SandboxProjectStore"/> under
-/// <c>%TEMP%/kmila-bench/sandbox</c> and <see cref="HeadlessSimulator.RunAsync"/>,
+/// <c>%TEMP%/kmila-bench/sandbox</c> (or a root of the caller's) and <see cref="HeadlessSimulator.RunAsync"/>,
 /// exactly what the HTTP endpoint calls — so both runners produce the same VCD
 /// without a server.
 /// </summary>
 public sealed class InProcessKmilaRunner : IKmilaRunner
 {
-    private readonly SandboxProjectStore _store = new(Path.Combine(Path.GetTempPath(), "kmila-bench", "sandbox"));
+    private readonly SandboxProjectStore _store;
     private readonly bool _keep;
 
-    /// <summary>Creates the runner; with <paramref name="keep"/> the sandbox projects are left on disk.</summary>
-    public InProcessKmilaRunner(bool keep = false) { _keep = keep; }
+    /// <summary>
+    /// Creates the runner; with <paramref name="keep"/> the sandbox projects are left on disk. A
+    /// <paramref name="sandboxRoot"/> of its own lets a caller look at its projects while other runners
+    /// use the shared one at the same time.
+    /// </summary>
+    public InProcessKmilaRunner(bool keep = false, string? sandboxRoot = null)
+    {
+        _keep = keep;
+        _store = new(sandboxRoot ?? Path.Combine(Path.GetTempPath(), "kmila-bench", "sandbox"));
+    }
 
     /// <inheritdoc />
     public Task<SimulateResponse> SimulateAsync(IReadOnlyList<SourceFile> sources, SimulateRequest request, CancellationToken ct = default) =>

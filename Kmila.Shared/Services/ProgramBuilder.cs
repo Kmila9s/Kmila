@@ -99,6 +99,7 @@ public class ProgramBuilder : IDisposable
     /// <summary>The fabric <see cref="Hierarchy"/> estimates on (the target FPGA's at build time).</summary>
     public Interpreter.Synthesis.FabricProfile? HierarchyFabric { get; private set; }
     private IReadOnlyList<string> _hierarchySources = [];
+    private IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>? _hierarchyLibraries;
     private DesignHierarchy? _otherFabricHierarchy;
     private Interpreter.Synthesis.FabricProfile? _otherFabric;
 
@@ -112,11 +113,15 @@ public class ProgramBuilder : IDisposable
         if (Hierarchy is null || Equals(HierarchyFabric, fabric)) return Hierarchy;
         if (_otherFabricHierarchy is null || !Equals(_otherFabric, fabric))
         {
-            _otherFabricHierarchy = DesignHierarchy.Load(_hierarchySources, fabric: fabric);
+            _otherFabricHierarchy = DesignHierarchy.Load(_hierarchySources, fabric: fabric, libraries: _hierarchyLibraries);
             _otherFabric = fabric;
         }
         return _otherFabricHierarchy;
     }
+
+    // This builder's compilations report here (each load uses it through DesignRequest.Progress, v3.2.7 C2).
+    private readonly ProgressReporter _progress = new();
+
     /// <summary>
     /// The libraries compiled for the most recent build/run (packages and the
     /// functions/types they publish). Surfaced so the Editor's entity-scope
@@ -202,11 +207,11 @@ public class ProgramBuilder : IDisposable
         _traceStorage = traceStorage;
         _watchdog = watchdog;
 
-        // Subscribe to ProgressReporter events from Interpreter module
-        ProgressReporter.Instance.ProgressChanged += OnInterpreterProgressChanged;
-        ProgressReporter.Instance.ErrorOccurred += OnInterpreterError;
-        ProgressReporter.Instance.Completed += OnInterpreterCompleted;
-        ProgressReporter.Instance.CancellationRequested += OnInterpreterCancellationRequested;
+        // Subscribe to this builder's ProgressReporter: its loads report through it (DesignRequest.Progress, v3.2.7 C2)
+        _progress.ProgressChanged += OnInterpreterProgressChanged;
+        _progress.ErrorOccurred += OnInterpreterError;
+        _progress.Completed += OnInterpreterCompleted;
+        _progress.CancellationRequested += OnInterpreterCancellationRequested;
     }
 
     /// <summary>
@@ -266,8 +271,8 @@ public class ProgramBuilder : IDisposable
         IsBuilding = true;
 
         // Start a cancellable operation in the ProgressReporter
-        ProgressReporter.Instance.Reset();
-        ProgressReporter.Instance.StartCancellableOperation();
+        _progress.Reset();
+        _progress.StartCancellableOperation();
 
         try
         {
@@ -279,7 +284,7 @@ public class ProgramBuilder : IDisposable
             var frontend = Frontends.For(language);
 
             // Check for cancellation before starting parse
-            ProgressReporter.Instance.ThrowIfCancellationRequested();
+            _progress.ThrowIfCancellationRequested();
 
             var basePath = file.Project?.BasePath;
             var sources = !string.IsNullOrEmpty(basePath) && Directory.Exists(basePath)
@@ -302,11 +307,13 @@ public class ProgramBuilder : IDisposable
             {
                 Files = sources.Contains(filePath) ? sources : sources.Append(filePath).ToList(),
                 ParseTarget = filePath,
+                Libraries = compiled, // seeded into the load's own registries (v3.2.7 C1)
+                Progress = _progress,
             });
             Design.ThrowIfFailed();
 
             // Check for cancellation after parse
-            ProgressReporter.Instance.ThrowIfCancellationRequested();
+            _progress.ThrowIfCancellationRequested();
 
             if (Design.Entities.Count == 0)
                 throw new InvalidOperationException("File not valid");
@@ -314,9 +321,10 @@ public class ProgramBuilder : IDisposable
             // The units of the whole project and how its instances resolve (generic maps applied):
             // the schematic, the entity cards and the utilization gauge share its netlists. What
             // it cannot read is a warning of the build, with the reason.
-            Hierarchy = DesignHierarchy.Load(sources, ct, fabric);
+            Hierarchy = DesignHierarchy.Load(sources, ct, fabric, libraries: compiled);
             HierarchyFabric = fabric ?? Interpreter.Synthesis.FabricProfile.Default;
             _hierarchySources = sources.ToArray();
+            _hierarchyLibraries = compiled;
             Design.Diagnostics.AddRange(Hierarchy.Diagnostics);
 
             return true;
@@ -575,6 +583,9 @@ public class ProgramBuilder : IDisposable
     /// <param name="totalNs">Total simulated time in nanoseconds (exact: a <see cref="TimeSpan"/> only holds 100 ns steps).</param>
     /// <param name="systemClockMhz">Effective system clock frequency (MHz) for this run.</param>
     /// <param name="fastRun">When true, runs without per-tick throttling for maximum speed.</param>
+    /// <exception cref="DesignLoadException">
+    /// The testbench's load failed (analysis, elaboration, no entity): nothing ran; its diagnostics are the problems to show.
+    /// </exception>
     public async Task RunTestbenchAsync(
         string projectBasePath,
         string testbenchRelativePath,
@@ -598,14 +609,21 @@ public class ProgramBuilder : IDisposable
         var sources = frontend.DiscoverSources(projectBasePath);
 
         // Resolve library `use` clauses across the project (same as a build).
-        await frontend.PrepareLibrariesAsync(_libraryCompiler, sources, _cts.Token).ConfigureAwait(false);
+        var libraries = await frontend.PrepareLibrariesAsync(_libraryCompiler, sources, _cts.Token).ConfigureAwait(false);
 
         // Clean state, scan every project source, parse the chosen testbench to
         // discover its entity name (so we don't rely on the file name).
-        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath });
-        probe.ThrowIfFailed();
+        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress });
+        // A failure of the testbench's load is a failed compilation, not a failure of the run (UI queue M2).
+        DesignLoadException LoadFailed(Exception failure) => DesignLoadException.Of(tbPath, probe.SourceText, probe.Diagnostics, failure);
+        void ThrowIfLoadFailed(Action check)
+        {
+            try { check(); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { throw LoadFailed(ex); }
+        }
+        ThrowIfLoadFailed(probe.ThrowIfFailed);
         var tbName = (probe.Top ?? probe.Entities.FirstOrDefault())?.Name
-            ?? throw new InvalidOperationException("The selected testbench has no entity with an architecture.");
+            ?? throw LoadFailed(new InvalidOperationException("The selected testbench has no entity with an architecture."));
 
         // Elaborate: inline the DUT instantiations into one flat design (in
         // memory — nothing is written to the user's project tree). A null
@@ -613,26 +631,26 @@ public class ProgramBuilder : IDisposable
         var unit = probe.Unit!;
         try
         {
-            var flat = frontend.ElaborateSource(sources, tbName);
-            if (!string.IsNullOrEmpty(flat)) unit = frontend.ParseSource(flat);
+            // In the probe's load: its scan (packages, generic packages, entities) is what elaboration reads (v3.2.7 C1/C3).
+            unit = frontend.Flatten(probe, tbName, _cts.Token) ?? unit;
         }
         catch (Exception elabEx) when (sources.Count > 1)
         {
             // Elaboration THREW on a multi-file design: simulating the testbench alone would show a
             // DUT that never moves (all zeros). The run stops and says why (v3.2.4 J).
-            throw new InvalidOperationException(
-                $"the testbench \"{tbName}\" could not be elaborated with the project's {sources.Count} files: {elabEx.Message}", elabEx);
+            throw LoadFailed(new InvalidOperationException(
+                $"the testbench \"{tbName}\" could not be elaborated with the project's {sources.Count} files: {elabEx.Message}", elabEx));
         }
         catch (Exception elabEx)
         {
             // A single file: nothing to inline, so its own text runs; the console says what failed.
             Console.Error.WriteLine($"[Sim.TB] elaboration of '{tbName}' failed ({elabEx.GetType().Name}: {elabEx.Message}); its own text is simulated");
         }
-        unit.ThrowIfFailed();
+        ThrowIfLoadFailed(unit.ThrowIfFailed);
         if (unit.Entities.Count == 0)
-            throw new InvalidOperationException("Testbench produced no entities.");
+            throw LoadFailed(new InvalidOperationException("Testbench produced no entities."));
         var entity = frontend.PickTop(unit.Entities, tbName)
-            ?? throw new InvalidOperationException("No testbench entity with architecture found.");
+            ?? throw LoadFailed(new InvalidOperationException("No testbench entity with architecture found."));
 
         // Testbench drives its own clock/reset in VHDL → no UI port moments.
         var config = StimulusBuilder.BuildConfig(
@@ -676,11 +694,11 @@ public class ProgramBuilder : IDisposable
     /// </summary>
     public void Dispose()
     {
-        // Unsubscribe from ProgressReporter events to prevent memory leaks
-        ProgressReporter.Instance.ProgressChanged -= OnInterpreterProgressChanged;
-        ProgressReporter.Instance.ErrorOccurred -= OnInterpreterError;
-        ProgressReporter.Instance.Completed -= OnInterpreterCompleted;
-        ProgressReporter.Instance.CancellationRequested -= OnInterpreterCancellationRequested;
+        // Unsubscribe from the ProgressReporter events
+        _progress.ProgressChanged -= OnInterpreterProgressChanged;
+        _progress.ErrorOccurred -= OnInterpreterError;
+        _progress.Completed -= OnInterpreterCompleted;
+        _progress.CancellationRequested -= OnInterpreterCancellationRequested;
 
         _simulationRunner?.Dispose();
         LastTrace?.Dispose(); // deletes the last run's trace file

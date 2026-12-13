@@ -15,17 +15,15 @@ namespace Kmila.Shared.Services.Practice;
 /// configured sample times.
 /// </summary>
 /// <remarks>
-/// Each grade owns its own <see cref="ProgramBuilder"/> instance so the
-/// student's open Editor doesn't have its in-flight simulation stomped on.
-/// The Interpreter's <c>ProgressReporter</c> is a process-wide singleton
-/// though, so we serialize evaluator runs through <see cref="_runGate"/> to
-/// avoid the two pipelines tripping over each other.
+/// Each grade owns its own <see cref="ProgramBuilder"/> instance (its own load and progress reporter), so
+/// grades run concurrently with each other and with the student's open Editor (v3.2.7 C7c: no lock).
 /// </remarks>
 public class PracticeEvaluator
 {
     private readonly ILogger _logger;
-    private readonly SemaphoreSlim _runGate = new(1, 1);
-    private readonly Dictionary<string, WaveformData> _expectedCache = new();
+    // Expected waveforms by exercise|language|test. Two grades that miss at once both simulate the solution
+    // (deterministic: the same waveform) and either one is kept.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, WaveformData> _expectedCache = new();
 
     /// <summary>Creates a new <see cref="PracticeEvaluator"/>.</summary>
     /// <param name="logger">Optional logger; a null logger is used when omitted.</param>
@@ -61,112 +59,104 @@ public class PracticeEvaluator
             ? SpliceFillGap(variant.Starter, candidateCode)
             : candidateCode;
 
-        await _runGate.WaitAsync(ct);
-        try
+        // ── 1. Run the candidate against every test case. We build once
+        // (Parser-stage cost) but each test is its own RunSimulationAsync.
+        // Build failures short-circuit with a BuildError verdict.
+        string? buildErrorMsg = null;
+        string? buildErrorDetail = null;
+
+        foreach (var test in exercise.TestCases)
         {
-            // ── 1. Run the candidate against every test case. We build once
-            // (Parser-stage cost) but each test is its own RunSimulationAsync.
-            // Build failures short-circuit with a BuildError verdict.
-            string? buildErrorMsg = null;
-            string? buildErrorDetail = null;
+            ct.ThrowIfCancellationRequested();
 
-            foreach (var test in exercise.TestCases)
+            // Generate (or fetch cached) expected waveform from the canonical solution.
+            WaveformData? expected;
+            try
             {
-                ct.ThrowIfCancellationRequested();
-
-                // Generate (or fetch cached) expected waveform from the canonical solution.
-                WaveformData? expected;
-                try
-                {
-                    expected = await GetExpectedAsync(exercise, language, test, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "[Practice] Expected generation failed for {Ex}/{Tc}", exercise.Id, test.Id);
-                    results.Add(new PracticeTestResult(
-                        TestCaseId: test.Id,
-                        Passed: false,
-                        ErrorClass: "expected-generation",
-                        FirstMismatchSignal: null,
-                        FirstMismatchTimeNs: null,
-                        ExpectedAtMismatch: null,
-                        ActualAtMismatch: null,
-                        MismatchCount: 0,
-                        SimulationDurationMs: 0));
-                    continue;
-                }
-
-                if (expected == null)
-                {
-                    results.Add(new PracticeTestResult(
-                        test.Id, false, "expected-empty",
-                        null, null, null, null, 0, 0));
-                    continue;
-                }
-
-                // Simulate the candidate.
-                var sw = Stopwatch.StartNew();
-                WaveformData? actual = null;
-                string? errorClass = null;
-                try
-                {
-                    actual = await SimulateAsync(graderInput, language, test, ct, notices);
-                }
-                catch (BuildPhaseException bex)
-                {
-                    buildErrorMsg = bex.Message;
-                    buildErrorDetail = bex.Detail;
-                    errorClass = "build";
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "[Practice] Candidate sim threw on {Ex}/{Tc}", exercise.Id, test.Id);
-                    errorClass = "runtime";
-                }
-                sw.Stop();
-
-                if (errorClass != null || actual == null)
-                {
-                    results.Add(new PracticeTestResult(
-                        test.Id, false, errorClass ?? "no-output",
-                        null, null, null, null, 0, sw.ElapsedMilliseconds));
-
-                    // Build errors are fatal across all tests — short-circuit.
-                    if (errorClass == "build") break;
-                    continue;
-                }
-
-                results.Add(Compare(test.Id, expected, actual, exercise.OutputPortsToCompare, exercise.GradedInstantsNs(test), sw.ElapsedMilliseconds));
+                expected = await GetExpectedAsync(exercise, language, test, ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[Practice] Expected generation failed for {Ex}/{Tc}", exercise.Id, test.Id);
+                results.Add(new PracticeTestResult(
+                    TestCaseId: test.Id,
+                    Passed: false,
+                    ErrorClass: "expected-generation",
+                    FirstMismatchSignal: null,
+                    FirstMismatchTimeNs: null,
+                    ExpectedAtMismatch: null,
+                    ActualAtMismatch: null,
+                    MismatchCount: 0,
+                    SimulationDurationMs: 0));
+                continue;
             }
 
-            totalSw.Stop();
+            if (expected == null)
+            {
+                results.Add(new PracticeTestResult(
+                    test.Id, false, "expected-empty",
+                    null, null, null, null, 0, 0));
+                continue;
+            }
 
-            PracticeVerdictKind kind;
-            if (buildErrorMsg != null)              kind = PracticeVerdictKind.BuildError;
-            else if (results.Count == 0)            kind = PracticeVerdictKind.RuntimeError;
-            else if (results.All(r => r.Passed))    kind = PracticeVerdictKind.Solved;
-            else if (results.Any(r => r.ErrorClass == "runtime")) kind = PracticeVerdictKind.RuntimeError;
-            else                                    kind = PracticeVerdictKind.WrongAnswer;
+            // Simulate the candidate.
+            var sw = Stopwatch.StartNew();
+            WaveformData? actual = null;
+            string? errorClass = null;
+            try
+            {
+                actual = await SimulateAsync(graderInput, language, test, ct, notices);
+            }
+            catch (BuildPhaseException bex)
+            {
+                buildErrorMsg = bex.Message;
+                buildErrorDetail = bex.Detail;
+                errorClass = "build";
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[Practice] Candidate sim threw on {Ex}/{Tc}", exercise.Id, test.Id);
+                errorClass = "runtime";
+            }
+            sw.Stop();
 
-            return new PracticeAttemptVerdict(
-                Kind: kind,
-                ExerciseId: exercise.Id,
-                SubmittedAt: DateTime.UtcNow,
-                BuildDurationMs: buildMs,
-                TotalDurationMs: totalSw.ElapsedMilliseconds,
-                BuildErrorMessage: buildErrorMsg,
-                BuildErrorDetail: buildErrorDetail,
-                TestResults: results,
-                Notices: [.. notices]);
+            if (errorClass != null || actual == null)
+            {
+                results.Add(new PracticeTestResult(
+                    test.Id, false, errorClass ?? "no-output",
+                    null, null, null, null, 0, sw.ElapsedMilliseconds));
+
+                // Build errors are fatal across all tests — short-circuit.
+                if (errorClass == "build") break;
+                continue;
+            }
+
+            results.Add(Compare(test.Id, expected, actual, exercise.OutputPortsToCompare, exercise.GradedInstantsNs(test), sw.ElapsedMilliseconds));
         }
-        finally
-        {
-            _runGate.Release();
-        }
+
+        totalSw.Stop();
+
+        PracticeVerdictKind kind;
+        if (buildErrorMsg != null)              kind = PracticeVerdictKind.BuildError;
+        else if (results.Count == 0)            kind = PracticeVerdictKind.RuntimeError;
+        else if (results.All(r => r.Passed))    kind = PracticeVerdictKind.Solved;
+        else if (results.Any(r => r.ErrorClass == "runtime")) kind = PracticeVerdictKind.RuntimeError;
+        else                                    kind = PracticeVerdictKind.WrongAnswer;
+
+        return new PracticeAttemptVerdict(
+            Kind: kind,
+            ExerciseId: exercise.Id,
+            SubmittedAt: DateTime.UtcNow,
+            BuildDurationMs: buildMs,
+            TotalDurationMs: totalSw.ElapsedMilliseconds,
+            BuildErrorMessage: buildErrorMsg,
+            BuildErrorDetail: buildErrorDetail,
+            TestResults: results,
+            Notices: [.. notices]);
     }
 
     private async Task<WaveformData?> GetExpectedAsync(PracticeExercise ex, HdlLanguage language, PracticeTestCase test, CancellationToken ct)
