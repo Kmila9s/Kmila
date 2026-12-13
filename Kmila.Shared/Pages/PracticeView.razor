@@ -4,6 +4,7 @@
 @using Kmila.Shared.Services
 @using Kmila.Shared.Services.Practice
 @inject PracticeCatalog Catalog
+@inject ILogger<PracticeView> Logger
 @inject PracticeEvaluator Evaluator
 @inject PracticeAttemptStore Attempts
 @inject PracticeSessionExportService ExportService
@@ -391,7 +392,7 @@
     }
 </section>
 
-<Modal @ref="_exportModal" />
+<Modal @ref="_exportModal.Modal" OnShown="_exportModal.Shown" />
 
 @code {
     [Parameter] public string ExerciseId { get; set; } = string.Empty;
@@ -452,7 +453,7 @@
         _ => int.MaxValue
     };
 
-    private Modal _exportModal = new();
+    private readonly ModalGate _exportModal = new("practice session export");
 
     /// <summary>
     /// True once Monaco has reported <c>OnDidInit</c>. Until then any
@@ -793,10 +794,10 @@
         {
             { "AttemptCount", _pastAttempts.Count },
             { "OnSubmit", EventCallback.Factory.Create<PracticeSessionExportRequest>(this, HandleExportSubmitAsync) },
-            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync()) },
+            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync(Logger)) },
         };
         await _exportModal.ShowAsync<ExportPracticeSessionModal>(
-            Traductor.T("PRACTICE_EXPORT_TITLE"), null, parameters);
+            Traductor.T("PRACTICE_EXPORT_TITLE"), parameters);
     }
 
     /// <summary>
@@ -808,7 +809,7 @@
     private async Task HandleExportSubmitAsync(PracticeSessionExportRequest req)
     {
         if (_exercise == null) return;
-        await _exportModal.HideAsync();
+        await _exportModal.HideAsync(Logger);
         try
         {
             var payload = await ExportService.BuildAsync(_exercise, _lang, req);

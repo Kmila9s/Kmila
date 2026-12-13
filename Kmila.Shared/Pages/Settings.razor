@@ -1089,7 +1089,7 @@
 </section>
 
 <ConfirmDialog @ref="_confirmDialog" />
-<Modal @ref="_accountLoginModal" Title="@Traductor.T("TOPBAR_SIGN_IN_GITHUB")" Size="ModalSize.Large" />
+<Modal @ref="_accountLoginModal.Modal" OnShown="_accountLoginModal.Shown" Title="@Traductor.T("TOPBAR_SIGN_IN_GITHUB")" Size="ModalSize.Large" />
 
 @* Library source viewer — opened from the "View" button on each
    imported library row. Plain <pre> rendering keeps the VHDL source
@@ -1190,7 +1190,7 @@
     private bool _privateScopeEnabled;
     private bool _submitting;
     private string? _lastReportUrl;
-    private Modal _accountLoginModal = new();
+    private readonly ModalGate _accountLoginModal = new("GitHub sign-in");
     private string _clientIdInput = string.Empty;
 
     // Library source viewer state (View button on each imported library row).
@@ -1831,11 +1831,11 @@
     {
         var parameters = new Dictionary<string, object>
         {
-            { "OnSuccess", EventCallback.Factory.Create(this, () => _accountLoginModal.HideAsync()) },
-            { "OnCancel",  EventCallback.Factory.Create(this, () => _accountLoginModal.HideAsync()) }
+            { "OnSuccess", EventCallback.Factory.Create(this, () => _accountLoginModal.HideAsync(Logger)) },
+            { "OnCancel",  EventCallback.Factory.Create(this, () => _accountLoginModal.HideAsync(Logger)) }
         };
         await _accountLoginModal.ShowAsync<GitHubLoginModal>(
-            Traductor.T("TOPBAR_SIGN_IN_GITHUB"), null, parameters);
+            Traductor.T("TOPBAR_SIGN_IN_GITHUB"), parameters);
     }
 
     private async Task SignOutAsync()

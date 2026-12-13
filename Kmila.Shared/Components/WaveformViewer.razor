@@ -492,7 +492,7 @@ else if (Data != null && Data.Signals.Count > 0)
 @* Export modal — shared between live and static modes (only opens in static
    mode; the toolbar button is disabled while IsLive). Mounted outside the
    conditional branches above so it survives every render. *@
-<Modal @ref="_exportModal" Title="@Traductor.T("EXPORT_MODAL_TITLE")" Size="ModalSize.Large" />
+<Modal @ref="_exportModal.Modal" OnShown="_exportModal.Shown" Title="@Traductor.T("EXPORT_MODAL_TITLE")" Size="ModalSize.Large" />
 
 @code {
     [Parameter] public WaveformData? Data { get; set; }
@@ -1857,7 +1857,7 @@ else if (Data != null && Data.Signals.Count > 0)
 
     // ─── Image export (SVG / PNG, optional multi-page split) ────────────────
 
-    private Modal _exportModal = new();
+    private readonly ModalGate _exportModal = new("waveform export");
 
     /// <summary>
     /// Opens the export modal with the current waveform's range pre-baked
@@ -1872,10 +1872,10 @@ else if (Data != null && Data.Signals.Count > 0)
             { "TotalFs", Data.ViewEndFs },
             { "RunEndFs", WaveformData.FsOf(Data.TotalFs) },
             { "OnSubmit", EventCallback.Factory.Create<WaveformExportRequest>(this, HandleExportSubmitAsync) },
-            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync()) }
+            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync(Logger)) }
         };
         await _exportModal.ShowAsync<ExportWaveformModal>(
-            Traductor.T("EXPORT_MODAL_TITLE"), null, parameters);
+            Traductor.T("EXPORT_MODAL_TITLE"), parameters);
     }
 
     /// <summary>
@@ -1888,7 +1888,7 @@ else if (Data != null && Data.Signals.Count > 0)
     private async Task HandleExportSubmitAsync(WaveformExportRequest req)
     {
         if (Data == null) return;
-        await _exportModal.HideAsync();
+        await _exportModal.HideAsync(Logger);
 
         var pages = WaveformExporter.PaginateRange(req.FromFs, req.ToFs, req.PageSpanFs).ToList();
         if (pages.Count == 0)

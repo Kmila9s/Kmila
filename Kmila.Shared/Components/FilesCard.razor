@@ -11,6 +11,7 @@
     recursive sub-component; row indentation is driven by depth alone.
 *@
 @implements IDisposable
+@inject ILogger<FilesCard> Logger
 
 <div class="files-list">
     <header class="files-list__header">
@@ -320,7 +321,7 @@
 <ConfirmDialog @ref="_removeFileDialog" />
 <ConfirmDialog @ref="_removeFolderDialog" />
 
-<Modal @ref="_createFileModal" Title="@Traductor.T("CREATE_FILE_TITLE")" />
+<Modal @ref="_createFileModal.Modal" OnShown="_createFileModal.Shown" Title="@Traductor.T("CREATE_FILE_TITLE")" />
 <Modal @ref="_detailsModal" Title="@Traductor.T("FILES_DETAILS_TITLE")" />
 
 @code {
@@ -349,7 +350,7 @@
     private List<string> _directories { get; set; } = new();
     private ConfirmDialog _removeFileDialog = new();
     private ConfirmDialog _removeFolderDialog = new();
-    private Modal _createFileModal = default!;
+    private readonly ModalGate _createFileModal = new("create file");
     private Modal _detailsModal = default!;
     private ProjectFile? _selectedFile;
     private ProjectFile? _editingFile;
@@ -1023,12 +1024,12 @@
         var title = string.IsNullOrEmpty(_pendingNewFileDir)
             ? Traductor.T("FILES_NEW_FILE")
             : $"{Traductor.T("FILES_NEW_FILE")} — {_pendingNewFileDir}";
-        await _createFileModal.ShowAsync<CreateFileModal>(title, parameters: parameters);
+        await _createFileModal.ShowAsync<CreateFileModal>(title, parameters);
     }
 
     private async Task OnFileCreatedAsync(Kmila.Shared.Models.ProjectFile? created)
     {
-        await _createFileModal.HideAsync();
+        await _createFileModal.HideAsync(Logger);
         await ReloadAllAsync();
         // Auto-open the file the student just created. Without this, the
         // editor remains on its "No file open" placeholder and the user has

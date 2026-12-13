@@ -723,7 +723,7 @@ else
        cards + format + appearance options need horizontal room
        without forcing every label to wrap. The form internals stack
        to single-column on narrow viewports via media query. *@
-    <Modal @ref="_exportModal"
+    <Modal @ref="_exportModal.Modal" OnShown="_exportModal.Shown"
            Title="@Traductor.T("SCHEMATIC_EXPORT_TITLE")"
            Size="ModalSize.Large" />
 }
@@ -2746,7 +2746,7 @@ else
 
     // ───────────────────────── Export wiring ─────────────────────────
 
-    private Modal _exportModal = new();
+    private readonly ModalGate _exportModal = new("schematic export");
 
     /// <summary>
     /// Opens the export modal with the current netlist's available
@@ -2771,10 +2771,10 @@ else
             { "HasSelection", HasMultiSelection },
             { "InitialMode", _renderMode },
             { "OnSubmit", EventCallback.Factory.Create<SchematicExportRequest>(this, HandleExportSubmitAsync) },
-            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync()) },
+            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync(Logger)) },
         };
         await _exportModal.ShowAsync<ExportSchematicModal>(
-            Traductor.T("SCHEMATIC_EXPORT_TITLE"), null, parameters);
+            Traductor.T("SCHEMATIC_EXPORT_TITLE"), parameters);
     }
 
     /// <summary>
@@ -2787,7 +2787,7 @@ else
     private async Task HandleExportSubmitAsync(SchematicExportRequest req)
     {
         if (_layout == null) return;
-        await _exportModal.HideAsync();
+        await _exportModal.HideAsync(Logger);
 
         // The export renders in the style the modal chose (req.Mode). When
         // that style uses a different pipeline than the on-screen view

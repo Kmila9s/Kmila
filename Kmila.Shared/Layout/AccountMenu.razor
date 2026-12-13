@@ -79,12 +79,12 @@
 </KMenu>
 
 @* The GitHub login dialog stays a real modal (it collects a device code). *@
-<Modal @ref="_loginModal" Title="@Traductor.T("TOPBAR_SIGN_IN_GITHUB")" Size="ModalSize.Large" />
+<Modal @ref="_loginModal.Modal" OnShown="_loginModal.Shown" Title="@Traductor.T("TOPBAR_SIGN_IN_GITHUB")" Size="ModalSize.Large" />
 
 @code {
     private enum View { Main, Language, Theme }
     private View _view = View.Main;
-    private Modal _loginModal = new();
+    private readonly ModalGate _loginModal = new("GitHub sign-in");
 
     // Optional demo-capability gate: only the WASM demo registers it; the other heads
     // resolve null (GetService does not throw) and keep the GitHub sign-in.
@@ -135,10 +135,10 @@
     {
         var parameters = new Dictionary<string, object>
         {
-            { "OnSuccess", EventCallback.Factory.Create(this, () => _loginModal.HideAsync()) },
-            { "OnCancel",  EventCallback.Factory.Create(this, () => _loginModal.HideAsync()) },
+            { "OnSuccess", EventCallback.Factory.Create(this, () => _loginModal.HideAsync(Logger)) },
+            { "OnCancel",  EventCallback.Factory.Create(this, () => _loginModal.HideAsync(Logger)) },
         };
-        await _loginModal.ShowAsync<GitHubLoginModal>(Traductor.T("TOPBAR_SIGN_IN_GITHUB"), null, parameters);
+        await _loginModal.ShowAsync<GitHubLoginModal>(Traductor.T("TOPBAR_SIGN_IN_GITHUB"), parameters);
     }
 
     private Task SignOutAsync() => GitHubAuth.SignOutAsync();

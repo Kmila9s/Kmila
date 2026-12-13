@@ -217,7 +217,7 @@
 @* Two refs — one for short forms (create-file) at Regular, one for long
    markdown previews at Large. Picking the right ref keeps each modal sized
    to its actual content density (audit follow-up 2026-06-15). *@
-<Modal @ref="_multiUseModal" OnShown="() => _multiUseShown.TrySetResult()" />
+<Modal @ref="_multiUseModal.Modal" OnShown="_multiUseModal.Shown" />
 <Modal @ref="_multiUseLargeModal" Size="ModalSize.Large" />
 <ConfirmDialog @ref="_closeTabDialog" />
 @code {
@@ -436,11 +436,10 @@
     private bool _viewOpen;
     private bool _detailsOpen;
     private bool _importOpen;
-    private Modal _multiUseModal = new();
+    private readonly ModalGate _multiUseModal = new("create file");
 
     // Bootstrap ignores hide() while a modal is still fading in, so a file created that fast (Enter
     // right after typing the name) left the dialog open over the editor. Set when it is fully shown.
-    private TaskCompletionSource _multiUseShown = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Modal _multiUseLargeModal = new();
     /// <summary>
     /// BlazorBootstrap ConfirmDialog used by <see cref="CloseTabAsync"/> when
@@ -1590,8 +1589,7 @@
             // parameterless; the Create<TValue>(object, Func<Task>) overload adapts it.
             { "OnProjectFileCreated", EventCallback.Factory.Create<Kmila.Shared.Models.ProjectFile>(this, OnFileCreatedAsync) }
         };
-        _multiUseShown = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await _multiUseModal.ShowAsync<CreateFileModal>(Traductor.T("EDITOR_CREATE_FILE_MODAL_TITLE"), parameters: parameters);
+        await _multiUseModal.ShowAsync<CreateFileModal>(Traductor.T("EDITOR_CREATE_FILE_MODAL_TITLE"), parameters);
     }
     /// <summary>Entry-point file name for the Run-target picker label (null when
     /// the project has no designated entry point). Display only.</summary>
@@ -2155,11 +2153,7 @@
     /// Handles the file created event.
     /// </summary>
     private async Task OnFileCreatedAsync(){
-        // Closes the dialog once it has finished opening (a hide during its fade-in is ignored);
-        // the fade takes a fraction of a second, so the wait is bounded.
-        if (await Task.WhenAny(_multiUseShown.Task, Task.Delay(TimeSpan.FromSeconds(2))) != _multiUseShown.Task)
-            Logger.LogWarning("[Editor] The create-file dialog did not report being shown within 2 s; closing it anyway.");
-        await _multiUseModal.HideAsync();
+        await _multiUseModal.HideAsync(Logger);
         await _filesCard.ReloadFiles();
     }
     /// <summary>
