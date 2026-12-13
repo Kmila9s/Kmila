@@ -100,13 +100,6 @@ internal sealed class MixedFrontend : IHdlFrontend
     }
 
     /// <inheritdoc />
-    public string? ElaborateSource(Interpreter.Services.DesignContext load, IReadOnlyList<string> files, string entry)
-    {
-        var owner = OwnerOf(files, entry);
-        return owner.ElaborateSource(load, FilesOf(owner, files), entry);
-    }
-
-    /// <inheritdoc />
     /// <remarks>The front-end of the design's language flattens it (a design is loaded by one language's front-end).</remarks>
     public ParsedUnit? Flatten(DesignResult design, string top, CancellationToken cancellationToken = default) =>
         _registry.For(design.Language).Flatten(design, top, cancellationToken);

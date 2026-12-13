@@ -6,14 +6,14 @@ namespace Kmila.Frontend;
 /// <summary>
 /// Language-neutral design-loading workflow. A language only supplies how to
 /// scan declarations, parse one text, and (optionally) elaborate a hierarchy;
-/// engine-state locking and reset, source discovery, target selection and top
+/// a load of its own per call (<see cref="DesignContext"/>), source discovery, target selection and top
 /// picking are shared and enforced here.
 /// </summary>
 public abstract class HdlFrontendBase : IHdlFrontend
 {
     public abstract HdlLanguage Language { get; }
 
-    /// <summary>Registers in <paramref name="load"/> the declarations of <paramref name="files"/>. Called with the engine-state gate held.</summary>
+    /// <summary>Registers in <paramref name="load"/> the declarations of <paramref name="files"/>; what it could not register goes to <paramref name="log"/>.</summary>
     protected abstract void ScanCore(DesignContext load, IEnumerable<string> files, Action<string>? log);
 
     /// <summary>
@@ -25,8 +25,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// <summary>
     /// Parses one text in <paramref name="load"/>; <paramref name="companions"/> are the project's other
     /// sources, from which design units the text needs but does not hold are taken
-    /// (an architecture's entity, an entity's architecture). Called with the
-    /// engine-state gate held.
+    /// (an architecture's entity, an entity's architecture).
     /// </summary>
     protected abstract ParsedUnit ParseCore(DesignContext load, string source, IReadOnlyList<string> companions, CancellationToken cancellationToken);
 
@@ -53,9 +52,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// <inheritdoc/>
     /// <remarks>A load of its own: the design units of <paramref name="files"/> are analysed for this call only.</remarks>
     public string? ElaborateSource(IReadOnlyList<string> files, string entry) => ElaborateCore(new DesignContext(), files, entry);
-
-    /// <inheritdoc/>
-    public string? ElaborateSource(DesignContext load, IReadOnlyList<string> files, string entry) => ElaborateCore(load, files, entry);
 
     /// <inheritdoc/>
     public ParsedUnit? Flatten(DesignResult design, string top, CancellationToken cancellationToken = default)
@@ -112,16 +108,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         var load = new DesignContext();
         var scanLog = new List<string>();
         ScanTextCore(load, source, scanLog.Add);
-        var unit = Parse(load, source, [], cancellationToken);
-        foreach (var line in scanLog)
-            unit.Diagnostics.Add(new Parser.Models.Diagnostic
-            {
-                Severity = Parser.Models.DiagnosticSeverity.Warning,
-                Code = "SCAN-INCOMPLETE",
-                Message = $"a declaration of this text could not be registered before it was parsed ({line}); a name it declares may read as undeclared",
-                Line = 1,
-            });
-        return unit;
+        return WithScanWarnings(Parse(load, source, [], cancellationToken), scanLog, "this text");
     }
 
     /// <inheritdoc />
@@ -133,19 +120,29 @@ public abstract class HdlFrontendBase : IHdlFrontend
     public ParsedUnit ParseFile(string path, CancellationToken cancellationToken = default)
     {
         var load = new DesignContext();
-        var log = new List<string>();
-        ScanCore(load, [path], log.Add);
-        var unit = ParseFile(load, path, cancellationToken);
-        foreach (var line in log)
-            unit.Diagnostics.Add(new Parser.Models.Diagnostic
-            {
-                Severity = Parser.Models.DiagnosticSeverity.Warning,
-                Code = "SCAN-INCOMPLETE",
-                Message = $"a declaration of \"{Path.GetFileName(path)}\" could not be registered before it was parsed ({line}); a name it declares may read as undeclared",
-                Line = 1,
-            });
+        var scanLog = new List<string>();
+        ScanCore(load, [path], scanLog.Add);
+        return WithScanWarnings(ParseFile(load, path, cancellationToken), scanLog, $"\"{Path.GetFileName(path)}\"");
+    }
+
+    /// <summary><paramref name="unit"/> with a <see cref="ScanIncomplete"/> warning per line of <paramref name="scanLog"/>.</summary>
+    private static ParsedUnit WithScanWarnings(ParsedUnit unit, IEnumerable<string> scanLog, string subject)
+    {
+        unit.Diagnostics.AddRange(scanLog.Select(line => ScanIncomplete(subject, line)));
         return unit;
     }
+
+    /// <summary>
+    /// The warning for a declaration of <paramref name="subject"/> that the scan could not register before the parse;
+    /// <paramref name="reason"/> is the scan's log line (which step, which file, the failure).
+    /// </summary>
+    internal static Parser.Models.Diagnostic ScanIncomplete(string subject, string reason) => new()
+    {
+        Severity = Parser.Models.DiagnosticSeverity.Warning,
+        Code = "SCAN-INCOMPLETE",
+        Message = $"a declaration of {subject} could not be registered before it was parsed ({reason}); a name it declares may read as undeclared",
+        Line = 1,
+    };
 
     /// <inheritdoc />
     public ParsedUnit ParseFile(DesignContext load, string path, CancellationToken cancellationToken = default)
@@ -249,8 +246,10 @@ public abstract class HdlFrontendBase : IHdlFrontend
     {
         var load = new DesignContext();   // the files are analysed together, in one load of their own
         var existing = files.Where(File.Exists).ToList();
-        ScanCore(load, existing, null);
-        return existing.Select(f => (f, Parse(load, File.ReadAllText(f), existing, cancellationToken))).ToList();
+        var scanLog = new List<string>();
+        ScanCore(load, existing, scanLog.Add);
+        // The scan is shared: a declaration it could not register may read as undeclared in any of the files.
+        return existing.Select(f => (f, WithScanWarnings(Parse(load, File.ReadAllText(f), existing, cancellationToken), scanLog, "the files analysed together"))).ToList();
     }
 
     public Entity? PickTop(IEnumerable<Entity> entities, string? entry) =>

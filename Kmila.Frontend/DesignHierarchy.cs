@@ -14,8 +14,8 @@ namespace Kmila.Frontend;
 /// </summary>
 /// <remarks>
 /// Parsing never resets the engine registries (the build that loaded the design keeps them);
-/// a file that does not parse, a generic map that does not bind and a specialization that does
-/// not analyse are <see cref="Diagnostics"/> with the reason, never skipped in silence.
+/// a declaration the scan could not register, a file that does not parse, a generic map that does not bind and a
+/// specialization that does not analyse are <see cref="Diagnostics"/> with the reason, never skipped in silence.
 /// </remarks>
 public sealed class DesignHierarchy
 {
@@ -48,11 +48,13 @@ public sealed class DesignHierarchy
         // is parsed, as the design load before it did; before C1 the parse read what that load left behind.
         var sources = HdlFiles(files).ToList();
         var load = new Interpreter.Services.DesignContext();
+        var scanLog = new List<string>();
         foreach (var group in sources.GroupBy(Frontends.ForPath))
         {
             if (libraries is { Count: > 0 }) group.Key.SeedLibraries(load, libraries); // the libraries the files import
-            group.Key.ScanSources(load, group);
+            group.Key.ScanSources(load, group, scanLog.Add);
         }
+        hierarchy._diagnostics.AddRange(scanLog.Select(line => HdlFrontendBase.ScanIncomplete("the project", line)));
         hierarchy.AddFiles(load, sources, cancellationToken);
         return hierarchy;
     }

@@ -118,15 +118,16 @@ public class ProgramBuilder : IDisposable
         }
         return _otherFabricHierarchy;
     }
+
+    // This builder's compilations report here (each load uses it through DesignRequest.Progress, v3.2.7 C2).
+    private readonly ProgressReporter _progress = new();
+
     /// <summary>
     /// The libraries compiled for the most recent build/run (packages and the
     /// functions/types they publish). Surfaced so the Editor's entity-scope
     /// viewer can list what the imported libraries expose. Empty until a build
     /// that resolves at least one `use` clause runs.
     /// </summary>
-    // This builder's compilations report here (each load uses it through DesignRequest.Progress, v3.2.7 C2).
-    private readonly ProgressReporter _progress = new();
-
     public IReadOnlyList<CompiledLibrary> CompiledLibraries { get; private set; } = System.Array.Empty<CompiledLibrary>();
     /// <summary>
     /// Gets whether a build is currently in progress.
@@ -615,8 +616,12 @@ public class ProgramBuilder : IDisposable
         var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress });
         // A failure of the testbench's load is a failed compilation, not a failure of the run (UI queue M2).
         DesignLoadException LoadFailed(Exception failure) => DesignLoadException.Of(tbPath, probe.SourceText, probe.Diagnostics, failure);
-        try { probe.ThrowIfFailed(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { throw LoadFailed(ex); }
+        void ThrowIfLoadFailed(Action check)
+        {
+            try { check(); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { throw LoadFailed(ex); }
+        }
+        ThrowIfLoadFailed(probe.ThrowIfFailed);
         var tbName = (probe.Top ?? probe.Entities.FirstOrDefault())?.Name
             ?? throw LoadFailed(new InvalidOperationException("The selected testbench has no entity with an architecture."));
 
@@ -641,8 +646,7 @@ public class ProgramBuilder : IDisposable
             // A single file: nothing to inline, so its own text runs; the console says what failed.
             Console.Error.WriteLine($"[Sim.TB] elaboration of '{tbName}' failed ({elabEx.GetType().Name}: {elabEx.Message}); its own text is simulated");
         }
-        try { unit.ThrowIfFailed(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { throw LoadFailed(ex); }
+        ThrowIfLoadFailed(unit.ThrowIfFailed);
         if (unit.Entities.Count == 0)
             throw LoadFailed(new InvalidOperationException("Testbench produced no entities."));
         var entity = frontend.PickTop(unit.Entities, tbName)

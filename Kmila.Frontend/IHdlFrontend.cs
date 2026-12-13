@@ -98,10 +98,6 @@ public interface IHdlFrontend
     /// <exception cref="Parser.Models.ParserException">A named unit or binding cannot be resolved.</exception>
     string? ElaborateSource(IReadOnlyList<string> files, string entry);
 
-    /// <summary><see cref="ElaborateSource(IReadOnlyList{string}, string)"/> in <paramref name="load"/>, whose registries it reads and fills.</summary>
-    /// <exception cref="Parser.Models.ParserException">A named unit or binding cannot be resolved.</exception>
-    string? ElaborateSource(Interpreter.Services.DesignContext load, IReadOnlyList<string> files, string entry);
-
     /// <summary>
     /// The hierarchy under <paramref name="top"/> of the loaded <paramref name="design"/>, flattened into one text and
     /// parsed in the design's load (its packages, its libraries; v3.2.7 C3); null when the top's own text is already

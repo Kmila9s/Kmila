@@ -40,7 +40,7 @@ internal static class VhdlLibraryPreparer
                 declared.Add(raw.Trim());
         foreach (Match m in UseClauseRe.Matches(code))
             if (declared.Add(m.Groups[1].Value))
-                yield return (m.Groups[1].Value, 1 + code.AsSpan(0, m.Groups[1].Index).Count('\n'));
+                yield return (m.Groups[1].Value, Position(code, m.Groups[1].Index).Line);
     }
 
     /// <summary>
