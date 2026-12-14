@@ -33,8 +33,8 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator, IRefer
     {
         try
         {
-            var (rc, output) = await ExecAsync(new[] { "--version" }, ".", ct);
-            return (rc == 0, output.Split('\n').FirstOrDefault()?.Trim() ?? "");
+            var (rc, output, errors) = await ExecAsync(new[] { "--version" }, ".", ct);
+            return (rc == 0, (output + errors).Split('\n').FirstOrDefault()?.Trim() ?? "");
         }
         catch (System.ComponentModel.Win32Exception) { /* GHDL is not installed: reported as unavailable */ return (false, ""); }
     }
@@ -79,7 +79,10 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator, IRefer
             var log = new StringBuilder();
             string[] common = Common(null);
             if (await AnalyzeAsync(sources, common, work, log, ct) != 0) return (null, log.ToString());
-            var (rc, output) = await ExecAsync(["synth", .. common, $"--out={format}", top], work, ct);
+            // The netlist is the standard output alone: GHDL's notes (`found RAM "t"`) go to the log (v3.2.8 L3; before, they
+            // ended the Verilog and yosys failed on them).
+            var (rc, output, notes) = await ExecAsync(["synth", .. common, $"--out={format}", top], work, ct);
+            log.Append(notes);
             return rc == 0 ? (output, log.ToString()) : (null, log.Append(output).ToString());
         }
         finally
@@ -131,12 +134,13 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator, IRefer
 
     private async Task<int> StepAsync(StringBuilder log, string work, CancellationToken ct, string[] args)
     {
-        var (rc, output) = await ExecAsync(args, work, ct);
+        var (rc, output, errors) = await ExecAsync(args, work, ct);
+        output += errors;
         log.AppendLine("$ ghdl " + string.Join(' ', args)).AppendLine(output);
         return rc;
     }
 
-    private async Task<(int Rc, string Output)> ExecAsync(IEnumerable<string> args, string workDir, CancellationToken ct)
+    private async Task<(int Rc, string Output, string Errors)> ExecAsync(IEnumerable<string> args, string workDir, CancellationToken ct)
     {
         var psi = new ProcessStartInfo
         {
@@ -152,6 +156,6 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator, IRefer
         var stdout = p.StandardOutput.ReadToEndAsync(ct);
         var stderr = p.StandardError.ReadToEndAsync(ct);
         await p.WaitForExitAsync(ct);
-        return (p.ExitCode, await stdout + await stderr);
+        return (p.ExitCode, await stdout, await stderr);
     }
 }
