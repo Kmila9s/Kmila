@@ -1,13 +1,14 @@
 using Kmila.CLI.Cli;
+using Kmila.Frontend;
 using Kmila.Shared.Services;
 
 namespace Kmila.CLI.Commands;
 
 /// <summary>
 /// Implements <c>kmila blocks</c> — convert between VHDL and the block-editor's
-/// workspace JSON, in either direction. Reuses <see cref="VhdlBlockBuilder"/>
-/// (VHDL → blocks JSON) and <see cref="VhdlBlockEmitter"/> (blocks JSON → VHDL),
-/// both plain string-in/string-out.
+/// workspace JSON, in either direction, with the source language's <see cref="IBlockCodec"/>
+/// (<see cref="BlockCodecs"/>): <c>--to-json</c> takes the language from the file's extension;
+/// <c>--to-vhdl</c> writes VHDL.
 /// </summary>
 public static class BlocksCommand
 {
@@ -37,16 +38,22 @@ public static class BlocksCommand
             {
                 var path = Path.GetFullPath(toJson);
                 if (!File.Exists(path)) { Console.Error.WriteLine($"kmila blocks: not found: {path}"); return Task.FromResult(1); }
-                result = new VhdlBlockBuilder().Build(File.ReadAllText(path));
+                var language = HdlLanguages.FromPath(path);
+                if (language is null || BlockCodecs.For(language) is not { } codec)
+                {
+                    Console.Error.WriteLine($"kmila blocks: {Path.GetFileName(path)} is not a source of a language with a block editor (supported: {string.Join(", ", HdlLanguages.Supported.Where(l => BlockCodecs.For(l) is not null).SelectMany(l => l.Extensions))})");
+                    return Task.FromResult(1);
+                }
+                result = codec.ToBlocks(File.ReadAllText(path)).WorkspaceJson;
             }
             else
             {
                 var path = Path.GetFullPath(toVhdl!);
                 if (!File.Exists(path)) { Console.Error.WriteLine($"kmila blocks: not found: {path}"); return Task.FromResult(1); }
-                var emitter = new VhdlBlockEmitter();
-                result = emitter.Emit(File.ReadAllText(path));
-                if (emitter.LastDiagnostics.Count > 0 && !p.Has("quiet", "q"))
-                    foreach (var d in emitter.LastDiagnostics)
+                var emitted = BlockCodecs.For(HdlLanguages.Vhdl)!.ToSource(File.ReadAllText(path));
+                result = emitted.Source;
+                if (emitted.Diagnostics.Count > 0 && !p.Has("quiet", "q"))
+                    foreach (var d in emitted.Diagnostics)
                         Console.Error.WriteLine($"[blocks] {d}");
             }
         }

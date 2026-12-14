@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Kmila.Shared.Services.Flow;
@@ -45,10 +46,10 @@ public static class MermaidFlowRenderer
         {
             var entityId = Next("e");
             // VHDL keywords (entity / architecture) stay verbatim: they read the same in any locale's textbook.
-            sb.AppendLine($"  subgraph {entityId}[\"{Esc($"entity {unit.Entity}")}\"]");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"  subgraph {entityId}[\"{Esc($"entity {unit.Entity}")}\"]");
             sb.AppendLine("    direction TB");
             var archId = Next("a");
-            sb.AppendLine($"    {archId}[\"{Esc($"architecture {unit.Body}")}\"]:::arch");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"    {archId}[\"{Esc($"architecture {unit.Body}")}\"]:::arch");
             foreach (var item in unit.Items)
             {
                 switch (item)
@@ -57,15 +58,15 @@ public static class MermaidFlowRenderer
                         var procId = Next("p");
                         string label = $"{labels.Process} #{process.Index}" +
                             (process.Sensitivity.Count > 0 ? $"\\n{labels.SensitiveTo}: {string.Join(", ", process.Sensitivity)}" : "");
-                        sb.AppendLine($"    {procId}[\"{Esc(label)}\"]:::proc");
-                        sb.AppendLine($"    {archId} --> {procId}");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"    {procId}[\"{Esc(label)}\"]:::proc");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"    {archId} --> {procId}");
                         string prev = procId;
                         foreach (var node in process.Body) prev = Node(prev, node);
                         break;
                     case FlowConcurrent concurrent:
                         var stmtId = Next("c");
-                        sb.AppendLine($"    {stmtId}[\"{Esc(FlowText.Truncate(concurrent.Text))}\"]:::stmt");
-                        sb.AppendLine($"    {archId} --> {stmtId}");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"    {stmtId}[\"{Esc(FlowText.Truncate(concurrent.Text))}\"]:::stmt");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"    {archId} --> {stmtId}");
                         break;
                 }
             }
@@ -80,7 +81,7 @@ public static class MermaidFlowRenderer
                 case FlowDecision decision:
                 {
                     string endId = Next("ifend");
-                    sb.AppendLine($"    {endId}([\"{Esc(labels.EndIf)}\"]):::stmt");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"    {endId}([\"{Esc(labels.EndIf)}\"]):::stmt");
                     if (decision.Branches.Count == 0) { sb.AppendLine(Edge(prev, endId, inLabel, inDotted)); return endId; }
                     string? from = prev;
                     bool fromDiamond = false, sawElse = false, first = true;
@@ -96,7 +97,7 @@ public static class MermaidFlowRenderer
                         string keyword = first ? labels.If : labels.Elsif;
                         string diaLabel = string.IsNullOrWhiteSpace(branch.Condition) ? keyword : $"{keyword} {FlowText.Truncate(branch.Condition.Trim(), 48)}";
                         string diaId = Next("if");
-                        sb.AppendLine($"    {diaId}{{{{\"{Esc(diaLabel)}\"}}}}:::cond");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"    {diaId}{{{{\"{Esc(diaLabel)}\"}}}}:::cond");
                         sb.AppendLine(first ? Edge(prev, diaId, inLabel, inDotted) : Edge(from!, diaId, labels.No, false));
                         Body(diaId, branch.Body, endId, labels.Yes, false);
                         from = diaId;
@@ -111,10 +112,10 @@ public static class MermaidFlowRenderer
                 {
                     var diamondId = Next("case");
                     string caseLabel = string.IsNullOrWhiteSpace(sw.Selector) ? labels.Case : $"{labels.Case} {FlowText.Truncate(sw.Selector, 48)}";
-                    sb.AppendLine($"    {diamondId}{{{{\"{Esc(caseLabel)}\"}}}}:::cond");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"    {diamondId}{{{{\"{Esc(caseLabel)}\"}}}}:::cond");
                     sb.AppendLine(Edge(prev, diamondId, inLabel, inDotted));
                     string endId = Next("caseend");
-                    sb.AppendLine($"    {endId}([\"{Esc(labels.EndCase)}\"]):::stmt");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"    {endId}([\"{Esc(labels.EndCase)}\"]):::stmt");
                     foreach (var c in sw.Cases) Body(diamondId, c.Body, endId, c.IsOthers ? labels.OthersPath : c.Label, false);
                     // No `when others`: the implicit fall-through, so the diamond does not read as exhaustive.
                     if (!sw.Cases.Any(c => c.IsOthers)) sb.AppendLine(Edge(diamondId, endId, labels.OthersPath, true));
@@ -124,17 +125,17 @@ public static class MermaidFlowRenderer
                 {
                     var loopId = Next("lp");
                     string label = loop.Kind switch { FlowLoopKind.For => labels.ForLoop, FlowLoopKind.While => labels.WhileLoop, _ => labels.Loop };
-                    sb.AppendLine($"    {loopId}[/\"{Esc(label)}\"/]:::loop");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"    {loopId}[/\"{Esc(label)}\"/]:::loop");
                     sb.AppendLine(Edge(prev, loopId, inLabel, inDotted));
                     string last = loopId;
                     foreach (var inner in loop.Body) last = Node(last, inner);
-                    sb.AppendLine($"    {last} -.-> {loopId}");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"    {last} -.-> {loopId}");
                     return loopId;
                 }
                 case FlowStep step:
                 {
                     var stmtId = Next("s");
-                    sb.AppendLine($"    {stmtId}[\"{Esc(FlowText.Truncate(step.Text))}\"]:::stmt");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"    {stmtId}[\"{Esc(FlowText.Truncate(step.Text))}\"]:::stmt");
                     sb.AppendLine(Edge(prev, stmtId, inLabel, inDotted));
                     return stmtId;
                 }

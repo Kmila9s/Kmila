@@ -11,6 +11,11 @@
 > **Note:** the in-app version string (`APP_VERSION`), the README and the push branch are all `v1.62.0`.
 
 > **Recent changelog highlights** (full details in [`Documentacion/`](../../../Documentacion/)):
+> - **2026-12-13 End of Phase 2 (v3.2.8)** — bench VCDs unchanged (hashes identical to `Tests/baseline/2026-11-24-v320`).
+>   - **Culture:** the engine, the front-end and the CLI give the same results under any culture (`tr_TR` included).
+>   - **UI queue:** M8 (Visual Run pauses on the tick it shows) and M9 (running the active file elaborates its instances); removing a project removes its files, runs and settings in one transaction.
+>   - **Seams:** `IReferenceSynthesizer`, `IBlockCodec`, `IHighlighter`, `IHdlFrontend.LoadCounters`; `DesignHierarchy.WithFabric` (another FPGA does not parse the project again).
+>   - **LUT oracle:** `GhdlReferenceSimulator.SynthAsync` keeps GHDL's notes out of the Verilog netlist, so yosys reads the memories.
 > - **2026-12-11 Explicit contexts, names by scope, LUT estimate within yosys (v3.2.7, Fase 2)** — bench VCDs unchanged (hashes identical to `Tests/baseline/2026-11-24-v320`).
 >   - **Contexts:** every load has its own `DesignContext` and every run its own `SimulationContext`. Nothing is ambient or global anymore (`EngineState`, the global lock, is gone), so loads and runs work concurrently.
 >   - **Front-end API:**

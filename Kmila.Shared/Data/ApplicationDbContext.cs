@@ -213,7 +213,9 @@ public class ApplicationDbContext : SQLiteAsyncConnection
     /// migration — the trade-off is one extra query per build / tab switch
     /// in the editor, which is negligible.
     /// </summary>
-    private const string MAIN_FILE_KEY_PREFIX = "KMILA_PROJECT_MAIN_FILE_";
+    /// <summary>Every per-project setting is <c>KMILA_PROJECT_&lt;what&gt;_&lt;projectId&gt;</c> (removed with its project).</summary>
+    private const string ProjectKeyPrefix = "KMILA_PROJECT_";
+    private const string MAIN_FILE_KEY_PREFIX = ProjectKeyPrefix + "MAIN_FILE_";
 
     private static string MainFileKey(int projectId) => $"{MAIN_FILE_KEY_PREFIX}{projectId}";
 
@@ -252,7 +254,7 @@ public class ApplicationDbContext : SQLiteAsyncConnection
     /// port-moment stimulus path never reads this — it only drives the
     /// (separate) VHDL-testbench run path.
     /// </summary>
-    private const string TESTBENCH_KEY_PREFIX = "KMILA_PROJECT_TESTBENCH_";
+    private const string TESTBENCH_KEY_PREFIX = ProjectKeyPrefix + "TESTBENCH_";
 
     private static string TestbenchKey(int projectId) => $"{TESTBENCH_KEY_PREFIX}{projectId}";
 
@@ -287,9 +289,42 @@ public class ApplicationDbContext : SQLiteAsyncConnection
     /// settings row (mirrors the entry-point marker) so no schema migration is
     /// needed. Default when unset is <see cref="RunTargetMode.EntryPoint"/>.
     /// </summary>
-    private const string RUN_TARGET_MODE_KEY_PREFIX = "KMILA_PROJECT_RUN_TARGET_MODE_";
+    private const string RUN_TARGET_MODE_KEY_PREFIX = ProjectKeyPrefix + "RUN_TARGET_MODE_";
 
     private static string RunTargetModeKey(int projectId) => $"{RUN_TARGET_MODE_KEY_PREFIX}{projectId}";
+
+    /// <summary>
+    /// Deletes <paramref name="project"/>'s row and every row keyed by its id — its files (<see cref="ProjectFile"/>), saved
+    /// runs (<see cref="SimulationSnapshot"/>), version-control link and snapshot files, and its per-project settings (every
+    /// <c>KMILA_PROJECT_&lt;what&gt;_&lt;id&gt;</c> key: main file, testbench, run target, and any added later) — in one transaction: all go, or none (v3.2.8 B; before, only the
+    /// <see cref="Project"/> row went and the rest stayed orphaned). Rows only: the schema is not touched (rule 36).
+    /// The project's folder is the caller's (<c>Projects.RemoveAsync</c>).
+    /// </summary>
+    /// <returns>How many rows of each kind were deleted, for the log.</returns>
+    public async Task<string> DeleteProjectAsync(Project project)
+    {
+        int id = project.Id;
+        string suffix = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"_{id}");
+        List<string> keys = [];
+        string summary = "";
+        await RunInTransactionAsync(db =>
+        {
+            int files = db.Table<ProjectFile>().Delete(f => f.ProjectId == id);
+            int runs = db.Table<SimulationSnapshot>().Delete(s => s.ProjectId == id);
+            int links = db.Table<Models.VersionControl.VcProjectLink>().Delete(l => l.ProjectId == id);
+            int vcFiles = db.Table<Models.VersionControl.VcSnapshotFile>().Delete(f => f.ProjectId == id);
+            // The per-project keys by their convention, matched here (the settings table is small; a LIKE would read '_' as a wildcard).
+            keys = db.Table<AppSettings>().ToList().Select(s => s.Key)
+                .Where(k => k.StartsWith(ProjectKeyPrefix, StringComparison.Ordinal) && k.EndsWith(suffix, StringComparison.Ordinal)
+                    && k.Length > ProjectKeyPrefix.Length + suffix.Length)
+                .ToList();
+            int settings = keys.Sum(k => db.Table<AppSettings>().Delete(s => s.Key == k));
+            int rows = db.Delete(project);
+            summary = $"project {id}: {rows} project row, {files} files, {runs} saved runs, {links} version-control links, {vcFiles} version-control files, {settings} settings";
+        }).ConfigureAwait(false);
+        foreach (var key in keys) StaticOnValueChanged?.Invoke(key);
+        return summary;
+    }
 
     /// <summary>Reads the project's Run-target mode, defaulting to
     /// <see cref="RunTargetMode.EntryPoint"/> when unset.</summary>

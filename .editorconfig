@@ -122,3 +122,15 @@ dotnet_diagnostic.CA1311.severity = none
 # CA1862 (ToLower().Equals → Equals(OrdinalIgnoreCase)) is likewise untranslatable
 # by EF Core inside these query predicates.
 dotnet_diagnostic.CA1862.severity = none
+
+# --- Culture-independent engine (M7, v3.2.8) ------------------------------------
+# The engine-side projects and services must give the same output in every OS
+# culture (tr-TR lower-cases "I" to a dotless "ı"; sv-SE formats numbers
+# differently). Errors here, not warnings, so it cannot come back. UI code
+# (pages, razor components) keeps the app-wide policy above.
+[{Kmila.Frontend/**.cs,Kmila.CLI/**.cs,Kmila.Shared/Services/**.cs,Kmila.Shared/Components/Schematic/*.cs}]
+dotnet_diagnostic.CA1304.severity = error
+dotnet_diagnostic.CA1305.severity = error
+dotnet_diagnostic.CA1309.severity = error
+dotnet_diagnostic.CA1310.severity = error
+dotnet_diagnostic.CA1311.severity = error

@@ -30,9 +30,10 @@ public sealed class CaseSpec
     [JsonPropertyName("skipReason")] public string? SkipReason { get; set; }
 
     /// <summary>
-    /// The message of the <c>severity failure</c> that ends the run (the reference simulator
-    /// exits with an error after dumping up to that instant; Kmila reports it as its error),
-    /// or null: the run ends without error. See <see cref="CaseSimulation.Golden"/>.
+    /// The message of the fatal failure that ends the run (VHDL <c>severity failure</c>; in
+    /// SystemVerilog, <c>$fatal</c>) — the reference simulator exits with an error after dumping
+    /// up to that instant, and Kmila reports it as its error — or null: the run ends without
+    /// error. See <see cref="CaseSimulation.Golden"/>.
     /// </summary>
     [JsonPropertyName("expectedFailure")] public string? ExpectedFailure { get; set; }
 
