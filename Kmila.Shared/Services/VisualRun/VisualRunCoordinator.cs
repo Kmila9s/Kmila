@@ -99,11 +99,13 @@ public sealed class VisualRunCoordinator : IDisposable
     /// <summary>The most recently completed tick number.</summary>
     public ulong CurrentTick { get; private set; }
 
-    // Phase 2 tick breakpoints. Set membership check happens at the top of
-    // each tick — cheap, fire-once semantics: when CurrentTick equals an
-    // entry the coordinator pauses, raises OnBreakpointHit, and won't pause
-    // again on the same tick until the user advances. The set itself is
-    // user-owned and can be mutated mid-run.
+    // Phase 2 tick breakpoints. Checked at the top of each loop pass against
+    // the tick the canvas shows (CurrentTick) — cheap, fire-once semantics:
+    // when the shown tick equals an entry the coordinator pauses, raises
+    // OnBreakpointHit, and won't pause again on the same tick until the user
+    // advances. Before the first frame the canvas shows tick 0 (the initial
+    // values); a break at tick N > 0 pauses with tick N already run (M8). The
+    // set itself is user-owned and can be mutated mid-run.
     /// <summary>Tick numbers at which the coordinator should auto-pause. User-owned; safe to mutate mid-run.</summary>
     public HashSet<ulong> TickBreakpoints { get; } = new();
     /// <summary>Raised once on each breakpoint hit, carrying the tick number that triggered the pause.</summary>
@@ -315,17 +317,16 @@ public sealed class VisualRunCoordinator : IDisposable
                     continue;
                 }
 
-                // Phase 2 tick-breakpoint check. Pause BEFORE advancing the
-                // engine so the user sees the canvas state AT the break tick
-                // (otherwise the break would render the *next* tick). The
-                // _lastBreakTick guard prevents re-pausing on the same tick
-                // after Resume.
-                if (TickBreakpoints.Count > 0 && tick != _lastBreakTick
-                    && TickBreakpoints.Contains(tick))
+                // Phase 2 tick-breakpoint check, on the tick the canvas shows: the frame of the break tick has
+                // run (M8: pausing on the tick about to run showed tick N−1), and before the first frame the
+                // canvas shows tick 0 with the initial values. The _lastBreakTick guard prevents re-pausing on
+                // the same tick after Resume (tick 0 is shown before and after its frame).
+                if (TickBreakpoints.Count > 0 && CurrentTick != _lastBreakTick
+                    && TickBreakpoints.Contains(CurrentTick))
                 {
-                    _lastBreakTick = tick;
+                    _lastBreakTick = CurrentTick;
                     IsPaused = true;
-                    OnBreakpointHit?.Invoke(tick);
+                    OnBreakpointHit?.Invoke(CurrentTick);
                     continue;
                 }
 

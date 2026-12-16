@@ -1,3 +1,4 @@
+using System.Globalization;
 using Interpreter.Synthesis;
 using Kmila.Shared.Models;
 
@@ -49,14 +50,14 @@ public static class ResourceReport
         sb.AppendLine(deviceName == null
             ? $"Resource estimate for '{entity}':"
             : $"Resource estimate for '{entity}' on {deviceName}:");
-        sb.AppendLine($"  {"Resource",-10} {"Used",8} {"Avail",8} {"Util",7}  Status");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  {"Resource",-10} {"Used",8} {"Avail",8} {"Util",7}  Status");
         foreach (var r in rows)
         {
             var used = r.Name is "BRAM" ? r.Used.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
                                         : ((long)r.Used).ToString(System.Globalization.CultureInfo.InvariantCulture);
             var avail = r.Available?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-";
             var util = r.Fraction is { } f ? (f * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%" : "-";
-            sb.AppendLine($"  {r.Name,-10} {used,8} {avail,8} {util,7}  {r.Status}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"  {r.Name,-10} {used,8} {avail,8} {util,7}  {r.Status}");
         }
         return sb.ToString().TrimEnd('\n');
     }

@@ -93,6 +93,9 @@ internal sealed class MixedFrontend : IHdlFrontend
         Primary.ResolvePort(design, path);
 
     /// <inheritdoc />
+    public string? LoadCounters(Interpreter.Ir.IrDesign design) => Primary.LoadCounters(design);
+
+    /// <inheritdoc />
     public string? ElaborateSource(IReadOnlyList<string> files, string entry)
     {
         var owner = OwnerOf(files, entry);

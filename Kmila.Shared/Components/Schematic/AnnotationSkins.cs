@@ -31,19 +31,19 @@ public static class AnnotationSkins
         string stroke = Shade(a.Color, -0.25);
         string clip = "annclip-" + a.Id;
 
-        sb.Append($"<clipPath id=\"{clip}\"><rect x=\"0\" y=\"0\" width=\"{F(a.W)}\" height=\"{F(a.H)}\" rx=\"8\" /></clipPath>");
-        sb.Append($"<rect class=\"ann-bg\" x=\"0\" y=\"0\" width=\"{F(a.W)}\" height=\"{F(a.H)}\" rx=\"8\" ")
-          .Append($"fill=\"{a.Color}\" stroke=\"{stroke}\" stroke-width=\"1.25\" />");
+        sb.Append(CultureInfo.InvariantCulture, $"<clipPath id=\"{clip}\"><rect x=\"0\" y=\"0\" width=\"{F(a.W)}\" height=\"{F(a.H)}\" rx=\"8\" /></clipPath>");
+        sb.Append(CultureInfo.InvariantCulture, $"<rect class=\"ann-bg\" x=\"0\" y=\"0\" width=\"{F(a.W)}\" height=\"{F(a.H)}\" rx=\"8\" ")
+          .Append(CultureInfo.InvariantCulture, $"fill=\"{a.Color}\" stroke=\"{stroke}\" stroke-width=\"1.25\" />");
 
-        sb.Append($"<g clip-path=\"url(#{clip})\">");
+        sb.Append(CultureInfo.InvariantCulture, $"<g clip-path=\"url(#{clip})\">");
         double y = Pad + TitleFont;
 
         if (!string.IsNullOrEmpty(a.Title))
         {
             sb.Append(Text(Pad, y, a.Title, TitleFont, 700, fg));
             y += Line + 2;
-            sb.Append($"<line x1=\"{F(Pad)}\" y1=\"{F(y - Line + 2)}\" x2=\"{F(a.W - Pad)}\" ")
-              .Append($"y2=\"{F(y - Line + 2)}\" stroke=\"{stroke}\" stroke-width=\"0.75\" opacity=\"0.6\" />");
+            sb.Append(CultureInfo.InvariantCulture, $"<line x1=\"{F(Pad)}\" y1=\"{F(y - Line + 2)}\" x2=\"{F(a.W - Pad)}\" ")
+              .Append(CultureInfo.InvariantCulture, $"y2=\"{F(y - Line + 2)}\" stroke=\"{stroke}\" stroke-width=\"0.75\" opacity=\"0.6\" />");
         }
 
         if (a.Kind == SchematicAnnotationKind.Note)
@@ -127,16 +127,16 @@ public static class AnnotationSkins
             {
                 string cell = c < rows[r].Length ? rows[r][c] : "";
                 double cx = Pad + c * colW + colW / 2.0;
-                sb.Append($"<text x=\"{F(cx)}\" y=\"{F(y)}\" text-anchor=\"middle\" ")
-                  .Append($"font-size=\"{F(TtFont)}\" font-weight=\"{(header ? 700 : 400)}\" ")
-                  .Append($"font-family=\"ui-monospace, Menlo, monospace\" fill=\"{fg}\">")
+                sb.Append(CultureInfo.InvariantCulture, $"<text x=\"{F(cx)}\" y=\"{F(y)}\" text-anchor=\"middle\" ")
+                  .Append(CultureInfo.InvariantCulture, $"font-size=\"{F(TtFont)}\" font-weight=\"{(header ? 700 : 400)}\" ")
+                  .Append(CultureInfo.InvariantCulture, $"font-family=\"ui-monospace, Menlo, monospace\" fill=\"{fg}\">")
                   .Append(Esc(cell)).Append("</text>");
             }
             y += rh;
             if (header)
             {
-                sb.Append($"<line x1=\"{F(Pad)}\" y1=\"{F(y - rh + 3)}\" x2=\"{F(w - Pad)}\" ")
-                  .Append($"y2=\"{F(y - rh + 3)}\" stroke=\"{stroke}\" stroke-width=\"0.75\" opacity=\"0.6\" />");
+                sb.Append(CultureInfo.InvariantCulture, $"<line x1=\"{F(Pad)}\" y1=\"{F(y - rh + 3)}\" x2=\"{F(w - Pad)}\" ")
+                  .Append(CultureInfo.InvariantCulture, $"y2=\"{F(y - rh + 3)}\" stroke=\"{stroke}\" stroke-width=\"0.75\" opacity=\"0.6\" />");
             }
         }
         return y;

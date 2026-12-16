@@ -93,6 +93,18 @@ public sealed class DesignHierarchy
     }
 
     /// <summary>
+    /// The same units estimated on <paramref name="fabric"/> (v3.2.8 S6): the fabric only prices the netlists, so another
+    /// FPGA reuses what this hierarchy analysed (and what it could not read) instead of parsing the sources again.
+    /// </summary>
+    public DesignHierarchy WithFabric(Interpreter.Synthesis.FabricProfile? fabric)
+    {
+        var copy = new DesignHierarchy(fabric);
+        foreach (var (name, unit) in _units) copy._units[name] = unit;
+        copy._diagnostics.AddRange(_diagnostics);
+        return copy;
+    }
+
+    /// <summary>
     /// The hierarchy of the units of one parsed text (<paramref name="frontend"/> produced it); resources are
     /// estimated on <paramref name="fabric"/> (the device's; the generic fabric when null).
     /// </summary>

@@ -76,7 +76,7 @@ public static class AssertionChecker
     private static string Normalize1(string v)
     {
         v = v.Trim().ToLowerInvariant();
-        if (v.StartsWith("0b")) v = v[2..];
+        if (v.StartsWith("0b", StringComparison.Ordinal)) v = v[2..];
         return v;
     }
 

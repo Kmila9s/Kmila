@@ -90,6 +90,12 @@ public interface IHdlFrontend
     IrPortRef? ResolvePort(IrDesign design, string path);
 
     /// <summary>
+    /// One line with the front-end's own counters for the load <paramref name="design"/> came from (parse hot-path
+    /// counters, for the run's <c>[diag]</c> log), or null when the language has none or they are not enabled.
+    /// </summary>
+    string? LoadCounters(IrDesign design) => null;
+
+    /// <summary>
     /// Flattens the hierarchy rooted at unit <paramref name="entry"/> of the design
     /// in <paramref name="files"/> (analysis order) into one source text, or null
     /// when the top's own file can be parsed as is (or the language has no elaborator). The design

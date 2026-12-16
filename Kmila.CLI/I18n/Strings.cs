@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Kmila.CLI.Cli;
 
@@ -71,7 +72,7 @@ public sealed class Strings
     public string T(string key, params object[] args)
     {
         var fmt = T(key);
-        try { return string.Format(fmt, args); }
+        try { return string.Format(CultureInfo.InvariantCulture, fmt, args); }
         // A translation whose placeholders do not match: the text and the values are both kept.
         catch (FormatException) { return $"{fmt} [{string.Join(", ", args)}]"; }
     }

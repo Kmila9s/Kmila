@@ -15,4 +15,8 @@ public static class ReferenceSimulators
 
     /// <summary>The simulator for <paramref name="language"/>, or null when none is registered.</summary>
     public static IReferenceSimulator? For(HdlLanguage language) => All.FirstOrDefault(s => s.Language == language);
+
+    /// <summary>The reference synthesis for <paramref name="language"/> (<c>lutcheck</c>), or null when none is registered.</summary>
+    public static IReferenceSynthesizer? SynthesizerFor(HdlLanguage language) =>
+        All.OfType<IReferenceSynthesizer>().FirstOrDefault(s => s.Language == language);
 }
