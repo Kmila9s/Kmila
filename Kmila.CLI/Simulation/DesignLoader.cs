@@ -1,6 +1,6 @@
-using Interpreter.Services;
 using Kmila.Frontend;
 using Kmila.Shared.Services.Api;
+using Interpreter.Vhdl.Analysis;
 
 namespace Kmila.CLI.Simulation;
 

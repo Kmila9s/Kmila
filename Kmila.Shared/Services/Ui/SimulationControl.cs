@@ -15,7 +15,7 @@ namespace Kmila.Shared.Services.Ui;
 /// <see cref="ProgramBuilder"/> and <see cref="SimulationParameters"/>; a Visual run through its
 /// <see cref="VisualRunCoordinator"/> (found in <see cref="VisualRunRegistry"/>). It consumes
 /// those services without changing what they do. (Not to be confused with the engine's
-/// <c>Interpreter.Services.SimulationRunner</c>, which runs the design.)
+/// <c>Interpreter.Engine.SimulationRunner</c>, which runs the design.)
 /// </summary>
 public sealed class SimulationControl(
     SimulationParameters sim,
@@ -175,7 +175,7 @@ public sealed class SimulationControl(
         var clockMhz = sim.GetEffectiveClockMhz(fpgaDefault);
 
         var initialValues = StimulusOptions.ParsePolicyOrLrm(await db.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES));
-        if (initialValues == Interpreter.Models.InitialValuePolicy.Didactic)
+        if (initialValues == Interpreter.Engine.Models.InitialValuePolicy.Didactic)
             log.Info(t.T("SIM_LOG_DIDACTIC_INITIAL_VALUES"));
 
         // Say which clock the run drives (the clock-named port); a testbench drives its own.

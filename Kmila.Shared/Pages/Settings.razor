@@ -1222,7 +1222,7 @@
         // the user toggled it from another route in the same session.
         _liveReplayDuringRun = Replay.LiveReplayDuringRun;
         _didacticInitialValues = StimulusOptions.ParsePolicyOrLrm(await DbContext.GetSettingAsync(AppSettings.KEY_INITIAL_VALUES))
-            == Interpreter.Models.InitialValuePolicy.Didactic;
+            == Interpreter.Engine.Models.InitialValuePolicy.Didactic;
 
         // Phase 2 visual-mode ring buffer. Unset / unparseable → default 2000.
         var ringRaw = await DbContext.GetSettingAsync(AppSettings.KEY_VISUAL_RING_BUFFER);
@@ -1297,7 +1297,7 @@
     {
         _didacticInitialValues = e.Value is bool b && b;
         await DbContext.SetSettingAsync(AppSettings.KEY_INITIAL_VALUES,
-            StimulusOptions.ToToken(_didacticInitialValues ? Interpreter.Models.InitialValuePolicy.Didactic : Interpreter.Models.InitialValuePolicy.Lrm));
+            StimulusOptions.ToToken(_didacticInitialValues ? Interpreter.Engine.Models.InitialValuePolicy.Didactic : Interpreter.Engine.Models.InitialValuePolicy.Lrm));
         StateHasChanged();
     }
 

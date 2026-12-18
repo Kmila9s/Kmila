@@ -1,5 +1,6 @@
 using Interpreter.Ir;
-using Interpreter.Models;
+using Interpreter.Engine.Models;
+using Interpreter.Vhdl.Models;
 
 namespace Kmila.TestKit.Harness;
 

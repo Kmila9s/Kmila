@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Kmila.Shared.Models;
-using Interpreter.Models;
 using Parser.Models;
+using Interpreter.Vhdl.Models;
 
 namespace Kmila.Shared.Services;
 

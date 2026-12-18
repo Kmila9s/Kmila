@@ -1054,8 +1054,8 @@ else if (Data != null && Data.Signals.Count > 0)
     private static string MetaLevel(WaveformTransition t)
     {
         string raw = t.Bits ?? t.Label ?? "";
-        return raw.Length == 1 && Interpreter.Models.StdLogic.IsValue(raw[0])
-            ? Interpreter.Models.StdLogic.Norm(raw[0]).ToString() : "X";
+        return raw.Length == 1 && Interpreter.Vhdl.Models.StdLogic.IsValue(raw[0])
+            ? Interpreter.Vhdl.Models.StdLogic.Norm(raw[0]).ToString() : "X";
     }
 
     /// <summary>

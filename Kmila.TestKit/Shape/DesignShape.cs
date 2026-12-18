@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
-using Interpreter.Services;
 using Interpreter.Synthesis;
 using Kmila.Frontend;
 using Kmila.Shared.Services.Flow;
+using Interpreter.Vhdl.Analysis;
 
 namespace Kmila.TestKit.Shape;
 

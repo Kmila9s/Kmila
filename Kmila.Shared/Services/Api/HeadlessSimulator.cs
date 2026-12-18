@@ -1,9 +1,10 @@
 using System.Diagnostics;
 using Kmila.Frontend;
-using Interpreter.Services;
 using Kmila.Shared.Models;
+using Interpreter.Engine;
+using Interpreter.Vhdl.Analysis;
 using PModels = Parser.Models;
-using IModels = Interpreter.Models;
+using IModels = Interpreter.Engine.Models;
 
 namespace Kmila.Shared.Services.Api;
 
@@ -266,7 +267,7 @@ public sealed class HeadlessRunOptions
     public StimulusOptions? Stimulus { get; init; }
     /// <summary>Wall-clock budget for load + simulation, or null for none.</summary>
     public int? WallTimeoutMs { get; init; }
-    /// <summary>Run with GHDL's run-time checks (rule 26; <see cref="Interpreter.Models.SimulationConfig.Strict"/>).</summary>
+    /// <summary>Run with GHDL's run-time checks (rule 26; <see cref="Interpreter.Engine.Models.SimulationConfig.Strict"/>).</summary>
     public bool Strict { get; init; }
 }
 

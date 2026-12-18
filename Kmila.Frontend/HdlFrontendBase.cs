@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
-using Interpreter.Services;
+using Interpreter.Engine;
+using Interpreter.Vhdl.Analysis;
 
 namespace Kmila.Frontend;
 
@@ -33,7 +34,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// Lowers one parsed design unit (with its body) to the language-neutral IR the engine runs;
     /// <paramref name="lineMap"/> locates the lines of an elaborated text.
     /// </summary>
-    protected abstract Interpreter.Ir.IrDesign Lower(Entity unit, Interpreter.Services.ElaborationLineMap? lineMap);
+    protected abstract Interpreter.Ir.IrDesign Lower(Entity unit, Interpreter.Vhdl.Analysis.ElaborationLineMap? lineMap);
 
     /// <summary><see cref="ParseCore"/> with this front-end's <see cref="Lower"/> attached to the unit.</summary>
     private ParsedUnit Parse(DesignContext load, string source, IReadOnlyList<string> companions, CancellationToken cancellationToken) =>

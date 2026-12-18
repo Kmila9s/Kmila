@@ -21,7 +21,7 @@ public enum OutputFormat
 
 /// <summary>
 /// Renders a <see cref="SimRunResult"/> to a chosen textual format. VCD/TXT/CSV
-/// come straight from the engine's <see cref="Interpreter.Services.SignalHistory"/>;
+/// come straight from the engine's <see cref="Interpreter.Engine.SignalHistory"/>;
 /// JSON wraps the VCD plus run metadata (shape-compatible with the shared
 /// <c>SimulateResponse</c>); SVG reuses the app's <see cref="WaveformExporter"/>.
 /// </summary>

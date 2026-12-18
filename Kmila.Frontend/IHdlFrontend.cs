@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Interpreter.Ir;
-using Interpreter.Services;
 using Parser.Models;
+using Interpreter.Vhdl.Analysis;
 
 namespace Kmila.Frontend;
 
@@ -44,7 +44,7 @@ public interface IHdlFrontend
     /// package subtypes, declared names) into the registries of <paramref name="load"/>
     /// so cross-file references resolve. Best-effort per file (<paramref name="log"/> says what was skipped).
     /// </summary>
-    void ScanSources(Interpreter.Services.DesignContext load, IEnumerable<string> files, Action<string>? log = null);
+    void ScanSources(Interpreter.Vhdl.Analysis.DesignContext load, IEnumerable<string> files, Action<string>? log = null);
 
     /// <summary>
     /// Parses one source text in a load of its own (v3.2.7 C3): the language's predefined units and the
@@ -53,17 +53,17 @@ public interface IHdlFrontend
     ParsedUnit ParseSource(string source, CancellationToken cancellationToken = default);
 
     /// <summary>Parses one source text in <paramref name="load"/>, with what its scan registered.</summary>
-    ParsedUnit ParseSource(Interpreter.Services.DesignContext load, string source, CancellationToken cancellationToken = default);
+    ParsedUnit ParseSource(Interpreter.Vhdl.Analysis.DesignContext load, string source, CancellationToken cancellationToken = default);
 
     /// <summary>Reads and parses one file in a load of its own (the file scanned first); an I/O failure is reported as the unit's error.</summary>
     ParsedUnit ParseFile(string path, CancellationToken cancellationToken = default);
 
     /// <summary>Reads and parses one file in <paramref name="load"/>; an I/O failure is reported as the unit's error.</summary>
-    ParsedUnit ParseFile(Interpreter.Services.DesignContext load, string path, CancellationToken cancellationToken = default);
+    ParsedUnit ParseFile(Interpreter.Vhdl.Analysis.DesignContext load, string path, CancellationToken cancellationToken = default);
 
     /// <summary>The entry entity when it has an architecture, else the first entity that has one
     /// (identifiers compared with this language's case rule).</summary>
-    Interpreter.Services.Entity? PickTop(IEnumerable<Interpreter.Services.Entity> entities, string? entry);
+    Interpreter.Vhdl.Analysis.Entity? PickTop(IEnumerable<Interpreter.Vhdl.Analysis.Entity> entities, string? entry);
 
     /// <summary>
     /// Unit <paramref name="unit"/> of <paramref name="source"/> analysed again with its generics
@@ -72,7 +72,7 @@ public interface IHdlFrontend
     /// specialize a unit; a specialized text that does not analyse is the unit's error. Analysed in
     /// <paramref name="load"/> (the load of the unit being specialized: its packages).
     /// </summary>
-    ParsedUnit? SpecializeUnit(Interpreter.Services.DesignContext load, string source, string unit, IReadOnlyDictionary<string, string> generics,
+    ParsedUnit? SpecializeUnit(Interpreter.Vhdl.Analysis.DesignContext load, string source, string unit, IReadOnlyDictionary<string, string> generics,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -135,7 +135,7 @@ public interface IHdlFrontend
     /// Seeds the symbols of <paramref name="libraries"/> (compiled by <see cref="PrepareLibrariesAsync"/>) into the
     /// registries of <paramref name="load"/>; a language without libraries ignores them.
     /// </summary>
-    void SeedLibraries(Interpreter.Services.DesignContext load, IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> libraries) { }
+    void SeedLibraries(Interpreter.Vhdl.Analysis.DesignContext load, IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> libraries) { }
 
     /// <summary>
     /// Scans all <paramref name="files"/> into one load of their own so cross-file
@@ -184,18 +184,18 @@ public sealed record DesignRequest
     public string? TextioDirectory { get; init; }
 
     /// <summary>Where the load reports its progress and is cancelled (the host's, subscribed to); null: nobody listens.</summary>
-    public Interpreter.Services.ProgressReporter? Progress { get; init; }
+    public Interpreter.Engine.ProgressReporter? Progress { get; init; }
 }
 
 /// <summary>Result of parsing one source text.</summary>
 public sealed class ParsedUnit
 {
-    internal ParsedUnit(Interpreter.Services.DesignContext context, string source, List<Entity> entities, List<Diagnostic> diagnostics, ExceptionDispatchInfo? error)
+    internal ParsedUnit(Interpreter.Vhdl.Analysis.DesignContext context, string source, List<Entity> entities, List<Diagnostic> diagnostics, ExceptionDispatchInfo? error)
     {
         Source = source; Entities = entities; Diagnostics = diagnostics; _error = error;
         Context = context; // the load that parsed it
         // An elaborated text locates its errors in the files the user wrote (G82).
-        LineMap = Interpreter.Services.ElaborationLineMap.Parse(source);
+        LineMap = Interpreter.Vhdl.Analysis.ElaborationLineMap.Parse(source);
         if (LineMap is null) return;
         if (error?.SourceException is Parser.Models.ParserException parseError)
             _error = ExceptionDispatchInfo.Capture(LineMap.Relocate(parseError));
@@ -205,7 +205,7 @@ public sealed class ParsedUnit
     }
 
     /// <summary>Where the lines of an elaborated text come from; null for a source as written.</summary>
-    public Interpreter.Services.ElaborationLineMap? LineMap { get; }
+    public Interpreter.Vhdl.Analysis.ElaborationLineMap? LineMap { get; }
 
     private readonly ExceptionDispatchInfo? _error;
     private Func<Entity, ElaborationLineMap?, IrDesign> _lower = null!;
@@ -225,7 +225,7 @@ public sealed class ParsedUnit
     public IrDesign IrOf(Entity unit) => _lower(unit, LineMap);
 
     /// <summary>The load that parsed this unit (v3.2.7 C1): the registries its lowering and runs read.</summary>
-    public Interpreter.Services.DesignContext Context { get; }
+    public Interpreter.Vhdl.Analysis.DesignContext Context { get; }
 
     /// <summary>The text that was parsed.</summary>
     public string Source { get; }
@@ -246,7 +246,7 @@ public sealed class ParsedUnit
 /// <summary>Result of a full design load.</summary>
 public sealed class DesignResult
 {
-    internal DesignResult(Interpreter.Services.DesignContext context, HdlLanguage language, IReadOnlyList<string> sources, string? sourcePath,
+    internal DesignResult(Interpreter.Vhdl.Analysis.DesignContext context, HdlLanguage language, IReadOnlyList<string> sources, string? sourcePath,
                           ParsedUnit? unit, Entity? top, bool elaborated, List<string> log, Exception? setupError)
     {
         Context = context; Language = language; Sources = sources; SourcePath = sourcePath; Unit = unit;
@@ -259,7 +259,7 @@ public sealed class DesignResult
     public HdlLanguage Language { get; }
 
     /// <summary>The load's registries (v3.2.7 C1): the context it scanned, elaborated and parsed in (its unit's too).</summary>
-    public Interpreter.Services.DesignContext Context { get; }
+    public Interpreter.Vhdl.Analysis.DesignContext Context { get; }
 
     /// <summary>Every user source that was scanned.</summary>
     public IReadOnlyList<string> Sources { get; }

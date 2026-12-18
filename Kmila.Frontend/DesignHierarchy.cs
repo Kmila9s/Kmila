@@ -1,7 +1,7 @@
 using Interpreter.Ir;
 using Interpreter.Ir.Expressions;
-using Interpreter.Services;
 using Interpreter.Synthesis;
+using Interpreter.Vhdl.Analysis;
 using Diagnostic = Parser.Models.Diagnostic;
 using DiagnosticSeverity = Parser.Models.DiagnosticSeverity;
 
@@ -47,7 +47,7 @@ public sealed class DesignHierarchy
         // A load of its own (v3.2.7 C1): the files are scanned (packages, entities, declared names) before each
         // is parsed, as the design load before it did; before C1 the parse read what that load left behind.
         var sources = HdlFiles(files).ToList();
-        var load = new Interpreter.Services.DesignContext();
+        var load = new Interpreter.Vhdl.Analysis.DesignContext();
         var scanLog = new List<string>();
         foreach (var group in sources.GroupBy(Frontends.ForPath))
         {
@@ -76,7 +76,7 @@ public sealed class DesignHierarchy
     private static IEnumerable<string> HdlFiles(IEnumerable<string> files) =>
         files.Where(f => !string.IsNullOrWhiteSpace(f) && HdlLanguages.IsHdlSource(f)).Distinct();
 
-    private void AddFiles(Interpreter.Services.DesignContext load, IEnumerable<string> files, CancellationToken cancellationToken)
+    private void AddFiles(Interpreter.Vhdl.Analysis.DesignContext load, IEnumerable<string> files, CancellationToken cancellationToken)
     {
         foreach (var file in files)
         {

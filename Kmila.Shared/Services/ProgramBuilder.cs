@@ -1,10 +1,12 @@
 using Debugger;
-using Interpreter.Models;
-using Interpreter.Services;
 using Kmila.Frontend;
 using Kmila.Shared.Models;
 using LibraryCompiler.Repositories;
 using Parser.Models;
+using Interpreter.Engine;
+using Interpreter.Engine.Models;
+using Interpreter.Vhdl.Analysis;
+using Interpreter.Vhdl.Models;
 namespace Kmila.Shared.Services;
 
 /// <summary>
@@ -19,12 +21,12 @@ public class ProgramBuilder : IDisposable
 
     /// <summary>
     /// Phase B (2026-05-19): forwarded from
-    /// <see cref="Interpreter.Services.SimulationRunner.OnEngineReady"/> so
+    /// <see cref="Interpreter.Engine.SimulationRunner.OnEngineReady"/> so
     /// scoped consumers (Editor's Replay tab) can attach to the live engine
     /// without taking a hard reference to the runner. Fires once per run,
     /// right after the engine is initialised and before the first tick.
     /// </summary>
-    public event Action<Interpreter.Services.DeltaCycleEngine>? OnEngineReady;
+    public event Action<Interpreter.Engine.DeltaCycleEngine>? OnEngineReady;
     /// <summary>
     /// Occurs when the simulation progress has advanced.
     /// </summary>
@@ -69,7 +71,7 @@ public class ProgramBuilder : IDisposable
     /// Workbench (testbench) mode surfaces these in the Output panel so the
     /// user can read a testbench's self-check messages; the port-moment path
     /// simply has no subscriber. Forwarded from
-    /// <see cref="Interpreter.Services.SimulationRunner.OnReport"/>.
+    /// <see cref="Interpreter.Engine.SimulationRunner.OnReport"/>.
     /// </summary>
     public event Action<string>? OnReport;
     /// <summary>

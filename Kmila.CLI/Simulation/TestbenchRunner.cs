@@ -1,5 +1,6 @@
-using Interpreter.Services;
 using Kmila.Shared.Services;
+using Interpreter.Engine;
+using Interpreter.Vhdl.Analysis;
 
 namespace Kmila.CLI.Simulation;
 
@@ -71,7 +72,7 @@ public static class TestbenchRunner
             {
                 Entity = Path.GetFileNameWithoutExtension(tbName),
                 History = history,
-                DurationFs = (ulong)totalNs * (ulong)Interpreter.Models.PhysicalTime.FsPerNs,
+                DurationFs = (ulong)totalNs * (ulong)Interpreter.Vhdl.Models.PhysicalTime.FsPerNs,
                 DurationMs = sw.ElapsedMilliseconds,
                 SignalCount = history.SignalCount,
                 Log = log,

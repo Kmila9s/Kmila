@@ -55,7 +55,7 @@ internal sealed class MixedFrontend : IHdlFrontend
         _parts.SelectMany(p => p.DiscoverSources(root, recursive)).Distinct().ToList();
 
     /// <inheritdoc/>
-    public void ScanSources(Interpreter.Services.DesignContext load, IEnumerable<string> files, Action<string>? log = null)
+    public void ScanSources(Interpreter.Vhdl.Analysis.DesignContext load, IEnumerable<string> files, Action<string>? log = null)
     {
         var all = files.ToList();
         foreach (var part in _parts) part.ScanSources(load, FilesOf(part, all), log);
@@ -65,7 +65,7 @@ internal sealed class MixedFrontend : IHdlFrontend
     public ParsedUnit ParseSource(string source, CancellationToken cancellationToken = default) => Primary.ParseSource(source, cancellationToken);
 
     /// <inheritdoc/>
-    public ParsedUnit ParseSource(Interpreter.Services.DesignContext load, string source, CancellationToken cancellationToken = default) =>
+    public ParsedUnit ParseSource(Interpreter.Vhdl.Analysis.DesignContext load, string source, CancellationToken cancellationToken = default) =>
         Primary.ParseSource(load, source, cancellationToken);
 
     /// <inheritdoc/>
@@ -73,14 +73,14 @@ internal sealed class MixedFrontend : IHdlFrontend
         _registry.ForPath(path).ParseFile(path, cancellationToken);
 
     /// <inheritdoc/>
-    public ParsedUnit ParseFile(Interpreter.Services.DesignContext load, string path, CancellationToken cancellationToken = default) =>
+    public ParsedUnit ParseFile(Interpreter.Vhdl.Analysis.DesignContext load, string path, CancellationToken cancellationToken = default) =>
         _registry.ForPath(path).ParseFile(load, path, cancellationToken);
 
     /// <inheritdoc/>
-    public Interpreter.Services.Entity? PickTop(IEnumerable<Interpreter.Services.Entity> entities, string? entry) => Primary.PickTop(entities, entry);
+    public Interpreter.Vhdl.Analysis.Entity? PickTop(IEnumerable<Interpreter.Vhdl.Analysis.Entity> entities, string? entry) => Primary.PickTop(entities, entry);
 
     /// <inheritdoc/>
-    public ParsedUnit? SpecializeUnit(Interpreter.Services.DesignContext load, string source, string unit, IReadOnlyDictionary<string, string> generics,
+    public ParsedUnit? SpecializeUnit(Interpreter.Vhdl.Analysis.DesignContext load, string source, string unit, IReadOnlyDictionary<string, string> generics,
         CancellationToken cancellationToken = default) =>
         Primary.SpecializeUnit(load, source, unit, generics, cancellationToken);
 

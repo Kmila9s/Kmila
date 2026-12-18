@@ -1,5 +1,5 @@
 using System.Globalization;
-using Interpreter.Models;
+using Interpreter.Vhdl.Models;
 
 namespace Kmila.Shared.Services.Vcd;
 

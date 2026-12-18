@@ -1,7 +1,7 @@
 using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
-using Interpreter.Services;
 using Parser.Models;
+using Interpreter.Vhdl.Analysis;
 
 namespace Kmila.Frontend;
 
@@ -176,7 +176,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
                 StartColumn = column, EndColumn = column + unit.Length, PositionKnown = true,
                 Message = $"{reason} (GHDL rejects this); Kmila runs the design without it",
             });
-        if (error is null) parser.Diagnostics.AddRange(Interpreter.Ir.Vhdl.VhdlWaitRules.NeverSuspending(parser.Entities));
+        if (error is null) parser.Diagnostics.AddRange(Interpreter.Vhdl.Lowering.VhdlWaitRules.NeverSuspending(parser.Entities));
         return new ParsedUnit(load, source, parser.Entities, parser.Diagnostics, error);
     }
 
@@ -197,7 +197,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
 
     /// <inheritdoc />
     public override Interpreter.Ir.IrPortRef? ResolvePort(Interpreter.Ir.IrDesign design, string path) =>
-        Interpreter.Ir.Vhdl.VhdlPorts.Resolve(design, path);
+        Interpreter.Vhdl.Lowering.VhdlPorts.Resolve(design, path);
 
     /// <inheritdoc />
     /// <remarks>The parser's hot-path counters of the design's load (v3.2.7 C1), when <c>ParseProfile</c> is enabled.</remarks>
@@ -205,7 +205,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
         Parser.Services.ParseProfile.Enabled ? design.Context.Parser.Profile.Summarize() : null;
 
     protected override Interpreter.Ir.IrDesign Lower(Entity unit, ElaborationLineMap? lineMap) =>
-        Interpreter.Ir.Vhdl.VhdlDesignAdapter.From(unit, lineMap);
+        Interpreter.Vhdl.Lowering.VhdlDesignAdapter.From(unit, lineMap);
 
     /// <summary>
     /// Parses a companion unit's text with <paramref name="seed"/> entities visible; returns its entities. The text comes

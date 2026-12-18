@@ -30,7 +30,7 @@ public sealed class InProcessKmilaRunner : IKmilaRunner
 
     /// <summary>
     /// Runs <paramref name="request"/> over <paramref name="sources"/> and returns the live run
-    /// (its full <see cref="Interpreter.Services.SignalHistory"/>, not only the VCD).
+    /// (its full <see cref="Interpreter.Engine.SignalHistory"/>, not only the VCD).
     /// </summary>
     public Task<HeadlessRunResult> RunAsync(IReadOnlyList<SourceFile> sources, SimulateRequest request) =>
         InSandboxAsync(sources, request, (sim, r) => sim.RunRequestAsync(r));

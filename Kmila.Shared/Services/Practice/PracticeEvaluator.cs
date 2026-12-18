@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using Interpreter.Services;
 using Kmila.Frontend;
 using Kmila.Shared.Models;
 using Kmila.Shared.Models.Practice;
 using Microsoft.Extensions.Logging;
+using Interpreter.Engine;
 
 namespace Kmila.Shared.Services.Practice;
 
