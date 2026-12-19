@@ -4,7 +4,6 @@
 @using Kmila.Shared.Repositories
 @using Kmila.Shared.Services.VisualRun
 @using Parser.Models
-@using Interpreter.Services
 @inject Projects ProjectsRepo
 @inject ProjectFiles ProjectFilesRepo
 @inject Microsoft.JSInterop.IJSRuntime JS
@@ -363,7 +362,7 @@
     private int _speedPos = VisualSpeedScale.SliderFromDelay(VisualSpeed.Normal.TickDelayMs());
     private static readonly VisualSpeed[] SpeedPresets = [VisualSpeed.Half, VisualSpeed.Normal, VisualSpeed.Fast, VisualSpeed.Free];
     private int _settingsRingBuffer;
-    private Interpreter.Models.InitialValuePolicy _initialValues;
+    private Interpreter.Engine.Models.InitialValuePolicy _initialValues;
     private ulong? _lastBreakHitTick;
 
     // The ticks where a run pauses. Kept here, so they can be set before Run and survive Stop;

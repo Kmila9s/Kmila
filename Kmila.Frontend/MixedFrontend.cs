@@ -55,7 +55,7 @@ internal sealed class MixedFrontend : IHdlFrontend
         _parts.SelectMany(p => p.DiscoverSources(root, recursive)).Distinct().ToList();
 
     /// <inheritdoc/>
-    public void ScanSources(Interpreter.Services.DesignContext load, IEnumerable<string> files, Action<string>? log = null)
+    public void ScanSources(DesignLoad load, IEnumerable<string> files, Action<string>? log = null)
     {
         var all = files.ToList();
         foreach (var part in _parts) part.ScanSources(load, FilesOf(part, all), log);
@@ -65,22 +65,21 @@ internal sealed class MixedFrontend : IHdlFrontend
     public ParsedUnit ParseSource(string source, CancellationToken cancellationToken = default) => Primary.ParseSource(source, cancellationToken);
 
     /// <inheritdoc/>
-    public ParsedUnit ParseSource(Interpreter.Services.DesignContext load, string source, CancellationToken cancellationToken = default) =>
+    public ParsedUnit ParseSource(DesignLoad load, string source, CancellationToken cancellationToken = default) =>
         Primary.ParseSource(load, source, cancellationToken);
 
     /// <inheritdoc/>
-    public ParsedUnit ParseFile(string path, CancellationToken cancellationToken = default) =>
-        _registry.ForPath(path).ParseFile(path, cancellationToken);
-
-    /// <inheritdoc/>
-    public ParsedUnit ParseFile(Interpreter.Services.DesignContext load, string path, CancellationToken cancellationToken = default) =>
+    public ParsedUnit ParseFile(DesignLoad load, string path, CancellationToken cancellationToken = default) =>
         _registry.ForPath(path).ParseFile(load, path, cancellationToken);
 
     /// <inheritdoc/>
-    public Interpreter.Services.Entity? PickTop(IEnumerable<Interpreter.Services.Entity> entities, string? entry) => Primary.PickTop(entities, entry);
+    public DesignUnit? PickTop(IEnumerable<DesignUnit> units, string? entry) => Primary.PickTop(units, entry);
 
     /// <inheritdoc/>
-    public ParsedUnit? SpecializeUnit(Interpreter.Services.DesignContext load, string source, string unit, IReadOnlyDictionary<string, string> generics,
+    public Interpreter.Vhdl.Analysis.Entity? PickTop(IEnumerable<Interpreter.Vhdl.Analysis.Entity> entities, string? entry) => Primary.PickTop(entities, entry);
+
+    /// <inheritdoc/>
+    public ParsedUnit? SpecializeUnit(DesignLoad load, string source, string unit, IReadOnlyDictionary<string, string> generics,
         CancellationToken cancellationToken = default) =>
         Primary.SpecializeUnit(load, source, unit, generics, cancellationToken);
 
@@ -112,14 +111,14 @@ internal sealed class MixedFrontend : IHdlFrontend
         _parts.Select(p => FilesOf(p, files) is { Count: > 0 } own ? p.ResolveEntityName(own, entry) : null).FirstOrDefault(n => n is not null);
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>?> PrepareLibrariesAsync(
+    public async Task<PreparedLibraries?> PrepareLibrariesAsync(
         LibraryCompiler.Services.LibraryCompiler? compiler, IReadOnlyList<string> sources, CancellationToken cancellationToken = default)
     {
         List<LibraryCompiler.Repositories.CompiledLibrary>? all = null;
         foreach (var part in _parts)
             if (await part.PrepareLibrariesAsync(compiler, FilesOf(part, sources), cancellationToken).ConfigureAwait(false) is { } compiled)
-                (all ??= []).AddRange(compiled);
-        return all;
+                (all ??= []).AddRange(compiled.Compiled);
+        return PreparedLibraries.Of(all);
     }
 
     /// <inheritdoc/>

@@ -1,10 +1,12 @@
 using Debugger;
-using Interpreter.Models;
-using Interpreter.Services;
 using Kmila.Frontend;
 using Kmila.Shared.Models;
 using LibraryCompiler.Repositories;
 using Parser.Models;
+using Interpreter.Engine;
+using Interpreter.Engine.Models;
+using Interpreter.Vhdl.Analysis;
+using Interpreter.Vhdl.Models;
 namespace Kmila.Shared.Services;
 
 /// <summary>
@@ -19,12 +21,12 @@ public class ProgramBuilder : IDisposable
 
     /// <summary>
     /// Phase B (2026-05-19): forwarded from
-    /// <see cref="Interpreter.Services.SimulationRunner.OnEngineReady"/> so
+    /// <see cref="Interpreter.Engine.SimulationRunner.OnEngineReady"/> so
     /// scoped consumers (Editor's Replay tab) can attach to the live engine
     /// without taking a hard reference to the runner. Fires once per run,
     /// right after the engine is initialised and before the first tick.
     /// </summary>
-    public event Action<Interpreter.Services.DeltaCycleEngine>? OnEngineReady;
+    public event Action<Interpreter.Engine.DeltaCycleEngine>? OnEngineReady;
     /// <summary>
     /// Occurs when the simulation progress has advanced.
     /// </summary>
@@ -69,7 +71,7 @@ public class ProgramBuilder : IDisposable
     /// Workbench (testbench) mode surfaces these in the Output panel so the
     /// user can read a testbench's self-check messages; the port-moment path
     /// simply has no subscriber. Forwarded from
-    /// <see cref="Interpreter.Services.SimulationRunner.OnReport"/>.
+    /// <see cref="Interpreter.Engine.SimulationRunner.OnReport"/>.
     /// </summary>
     public event Action<string>? OnReport;
     /// <summary>
@@ -294,7 +296,7 @@ public class ProgramBuilder : IDisposable
             // failing loudly on an unknown/undeclared library (continuing would
             // only produce confusing "unknown function" diagnostics).
             var compiled = await frontend.PrepareLibrariesAsync(_libraryCompiler, sources, ct).ConfigureAwait(false);
-            if (compiled != null) CompiledLibraries = compiled;
+            if (compiled != null) CompiledLibraries = compiled.Compiled;
 
             // Clean engine state, scan every project source (cross-file
             // entities, package subtypes, declared names), then parse the file
@@ -314,13 +316,13 @@ public class ProgramBuilder : IDisposable
             // Check for cancellation after parse
             _progress.ThrowIfCancellationRequested();
 
-            if (Design.Entities.Count == 0)
+            if (Design.Units.Count == 0)
                 throw new InvalidOperationException("File not valid");
 
             // The units of the whole project and how its instances resolve (generic maps applied):
             // the schematic, the entity cards and the utilization gauge share its netlists. What
             // it cannot read is a warning of the build, with the reason.
-            Hierarchy = DesignHierarchy.Load(sources, ct, fabric, libraries: compiled);
+            Hierarchy = DesignHierarchy.Of(Design, fabric, ct); // the units this load parsed: the project is scanned once (v3.3.0 C, S6)
             HierarchyFabric = fabric ?? Interpreter.Synthesis.FabricProfile.Default;
             Design.Diagnostics.AddRange(Hierarchy.Diagnostics);
 
@@ -359,11 +361,11 @@ public class ProgramBuilder : IDisposable
     {
         // The top design unit (the first with a body unless an entry was named), with its instances inlined: a top that
         // instantiates units of other files runs with them, as the testbench run and the CLI do (UI queue M9).
-        var top = Design?.Top
+        var top = Design?.TopUnit
             ?? throw new InvalidOperationException("No entity with architecture found.");
         var frontend = Frontends.For(Design.Ir!);
         var unit = Flattened(frontend, Design, top.Name, "design", Design.Sources.Count, failure => failure);
-        var design = (frontend.PickTop(unit.Entities, top.Name) is { } entity ? unit.IrOf(entity) : null)
+        var design = frontend.PickTop(unit.Units, top.Name)?.Design
             ?? throw new InvalidOperationException($"the elaborated design has no entity \"{top.Name}\" with an architecture");
 
         // Build simulation config from UI parameters
@@ -624,20 +626,20 @@ public class ProgramBuilder : IDisposable
             catch (Exception ex) when (ex is not OperationCanceledException) { throw LoadFailed(ex); }
         }
         ThrowIfLoadFailed(probe.ThrowIfFailed);
-        var tbName = (probe.Top ?? probe.Entities.FirstOrDefault())?.Name
+        var tbName = (probe.TopUnit ?? probe.Units.FirstOrDefault())?.Name
             ?? throw LoadFailed(new InvalidOperationException("The selected testbench has no entity with an architecture."));
 
         // Elaborate: inline the DUT instantiations into one flat design (in memory — nothing is written to the user's project tree).
         var unit = Flattened(frontend, probe, tbName, "testbench", sources.Count, LoadFailed);
         ThrowIfLoadFailed(unit.ThrowIfFailed);
-        if (unit.Entities.Count == 0)
+        if (unit.Units.Count == 0)
             throw LoadFailed(new InvalidOperationException("Testbench produced no entities."));
-        var entity = frontend.PickTop(unit.Entities, tbName)
+        var entity = frontend.PickTop(unit.Units, tbName)
             ?? throw LoadFailed(new InvalidOperationException("No testbench entity with architecture found."));
 
         // Testbench drives its own clock/reset in VHDL → no UI port moments.
         var config = StimulusBuilder.BuildConfig(
-            unit.IrOf(entity), portMoments: null,
+            entity.Design, portMoments: null,
             totalNs: totalNs,
             systemClockMhz: systemClockMhz,
             sourceName: tbPath);

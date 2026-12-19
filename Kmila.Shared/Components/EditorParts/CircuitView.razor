@@ -78,15 +78,15 @@
     [Parameter] public EventCallback OnBuild { get; set; }
 
     /// <summary>The entities of the current scope that have an architecture to draw.</summary>
-    [Parameter] public IReadOnlyList<Interpreter.Services.Entity> Candidates { get; set; } = [];
+    [Parameter] public IReadOnlyList<Interpreter.Vhdl.Analysis.Entity> Candidates { get; set; } = [];
 
     /// <summary>The entity drawn.</summary>
-    [Parameter] public Interpreter.Services.Entity? Selected { get; set; }
+    [Parameter] public Interpreter.Vhdl.Analysis.Entity? Selected { get; set; }
 
-    [Parameter] public EventCallback<Interpreter.Services.Entity> SelectedChanged { get; set; }
+    [Parameter] public EventCallback<Interpreter.Vhdl.Analysis.Entity> SelectedChanged { get; set; }
 
     /// <summary>The IR of an entity (the editor page resolves it for the scope).</summary>
-    [Parameter] public Func<Interpreter.Services.Entity?, Interpreter.Ir.IrDesign?>? DesignOf { get; set; }
+    [Parameter] public Func<Interpreter.Vhdl.Analysis.Entity?, Interpreter.Ir.IrDesign?>? DesignOf { get; set; }
 
     [Parameter] public WaveformData? Waveform { get; set; }
 

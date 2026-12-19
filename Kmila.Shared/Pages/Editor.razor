@@ -434,8 +434,8 @@
     // libraries publish. The build only parses one file, so the "all files"
     // scope parses the siblings on demand and merges them.
     private EntityScope _entityScope = EntityScope.MainFile;
-    private List<Interpreter.Services.Entity> _scopedEntities = new();
-    private Interpreter.Services.Entity? _schematicEntity;
+    private List<Interpreter.Vhdl.Analysis.Entity> _scopedEntities = new();
+    private Interpreter.Vhdl.Analysis.Entity? _schematicEntity;
 
     /// <summary>
     /// Recomputes <see cref="_scopedEntities"/> for the active scope and keeps
@@ -444,17 +444,17 @@
     /// hierarchy (one per entity name).
     /// </summary>
     // The parse each scoped entity comes from: its IR is that unit's (one description per unit).
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Interpreter.Services.Entity, Kmila.Frontend.ParsedUnit> _unitOf = new();
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Interpreter.Vhdl.Analysis.Entity, Kmila.Frontend.ParsedUnit> _unitOf = new();
 
     /// <summary>The IR of <paramref name="entity"/> (the same object each time, so the schematic re-synthesizes only when it changes).</summary>
-    private Interpreter.Ir.IrDesign? DesignOf(Interpreter.Services.Entity? entity) =>
+    private Interpreter.Ir.IrDesign? DesignOf(Interpreter.Vhdl.Analysis.Entity? entity) =>
         entity is null ? null
         : _unitOf.TryGetValue(entity, out var unit) ? unit.IrOf(entity)
         : BuiltDesign?.Unit?.IrOf(entity);
 
     private void RecomputeScopedEntities()
     {
-        var merged = new List<Interpreter.Services.Entity>();
+        var merged = new List<Interpreter.Vhdl.Analysis.Entity>();
         if (_entityScope == EntityScope.AllProjectFiles)
         {
             // The project's units as the build's hierarchy holds them (each file parsed once; the
@@ -543,7 +543,7 @@
         _project != null && Builder.DesignProjectId == _project.Id ? Builder.Design : null;
 
     /// <summary>The entities of the current scope: the built file's, or the merged ones of the wider scopes.</summary>
-    private IReadOnlyList<Interpreter.Services.Entity> ScopeEntities =>
+    private IReadOnlyList<Interpreter.Vhdl.Analysis.Entity> ScopeEntities =>
         _entityScope is EntityScope.AllProjectFiles or EntityScope.Flattened
             ? _scopedEntities
             : (BuiltDesign?.Entities.ToList() ?? []);
@@ -553,11 +553,11 @@
         ScopeEntities.Select(DesignOf).OfType<Interpreter.Ir.IrDesign>().ToList();
 
     /// <summary>The entities the Circuit view can draw (those with an architecture).</summary>
-    private IReadOnlyList<Interpreter.Services.Entity> SchematicCandidates =>
+    private IReadOnlyList<Interpreter.Vhdl.Analysis.Entity> SchematicCandidates =>
         ScopeEntities.Where(e => e.Architecture != null).ToList();
 
     /// <summary>The entity drawn: the one picked, while the scope still has it, else the first drawable.</summary>
-    private Interpreter.Services.Entity? SelectedSchematicEntity
+    private Interpreter.Vhdl.Analysis.Entity? SelectedSchematicEntity
     {
         get
         {
@@ -657,7 +657,7 @@
     /// the async source read finishes, but the engine emits hundreds of
     /// frames over a typical run so the warm-up gap is invisible.
     /// </summary>
-    private void OnEngineReadyForLiveReplay(Interpreter.Services.DeltaCycleEngine engine)
+    private void OnEngineReadyForLiveReplay(Interpreter.Engine.DeltaCycleEngine engine)
     {
         // Fast mode is headless-by-design: no per-delta live replay, so
         // breakpoints / step / active-line tracking are off during a Fast run
@@ -738,7 +738,7 @@
     /// last merge. Keeps the same instance reference so the WaveformViewer
     /// re-renders by virtue of StateHasChanged.
     /// </summary>
-    private void OnSimulationProgressUpdate(Interpreter.Services.SignalHistory history)
+    private void OnSimulationProgressUpdate(Interpreter.Engine.SignalHistory history)
     {
         // Don't clobber a saved run the user opened mid-flight — see
         // _liveMergeSuspended. The live run keeps recording into the engine's
@@ -3011,7 +3011,7 @@ end architecture behavioral;",
     /// <summary>
     /// Handles simulation completion and creates waveform data for display.
     /// </summary>
-    private void OnSimulationDataReady(Interpreter.Services.SignalHistory history)
+    private void OnSimulationDataReady(Interpreter.Engine.SignalHistory history)
     {
         // Raised on the SIMULATOR thread (ProgramBuilder → runner.OnSimulationEnded).
         // Everything below mutates _waveformData (MergeFrom appends to the
@@ -3023,7 +3023,7 @@ end architecture behavioral;",
         _ = InvokeAsync(() => ApplySimulationDataReady(history));
     }
 
-    private void ApplySimulationDataReady(Interpreter.Services.SignalHistory history)
+    private void ApplySimulationDataReady(Interpreter.Engine.SignalHistory history)
     {
         try
         {

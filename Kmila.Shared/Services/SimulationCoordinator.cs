@@ -125,7 +125,7 @@ public class SimulationCoordinator : IDisposable
     /// and fire the in-app toast + OS push notification. Runs regardless
     /// of whether the Editor is mounted — that's the whole point.
     /// </summary>
-    private async void OnSimulationCompleted(Interpreter.Services.SignalHistory history)
+    private async void OnSimulationCompleted(Interpreter.Engine.SignalHistory history)
     {
         try
         {
