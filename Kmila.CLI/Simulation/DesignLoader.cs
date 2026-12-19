@@ -19,8 +19,6 @@ public static class DesignLoader
         public required Kmila.Frontend.DesignUnit Top { get; init; }
         /// <summary>Every parsed unit described in the IR, in source order (v3.2.4 F).</summary>
         public required IReadOnlyList<Interpreter.Ir.IrDesign> Designs { get; init; }
-        /// <summary>The IR of <see cref="Top"/>.</summary>
-        public required Interpreter.Ir.IrDesign TopDesign { get; init; }
         /// <summary>Captured engine Console output during parse/elaborate.</summary>
         public string Console { get; init; } = string.Empty;
     }
@@ -69,7 +67,6 @@ public static class DesignLoader
             {
                 Top = top,
                 Designs = [.. design.Units.Select(u => u.Design)],
-                TopDesign = top.Design,
                 Console = captured.ToString(),
             };
         }

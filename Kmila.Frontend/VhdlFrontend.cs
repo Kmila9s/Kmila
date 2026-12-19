@@ -12,7 +12,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
 
     protected override void ScanCore(DesignLoad designLoad, IEnumerable<string> files, Action<string>? log)
     {
-        var load = designLoad.Context;
+        var load = Analysis(designLoad);
         ScanStandard(load);
         // The generic packages of every file first: an instance may be in any file (C24b).
         var sources = files.ToList();
@@ -54,7 +54,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
     /// </summary>
     protected override void ScanTextCore(DesignLoad designLoad, string source, Action<string>? log)
     {
-        var load = designLoad.Context;
+        var load = Analysis(designLoad);
         ScanStandard(load);
         try { GenericPackages.Collect(load, [source]); }
         catch (ParserException ex) { log?.Invoke($"[generic] {ex.Message}"); }
@@ -72,6 +72,16 @@ public sealed class VhdlFrontend : HdlFrontendBase
     private const string InMemorySource = "<source>";
 
     /// <summary>The predefined declarations of <c>std.standard</c> Kmila reads as text (<c>file_open_kind</c>, …).</summary>
+    /// <summary>
+    /// The VHDL registries of <paramref name="load"/>, reading VHDL sources only (v3.3.0 C, R1: the design library takes
+    /// the language's rule, <see cref="HdlLanguage.ReadsSource"/>, instead of its own extension list).
+    /// </summary>
+    private DesignContext Analysis(DesignLoad load)
+    {
+        load.Context.ReadsSource ??= Language.ReadsSource;
+        return load.Context;
+    }
+
     private static void ScanStandard(DesignContext load) =>
         PackageSubtypeScanner.ScanText(load, PackageSubtypeScanner.StandardDeclarations, "std.standard");
 
@@ -126,7 +136,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
 
     protected override ParsedUnit ParseCore(DesignLoad designLoad, string source, IReadOnlyList<string> companions, CancellationToken cancellationToken)
     {
-        var load = designLoad.Context;
+        var load = Analysis(designLoad);
         Debugger.Repositories.Parser parser;
         ExceptionDispatchInfo? error = null;
         // Generic package instances become ordinary packages after the last line (C24b): every line keeps its number.
@@ -223,15 +233,15 @@ public sealed class VhdlFrontend : HdlFrontendBase
     }
 
     protected override string? ElaborateCore(DesignLoad load, IReadOnlyList<string> files, string entry) =>
-        SourceElaborator.ElaborateOrNull(load.Context, files, entry);
+        SourceElaborator.ElaborateOrNull(Analysis(load), files, entry);
 
     /// <inheritdoc />
     public override ParsedUnit? SpecializeUnit(DesignLoad load, string source, string unit, IReadOnlyDictionary<string, string> generics,
         CancellationToken cancellationToken = default) =>
-        SourceElaborator.SpecializeEntitySource(load.Context, source, unit, generics) is { } text ? ParseSource(load, text, cancellationToken) : null;
+        SourceElaborator.SpecializeEntitySource(Analysis(load), source, unit, generics) is { } text ? ParseSource(load, text, cancellationToken) : null;
 
     protected override string? ResolveEntityNameCore(DesignLoad load, IReadOnlyList<string> files, string entry) =>
-        SourceElaborator.ResolveEntityName(load.Context, files, entry);
+        SourceElaborator.ResolveEntityName(Analysis(load), files, entry);
 
     // GHDL's wording for `ghdl -e <unit>`.
     protected override string MissingTopMessage(string entry) => $"cannot find entity or configuration \"{entry}\"";
@@ -269,5 +279,5 @@ public sealed class VhdlFrontend : HdlFrontendBase
 
     /// <inheritdoc />
     public override void SeedLibraries(DesignLoad load, PreparedLibraries libraries) =>
-        VhdlLibraryPreparer.Seed(load.Context, libraries.Compiled);
+        VhdlLibraryPreparer.Seed(Analysis(load), libraries.Compiled);
 }

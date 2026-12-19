@@ -152,7 +152,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         if (!Directory.Exists(root)) return [];
         var option = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
         return SourceOrder.Sort(root, Directory.EnumerateFiles(root, "*.*", option)
-                        .Where(f => Language.Owns(f) && !HdlLanguages.IsGeneratedArtifact(f)));
+                        .Where(Language.ReadsSource));
     }
 
     public DesignResult LoadDesign(DesignRequest request, CancellationToken cancellationToken = default)
@@ -206,7 +206,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
 
         var unit = Parse(load, text ?? File.ReadAllText(target), elaborated ? [] : sources, cancellationToken);
         string? topName = string.IsNullOrEmpty(request.Entry) ? null : ResolveEntityNameCore(load, sources, request.Entry!) ?? request.Entry;
-        var top = PickTop(unit.Entities, topName);
+        var top = PickTop(unit.Units, topName);
         var entryError = CheckEntry(request, topName, top, unit, log);
         return new DesignResult(load, Language, sources, target, unit, top, elaborated, log, entryError) { ScanLog = scanLog };
     }
@@ -217,11 +217,11 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// <c>cannot find entity or configuration</c> — and a warning when it was
     /// inferred, in which case the first entity with an architecture is used.
     /// </summary>
-    private Exception? CheckEntry(DesignRequest request, string? topName, Entity? top, ParsedUnit unit, List<string> log)
+    private Exception? CheckEntry(DesignRequest request, string? topName, DesignUnit? top, ParsedUnit unit, List<string> log)
     {
         if (topName == null || unit.Error != null || (top != null && top.Name.Equals(topName, IdentifierComparison)))
             return null;
-        bool declared = unit.Entities.Any(e => e.Name.Equals(topName, IdentifierComparison));
+        bool declared = unit.Units.Any(u => u.Name.Equals(topName, IdentifierComparison));
         string message = declared ? TopWithoutBodyMessage(topName) : MissingTopMessage(request.Entry!);
         if (request.EntryIsExplicit) return new InvalidOperationException(message);
         string fallback = top == null ? "" : $"; using \"{top.Name}\"";
@@ -247,18 +247,18 @@ public abstract class HdlFrontendBase : IHdlFrontend
         return existing.Select(f => (f, WithScanWarnings(Parse(load, File.ReadAllText(f), existing, cancellationToken), scanLog, "the files analysed together"))).ToList();
     }
 
-    public DesignUnit? PickTop(IEnumerable<DesignUnit> units, string? entry)
-    {
-        var all = units.ToList();
-        return PickTop(all.Select(u => u.Entity), entry) is { } top ? all.First(u => ReferenceEquals(u.Entity, top)) : null;
-    }
+    /// <inheritdoc />
+    public DesignUnit? PickTop(IEnumerable<DesignUnit> units, string? entry) => PickTop(units, u => u.Name, u => u.HasBody, entry);
 
     /// <inheritdoc />
-    public Entity? PickTop(IEnumerable<Entity> entities, string? entry) =>
+    public Entity? PickTop(IEnumerable<Entity> entities, string? entry) => PickTop(entities, e => e.Name, e => e.Architecture != null, entry);
+
+    /// <summary>The one top rule: <paramref name="entry"/> when it has a body, else the first unit that has one.</summary>
+    private T? PickTop<T>(IEnumerable<T> units, Func<T, string> name, Func<T, bool> hasBody, string? entry) where T : class =>
         (!string.IsNullOrEmpty(entry)
-            ? entities.FirstOrDefault(e => string.Equals(e.Name, entry, IdentifierComparison) && e.Architecture != null)
+            ? units.FirstOrDefault(u => string.Equals(name(u), entry, IdentifierComparison) && hasBody(u))
             : null)
-        ?? entities.FirstOrDefault(e => e.Architecture != null);
+        ?? units.FirstOrDefault(hasBody);
 
     /// <summary>How identifiers (entity names, entry points) compare in this language.</summary>
     protected StringComparison IdentifierComparison =>

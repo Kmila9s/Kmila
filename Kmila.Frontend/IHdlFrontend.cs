@@ -231,16 +231,13 @@ public sealed class ParsedUnit
     /// <summary>The load that parsed this unit (v3.2.7 C1): the registries its lowering and runs read.</summary>
     internal DesignLoad Load { get; }
 
-    /// <summary>The VHDL registries of <see cref="Load"/>.</summary>
-    internal Interpreter.Vhdl.Analysis.DesignContext Context => Load.Context;
-
     private List<DesignUnit>? _units;
 
     /// <summary>
     /// Every design unit the parse produced, in source order (v3.3.0 B): name, body, ports and IR (<see cref="DesignUnit.Design"/>),
     /// without the front-end's own types. Possibly partial when <see cref="Error"/> is set.
     /// </summary>
-    public IReadOnlyList<DesignUnit> Units => _units ??= Entities.Select(e => new DesignUnit(this, e)).ToList();
+    public IReadOnlyList<DesignUnit> Units => _units ??= Entities.Where(e => e is not null).Select(e => new DesignUnit(this, e)).ToList();
 
     /// <summary>The text that was parsed.</summary>
     public string Source { get; }
@@ -264,10 +261,10 @@ public sealed class ParsedUnit
 public sealed class DesignResult
 {
     internal DesignResult(DesignLoad load, HdlLanguage language, IReadOnlyList<string> sources, string? sourcePath,
-                          ParsedUnit? unit, Entity? top, bool elaborated, List<string> log, Exception? setupError)
+                          ParsedUnit? unit, DesignUnit? top, bool elaborated, List<string> log, Exception? setupError)
     {
         Load = load; Language = language; Sources = sources; SourcePath = sourcePath; Unit = unit;
-        Top = top; Elaborated = elaborated; Log = log; _setupError = setupError;
+        TopUnit = top; Elaborated = elaborated; Log = log; _setupError = setupError;
         Diagnostics = unit?.Diagnostics ?? [];
     }
 
@@ -296,16 +293,16 @@ public sealed class DesignResult
 
     /// <summary>The top entity: VHDL view of <see cref="TopUnit"/>, kept for the UI (UI queue P17; v3.3.0 B).</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public Entity? Top { get; }
+    public Entity? Top => TopUnit?.Entity;
 
     /// <summary>Every design unit of the parsed unit (<see cref="ParsedUnit.Units"/>), in source order.</summary>
     public IReadOnlyList<DesignUnit> Units => Unit?.Units ?? [];
 
     /// <summary>The top unit: <see cref="DesignRequest.Entry"/> with a body, else the first with one; null when there is none.</summary>
-    public DesignUnit? TopUnit => Top is null ? null : Unit!.Units.First(u => ReferenceEquals(u.Entity, Top));
+    public DesignUnit? TopUnit { get; }
 
     /// <summary>The language-neutral form of <see cref="Top"/>, or null when there is no top.</summary>
-    public IrDesign? Ir => Top is null ? null : Unit!.IrOf(Top);
+    public IrDesign? Ir => TopUnit?.Design;
 
     /// <summary>True when the parsed text is the elaborated (flattened) design.</summary>
     public bool Elaborated { get; }

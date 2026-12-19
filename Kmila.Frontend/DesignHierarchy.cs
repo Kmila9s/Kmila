@@ -19,7 +19,10 @@ namespace Kmila.Frontend;
 /// </remarks>
 public sealed class DesignHierarchy
 {
-    private readonly record struct UnitOf(IHdlFrontend Frontend, ParsedUnit Unit, Entity Entity);
+    private readonly record struct UnitOf(IHdlFrontend Frontend, ParsedUnit Unit, DesignUnit Design)
+    {
+        public Entity Entity => Design.Entity;
+    }
 
     private readonly Dictionary<string, UnitOf> _units = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IrDesign> _specialized = new(StringComparer.Ordinal);
@@ -40,8 +43,7 @@ public sealed class DesignHierarchy
     /// Parses every HDL source of <paramref name="files"/> (each once) into one hierarchy; resources are
     /// estimated on <paramref name="fabric"/> (the device's; the generic fabric when null).
     /// </summary>
-    public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null,
-        PreparedLibraries? libraries = null)
+    public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null)
     {
         var hierarchy = new DesignHierarchy(fabric);
         // A load of its own (v3.2.7 C1): the files are scanned (packages, entities, declared names) before each
@@ -50,11 +52,8 @@ public sealed class DesignHierarchy
         var load = new DesignLoad();
         var scanLog = new List<string>();
         foreach (var group in sources.GroupBy(Frontends.ForPath))
-        {
-            if (libraries is { Count: > 0 }) group.Key.SeedLibraries(load, libraries); // the libraries the files import
             group.Key.ScanSources(load, group, scanLog.Add);
-        }
-        hierarchy._diagnostics.AddRange(scanLog.Select(line => HdlFrontendBase.ScanIncomplete("the project", line)));
+        hierarchy.AddScanWarnings(scanLog);
         hierarchy.AddFiles(load, sources, cancellationToken);
         return hierarchy;
     }
@@ -68,10 +67,14 @@ public sealed class DesignHierarchy
         var hierarchy = Of(Frontends.For(design.Language), design.Unit
             ?? throw new ArgumentException($"the design of {design.SourcePath ?? "no source"} did not parse: it has no hierarchy", nameof(design)), fabric);
         // What the load's scan could not register, as Load reports it; the other sources parse in the load that scanned them (v3.2.7 C1).
-        hierarchy._diagnostics.AddRange(design.ScanLog.Select(line => HdlFrontendBase.ScanIncomplete("the project", line)));
+        hierarchy.AddScanWarnings(design.ScanLog);
         hierarchy.AddFiles(design.Load, HdlFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal))), cancellationToken);
         return hierarchy;
     }
+
+    /// <summary>A warning per declaration of the project the scan could not register (its log lines).</summary>
+    private void AddScanWarnings(IEnumerable<string> scanLog) =>
+        _diagnostics.AddRange(scanLog.Select(line => HdlFrontendBase.ScanIncomplete("the project", line)));
 
     /// <summary>The HDL sources of <paramref name="files"/>, each once.</summary>
     private static IEnumerable<string> HdlFiles(IEnumerable<string> files) =>
@@ -119,9 +122,9 @@ public sealed class DesignHierarchy
     private void Add(IHdlFrontend frontend, ParsedUnit unit)
     {
         // The first unit of a name wins, unless it has no body and a later one has.
-        foreach (var entity in unit.Entities.Where(e => e?.Name is not null))
-            if (!_units.TryGetValue(entity.Name, out var known) || (known.Entity.Architecture is null && entity.Architecture is not null))
-                _units[entity.Name] = new UnitOf(frontend, unit, entity);
+        foreach (var design in unit.Units.Where(u => u.Name is not null))
+            if (!_units.TryGetValue(design.Name, out var known) || (!known.Design.HasBody && design.HasBody))
+                _units[design.Name] = new UnitOf(frontend, unit, design);
     }
 
     /// <summary>What could not be read or specialized, with the reason (warnings: the rest of the hierarchy still counts).</summary>
@@ -132,9 +135,8 @@ public sealed class DesignHierarchy
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public IEnumerable<(ParsedUnit Unit, Entity Entity)> Units => _units.Values.Select(u => (u.Unit, u.Entity));
 
-    /// <summary>Each unit of the hierarchy (the one that counts for its name) with the parse it comes from, in the order first seen.</summary>
-    public IEnumerable<(ParsedUnit Unit, DesignUnit Design)> DesignUnits =>
-        _units.Values.Select(u => (u.Unit, u.Unit.Units.First(d => ReferenceEquals(d.Entity, u.Entity))));
+    /// <summary>Each unit of the hierarchy (the one that counts for its name), in the order first seen.</summary>
+    public IEnumerable<DesignUnit> DesignUnits => _units.Values.Select(u => u.Design);
 
     /// <summary>The unit named <paramref name="name"/> with its default generics, or null.</summary>
     public IrDesign? Find(string name) => _units.TryGetValue(name, out var u) ? u.Unit.IrOf(u.Entity) : null;
