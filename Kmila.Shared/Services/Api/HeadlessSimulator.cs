@@ -153,7 +153,7 @@ public sealed class HeadlessSimulator
         string noticeFile = Path.GetFileName(design.SourcePath ?? "design");
         foreach (var notice in notices) log.Add($"[ghdl-rejects] {notice.Format(noticeFile)}");
 
-        if (design.Entities.Count == 0)
+        if (design.Units.Count == 0)
             throw new InvalidOperationException("Parser produced no entities.");
         var top = design.Ir
             ?? throw new InvalidOperationException("No entity with architecture found.");

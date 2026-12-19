@@ -41,13 +41,13 @@ public sealed class DesignHierarchy
     /// estimated on <paramref name="fabric"/> (the device's; the generic fabric when null).
     /// </summary>
     public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null,
-        IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>? libraries = null)
+        PreparedLibraries? libraries = null)
     {
         var hierarchy = new DesignHierarchy(fabric);
         // A load of its own (v3.2.7 C1): the files are scanned (packages, entities, declared names) before each
         // is parsed, as the design load before it did; before C1 the parse read what that load left behind.
         var sources = HdlFiles(files).ToList();
-        var load = new Interpreter.Vhdl.Analysis.DesignContext();
+        var load = new DesignLoad();
         var scanLog = new List<string>();
         foreach (var group in sources.GroupBy(Frontends.ForPath))
         {
@@ -68,7 +68,7 @@ public sealed class DesignHierarchy
         var hierarchy = Of(Frontends.For(design.Language), design.Unit
             ?? throw new ArgumentException($"the design of {design.SourcePath ?? "no source"} did not parse: it has no hierarchy", nameof(design)), fabric);
         // The other sources parse in the load that scanned them (v3.2.7 C1).
-        hierarchy.AddFiles(design.Context, HdlFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal))), default);
+        hierarchy.AddFiles(design.Load, HdlFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal))), default);
         return hierarchy;
     }
 
@@ -76,7 +76,7 @@ public sealed class DesignHierarchy
     private static IEnumerable<string> HdlFiles(IEnumerable<string> files) =>
         files.Where(f => !string.IsNullOrWhiteSpace(f) && HdlLanguages.IsHdlSource(f)).Distinct();
 
-    private void AddFiles(Interpreter.Vhdl.Analysis.DesignContext load, IEnumerable<string> files, CancellationToken cancellationToken)
+    private void AddFiles(DesignLoad load, IEnumerable<string> files, CancellationToken cancellationToken)
     {
         foreach (var file in files)
         {
@@ -126,8 +126,14 @@ public sealed class DesignHierarchy
     /// <summary>What could not be read or specialized, with the reason (warnings: the rest of the hierarchy still counts).</summary>
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 
-    /// <summary>Each unit of the hierarchy (the one that counts for its name) with the parse it comes from, in the order first seen.</summary>
+    /// <summary>Each unit of the hierarchy (the one that counts for its name) with the parse it comes from, in the order first seen:
+    /// VHDL view of <see cref="DesignUnits"/>, kept for the UI until it moves to <see cref="DesignUnit"/> (UI queue P17; v3.3.0 B).</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public IEnumerable<(ParsedUnit Unit, Entity Entity)> Units => _units.Values.Select(u => (u.Unit, u.Entity));
+
+    /// <summary>Each unit of the hierarchy (the one that counts for its name) with the parse it comes from, in the order first seen.</summary>
+    public IEnumerable<(ParsedUnit Unit, DesignUnit Design)> DesignUnits =>
+        _units.Values.Select(u => (u.Unit, u.Unit.Units.First(d => ReferenceEquals(d.Entity, u.Entity))));
 
     /// <summary>The unit named <paramref name="name"/> with its default generics, or null.</summary>
     public IrDesign? Find(string name) => _units.TryGetValue(name, out var u) ? u.Unit.IrOf(u.Entity) : null;
@@ -161,7 +167,7 @@ public sealed class DesignHierarchy
         if (_specialized.TryGetValue(key, out var known)) return known;
 
         var specialized = child;
-        var unit = u.Frontend.SpecializeUnit(u.Unit.Context, u.Unit.Source, u.Entity.Name, generics); // in its unit's load (C1)
+        var unit = u.Frontend.SpecializeUnit(u.Unit.Load, u.Unit.Source, u.Entity.Name, generics); // in its unit's load (C1)
         string where = $"instance \"{instance.Label}\" (line {instance.SourceLine}) of \"{u.Entity.Name}\" with {string.Join(", ", generics.Select(g => $"{g.Key} => {g.Value}"))}";
         if (unit is { Error: { } error })
             _diagnostics.Add(Warning(null, instance.SourceLine, $"{where}: the specialized unit does not analyse ({error.Message}); it counts with its default generics"));

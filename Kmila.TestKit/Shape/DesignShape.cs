@@ -3,7 +3,6 @@ using System.Text;
 using Interpreter.Synthesis;
 using Kmila.Frontend;
 using Kmila.Shared.Services.Flow;
-using Interpreter.Vhdl.Analysis;
 
 namespace Kmila.TestKit.Shape;
 
@@ -28,16 +27,16 @@ public static class DesignShape
     {
         var sections = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var summary = new List<string>();
-        string flow = Guard(() => PlantUmlFlowRenderer.Render(FlowModelBuilder.Build(design.Entities.Select(design.Unit!.IrOf))));
+        string flow = Guard(() => PlantUmlFlowRenderer.Render(FlowModelBuilder.Build(design.Units.Select(u => u.Design))));
         sections[$"{item}/flow"] = flow;
         int flowLines = flow.Count(ch => ch == '\n');
 
         var hierarchy = HierarchyOf(design);
-        foreach (var entity in design.Entities)
+        foreach (var unit in design.Units)
         {
-            string key = $"{item}/{entity.Name}";
+            string key = $"{item}/{unit.Name}";
             Netlist? netlist = null;
-            var ir = design.Unit!.IrOf(entity);
+            var ir = unit.Design;
             sections[$"{key}/netlist"] = Guard(() => NetlistCanon.Of(netlist = hierarchy.NetlistOf(ir)));
             sections[$"{key}/diag"] = netlist is null ? "" : NetlistCanon.Diagnostics(netlist);
             ResourceUsage? self = null, whole = null;
@@ -60,35 +59,30 @@ public static class DesignShape
     }
 
     /// <summary>
-    /// Kmila's register bits for <paramref name="entity"/> with everything it instantiates
+    /// Kmila's register bits for <paramref name="unit"/> with everything it instantiates
     /// (what <c>ghdl synth</c> counts for the same top): the oracle side of <c>ffcheck</c>.
     /// </summary>
-    public static int FlipFlops(Entity entity, DesignResult design) => Hierarchical(entity, design).FlipFlops;
+    public static int FlipFlops(DesignUnit unit, DesignResult design) => Hierarchical(unit, design).FlipFlops;
 
     /// <summary>
-    /// Kmila's 4-input LUTs for <paramref name="entity"/> with everything it instantiates (what yosys
+    /// Kmila's 4-input LUTs for <paramref name="unit"/> with everything it instantiates (what yosys
     /// maps for the same top, <c>SB_LUT4</c>): the Kmila side of <c>lutcheck</c> (v3.2.5 G).
     /// </summary>
-    public static int Luts(Entity entity, DesignResult design) => Hierarchical(entity, design).LUTs;
+    public static int Luts(DesignUnit unit, DesignResult design) => Hierarchical(unit, design).LUTs;
 
     /// <summary>
-    /// Where the LUTs of <paramref name="entity"/>'s own netlist come from (its instances not broken down):
+    /// Where the LUTs of <paramref name="unit"/>'s own netlist come from (its instances not broken down):
     /// <c>lutcheck --why</c> (v3.2.6 L0).
     /// </summary>
-    public static string LutBreakdown(Entity entity, DesignResult design)
+    public static string LutBreakdown(DesignUnit unit, DesignResult design)
     {
         var hierarchy = HierarchyOf(design);
-        var ir = design.Unit!.IrOf(entity);
+        var ir = unit.Design;
         string self = ResourceEstimator.LutsOf(hierarchy.NetlistOf(ir), Fabric).ToString();
         return hierarchy.Aggregates(ir) ? $"self {self} (+ instances)" : self;
     }
 
-    private static ResourceUsage Hierarchical(Entity entity, DesignResult design)
-    {
-        var ir = design.Unit!.IrOf(entity);
-        var hierarchy = HierarchyOf(design);
-        return hierarchy.HierarchicalOf(ir);
-    }
+    private static ResourceUsage Hierarchical(DesignUnit unit, DesignResult design) => HierarchyOf(design).HierarchicalOf(unit.Design);
 
     // The fabric the shape and the oracles estimate on: the one yosys synth_ice40 maps to (v3.2.6 L1).
     private static Interpreter.Synthesis.FabricProfile Fabric => Interpreter.Synthesis.FabricProfile.Ice40Hx;

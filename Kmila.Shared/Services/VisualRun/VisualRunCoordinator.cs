@@ -127,7 +127,7 @@ public sealed class VisualRunCoordinator : IDisposable
     public event Action? OnStopped;
 
     /// <summary>Creates a coordinator that will drive <paramref name="design"/>.</summary>
-    /// <param name="design">The design to simulate (<see cref="Kmila.Frontend.ParsedUnit.IrOf"/>).</param>
+    /// <param name="design">The design to simulate (<see cref="Kmila.Frontend.DesignUnit.Design"/>).</param>
     /// <param name="ringCapacity">Capacity of the frame history ring buffer.</param>
     /// <param name="userDrivenPorts">Ports driven directly by the user; the auto-clock loop leaves these alone.</param>
     /// <param name="traductor">Optional translator used to localize error messages.</param>

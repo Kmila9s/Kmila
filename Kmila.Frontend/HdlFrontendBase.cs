@@ -7,7 +7,7 @@ namespace Kmila.Frontend;
 /// <summary>
 /// Language-neutral design-loading workflow. A language only supplies how to
 /// scan declarations, parse one text, and (optionally) elaborate a hierarchy;
-/// a load of its own per call (<see cref="DesignContext"/>), source discovery, target selection and top
+/// a load of its own per call (<see cref="DesignLoad"/>), source discovery, target selection and top
 /// picking are shared and enforced here.
 /// </summary>
 public abstract class HdlFrontendBase : IHdlFrontend
@@ -15,20 +15,20 @@ public abstract class HdlFrontendBase : IHdlFrontend
     public abstract HdlLanguage Language { get; }
 
     /// <summary>Registers in <paramref name="load"/> the declarations of <paramref name="files"/>; what it could not register goes to <paramref name="log"/>.</summary>
-    protected abstract void ScanCore(DesignContext load, IEnumerable<string> files, Action<string>? log);
+    protected abstract void ScanCore(DesignLoad load, IEnumerable<string> files, Action<string>? log);
 
     /// <summary>
     /// Registers in <paramref name="load"/> what a text read on its own needs (the language's predefined units and the
     /// declarations of the text itself), as <see cref="ScanCore"/> does for the files of a project.
     /// </summary>
-    protected abstract void ScanTextCore(DesignContext load, string source, Action<string>? log);
+    protected abstract void ScanTextCore(DesignLoad load, string source, Action<string>? log);
 
     /// <summary>
     /// Parses one text in <paramref name="load"/>; <paramref name="companions"/> are the project's other
     /// sources, from which design units the text needs but does not hold are taken
     /// (an architecture's entity, an entity's architecture).
     /// </summary>
-    protected abstract ParsedUnit ParseCore(DesignContext load, string source, IReadOnlyList<string> companions, CancellationToken cancellationToken);
+    protected abstract ParsedUnit ParseCore(DesignLoad load, string source, IReadOnlyList<string> companions, CancellationToken cancellationToken);
 
     /// <summary>
     /// Lowers one parsed design unit (with its body) to the language-neutral IR the engine runs;
@@ -37,7 +37,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
     protected abstract Interpreter.Ir.IrDesign Lower(Entity unit, Interpreter.Vhdl.Analysis.ElaborationLineMap? lineMap);
 
     /// <summary><see cref="ParseCore"/> with this front-end's <see cref="Lower"/> attached to the unit.</summary>
-    private ParsedUnit Parse(DesignContext load, string source, IReadOnlyList<string> companions, CancellationToken cancellationToken) =>
+    private ParsedUnit Parse(DesignLoad load, string source, IReadOnlyList<string> companions, CancellationToken cancellationToken) =>
         ParseCore(load, source, companions, cancellationToken).LoweredBy(Lower);
 
     /// <summary>
@@ -45,29 +45,29 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// <paramref name="load"/> (whose registries it reads and fills); null when the language has no elaborator or the
     /// top's own text can be parsed as is.
     /// </summary>
-    protected virtual string? ElaborateCore(DesignContext load, IReadOnlyList<string> files, string entry) => null;
+    protected virtual string? ElaborateCore(DesignLoad load, IReadOnlyList<string> files, string entry) => null;
 
     /// <summary>The entity <paramref name="entry"/> designates in <paramref name="files"/>, analysed in <paramref name="load"/>.</summary>
-    protected virtual string? ResolveEntityNameCore(DesignContext load, IReadOnlyList<string> files, string entry) => entry;
+    protected virtual string? ResolveEntityNameCore(DesignLoad load, IReadOnlyList<string> files, string entry) => entry;
 
     /// <inheritdoc/>
     /// <remarks>A load of its own: the design units of <paramref name="files"/> are analysed for this call only.</remarks>
-    public string? ElaborateSource(IReadOnlyList<string> files, string entry) => ElaborateCore(new DesignContext(), files, entry);
+    public string? ElaborateSource(IReadOnlyList<string> files, string entry) => ElaborateCore(new DesignLoad(), files, entry);
 
     /// <inheritdoc/>
     public ParsedUnit? Flatten(DesignResult design, string top, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(design);
-        return ElaborateCore(design.Context, design.Sources, top) is { } flat ? Parse(design.Context, flat, [], cancellationToken) : null;
+        return ElaborateCore(design.Load, design.Sources, top) is { } flat ? Parse(design.Load, flat, [], cancellationToken) : null;
     }
 
     /// <inheritdoc/>
-    public virtual ParsedUnit? SpecializeUnit(DesignContext load, string source, string unit, IReadOnlyDictionary<string, string> generics,
+    public virtual ParsedUnit? SpecializeUnit(DesignLoad load, string source, string unit, IReadOnlyDictionary<string, string> generics,
         CancellationToken cancellationToken = default) => null;
 
     /// <inheritdoc />
     /// <remarks>A load of its own: the design units of <paramref name="files"/> are analysed for this call only.</remarks>
-    public string? ResolveEntityName(IReadOnlyList<string> files, string entry) => ResolveEntityNameCore(new DesignContext(), files, entry);
+    public string? ResolveEntityName(IReadOnlyList<string> files, string entry) => ResolveEntityNameCore(new DesignLoad(), files, entry);
 
     /// <inheritdoc />
     public abstract Interpreter.Ir.IrValue ParseValue(Interpreter.Ir.IrSignal signal, Interpreter.Ir.IrPath? part, string text);
@@ -90,16 +90,16 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// <inheritdoc />
     public virtual string? LibraryUnitText(string source, string name) => null;
 
-    public virtual Task<IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>?> PrepareLibrariesAsync(
+    public virtual Task<PreparedLibraries?> PrepareLibrariesAsync(
         LibraryCompiler.Services.LibraryCompiler? compiler, IReadOnlyList<string> sources,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>?>(null);
+        Task.FromResult<PreparedLibraries?>(null);
 
     /// <inheritdoc />
-    public virtual void SeedLibraries(DesignContext load, IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> libraries) { }
+    public virtual void SeedLibraries(DesignLoad load, PreparedLibraries libraries) { }
 
     /// <inheritdoc />
-    public void ScanSources(DesignContext load, IEnumerable<string> files, Action<string>? log = null)
+    public void ScanSources(DesignLoad load, IEnumerable<string> files, Action<string>? log = null)
         => ScanCore(load, files, log);
 
     /// <inheritdoc />
@@ -109,21 +109,21 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// </remarks>
     public ParsedUnit ParseSource(string source, CancellationToken cancellationToken = default)
     {
-        var load = new DesignContext();
+        var load = new DesignLoad();
         var scanLog = new List<string>();
         ScanTextCore(load, source, scanLog.Add);
         return WithScanWarnings(Parse(load, source, [], cancellationToken), scanLog, "this text");
     }
 
     /// <inheritdoc />
-    public ParsedUnit ParseSource(DesignContext load, string source, CancellationToken cancellationToken = default) =>
+    public ParsedUnit ParseSource(DesignLoad load, string source, CancellationToken cancellationToken = default) =>
         Parse(load, source, [], cancellationToken);
 
     /// <inheritdoc />
     /// <remarks>A load of its own: the file is scanned as the one source of a project, then parsed.</remarks>
     public ParsedUnit ParseFile(string path, CancellationToken cancellationToken = default)
     {
-        var load = new DesignContext();
+        var load = new DesignLoad();
         var scanLog = new List<string>();
         ScanCore(load, [path], scanLog.Add);
         return WithScanWarnings(ParseFile(load, path, cancellationToken), scanLog, $"\"{Path.GetFileName(path)}\"");
@@ -149,7 +149,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
     };
 
     /// <inheritdoc />
-    public ParsedUnit ParseFile(DesignContext load, string path, CancellationToken cancellationToken = default)
+    public ParsedUnit ParseFile(DesignLoad load, string path, CancellationToken cancellationToken = default)
     {
         string text;
         try { text = File.ReadAllText(path); }
@@ -169,11 +169,11 @@ public abstract class HdlFrontendBase : IHdlFrontend
     {
         var log = new List<string>();
         // Each load has its own registries (v3.2.7 C1), passed to everything that reads them (C3): its result carries them.
-        var load = new DesignContext
+        var load = new DesignLoad(new DesignContext
         {
             TextioDirectory = request.TextioDirectory,
             Progress = request.Progress ?? new ProgressReporter(),
-        };
+        });
         if (request.Libraries is { Count: > 0 } libraries) SeedLibraries(load, libraries);
 
         var sources = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
@@ -248,7 +248,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
     public IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(
         IReadOnlyList<string> files, CancellationToken cancellationToken = default)
     {
-        var load = new DesignContext();   // the files are analysed together, in one load of their own
+        var load = new DesignLoad();   // the files are analysed together, in one load of their own
         var existing = files.Where(File.Exists).ToList();
         var scanLog = new List<string>();
         ScanCore(load, existing, scanLog.Add);
@@ -256,6 +256,13 @@ public abstract class HdlFrontendBase : IHdlFrontend
         return existing.Select(f => (f, WithScanWarnings(Parse(load, File.ReadAllText(f), existing, cancellationToken), scanLog, "the files analysed together"))).ToList();
     }
 
+    public DesignUnit? PickTop(IEnumerable<DesignUnit> units, string? entry)
+    {
+        var all = units.ToList();
+        return PickTop(all.Select(u => u.Entity), entry) is { } top ? all.First(u => ReferenceEquals(u.Entity, top)) : null;
+    }
+
+    /// <inheritdoc />
     public Entity? PickTop(IEnumerable<Entity> entities, string? entry) =>
         (!string.IsNullOrEmpty(entry)
             ? entities.FirstOrDefault(e => string.Equals(e.Name, entry, IdentifierComparison) && e.Architecture != null)

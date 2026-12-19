@@ -1,11 +1,10 @@
 using Kmila.Frontend;
 using Kmila.Shared.Services.Api;
-using Interpreter.Vhdl.Analysis;
 
 namespace Kmila.CLI.Simulation;
 
 /// <summary>
-/// Loads a design to the point where its <see cref="Entity"/> objects are
+/// Loads a design to the point where its <see cref="DesignUnit"/>s are
 /// available, without running it. Used by the analysis commands
 /// (<c>synth</c>, <c>flow</c>, <c>fit</c>). Stages the sources in a throw-away
 /// sandbox, delegates scan → elaborate → parse to the HDL front-end, and
@@ -16,11 +15,9 @@ public static class DesignLoader
     /// <summary>The parsed entities plus the one chosen as the top.</summary>
     public sealed class Loaded
     {
-        /// <summary>The entity selected as the top (matches <c>entry</c> when given, else the first with an architecture).</summary>
-        public required Entity Top { get; init; }
-        /// <summary>Every entity parsed from the (elaborated) source.</summary>
-        public required IReadOnlyList<Entity> All { get; init; }
-        /// <summary>Every parsed unit described in the IR, in the order of <see cref="All"/> (v3.2.4 F).</summary>
+        /// <summary>The unit selected as the top (matches <c>entry</c> when given, else the first with a body).</summary>
+        public required Kmila.Frontend.DesignUnit Top { get; init; }
+        /// <summary>Every parsed unit described in the IR, in source order (v3.2.4 F).</summary>
         public required IReadOnlyList<Interpreter.Ir.IrDesign> Designs { get; init; }
         /// <summary>The IR of <see cref="Top"/>.</summary>
         public required Interpreter.Ir.IrDesign TopDesign { get; init; }
@@ -63,17 +60,16 @@ public static class DesignLoader
                 Elaborate = elaborate,
             });
             design.ThrowIfFailed();
-            if (design.Entities.Count == 0)
+            if (design.Units.Count == 0)
                 throw new InvalidOperationException("parser produced no entities (check the source syntax).");
-            var top = design.Top
+            var top = design.TopUnit
                 ?? throw new InvalidOperationException("no entity with an architecture found.");
 
             return new Loaded
             {
                 Top = top,
-                All = design.Entities,
-                Designs = [.. design.Entities.Select(design.Unit!.IrOf)],
-                TopDesign = design.Unit!.IrOf(top),
+                Designs = [.. design.Units.Select(u => u.Design)],
+                TopDesign = top.Design,
                 Console = captured.ToString(),
             };
         }
