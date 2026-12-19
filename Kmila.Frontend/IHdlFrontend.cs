@@ -56,9 +56,6 @@ public interface IHdlFrontend
     /// <summary>Parses one source text in <paramref name="load"/>, with what its scan registered.</summary>
     ParsedUnit ParseSource(DesignLoad load, string source, CancellationToken cancellationToken = default);
 
-    /// <summary>Reads and parses one file in a load of its own (the file scanned first); an I/O failure is reported as the unit's error.</summary>
-    ParsedUnit ParseFile(string path, CancellationToken cancellationToken = default);
-
     /// <summary>Reads and parses one file in <paramref name="load"/>; an I/O failure is reported as the unit's error.</summary>
     ParsedUnit ParseFile(DesignLoad load, string path, CancellationToken cancellationToken = default);
 
@@ -315,6 +312,9 @@ public sealed class DesignResult
 
     /// <summary>Scan/elaboration notes (<c>[scan]</c>, <c>[subscan]</c>, <c>[elab]</c>).</summary>
     public List<string> Log { get; }
+
+    /// <summary>The lines of <see cref="Log"/> the scan of the sources wrote: what it could not register (v3.3.0 C).</summary>
+    internal IReadOnlyList<string> ScanLog { get; init; } = [];
 
     /// <summary>Diagnostics of the parsed unit. Mutable so hosts can append build errors.</summary>
     public List<Diagnostic> Diagnostics { get; }

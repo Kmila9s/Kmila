@@ -119,16 +119,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
     public ParsedUnit ParseSource(DesignLoad load, string source, CancellationToken cancellationToken = default) =>
         Parse(load, source, [], cancellationToken);
 
-    /// <inheritdoc />
-    /// <remarks>A load of its own: the file is scanned as the one source of a project, then parsed.</remarks>
-    public ParsedUnit ParseFile(string path, CancellationToken cancellationToken = default)
-    {
-        var load = new DesignLoad();
-        var scanLog = new List<string>();
-        ScanCore(load, [path], scanLog.Add);
-        return WithScanWarnings(ParseFile(load, path, cancellationToken), scanLog, $"\"{Path.GetFileName(path)}\"");
-    }
-
     /// <summary><paramref name="unit"/> with a <see cref="ScanIncomplete"/> warning per line of <paramref name="scanLog"/>.</summary>
     private static ParsedUnit WithScanWarnings(ParsedUnit unit, IEnumerable<string> scanLog, string subject)
     {
@@ -179,7 +169,8 @@ public abstract class HdlFrontendBase : IHdlFrontend
         var sources = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
                       ?? (request.Root != null ? DiscoverSources(request.Root, request.Recursive) : []);
 
-        ScanCore(load, sources, log.Add);
+        var scanLog = new List<string>();
+        ScanCore(load, sources, line => { log.Add(line); scanLog.Add(line); });
 
         var target = request.ParseTarget
                      ?? sources.FirstOrDefault(f => !string.IsNullOrEmpty(request.Entry) &&
@@ -217,7 +208,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         string? topName = string.IsNullOrEmpty(request.Entry) ? null : ResolveEntityNameCore(load, sources, request.Entry!) ?? request.Entry;
         var top = PickTop(unit.Entities, topName);
         var entryError = CheckEntry(request, topName, top, unit, log);
-        return new DesignResult(load, Language, sources, target, unit, top, elaborated, log, entryError);
+        return new DesignResult(load, Language, sources, target, unit, top, elaborated, log, entryError) { ScanLog = scanLog };
     }
 
     /// <summary>

@@ -322,7 +322,7 @@ public class ProgramBuilder : IDisposable
             // The units of the whole project and how its instances resolve (generic maps applied):
             // the schematic, the entity cards and the utilization gauge share its netlists. What
             // it cannot read is a warning of the build, with the reason.
-            Hierarchy = DesignHierarchy.Load(sources, ct, fabric, libraries: compiled);
+            Hierarchy = DesignHierarchy.Of(Design, fabric, ct); // the units this load parsed: the project is scanned once (v3.3.0 C, S6)
             HierarchyFabric = fabric ?? Interpreter.Synthesis.FabricProfile.Default;
             Design.Diagnostics.AddRange(Hierarchy.Diagnostics);
 

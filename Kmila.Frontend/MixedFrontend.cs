@@ -69,10 +69,6 @@ internal sealed class MixedFrontend : IHdlFrontend
         Primary.ParseSource(load, source, cancellationToken);
 
     /// <inheritdoc/>
-    public ParsedUnit ParseFile(string path, CancellationToken cancellationToken = default) =>
-        _registry.ForPath(path).ParseFile(path, cancellationToken);
-
-    /// <inheritdoc/>
     public ParsedUnit ParseFile(DesignLoad load, string path, CancellationToken cancellationToken = default) =>
         _registry.ForPath(path).ParseFile(load, path, cancellationToken);
 

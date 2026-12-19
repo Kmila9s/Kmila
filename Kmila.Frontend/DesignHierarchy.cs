@@ -63,12 +63,13 @@ public sealed class DesignHierarchy
     /// The hierarchy of a loaded design: its parsed unit first (its units win), then the units of the design's other
     /// sources (a child in another file, <c>entity work.full_adder</c>), estimated on <paramref name="fabric"/>.
     /// </summary>
-    public static DesignHierarchy Of(DesignResult design, Interpreter.Synthesis.FabricProfile? fabric = null)
+    public static DesignHierarchy Of(DesignResult design, Interpreter.Synthesis.FabricProfile? fabric = null, CancellationToken cancellationToken = default)
     {
         var hierarchy = Of(Frontends.For(design.Language), design.Unit
             ?? throw new ArgumentException($"the design of {design.SourcePath ?? "no source"} did not parse: it has no hierarchy", nameof(design)), fabric);
-        // The other sources parse in the load that scanned them (v3.2.7 C1).
-        hierarchy.AddFiles(design.Load, HdlFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal))), default);
+        // What the load's scan could not register, as Load reports it; the other sources parse in the load that scanned them (v3.2.7 C1).
+        hierarchy._diagnostics.AddRange(design.ScanLog.Select(line => HdlFrontendBase.ScanIncomplete("the project", line)));
+        hierarchy.AddFiles(design.Load, HdlFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal))), cancellationToken);
         return hierarchy;
     }
 

@@ -13,7 +13,12 @@ public sealed class DesignLoad
     /// <summary>A new, empty load.</summary>
     public DesignLoad() : this(new DesignContext()) { }
 
-    internal DesignLoad(DesignContext context) => Context = context;
+    internal DesignLoad(DesignContext context)
+    {
+        Context = context;
+        // The VHDL analyzer reads VHDL sources only, never a file Kmila generated (v3.3.0 C, R1: one rule, HdlLanguages').
+        context.ReadsSource = path => HdlLanguages.Vhdl.Owns(path) && !HdlLanguages.IsGeneratedArtifact(path);
+    }
 
     /// <summary>The VHDL registries of this load (the VHDL front-end's and the hierarchy's).</summary>
     internal DesignContext Context { get; }
