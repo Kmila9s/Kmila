@@ -50,7 +50,7 @@ public sealed class DesignUnit
 }
 
 /// <summary>
-/// The libraries a design's sources import, compiled by <see cref="IHdlFrontend.PrepareLibrariesAsync"/> (v3.3.0 B): opaque outside
+/// The libraries a design's sources import, compiled by <see cref="HdlLibraries.PrepareAsync"/> (v3.3.0 B, v3.3.1 A3): opaque outside
 /// the front-ends; a load seeds them into its registries (<see cref="DesignRequest.Libraries"/>).
 /// </summary>
 public sealed class PreparedLibraries
@@ -60,7 +60,14 @@ public sealed class PreparedLibraries
     /// <summary>How many libraries were compiled.</summary>
     public int Count => Compiled.Count;
 
-    /// <summary>The compiled VHDL libraries: kept for the UI's library tree until it reads a neutral view (UI queue P17; v3.3.0 B).</summary>
+    /// <summary>Each compiled library with the symbols it publishes (the UI's library tree, v3.3.1 A3).</summary>
+    public IReadOnlyList<HdlLibraryView> Catalog => [.. Compiled.Select(l =>
+        new HdlLibraryView(l.LibraryName, [.. l.Functions.Select(s => new HdlLibrarySymbol(s.Kind.ToString(), s.Name))]))];
+
+    /// <summary>These libraries followed by <paramref name="other"/>'s (another language's).</summary>
+    internal PreparedLibraries With(PreparedLibraries other) => new([.. Compiled, .. other.Compiled]);
+
+    /// <summary>The compiled VHDL libraries: kept for the UI's library tree until it reads <see cref="Catalog"/> (UI queue P19; v3.3.0 B).</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> Compiled { get; }
 

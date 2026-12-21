@@ -215,7 +215,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
     /// <inheritdoc />
     /// <remarks>The parser's hot-path counters of the design's load (v3.2.7 C1), when <c>ParseProfile</c> is enabled.</remarks>
     public override string? LoadCounters(Interpreter.Ir.IrDesign design) =>
-        Parser.Services.ParseProfile.Enabled ? design.Context.Parser.Profile.Summarize() : null;
+        Parser.Services.ParseProfile.Enabled && design.Runtime is DesignContext load ? load.Parser.Profile.Summarize() : null;
 
     protected override Interpreter.Ir.IrDesign Lower(Entity unit, ElaborationLineMap? lineMap) =>
         Interpreter.Vhdl.Lowering.VhdlDesignAdapter.From(unit, lineMap);
@@ -247,6 +247,11 @@ public sealed class VhdlFrontend : HdlFrontendBase
     protected override string MissingTopMessage(string entry) => $"cannot find entity or configuration \"{entry}\"";
     protected override string TopWithoutBodyMessage(string name) => $"entity \"{name}\" has no architecture";
 
+    /// <inheritdoc />
+    public override bool DeclaresTop(string source, string name) =>
+        Regex.IsMatch(Parser.Models.VhdlText.StripLineComments(source ?? string.Empty),
+            $@"(?im)^\s*(?:entity\s+{Regex.Escape(name)}\s+is|configuration\s+{Regex.Escape(name)}\s+of)\b");
+
     private static readonly Regex PackageDeclRe =
         new(@"(?im)^\s*package\s+([a-z_][a-z0-9_]*)\s+is\b", RegexOptions.Compiled);
 
@@ -271,11 +276,6 @@ public sealed class VhdlFrontend : HdlFrontendBase
         var end = Regex.Match(afterStart, $@"(?im)^\s*end(?:\s+{escaped})?\s*;");
         return end.Success ? afterStart.Substring(0, end.Index + end.Length) : null;
     }
-
-    public override async Task<PreparedLibraries?> PrepareLibrariesAsync(
-        LibraryCompiler.Services.LibraryCompiler? compiler, IReadOnlyList<string> sources,
-        CancellationToken cancellationToken = default) =>
-        PreparedLibraries.Of(await VhdlLibraryPreparer.PrepareAsync(compiler, sources, cancellationToken).ConfigureAwait(false));
 
     /// <inheritdoc />
     public override void SeedLibraries(DesignLoad load, PreparedLibraries libraries) =>

@@ -129,7 +129,19 @@ public class ProgramBuilder : IDisposable
     /// viewer can list what the imported libraries expose. Empty until a build
     /// that resolves at least one `use` clause runs.
     /// </summary>
-    public IReadOnlyList<CompiledLibrary> CompiledLibraries { get; private set; } = System.Array.Empty<CompiledLibrary>();
+    public IReadOnlyList<CompiledLibrary> CompiledLibraries => _libraries?.Compiled ?? System.Array.Empty<CompiledLibrary>();
+
+    /// <summary>
+    /// The libraries compiled for the most recent build, each with the symbols it publishes (neutral view, v3.3.1 A3):
+    /// empty until a build that resolves at least one library clause runs.
+    /// </summary>
+    public IReadOnlyList<HdlLibraryView> Libraries => _libraries?.Catalog ?? [];
+
+    private PreparedLibraries? _libraries;
+    /// <summary>The libraries <paramref name="sources"/> import (null without library services or when none is needed).</summary>
+    private Task<PreparedLibraries?> PrepareLibrariesAsync(IReadOnlyList<string> sources, CancellationToken ct) =>
+        _hdlLibraries?.PrepareAsync(sources, ct) ?? Task.FromResult<PreparedLibraries?>(null);
+
     /// <summary>
     /// Gets whether a build is currently in progress.
     /// </summary>
@@ -145,12 +157,8 @@ public class ProgramBuilder : IDisposable
     // Cancellation token source for cooperative cancellation of async operations
     private readonly CancellationTokenSource _cts = new();
 
-    // Library compiler (optional) — when present, ProgramBuilder pre-scans
-    // the file being built for `use X.Y.all` clauses, asks the compiler to
-    // resolve them, and seeds the symbol names into FunctionRegistry so the
-    // parser sees library-defined functions as known. Null in test contexts
-    // that construct ProgramBuilder without DI.
-    private readonly LibraryCompiler.Services.LibraryCompiler? _libraryCompiler;
+    // Library services (optional): compile the libraries the project's sources import before each load.
+    private readonly HdlLibraries? _hdlLibraries;
 
     // Long-run Phase 2: per-run on-disk trace (null on hosts without a trace store,
     // e.g. WASM — those keep the Phase-1 rolling windows).
@@ -185,12 +193,10 @@ public class ProgramBuilder : IDisposable
     /// <summary>
     /// Initializes a new instance of the <see cref="ProgramBuilder"/> class.
     /// </summary>
-    /// <param name="libraryCompiler">
-    /// DI-supplied library compiler. Optional — when null the builder
-    /// behaves exactly as it did before #22's library-compiler integration
-    /// (relying on the Interpreter's runtime function lookup instead of
-    /// a pre-seeded FunctionRegistry). Test harnesses that construct
-    /// <see cref="ProgramBuilder"/> via <c>new()</c> get the legacy path.
+    /// <param name="libraries">
+    /// DI-supplied library services, one per language that has libraries (v3.3.1 A3). Optional — when null
+    /// no library is compiled and the load relies on the engine's built-in packages; test harnesses that
+    /// construct <see cref="ProgramBuilder"/> via <c>new()</c> get that path.
     /// </param>
     /// <param name="traceStorage">
     /// Long-run Phase 2 trace store (optional). When present, history the in-memory
@@ -200,11 +206,11 @@ public class ProgramBuilder : IDisposable
     /// Long-run safety net (optional). When present, every run is watched and stopped
     /// gracefully before it exhausts trace storage or memory.
     /// </param>
-    public ProgramBuilder(LibraryCompiler.Services.LibraryCompiler? libraryCompiler = null,
+    public ProgramBuilder(HdlLibraries? libraries = null,
                           Services.Trace.TraceStorage? traceStorage = null,
                           RunWatchdog? watchdog = null)
     {
-        _libraryCompiler = libraryCompiler;
+        _hdlLibraries = libraries;
         _traceStorage = traceStorage;
         _watchdog = watchdog;
 
@@ -295,8 +301,8 @@ public class ProgramBuilder : IDisposable
             // Resolve the libraries the whole project imports before parsing,
             // failing loudly on an unknown/undeclared library (continuing would
             // only produce confusing "unknown function" diagnostics).
-            var compiled = await frontend.PrepareLibrariesAsync(_libraryCompiler, sources, ct).ConfigureAwait(false);
-            if (compiled != null) CompiledLibraries = compiled.Compiled;
+            var compiled = await PrepareLibrariesAsync(sources, ct).ConfigureAwait(false);
+            if (compiled != null) _libraries = compiled;
 
             // Clean engine state, scan every project source (cross-file
             // entities, package subtypes, declared names), then parse the file
@@ -613,7 +619,7 @@ public class ProgramBuilder : IDisposable
         var sources = frontend.DiscoverSources(projectBasePath);
 
         // Resolve library `use` clauses across the project (same as a build).
-        var libraries = await frontend.PrepareLibrariesAsync(_libraryCompiler, sources, _cts.Token).ConfigureAwait(false);
+        var libraries = await PrepareLibrariesAsync(sources, _cts.Token).ConfigureAwait(false);
 
         // Clean state, scan every project source, parse the chosen testbench to
         // discover its entity name (so we don't rely on the file name).

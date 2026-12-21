@@ -89,10 +89,8 @@ internal static class VhdlLibraryPreparer
     /// missing library would have contributed.
     /// </exception>
     public static async Task<IReadOnlyList<CompiledLibrary>?> PrepareAsync(
-        LibraryCompiler.Services.LibraryCompiler? compiler, IEnumerable<string> sources, CancellationToken ct)
+        LibraryCompiler.Services.LibraryCompiler compiler, IEnumerable<string> sources, CancellationToken ct)
     {
-        if (compiler is null) return null;
-
         // Each library entry the sources ask for, with the first `use` clause that asks for it (where its error goes).
         var requested = new Dictionary<string, UseClause>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in sources)

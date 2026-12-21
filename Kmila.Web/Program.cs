@@ -96,6 +96,9 @@ public sealed class Program
             LibraryCompilerFactory.Create(
                 provider.GetRequiredService<UserAssetStore>(),
                 provider.GetService<ILogger<FileSystemBlobStore>>()));
+        // The library services ProgramBuilder compiles a project's imports with, one per language (v3.3.1 A3).
+        builder.Services.AddSingleton(provider => new Kmila.Frontend.HdlLibraries(
+            new Kmila.Frontend.VhdlLibraryService(provider.GetRequiredService<LibraryCompiler.Services.LibraryCompiler>())));
 
         // Long-run Phase 2: per-run trace files for history the in-memory cap evicts.
         // A temp directory — never the shared app database (one file for all users).

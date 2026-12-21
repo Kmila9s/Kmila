@@ -31,6 +31,7 @@ public static class FlowCommand
         DesignLoader.Loaded loaded;
         try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top")); }
         catch (Exception ex) { CliError.Write("flow", ex, top); return Task.FromResult(1); }
+        using var sandbox = loaded;
 
         string puml;
         try { puml = PlantUmlFlowRenderer.Render(FlowModelBuilder.Build(loaded.Designs)); }

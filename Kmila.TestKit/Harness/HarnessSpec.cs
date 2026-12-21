@@ -5,7 +5,14 @@ using Interpreter.Vhdl.Models;
 namespace Kmila.TestKit.Harness;
 
 /// <summary>A DUT port as the harness drives or observes it: name, width and whether it is a vector.</summary>
-public sealed record HarnessPort(string Name, int Width, bool IsVector);
+public sealed record HarnessPort(string Name, int Width, bool IsVector)
+{
+    /// <summary>
+    /// The port's type mark as the DUT declares it (<see cref="IrSignal.DeclaredType"/>, v3.3.1 B): the harness declares
+    /// its signal with it. Null when unknown: the harness then reads the port as <c>std_logic</c>/<c>std_logic_vector</c>.
+    /// </summary>
+    public string? Mark { get; init; }
+}
 
 /// <summary>A clock the harness toggles: initial level at t=0, then every half period (fs).</summary>
 public sealed record HarnessClock(string Port, ulong HalfPeriodFs, bool InitialHigh);
@@ -36,7 +43,7 @@ public sealed record HarnessSpec(
         return new HarnessSpec(
             config.Design.Name,
             config.Design.Ports.Select(p => new HarnessPort(p.Name, Math.Max(1, p.Width),
-                p.Type == IrTypeKind.LogicVector || p.Width > 1)).ToList(),
+                p.Type == IrTypeKind.LogicVector || p.Width > 1) { Mark = p.DeclaredType.Name }).ToList(),
             config.Clocks.Select(c => new HarnessClock(c.Signal.Name, c.HalfPeriodFs, c.InitialHigh)).ToList(),
             config.Stimuli.Select(s => new HarnessEvent(s.AtFs, s.Signal.Name, s.Value.ToString())).ToList(),
             config.PortInitials.ToDictionary(s => s.Signal.Name, s => s.Value.ToString(), StringComparer.OrdinalIgnoreCase),
