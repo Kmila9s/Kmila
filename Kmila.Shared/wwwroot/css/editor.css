@@ -944,3 +944,34 @@ details[open] > .ed-tree__row::before { transform: rotate(45deg); }
 /* The Simple mode's note that arranging is in Advanced (UI2-E3), in the files column. */
 .ed-tree__hint { margin: 0.5rem; }
 .ed-tree__hint p { margin: 0 0 0.5rem; }
+
+/* Changes outside Kmila (UI2-F): the banner over the code panes and the drawer that lists them, git-like. */
+.ed-view--code > .ext-banner { flex: none; }
+.ext-banner {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem;
+    padding: 0.4rem 0.75rem; background: var(--warning-soft); color: var(--text);
+    border-block-end: 1px solid var(--warning);
+}
+.ext-banner > span { flex: 1 1 12rem; }
+.ext-drawer { inline-size: min(100vw, max(30rem, 60vw)); }
+.ext-panel { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem; min-block-size: 0; }
+.ext-panel__lead { margin: 0; }
+.ext-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.ext-item { border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-1, var(--canvas)); }
+.ext-item.is-selected { border-color: var(--accent); }
+.ext-item__head {
+    display: flex; align-items: center; gap: 0.5rem; inline-size: 100%; min-block-size: var(--tap);
+    padding: 0.4rem 0.6rem; border: 0; background: none; color: inherit; text-align: start; cursor: pointer;
+}
+.ext-item__path { font-family: var(--font-mono, monospace); overflow-wrap: anywhere; }
+.ext-item__body { display: flex; flex-direction: column; gap: 0.6rem; padding: 0 0.6rem 0.6rem; }
+.ext-item__why { margin: 0; color: var(--text-muted); }
+.ext-item__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ext-chip { flex: none; padding: 0.1rem 0.5rem; border-radius: 999rem; font-size: var(--fs-xs, 0.75rem); font-weight: 600; }
+.ext-chip--changed { background: var(--warning-soft); color: var(--warning); }
+.ext-chip--conflict { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
+.ext-chip--deleted { background: var(--surface-2); color: var(--text-muted); }
+.ext-chip--new { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+.ext-diff { display: flex; flex-direction: column; gap: 0.25rem; }
+.ext-diff__heads { display: grid; grid-template-columns: 1fr 1fr; color: var(--text-muted); font-size: var(--fs-xs, 0.75rem); }
+.ext-diff__editor { block-size: clamp(14rem, 45vh, 32rem); border: 1px solid var(--border-default); }

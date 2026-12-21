@@ -397,7 +397,7 @@
 
     private string SpeedLabel => VisualSpeedScale.DelayLabel(_customDelayMs, Traductor.T("VISUAL_SPEED_FREE"));
 
-    private const string KvizExt = ".kviz";
+    private const string KvizExt = FileTypes.KvizExtension;
 
     private KvizComponent? Selected =>
         _selectedId is null ? null : _doc.Components.FirstOrDefault(c => c.Id == _selectedId);
@@ -435,6 +435,7 @@
         Traductor.StaticOnLangChanged += OnLanguageChanged;
         Mode.Changed += OnModeChanged;
         Registry.PauseChanged += OnOutsidePauseChanged;
+        ProjectFilesRepo.VersionChosen += OnVersionChosen;
         // GetSettingAsync logs a read failure and returns null: the defaults stay.
         var raw = await DbContext.GetSettingAsync(AppSettings.KEY_VISUAL_RING_BUFFER);
         if (int.TryParse(raw, out var rb) && rb >= 256 && rb <= 16384)
@@ -499,6 +500,19 @@
 
         _projectId = pid;
         await LoadProjectAsync();
+    }
+
+    // The user chose a version of the board in «Changes outside Kmila» (UI2-F): show that one; saving the copy in
+    // memory would undo the choice.
+    private void OnVersionChosen(int fileId)
+    {
+        if (fileId != _kvizFile?.Id) return;
+        _ = InvokeAsync(async () =>
+        {
+            _saveDelay?.Cancel();
+            await LoadProjectAsync();
+            StateHasChanged();
+        });
     }
 
     // ── Speed and pauses ───────────────────────────────────────────────────
@@ -1516,6 +1530,7 @@
         Traductor.StaticOnLangChanged -= OnLanguageChanged;
         Mode.Changed -= OnModeChanged;
         Registry.PauseChanged -= OnOutsidePauseChanged;
+        ProjectFilesRepo.VersionChosen -= OnVersionChosen;
         StopRepaintTicker();
         _recPoll?.Dispose();
         _saveDelay?.Cancel();

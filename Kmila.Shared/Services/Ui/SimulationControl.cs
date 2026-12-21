@@ -163,9 +163,9 @@ public sealed class SimulationControl(
     public void SourcesChanged() => _sourcesChanged = true;
 
     /// <summary>
-    /// Checks and records the stimulus choice, then writes the design files missing on disk from
-    /// the database (<see cref="ProjectFiles.MaterializeToDiskAsync"/>): the testbench and
-    /// elaboration paths read the sources from disk, and on the WASM head the disk can lag the database. False (with a toast) when the testbench mode has no file.
+    /// Checks and records the stimulus choice, then, on the WASM head (whose disk can lag the database), writes the
+    /// design files missing on disk from the database (<see cref="ProjectFiles.MaterializeToDiskAsync"/>): the
+    /// testbench and elaboration paths read the sources from disk. False (with a toast) when the testbench mode has no file.
     /// </summary>
     public async Task<bool> PrepareRunAsync(Project? project, int projectId)
     {
@@ -180,8 +180,9 @@ public sealed class SimulationControl(
         if (UsesTestbench) await db.SetProjectTestbenchAsync(projectId, sim.TestbenchFile!);
         else await db.ClearProjectTestbenchAsync(projectId);
 
-        // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
-        if (project != null) await projectFiles.MaterializeToDiskAsync(project);
+        // Where the disk is Kmila's mirror (WASM) its missing files are written back (each failure is logged; the
+        // per-run safety net retries); elsewhere a file missing on disk was deleted outside Kmila (UI2-F).
+        if (project != null) await projectFiles.RefreshMirrorAsync(project);
         return true;
     }
 

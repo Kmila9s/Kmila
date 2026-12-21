@@ -2,6 +2,7 @@
 @inject Microsoft.Extensions.Logging.ILogger<Kmila.Shared.Pages.Editor> Logger
 @using Kmila.Shared.Services
 @implements IDisposable
+@using Kmila.Shared.Services.Files
 @inject SimulationParameters Sim
 @inject SimulationCoordinator Runs
 @inject BuildLog Log
@@ -50,6 +51,16 @@
                    pane focuses it: new files open there. *@
                 <div class="ed-view ed-view--code" hidden="@(!UiState.Shows(EditorView.Code))" style="@place.StyleOf(EditorView.Code)"
                      data-wb-view="@EditorView.Code" data-focused="@(UiState.Focused == EditorView.Code)">
+                    @if (_external.Count > 0)
+                    {
+                        @* UI2-F: files that differ from Kmila's on disk; the user decides each one. *@
+                        <div class="ext-banner" role="status" data-testid="external-banner">
+                            <Icon Name="IconName.ExclamationTriangle" />
+                            <span>@Traductor.T("EXT_BANNER_FMT", _external.Count)</span>
+                            <button type="button" class="kmila-btn kmila-btn--accent kmila-btn--sm" data-testid="external-review"
+                                    @onclick="() => OpenExternalAsync(null)">@Traductor.T("EXT_REVIEW")</button>
+                        </div>
+                    }
                     <div class="ed-panes @(IsSplit ? "is-split" : "")">
                         @for (int p = 0; p < _panes.Count; p++)
                         {
@@ -194,6 +205,9 @@
     </KDrawer>
 
     <SourceControlDrawer ProjectId="_projectId" />
+
+    <ExternalChangesDrawer @ref="_externalDrawer" Open="_externalOpen" OpenChanged="v => _externalOpen = v"
+                           Changes="_external" OnResolve="ResolveExternalAsync" />
 
     @* WASM demo: the simulation runs on the browser's single thread, so the page is unresponsive
        until it finishes. Explain that and point to the native app. Painted before the loop
@@ -1251,7 +1265,9 @@
         // the DB-backed content to disk on open so SourceElaborator sees the
         // complete design. Best-effort — never blocks the open.
         // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
-        await ProjectFiles.MaterializeToDiskAsync(_project);
+        // Elsewhere the disk is the user's: what differs from Kmila is shown for the user to decide (UI2-F).
+        await ProjectFiles.RefreshMirrorAsync(_project);
+        await StartExternalChangesAsync();
 
         // Restore the per-project Workbench selection: if a testbench marker
         // exists (and the file is still present), switch to testbench stimulus
@@ -1964,6 +1980,7 @@
         }
         // Stimulus choice, its persistence and the files on disk (testbench mode needs a file).
         if (!await SimControl.PrepareRunAsync(_project, _projectId)) return;
+        await WarnRunUsesDiskAsync();
 
         // Run builds its target (entry point or active tab) when needed and stops on a failed
         // build; an edit (in Code, from Blocks or in the Files card) marks the built design stale.
@@ -2012,19 +2029,22 @@
                 }
                 _openedFile.Content = await _pane.Monaco.GetValue();
                 _openedFile.Project = _project;
-                var result = await ProjectFiles.UpdateAsync(_openedFile);
+                var saved = await ProjectFiles.SaveAsync(_openedFile);
+                // The disk changed outside Kmila since the last save: nothing was written; the user decides (UI2-F).
+                if (saved.Stopped is { } stopped)
+                {
+                    await RefreshExternalChangesAsync();
+                    await OpenExternalAsync(stopped.RelativePath);
+                    ToastService.Warning(Traductor.T("EXT_SAVE_STOPPED_FMT", stopped.RelativePath), Traductor.T("EXT_TITLE"), durationMs: 10000);
+                    return;
+                }
+                var result = saved.Ok;
                 if(result){
                     _originalContent = _openedFile.Content;
                     _hasUnsavedChanges = false;
                     // Keep split mirrors (same shared model) in sync: reset
                     // their baseline + clear the dirty dot too.
-                    var savedModel = _pane.ActiveTab?.Model;
-                    if (savedModel != null)
-                        foreach (var t in TabsSharingModel(savedModel))
-                        {
-                            t.OriginalContent = _openedFile.Content;
-                            t.HasUnsavedChanges = false;
-                        }
+                    MarkTabsSaved(_openedFile, _openedFile.Content);
                     // Persist the block-workspace sidecar so the next open
                     // restores the authored block layout instead of a
                     // regex-parsed approximation. No-op when the workspace
@@ -2404,6 +2424,7 @@ end architecture behavioral;",
             case "run":   await OnRunRequested();         break;
             case "split": await ToggleSplitAsync();       break;
             case "layout": RequestSaveLayout();           break;
+            case "disk-check": await RefreshExternalChangesAsync(); break;
         }
     }
 
@@ -2471,6 +2492,95 @@ end architecture behavioral;",
             ? new LoadedBlocks(key, _vhdlBlockEditor is null ? null : await _vhdlBlockEditor.SerializeAsync())
             : null;
 
+    // ── UI2-F · changes outside Kmila (user decision 2026-12-21) ─────────────────────────────────────────
+    // Like git: the base (Kmila's last save), the disk and the editor's text are compared (ProjectDiskSync);
+    // whatever differs is shown and nothing is applied until the user picks a version, so Kmila never drops a
+    // change made by an agent or another editor, nor the other way round. Checked when the project opens, when
+    // its folder changes, when the window gets the focus back, when a save finds the disk changed, and before a run.
+    private ProjectDiskSync? _diskSync;
+    private IReadOnlyList<ExternalChange> _external = [];
+    private ExternalChangesDrawer? _externalDrawer;
+    private bool _externalOpen;
+
+    private async Task StartExternalChangesAsync()
+    {
+        _diskSync?.Dispose();
+        _diskSync = null;
+        _external = [];
+        if (_project is null) return;
+        _diskSync = new ProjectDiskSync(ProjectFiles, _project);
+        _diskSync.Watch(() => _ = InvokeAsync(RefreshExternalChangesAsync), Logger);
+        await RefreshExternalChangesAsync();
+    }
+
+    private async Task RefreshExternalChangesAsync()
+    {
+        if (_diskSync is null || !await _diskSync.RefreshAsync(UnsavedTextAsync)) return;
+        _external = _diskSync.Changes;
+        if (_external.Count == 0) _externalOpen = false;
+        StateHasChanged();
+    }
+
+    // Kmila's unsaved text of an open file (null when it has none): asked only for a file that differs on disk.
+    private async Task<string?> UnsavedTextAsync(string relativePath)
+    {
+        var tab = _panes.SelectMany(p => p.Tabs)
+            .FirstOrDefault(t => t.HasUnsavedChanges && t.Model is not null && t.File.RelativePath == relativePath);
+        return tab is null ? null
+            : await SafeJs.TryAsync("Editor: read an open file to compare it with the disk", () => ReadModelTextAsync(tab.Model!));
+    }
+
+    private Task OpenExternalAsync(string? path) => _externalDrawer?.ShowAsync(path) ?? Task.CompletedTask;
+
+    // Before a run: the run reads the disk, so say so when the disk differs from what Kmila shows. With the
+    // folder watched the list is current; otherwise (no watcher) it is checked now.
+    private async Task WarnRunUsesDiskAsync()
+    {
+        if (_diskSync is { IsWatching: false }) await RefreshExternalChangesAsync();
+        if (_external.Count > 0)
+            ToastService.Warning(Traductor.T("EXT_RUN_USES_DISK_FMT", _external.Count), Traductor.T("EXT_TITLE"), durationMs: 10000);
+    }
+
+    private async Task ResolveExternalAsync(ExternalResolutionRequest request)
+    {
+        if (_diskSync is null) return;
+        var file = request.Change.FileId is int id ? _projectFiles.Concat(_sidecarFiles).FirstOrDefault(f => f.Id == id) : null;
+        var applied = await _diskSync.ApplyAsync(request, file);
+        if (!applied.Ok)
+        {
+            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
+                Traductor.T("EXT_RESOLVE_FAILED_FMT", request.Change.RelativePath,
+                    string.IsNullOrEmpty(applied.Error) ? Traductor.T("EXT_NOT_IN_PROJECT") : applied.Error),
+                ToastType.Danger));
+        }
+        else
+        {
+            if (applied.File is { } f && applied.Text is { } text)
+            {
+                MarkTabsSaved(f, text);
+                if (applied.ReplaceEditorText)
+                    foreach (var model in _panes.SelectMany(p => p.Tabs).Where(t => t.File.Id == f.Id).Select(t => t.Model).OfType<BlazorMonaco.Editor.TextModel>().Distinct())
+                        await SafeJs.TryAsync("Editor: put the chosen version of a file in its tab", () => model.SetValue(text));
+            }
+            if (request.Resolution == ExternalResolution.RemoveFromProject && applied.File is { } removed) await OnFileRemoved(removed);
+            // The files card holds its own list: reloading it also hands the page the new one (SetProjectFiles).
+            if (applied.FilesChanged) await _filesCard.ReloadFiles();
+            SimControl.SourcesChanged();
+        }
+        await RefreshExternalChangesAsync();
+    }
+
+    /// <summary>The tabs of <paramref name="file"/> (split mirrors included) take <paramref name="text"/> as their saved copy: no unsaved dot.</summary>
+    private void MarkTabsSaved(ProjectFile file, string text)
+    {
+        foreach (var t in _panes.SelectMany(p => p.Tabs).Where(t => t.File.Id == file.Id))
+        {
+            // The baseline first: setting the text later raises OnModelContentChanged, which compares with it.
+            t.OriginalContent = text;
+            t.HasUnsavedChanges = false;
+        }
+    }
+
     /// <summary>A tab model's text as saved to disk (its own line endings).</summary>
     private static Task<string> ReadModelTextAsync(BlazorMonaco.Editor.TextModel model) =>
         model.GetValue(BlazorMonaco.Editor.EndOfLinePreference.TextDefined, true);
@@ -2530,7 +2640,7 @@ end architecture behavioral;",
     // existing persistence pipeline picks them up for free.
     private List<ProjectFile> _sidecarFiles = new();
 
-    private const string BvhdlExtension = ".bvhdl";
+    private const string BvhdlExtension = FileTypes.BvhdlExtension;
 
     /// <summary>
     /// The project's files: user-visible ones (.vhd, .md, …) into <c>_projectFiles</c>, .bvhdl sidecars apart so they
@@ -4082,6 +4192,8 @@ end architecture behavioral;",
     /// </summary>
     public void Dispose()
     {
+        _diskSync?.Dispose();
+        _diskSync = null;
         Runs.RunCompleted                 -= OnSimulationDataReady;
         Runs.RunProgressUpdate            -= OnSimulationProgressUpdate;
         Runs.RunEnded                     -= OnSimulationEnded;

@@ -271,6 +271,13 @@ public class ProjectVersionControl : IProjectVersionControl
         if (!force && ComputeChanges(working, snapshot).HasChanges)
             return new VcResult(VcOutcome.Conflict,
                 "You have local changes and the repository has new commits. Commit or discard your changes first.");
+        // Files changed on disk outside Kmila (UI2-F) are never written over, not even by a forced pull: the user
+        // decides them first, so the pull is all or nothing instead of skipping those files and recording the sync.
+        var outside = await _files.ScanExternalChangesAsync(project);
+        if (outside.Count > 0)
+            return new VcResult(VcOutcome.Conflict,
+                $"{outside.Count} file(s) changed outside Kmila ({string.Join(", ", outside.Take(3).Select(c => c.RelativePath))}" +
+                $"{(outside.Count > 3 ? ", …" : "")}). Choose a version for each in «Changes outside Kmila», then pull again.");
 
         // Fetch the remote tree + blobs and mirror them into the project.
         var treeSha = await _remote.GetCommitTreeShaAsync(link.Owner, link.Repo, remoteHead);
@@ -295,11 +302,12 @@ public class ProjectVersionControl : IProjectVersionControl
             {
                 lf.Project = project;
                 lf.Content = content;
-                await _files.UpdateAsync(lf);
+                if (!await _files.UpdateAsync(lf))
+                    return new VcResult(VcOutcome.Error, $"Could not write '{entry.Path}' while pulling: {_files.LastError}. The project was not marked as synced.");
             }
             else
             {
-                var (dir, name) = SplitPath(entry.Path);
+                var (dir, name) = ProjectFiles.SplitPath(entry.Path);
                 await _files.CreateAsync(new ProjectFile
                 {
                     Project = project, FileName = name, DirectoryPath = dir, Content = content
@@ -415,9 +423,4 @@ public class ProjectVersionControl : IProjectVersionControl
         return status;
     }
 
-    private static (string Dir, string Name) SplitPath(string relativePath)
-    {
-        var idx = relativePath.LastIndexOf('/');
-        return idx < 0 ? (string.Empty, relativePath) : (relativePath[..idx], relativePath[(idx + 1)..]);
-    }
 }

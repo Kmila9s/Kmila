@@ -1,3 +1,4 @@
+using Kmila.Shared.Services.Files;
 using System.Text.Json;
 using Kmila.Frontend;
 using LibraryCompiler.Repositories;
@@ -33,15 +34,9 @@ public class UserAssetStore : IDisposable
     private readonly string _root;
     private readonly ILogger _logger;
 
-    // External-change watchers. One per asset directory; we don't hand them
-    // out to callers — they exist purely to fire OnChange when something
-    // outside the in-app Settings flow mutates the directory (cloud sync,
-    // Finder, a different tool, …). Debounced via _watcherDebounce so a
-    // batch of writes (text editors often save+rename) collapses into one
-    // notification.
-    private readonly List<FileSystemWatcher> _watchers = new();
-    private System.Threading.Timer? _watcherDebounce;
-    private const int WatcherDebounceMs = 250;
+    // External-change watcher of the asset folders (cloud sync, Finder, a different tool, …): it only fires
+    // OnChange, debounced so a batch of writes (editors often save + rename) collapses into one notification.
+    private FolderWatcher? _watcher;
 
     /// <summary>Creates the store, resolving its root and starting file watchers.</summary>
     /// <param name="logger">Optional logger.</param>
@@ -575,76 +570,20 @@ public class UserAssetStore : IDisposable
     }
 
     /// <summary>
-    /// Wires a <see cref="FileSystemWatcher"/> per user-asset folder so
-    /// external mutations (cloud sync drop, Finder copy, scripted import)
-    /// reach the resolver / picker without an app restart. All events fan
-    /// into a single debounced <see cref="OnChange"/> fire so a batch of
-    /// writes doesn't blow up subscribers.
+    /// Watches the user-asset folders so external mutations (cloud sync drop, Finder copy, scripted import)
+    /// reach the resolver / picker without an app restart; every event fans into one debounced
+    /// <see cref="OnChange"/>. None in the browser (no file-change notifications there): Settings imports
+    /// still fire <see cref="OnChange"/> directly.
     /// </summary>
-    private void StartWatchers()
-    {
-        // Blazor WebAssembly has no OS filesystem-change notifications;
-        // FileSystemWatcher throws PlatformNotSupportedException per folder.
-        // Skip quietly there (assets just don't auto-refresh) instead of
-        // logging three warnings on every boot. Other platforms unchanged.
-        if (OperatingSystem.IsBrowser()) return;
-
-        foreach (var dir in new[] { UserDevicesDir, UserDictionariesDir, UserLibrariesDir })
-        {
-            try
-            {
-                var w = new FileSystemWatcher(dir)
-                {
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite |
-                                   NotifyFilters.Size     | NotifyFilters.CreationTime,
-                    IncludeSubdirectories = false,
-                    EnableRaisingEvents   = true
-                };
-                w.Created += (_, _) => DebouncedFireChange();
-                w.Deleted += (_, _) => DebouncedFireChange();
-                w.Renamed += (_, _) => DebouncedFireChange();
-                w.Changed += (_, _) => DebouncedFireChange();
-                _watchers.Add(w);
-            }
-            catch (Exception ex)
-            {
-                // FileSystemWatcher fails on some sandboxed targets (older
-                // Android, browser-targeting builds). Falling back to "no
-                // external watch" matches the v1 behaviour exactly — Settings
-                // imports still fire OnChange directly.
-                _logger.LogWarning(ex, "[UserAssetStore] Failed to start FileSystemWatcher on {Dir}", dir);
-            }
-        }
-    }
-
-    private void DebouncedFireChange()
-    {
-        _watcherDebounce?.Dispose();
-        _watcherDebounce = new System.Threading.Timer(_ =>
-        {
-            try { OnChange?.Invoke(); }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "[UserAssetStore] OnChange subscriber threw");
-            }
-        }, null, WatcherDebounceMs, System.Threading.Timeout.Infinite);
-    }
+    private void StartWatchers() =>
+        _watcher = FolderWatcher.Start([UserDevicesDir, UserDictionariesDir, UserLibrariesDir], includeSubdirectories: false,
+            TimeSpan.FromMilliseconds(250), () => OnChange?.Invoke(), _logger, nameof(UserAssetStore));
 
     /// <inheritdoc/>
     public void Dispose()
     {
-        foreach (var w in _watchers)
-        {
-            try { w.Dispose(); }
-            catch (Exception ex)
-            {
-                // A broken watcher must not fail teardown; the others are still disposed.
-                _logger.LogWarning(ex, "[UserAssetStore] a file watcher could not be disposed: {Reason}", ex.Message);
-            }
-        }
-        _watchers.Clear();
-        _watcherDebounce?.Dispose();
-        _watcherDebounce = null;
+        _watcher?.Dispose();
+        _watcher = null;
         GC.SuppressFinalize(this);
     }
 

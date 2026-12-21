@@ -1,0 +1,65 @@
+@*
+    ExternalChangeDiff (UI2-F): Kmila's version of a file (left, read-only) next to the disk's (right, editable),
+    in Monaco's diff editor. The arrows between the two sides bring a hunk of Kmila's into the right side, so the
+    right side is also where the user combines both; ModifiedTextAsync reads it. Below a narrow width Monaco shows
+    the two inline.
+*@
+@using BlazorMonaco.Editor
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="ext-diff" data-testid="external-diff">
+    <div class="ext-diff__heads" aria-hidden="true">
+        <span>@Traductor.T("EXT_SIDE_KMILA")</span>
+        <span>@Traductor.T("EXT_SIDE_DISK")</span>
+    </div>
+    <StandaloneDiffEditor @ref="_editor" Id="@_id" CssClass="ext-diff__editor"
+                          ConstructionOptions="Options" OnDidInit="OnInitAsync" />
+</div>
+
+@code {
+    /// <summary>Kmila's version (the editor's text, or the last save).</summary>
+    [Parameter, EditorRequired] public string Left { get; set; } = string.Empty;
+    /// <summary>The disk's version.</summary>
+    [Parameter, EditorRequired] public string Right { get; set; } = string.Empty;
+    /// <summary>The Monaco language of the file.</summary>
+    [Parameter] public string Language { get; set; } = "plaintext";
+
+    private readonly string _id = $"ext-diff-{Guid.NewGuid():N}";
+    private StandaloneDiffEditor? _editor;
+    private TextModel? _left, _right;
+
+    private StandaloneDiffEditorConstructionOptions Options(StandaloneDiffEditor editor) => new()
+    {
+        AutomaticLayout = true,
+        OriginalEditable = false,
+        RenderSideBySide = true,
+        // Monaco switches to the inline view below this width (its own option, in CSS pixels).
+        RenderSideBySideInlineBreakpoint = 640,
+        ScrollBeyondLastLine = false,
+        Minimap = new EditorMinimapOptions { Enabled = false },
+    };
+
+    private async Task OnInitAsync()
+    {
+        _left = await BlazorMonaco.Editor.Global.CreateModel(JS, Left, Language, $"kmila-ext://{_id}/kmila");
+        _right = await BlazorMonaco.Editor.Global.CreateModel(JS, Right, Language, $"kmila-ext://{_id}/disk");
+        await _editor!.SetModel(new DiffEditorModel { Original = _left, Modified = _right });
+    }
+
+    /// <summary>The right side as the user left it: the disk's text with the hunks of Kmila's they brought over.</summary>
+    public async Task<string> ModifiedTextAsync() =>
+        _right is null ? Right : await _right.GetValue(EndOfLinePreference.TextDefined, true);
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        // The models outlive the editor in Monaco: dispose them, or every diff opened leaks two. The editor goes
+        // first: Monaco refuses a model disposed while a diff editor still shows it.
+        if (_editor is not null)
+            await SafeJs.TryAsync("ExternalChangeDiff: dispose the diff editor", () => _editor.DisposeEditor());
+        foreach (var model in new[] { _left, _right })
+            if (model is not null)
+                await SafeJs.TryAsync("ExternalChangeDiff: dispose a diff model", () => model.DisposeModel());
+    }
+}

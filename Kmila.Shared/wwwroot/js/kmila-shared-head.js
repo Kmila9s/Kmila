@@ -210,6 +210,19 @@
         catch (_) { return false; /* ref disposed mid-navigation — next render re-registers */ }
     };
 
+    // UI2-F: back in the window (or the tab shown again), the editor checks the project folder for changes
+    // made outside Kmila — another editor or an agent may have written while the user was away.
+    // Coming back fires both focus and visibilitychange: one check for the pair.
+    var diskCheckTimer = 0;
+    function diskCheckSoon() {
+        clearTimeout(diskCheckTimer);
+        diskCheckTimer = setTimeout(function () { window.kmilaRunEditorCommand("disk-check"); }, 150);
+    }
+    window.addEventListener("focus", diskCheckSoon);
+    document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") diskCheckSoon();
+    });
+
     // ── macOS clipboard bridge ────────────────────────────────────────────
     // Mac Catalyst's WKWebView does NOT deliver ⌘C/⌘X/⌘V/⌘A (nor the system
     // cut:/copy:/paste: edit actions) into the web content — a documented
