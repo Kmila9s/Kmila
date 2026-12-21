@@ -2,6 +2,7 @@ using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using Parser.Models;
 using Interpreter.Vhdl.Analysis;
+using Interpreter.Vhdl.Semantics;
 
 namespace Kmila.Frontend;
 
