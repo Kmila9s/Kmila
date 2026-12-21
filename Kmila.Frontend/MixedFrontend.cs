@@ -31,10 +31,26 @@ internal sealed class MixedFrontend : IHdlFrontend
     private IReadOnlyList<string> FilesOf(IHdlFrontend part, IEnumerable<string>? files) =>
         (files ?? []).Where(part.Language.Owns).ToList();
 
-    /// <summary>The front-end whose files declare <paramref name="entry"/> (the first language's when none or no entry).</summary>
+    /// <summary>
+    /// The front-end whose files declare <paramref name="entry"/> (the first language's when none or no entry), read from
+    /// the files' text (<see cref="IHdlFrontend.DeclaresTop"/>): the design is then scanned once, by its owner's load
+    /// (v3.3.1 A4, S5; before, each part analysed its files in a throw-away load first).
+    /// </summary>
     private IHdlFrontend OwnerOf(IReadOnlyList<string> files, string? entry) =>
         string.IsNullOrEmpty(entry) ? _parts.FirstOrDefault(p => FilesOf(p, files).Count > 0) ?? Primary
-        : _parts.FirstOrDefault(p => FilesOf(p, files) is { Count: > 0 } own && p.ResolveEntityName(own, entry) is not null) ?? Primary;
+        : _parts.FirstOrDefault(p => FilesOf(p, files).Any(f => Text(f) is { } text && p.DeclaresTop(text, entry))) ?? Primary;
+
+    /// <summary>The text of <paramref name="file"/>; null when it cannot be read (its load reports why).</summary>
+    private static string? Text(string file)
+    {
+        try { return File.ReadAllText(file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Best effort: the owner's load reads the file again and fails with the reason; here it only does not declare the top.
+            System.Diagnostics.Trace.TraceWarning($"[mixed] {file} could not be read ({e.Message}); it is not searched for the top unit");
+            return null;
+        }
+    }
 
     /// <inheritdoc/>
     public DesignResult LoadDesign(DesignRequest request, CancellationToken cancellationToken = default)
@@ -60,6 +76,9 @@ internal sealed class MixedFrontend : IHdlFrontend
         var all = files.ToList();
         foreach (var part in _parts) part.ScanSources(load, FilesOf(part, all), log);
     }
+
+    /// <inheritdoc/>
+    public bool DeclaresTop(string source, string name) => _parts.Any(p => p.DeclaresTop(source, name));
 
     /// <inheritdoc/>
     public ParsedUnit ParseSource(string source, CancellationToken cancellationToken = default) => Primary.ParseSource(source, cancellationToken);
@@ -105,21 +124,6 @@ internal sealed class MixedFrontend : IHdlFrontend
     /// <remarks>The front-end of the design's language flattens it (a design is loaded by one language's front-end).</remarks>
     public ParsedUnit? Flatten(DesignResult design, string top, CancellationToken cancellationToken = default) =>
         _registry.For(design.Language).Flatten(design, top, cancellationToken);
-
-    /// <inheritdoc/>
-    public string? ResolveEntityName(IReadOnlyList<string> files, string entry) =>
-        _parts.Select(p => FilesOf(p, files) is { Count: > 0 } own ? p.ResolveEntityName(own, entry) : null).FirstOrDefault(n => n is not null);
-
-    /// <inheritdoc/>
-    public async Task<PreparedLibraries?> PrepareLibrariesAsync(
-        LibraryCompiler.Services.LibraryCompiler? compiler, IReadOnlyList<string> sources, CancellationToken cancellationToken = default)
-    {
-        List<LibraryCompiler.Repositories.CompiledLibrary>? all = null;
-        foreach (var part in _parts)
-            if (await part.PrepareLibrariesAsync(compiler, FilesOf(part, sources), cancellationToken).ConfigureAwait(false) is { } compiled)
-                (all ??= []).AddRange(compiled.Compiled);
-        return PreparedLibraries.Of(all);
-    }
 
     /// <inheritdoc/>
     public IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(IReadOnlyList<string> files, CancellationToken cancellationToken = default)

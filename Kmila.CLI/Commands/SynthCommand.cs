@@ -38,6 +38,7 @@ public static class SynthCommand
         bool elaborate = !(p.Has("no-elaborate") || p.Has("structural"));
         try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top"), elaborate); }
         catch (Exception ex) { CliError.Write("synth", ex, top); return Task.FromResult(1); }
+        using var sandbox = loaded;
 
         SchematicRenderMode mode = (p.Get("mode") ?? "grouped").Trim().ToLowerInvariant() switch
         {

@@ -51,8 +51,16 @@ public abstract class HdlFrontendBase : IHdlFrontend
     protected virtual string? ResolveEntityNameCore(DesignLoad load, IReadOnlyList<string> files, string entry) => entry;
 
     /// <inheritdoc/>
-    /// <remarks>A load of its own: the design units of <paramref name="files"/> are analysed for this call only.</remarks>
-    public string? ElaborateSource(IReadOnlyList<string> files, string entry) => ElaborateCore(new DesignLoad(), files, entry);
+    /// <remarks>
+    /// A load of its own, scanned first as <see cref="LoadDesign"/> scans (v3.3.1 A4): a unit that uses a generic package
+    /// of a later file finds it collected. The scan's warnings come with the design's own load, not here.
+    /// </remarks>
+    public string? ElaborateSource(IReadOnlyList<string> files, string entry)
+    {
+        var load = new DesignLoad();
+        ScanCore(load, files, log: null);
+        return ElaborateCore(load, files, entry);
+    }
 
     /// <inheritdoc/>
     public ParsedUnit? Flatten(DesignResult design, string top, CancellationToken cancellationToken = default)
@@ -66,8 +74,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         CancellationToken cancellationToken = default) => null;
 
     /// <inheritdoc />
-    /// <remarks>A load of its own: the design units of <paramref name="files"/> are analysed for this call only.</remarks>
-    public string? ResolveEntityName(IReadOnlyList<string> files, string entry) => ResolveEntityNameCore(new DesignLoad(), files, entry);
+    public abstract bool DeclaresTop(string source, string name);
 
     /// <inheritdoc />
     public abstract Interpreter.Ir.IrValue ParseValue(Interpreter.Ir.IrSignal signal, Interpreter.Ir.IrPath? part, string text);
@@ -89,11 +96,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
 
     /// <inheritdoc />
     public virtual string? LibraryUnitText(string source, string name) => null;
-
-    public virtual Task<PreparedLibraries?> PrepareLibrariesAsync(
-        LibraryCompiler.Services.LibraryCompiler? compiler, IReadOnlyList<string> sources,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult<PreparedLibraries?>(null);
 
     /// <inheritdoc />
     public virtual void SeedLibraries(DesignLoad load, PreparedLibraries libraries) { }

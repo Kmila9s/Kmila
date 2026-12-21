@@ -90,6 +90,9 @@ public static class Program
             LibraryCompilerFactory.Create(
                 sp.GetRequiredService<UserAssetStore>(),
                 sp.GetService<ILogger<FileSystemBlobStore>>()));
+        // The library services ProgramBuilder compiles a project's imports with, one per language (v3.3.1 A3).
+        builder.Services.AddSingleton(sp => new Kmila.Frontend.HdlLibraries(
+            new Kmila.Frontend.VhdlLibraryService(sp.GetRequiredService<LibraryCompiler.Services.LibraryCompiler>())));
 
         // Long-run safety net (memory only — WASM has no trace store).
         builder.Services.AddSingleton(_ => new RunWatchdog());
