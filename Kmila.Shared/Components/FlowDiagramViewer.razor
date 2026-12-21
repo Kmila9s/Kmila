@@ -426,8 +426,8 @@
     private Kmila.Shared.Services.Flow.FlowDiagram? CurrentFlow()
     {
         var design = Design;
-        if (design?.Unit is not { } unit || design.Entities.Count == 0) return null;
-        return Kmila.Shared.Services.Flow.FlowModelBuilder.Build(design.Entities.Select(unit.IrOf));
+        if (design is null || design.Units.Count == 0) return null;
+        return Kmila.Shared.Services.Flow.FlowModelBuilder.Build(design.Units.Select(u => u.Design));
     }
 
     /// <summary>

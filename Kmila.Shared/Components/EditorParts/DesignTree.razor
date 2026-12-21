@@ -50,16 +50,18 @@
 
             @if (Scope == EntityScope.Libraries)
             {
-                @if (Builder.CompiledLibraries.Count == 0)
+                // The neutral catalog (UI queue P19): the same tree for any language's libraries. Built per read: once here.
+                var libraries = Builder.Libraries;
+                @if (libraries.Count == 0)
                 {
                     <p class="ed-hint">@Traductor.T("EDITOR_EMPTY_LIBS")</p>
                 }
-                @foreach (var lib in Builder.CompiledLibraries)
+                @foreach (var lib in libraries)
                 {
                     <details class="ed-tree__group" open data-no-auto-close>
-                        <summary class="ed-tree__row"><Icon Name="IconName.Book" /> @lib.LibraryName <span class="ed-tree__count">@lib.Functions.Count</span></summary>
+                        <summary class="ed-tree__row"><Icon Name="IconName.Book" /> @lib.Name <span class="ed-tree__count">@lib.Symbols.Count</span></summary>
                         <ul class="ed-tree__list">
-                            @foreach (var sym in lib.Functions)
+                            @foreach (var sym in lib.Symbols)
                             {
                                 <li class="ed-tree__leaf"><span class="ed-tree__kind">@sym.Kind</span> <span class="k-mono">@sym.Name</span></li>
                             }
