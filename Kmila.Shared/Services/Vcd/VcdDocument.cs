@@ -19,7 +19,7 @@ public sealed class VcdDocument
     public Interpreter.Ir.IrNames Names { get; }
 
     /// <summary>Femtoseconds per VCD time unit (from <c>$timescale</c>; 1 ps when absent).</summary>
-    public long TimescaleFs { get; internal set; } = Interpreter.Vhdl.Models.PhysicalTime.FsPerPs;
+    public long TimescaleFs { get; internal set; } = Interpreter.Ir.IrTime.FsPerPs;
 
     /// <summary>Outermost scope of the first declared variable (the design or testbench), or empty.</summary>
     public string Module { get; internal set; } = "";

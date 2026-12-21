@@ -266,6 +266,13 @@ public sealed class DesignResult
     /// <summary>The VHDL registries of <see cref="Load"/>.</summary>
     internal Interpreter.Vhdl.Analysis.DesignContext Context => Load.Context;
 
+    /// <summary>
+    /// The load's default-value policy for the numeric vectors (engine queue M12): true when any source of the load uses
+    /// <c>ieee.numeric_bit</c>, so its <c>signed</c>/<c>unsigned</c> are arrays of <c>bit</c> and start at <c>'0'</c>. It is the
+    /// value the engine itself starts objects with; pass it to <c>FieldCodec.Template</c> for a record field's initial value.
+    /// </summary>
+    public bool NumericIsBit => Context.Packages.NumericIsBit;
+
     /// <summary>Every user source that was scanned.</summary>
     public IReadOnlyList<string> Sources { get; }
 

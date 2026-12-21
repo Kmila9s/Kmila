@@ -53,7 +53,7 @@ public sealed record CompareOptions
     public static CompareOptions Strict(IEnumerable<string> ports, bool ignoreT0) => new()
     {
         Signals = ports.ToList(),
-        SnapFs = Interpreter.Vhdl.Models.PhysicalTime.FsPerNs,
+        SnapFs = Interpreter.Ir.IrTime.FsPerNs,
         IgnoreT0 = ignoreT0,
         InitialValue = "U",
     };
@@ -99,7 +99,7 @@ public sealed class SignalDiff
     public string Describe(string expected, string actual, bool firstMismatch = true) =>
         $"{Signal}: " + (MissingFrom(expected, actual) ?? $"{Mismatches}/{Samples} mismatched"
             + (firstMismatch && Examples.Count > 0
-                ? $" (first at {Examples[0].TimeFs / Interpreter.Vhdl.Models.PhysicalTime.FsPerNs} ns: {expected}={Examples[0].Expected} {actual}={Examples[0].Actual})"
+                ? $" (first at {Examples[0].TimeFs / Interpreter.Ir.IrTime.FsPerNs} ns: {expected}={Examples[0].Expected} {actual}={Examples[0].Actual})"
                 : ""));
 
     /// <summary>Which dump lacks the signal, in words (<paramref name="expected"/> and <paramref name="actual"/> name the dumps); null when both have it.</summary>

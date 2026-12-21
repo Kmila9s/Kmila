@@ -1,5 +1,5 @@
 using System.Globalization;
-using Interpreter.Vhdl.Models;
+using Interpreter.Ir;
 
 namespace Kmila.Shared.Services.Vcd;
 
@@ -114,7 +114,8 @@ public static class VcdReader
             {
                 i++; // string value: skip the identifier as well
             }
-            else if (StdLogic.IsValue(c0))
+            // The scalar states a dump may hold: std_logic's nine (GHDL's VCD writes them all); v3.3.3 N5 moves this to IrLogicSystem.
+            else if (Interpreter.Vhdl.Models.StdLogic.IsValue(c0))
             {
                 if (byId.TryGetValue(tok[1..], out var sig))
                     sig.Transitions.Add(new VcdChange(now, c0.ToString()));
@@ -170,7 +171,7 @@ public static class VcdReader
         while (k < spec.Length && (char.IsDigit(spec[k]) || spec[k] == '.')) k++;
         double magnitude = k > 0 && double.TryParse(spec[..k], NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? m : 1;
         string unit = spec[k..].Trim();
-        long unitFs = PhysicalTime.UnitFs.TryGetValue(unit.Equals("s", StringComparison.OrdinalIgnoreCase) ? "sec" : unit, out long u) ? u : PhysicalTime.UnitFs["ps"];
+        long unitFs = IrTime.UnitFs.TryGetValue(unit.Equals("s", StringComparison.OrdinalIgnoreCase) ? "sec" : unit, out long u) ? u : IrTime.UnitFs["ps"];
         return Math.Max(1, (long)(magnitude * unitFs));
     }
 }

@@ -25,7 +25,7 @@ public sealed class WaveModel
     public Interpreter.Ir.IrNames Names { get; set; } = Interpreter.Ir.IrNames.CaseInsensitive;
 
     /// <summary>Femtoseconds per nanosecond (the engine's constant).</summary>
-    public const long FsPerNs = Interpreter.Vhdl.Models.PhysicalTime.FsPerNs;
+    public const long FsPerNs = Interpreter.Ir.IrTime.FsPerNs;
 
     /// <summary>True when there are no signals to show.</summary>
     public bool IsEmpty => Signals.Count == 0;

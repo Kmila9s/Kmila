@@ -4,7 +4,6 @@ using static Parser.Models.Constants;
 using Interpreter.Ir;
 using Interpreter.Engine;
 using Interpreter.Engine.Models;
-using Interpreter.Vhdl.Models;
 
 namespace Kmila.Shared.Services.VisualRun;
 
@@ -60,7 +59,7 @@ public sealed class VisualRunCoordinator : IDisposable
     /// Simulated time per coordinator tick (a canvas frame): 10 ns. The engine's time is
     /// exact in femtoseconds (v3.2.3); this is only the step Visual Run walks it by.
     /// </summary>
-    public const ulong FrameStepFs = 10 * (ulong)Interpreter.Vhdl.Models.PhysicalTime.FsPerNs;
+    public const ulong FrameStepFs = 10 * (ulong)Interpreter.Ir.IrTime.FsPerNs;
 
     /// <summary>Port-name → driven-value map written by input widgets (Button/Switch/Stepper) and drained into the design at the top of each tick.</summary>
     public InputStateMap Inputs { get; }
@@ -359,7 +358,7 @@ public sealed class VisualRunCoordinator : IDisposable
                 {
                     if (end.FailureMessage is { } failure) OnError?.Invoke(Localize("VISUAL_ERR_RUNTIME", "Runtime error: {0}", failure.Format(MessageFile)));
                     else OnEnded?.Invoke(Localize("VISUAL_RUN_ENDED", "The simulation ended at {0}: {1}",
-                        Interpreter.Vhdl.Models.PhysicalTime.Readable(end.AtFs), end.Message));
+                        Interpreter.Ir.IrTime.Readable(end.AtFs), end.Message));
                     break;
                 }
 

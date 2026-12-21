@@ -74,7 +74,7 @@ public static class PracticeOracle
                 VcdReader.Parse(run.History.ExportToVcd(run.Design.Name)),
                 CompareOptions.Strict(exercise.OutputPortsToCompare, ignoreT0: false) with
                 {
-                    SampleTimesFs = exercise.GradedInstantsNs(test).Select(ns => ns * Interpreter.Vhdl.Models.PhysicalTime.FsPerNs).ToList(),
+                    SampleTimesFs = exercise.GradedInstantsNs(test).Select(ns => ns * Interpreter.Ir.IrTime.FsPerNs).ToList(),
                 });
             return new OracleResult(test.Id, diff.All(d => d.Equal), diff, null);
         }
