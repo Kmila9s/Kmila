@@ -167,7 +167,12 @@
                         @Traductor.T("VISUAL_SPEED") @(p == VisualSpeed.Free ? Traductor.T("VISUAL_SPEED_FREE") : p.DisplayLabel())
                     </KMenuItem>
                 }
-                <KMenuItem Icon="IconName.Sliders" Detail="@SpeedLabel" OnClick="() => _runOptsOpen = true" TestId="visual-run-options-open">
+                @* A delay none of the presets has: the user's own, set in the drawer's ms field (UI2-E5). *@
+                <KMenuItem Icon="IconName.Speedometer" Checked="@IsCustomSpeed" Detail="@(IsCustomSpeed ? SpeedLabel : null)"
+                           OnClick="OpenCustomSpeed" TestId="visual-speed-custom">
+                    @Traductor.T("VISUAL_SPEED") @Traductor.T("VISUAL_SPEED_CUSTOM")
+                </KMenuItem>
+                <KMenuItem Icon="IconName.Sliders" Detail="@SpeedLabel" OnClick="() => { _focusMs = false; _runOptsOpen = true; }" TestId="visual-run-options-open">
                     @Traductor.T("VISUAL_RUN_OPTIONS")
                 </KMenuItem>
                 <KMenuSeparator />
@@ -278,7 +283,12 @@
             <span class="vis-field__label">@Traductor.T("VISUAL_MS_PER_TICK")</span>
             <input type="number" min="0" max="@VisualSpeedScale.SlowestMs" step="1" class="vis-field__control"
                    placeholder="@Traductor.T("VISUAL_DELAY_AUTO")" value="@(_customDelayMs?.ToString() ?? "")"
-                   @onchange="OnCustomDelayChange" data-testid="visual-speed-ms" />
+                   @onchange="OnCustomDelayChange" data-autofocus="@(_focusMs ? "" : null)" data-testid="visual-speed-ms"
+                   aria-invalid="@(_delayError is null ? null : "true")" />
+            @if (_delayError is not null)
+            {
+                <span class="vis-field__hint is-error" role="alert" data-testid="visual-speed-ms-error">@_delayError</span>
+            }
             <span class="vis-field__hint">@Traductor.T("VISUAL_MS_PER_TICK_HINT")</span>
         </label>
 
@@ -503,9 +513,26 @@
     private void OnCustomDelayChange(ChangeEventArgs e)
     {
         var s = e.Value?.ToString();
-        // Blank = fastest (Free), as the slider's far end; a value out of range keeps the current one.
+        // Blank = fastest (Max), as the slider's far end; a value out of range keeps the current one and says so.
+        // SetSpeed clears the complaint.
         if (string.IsNullOrWhiteSpace(s)) SetSpeed(0);
         else if (int.TryParse(s, out var d) && d >= 0 && d <= VisualSpeedScale.SlowestMs) SetSpeed(d);
+        else _delayError = Traductor.T("VISUAL_MS_OUT_OF_RANGE", s.Trim(), VisualSpeedScale.SlowestMs, SpeedLabel);
+    }
+
+    // The ms field's complaint about the last value typed (rule 25); «Custom…» opens the drawer focused on the field
+    // (the drawer focuses its data-autofocus element, else its first control).
+    private string? _delayError;
+    private bool _focusMs;
+
+    /// <summary>The delay is none of the presets' (UI2-E5).</summary>
+    private bool IsCustomSpeed => !SpeedPresets.Any(p => _customDelayMs == p.TickDelayMs());
+
+    /// <summary>«Custom…»: the drawer with the ms per tick field, focused to type the delay.</summary>
+    private void OpenCustomSpeed()
+    {
+        _runOptsOpen = true;
+        _focusMs = true;
     }
 
     /// <summary>
@@ -514,6 +541,7 @@
     /// </summary>
     private void SetSpeed(int delayMs)
     {
+        _delayError = null;
         _customDelayMs = delayMs;
         _speedPos = VisualSpeedScale.SliderFromDelay(delayMs);
         if (_coord != null) _coord.CustomTickDelayMs = _customDelayMs;

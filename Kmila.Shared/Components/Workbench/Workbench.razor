@@ -63,7 +63,7 @@
                  class="wb-div wb-div--@(d.Axis == WbAxis.Row ? "row" : "column")" style="@d.Box.Style"
                  role="separator" tabindex="0"
                  aria-orientation="@(d.Axis == WbAxis.Row ? "vertical" : "horizontal")"
-                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Math.Round(d.Value * 100)"
+                 aria-valuemin="@Math.Round(Limits(d).Min * 100)" aria-valuemax="@Math.Round(Limits(d).Max * 100)" aria-valuenow="@Math.Round(d.Value * 100)"
                  aria-label="@DividerLabel(d)"
                  data-kind="@d.Kind.ToString().ToLowerInvariant()" data-axis="@(d.Axis == WbAxis.Row ? "row" : "column")"
                  data-zone="@(d.Zone?.ToString() ?? "")" data-path="@string.Join(".", d.Path)" data-index="@d.Index"
@@ -320,6 +320,13 @@
                     : d.Value;
         }
     }
+
+    /// <summary>The fractions a divider moves between (WorkbenchOps' limits), for its aria-valuemin/max (UI2-E3).</summary>
+    private static (double Min, double Max) Limits(WbDivider d) => d.Kind switch
+    {
+        WbDividerKind.Zone when d.Zone is { } zone => WorkbenchOps.ZoneLimits(zone),
+        _ => (WorkbenchOps.MinShare, 1 - WorkbenchOps.MinShare),
+    };
 
     private string DividerLabel(WbDivider d) => d.Kind switch
     {

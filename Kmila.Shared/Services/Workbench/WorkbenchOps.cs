@@ -37,6 +37,10 @@ public static class WorkbenchOps
     public const double MaxBottom = 0.7;
     /// <summary>The smallest share of a split's child, and of either canvas view.</summary>
     public const double MinShare = 0.15;
+
+    /// <summary>The size range of a zone, as a fraction of the workbench (the bottom by height, the sides by width).</summary>
+    public static (double Min, double Max) ZoneLimits(WbZone zone) =>
+        zone == WbZone.Bottom ? (MinBottom, MaxBottom) : (MinSide, MaxSide);
     /// <summary>The smallest a floating panel gets, on each side.</summary>
     public const double MinFloat = 0.15;
 
@@ -278,7 +282,8 @@ public static class WorkbenchOps
         foreach (var zone in ZoneOrder)
         {
             var s = Finite(layout.Sizes.GetValueOrDefault(zone, DefaultSize(zone)), DefaultSize(zone));
-            sizes[zone] = zone == WbZone.Bottom ? Math.Clamp(s, MinBottom, MaxBottom) : Math.Clamp(s, MinSide, MaxSide);
+            var (min, max) = ZoneLimits(zone);
+            sizes[zone] = Math.Clamp(s, min, max);
         }
         var sides = sizes[WbZone.Left] + sizes[WbZone.Right];
         if (sides > MaxSides)

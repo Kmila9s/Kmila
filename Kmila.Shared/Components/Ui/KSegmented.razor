@@ -19,8 +19,10 @@
                 aria-selected="@(AsRadio ? null : (selected ? "true" : "false"))"
                 aria-checked="@(AsRadio ? (selected ? "true" : "false") : null)"
                 tabindex="@(selected ? 0 : -1)"
+                aria-disabled="@(opt.Disabled ? "true" : null)"
+                title="@opt.DisabledReason"
                 data-testid="@opt.TestId"
-                @onclick="() => SelectAsync(opt.Value)">
+                @onclick="() => SelectAsync(opt)">
             @if (opt.Icon is not null) { <Icon Name="opt.Icon.Value" /> }
             <span>@opt.Label</span>
             @if (Badge is not null) { @Badge(opt.Value) }
@@ -43,21 +45,29 @@
     /// <summary>Optional trailing content per option (a count badge).</summary>
     [Parameter] public RenderFragment<TValue>? Badge { get; set; }
 
-    private Task SelectAsync(TValue v) =>
-        EqualityComparer<TValue>.Default.Equals(v, Value) ? Task.CompletedTask : ValueChanged.InvokeAsync(v);
+    private Task SelectAsync(KOption<TValue> opt) =>
+        opt.Disabled || EqualityComparer<TValue>.Default.Equals(opt.Value, Value) ? Task.CompletedTask : ValueChanged.InvokeAsync(opt.Value);
 
+    /// <summary>Arrows, Home and End move the choice, skipping the disabled ones.</summary>
     private Task OnKeyDown(KeyboardEventArgs e)
     {
-        if (Options.Count == 0) return Task.CompletedTask;
+        var n = Options.Count;
+        if (n == 0) return Task.CompletedTask;
         var i = Options.ToList().FindIndex(o => EqualityComparer<TValue>.Default.Equals(o.Value, Value));
-        var next = e.Key switch
+        var (start, step) = e.Key switch
         {
-            "ArrowRight" or "ArrowDown" => (i + 1) % Options.Count,
-            "ArrowLeft" or "ArrowUp" => (i - 1 + Options.Count) % Options.Count,
-            "Home" => 0,
-            "End" => Options.Count - 1,
-            _ => -1,
+            "ArrowRight" or "ArrowDown" => (i + 1, 1),
+            "ArrowLeft" or "ArrowUp" => (i - 1, -1),
+            "Home" => (0, 1),
+            "End" => (n - 1, -1),
+            _ => (0, 0),
         };
-        return next < 0 ? Task.CompletedTask : SelectAsync(Options[next].Value);
+        if (step == 0) return Task.CompletedTask;
+        for (int k = 0; k < n; k++)
+        {
+            var opt = Options[((start + k * step) % n + n) % n];
+            if (!opt.Disabled) return SelectAsync(opt);
+        }
+        return Task.CompletedTask;
     }
 }

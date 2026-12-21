@@ -134,7 +134,7 @@
                         .Where(x => x.Sig != null)
                         .ToList();
                     var first = per.First().Sig!;
-                    if (PortsOnly && IsInternal(first)) continue;
+                    if (!Shown(first)) continue;
                     var signalName = name;
                     <div class="waveform-row">
                         <div class="waveform-row__label waveform-row__label--clickable"
@@ -197,6 +197,12 @@ else if (Data != null && Data.Signals.Count > 0)
                 <Icon Name="IconName.Activity" />
                 <strong>@Traductor.T("WAVEFORM_VIEWER")</strong>
                 <span class="waveform-viewer__chip">@ShownSignalCount @Traductor.T("WAVEFORM_SIGNALS")</span>
+                @if (SimpleWithoutPorts)
+                {
+                    <KmilaTooltip TextKey="WAVEFORM_SIMPLE_NO_PORTS_HINT">
+                        <span class="waveform-viewer__chip" data-testid="wave-simple-all">@Traductor.T("WAVEFORM_SIMPLE_NO_PORTS")</span>
+                    </KmilaTooltip>
+                }
             </div>
             @* slot/inline-toolbar — single family (Family-11 .kmila-btn) across the whole
                row so the baseline stays flat. Was: 3 circular Family-14 zoom buttons
@@ -338,8 +344,8 @@ else if (Data != null && Data.Signals.Count > 0)
                     // the name to _hiddenSignals; restore via the toolbar
                     // chip-bar. VCD export honors the same set.
                     if (_hiddenSignals.Contains(signal.Name)) continue;
-                    // Simple mode shows the ports only (the student's inputs and outputs).
-                    if (PortsOnly && IsInternal(signal)) continue;
+                    // Simple mode shows the ports only (the student's inputs and outputs); see Shown.
+                    if (!Shown(signal)) continue;
                     var color  = WaveTraceGeometry.ColorFor(signal, WaveStyles.Style);
                     var signalName = signal.Name;
                     var valueMode = IsValueMode(signal);
@@ -586,13 +592,32 @@ else if (Data != null && Data.Signals.Count > 0)
     /// <summary>The selected signal, whose row is highlighted.</summary>
     [Parameter] public string? SelectedSignal { get; set; }
 
-    /// <summary>The signals this view lists: all of them, or only the ports with <see cref="PortsOnly"/>.</summary>
-    private int ShownSignalCount => Data is null ? 0 : PortsOnly ? Data.Signals.Count(s => !IsInternal(s)) : Data.Signals.Count;
+    /// <summary>The signals this view lists (see <see cref="Shown"/>).</summary>
+    private int ShownSignalCount => Data is null ? 0 : Data.Signals.Count(Shown);
+
+    /// <summary>
+    /// <see cref="PortsOnly"/> on a run without ports (a testbench: its top has none, UI2-E1): showing only ports
+    /// would leave no rows, so every signal is shown and the toolbar says why.
+    /// </summary>
+    private bool SimpleWithoutPorts => PortsOnly && Data is { Signals.Count: > 0 } d && !HasPorts(d);
+
+    private (WaveformData? Data, int Count, bool HasPorts) _hasPorts;
+
+    /// <summary>Whether <paramref name="d"/> has a port row, kept per data and signal count (a live run adds rows).</summary>
+    private bool HasPorts(WaveformData d)
+    {
+        if (!ReferenceEquals(_hasPorts.Data, d) || _hasPorts.Count != d.Signals.Count)
+            _hasPorts = (d, d.Signals.Count, d.Signals.Any(s => !IsInternal(s)));
+        return _hasPorts.HasPorts;
+    }
+
+    /// <summary>Whether a signal gets a row: every signal, or with <see cref="PortsOnly"/> only the ports (all of them on a run without ports).</summary>
+    private bool Shown(WaveformSignal s) => !PortsOnly || !IsInternal(s) || SimpleWithoutPorts;
 
     /// <summary>The names column of an embedded viewer <paramref name="viewerPx"/> wide (see <see cref="EmbeddedLabelMinPx"/>).</summary>
     private int EmbeddedLabelWidth(double viewerPx)
     {
-        var longest = Data?.Signals.Where(s => !PortsOnly || !IsInternal(s)).Select(s => s.Name.Length).DefaultIfEmpty(0).Max() ?? 0;
+        var longest = Data?.Signals.Where(Shown).Select(s => s.Name.Length).DefaultIfEmpty(0).Max() ?? 0;
         var cap = viewerPx > 0 ? Math.Max(EmbeddedLabelMinPx, (int)(viewerPx / 2)) : MaxLabelWidthPx;
         return Math.Clamp(EmbeddedLabelBasePx + EmbeddedLabelCharPx * longest, EmbeddedLabelMinPx, cap);
     }

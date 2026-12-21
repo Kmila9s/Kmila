@@ -62,7 +62,7 @@
                     </button>
                 </Trigger>
                 <ChildContent>
-                    @foreach (var option in ViewOptions.Where(o => o.Value != UiState.View))
+                    @foreach (var option in ViewOptions.Where(o => o.Value != UiState.View && !o.Disabled))
                     {
                         var view = option.Value;
                         <KMenuItem Checked="@(UiState.Beside == view)" TestId="@($"editor-beside-{view.ToString().ToLowerInvariant()}")"
@@ -195,6 +195,9 @@
     /// <summary>There is a waveform to export.</summary>
     [Parameter] public bool CanExportWaves { get; set; }
 
+    /// <summary>The focused file has a block editor (an HDL source whose language has a block codec, UI2-E2).</summary>
+    [Parameter] public bool BlocksAvailable { get; set; } = true;
+
     [Parameter] public EventCallback<EditorView> OnViewChanged { get; set; }
     [Parameter] public EventCallback OnRun { get; set; }
     [Parameter] public EventCallback OnCheck { get; set; }
@@ -231,7 +234,8 @@
         : [Code, Blocks, Visual];
 
     private KOption<EditorView> Code => new(EditorView.Code, Traductor.T("EDITOR_VIEW_CODE"), null, "view-code");
-    private KOption<EditorView> Blocks => new(EditorView.Blocks, Traductor.T("EDITOR_VIEW_BLOCKS"), null, "view-blocks");
+    private KOption<EditorView> Blocks => new(EditorView.Blocks, Traductor.T("EDITOR_VIEW_BLOCKS"), null, "view-blocks",
+        BlocksAvailable ? null : Traductor.T("EDITOR_BLOCKS_HDL_ONLY"));
     private KOption<EditorView> Visual => new(EditorView.Visual, Traductor.T("EDITOR_VIEW_VISUAL"), null, "view-visual");
 
     protected override void OnInitialized()

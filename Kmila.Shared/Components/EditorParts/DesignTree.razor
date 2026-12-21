@@ -24,6 +24,17 @@
         </div>
     }
 
+    @if (!Mode.IsAdvanced)
+    {
+        @* Simple keeps its layout as it comes (UI2-A decision 6); arranging lives in Advanced, and this says so (UI2-E3). *@
+        <KHint Id="editor-arrange-advanced" Icon="IconName.LayoutThreeColumns" Class="ed-tree__hint">
+            <p>@Traductor.T("ED_ARRANGE_IN_ADVANCED")</p>
+            <button type="button" class="kmila-btn kmila-btn--sm" @onclick="UseAdvancedAsync" data-testid="editor-arrange-advanced">
+                @Traductor.T("ED_ARRANGE_USE_ADVANCED")
+            </button>
+        </KHint>
+    }
+
     @if (Mode.IsAdvanced)
     {
         <div class="ed-tree__design" data-testid="design-outline">
@@ -174,4 +185,8 @@
         Wb.Changed -= OnChanged;
         Traductor.StaticOnLangChanged -= OnChanged;
     }
+
+    /// <summary>The hint's button: Advanced mode, where the editor can be arranged.</summary>
+    private Task UseAdvancedAsync() => Mode.SetAsync(UiMode.Advanced);
 }
+

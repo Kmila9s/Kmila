@@ -38,6 +38,14 @@ public static class BlockCodecs
 
     /// <summary>The codec for <paramref name="language"/>, or null when the language has no block editor.</summary>
     public static IBlockCodec? For(HdlLanguage language) => All.FirstOrDefault(c => c.Language == language);
+
+    /// <summary>
+    /// The codec for the file at <paramref name="path"/>: an HDL source whose language has one (UI2-E2). Null for any
+    /// other file (a .kviz canvas, Markdown, JSON, a generated <c>_elaborated_</c> file): turning it into blocks
+    /// would rewrite it as HDL.
+    /// </summary>
+    public static IBlockCodec? ForPath(string? path) =>
+        !string.IsNullOrEmpty(path) && HdlLanguages.IsHdlSource(path) && HdlLanguages.FromPath(path) is { } language ? For(language) : null;
 }
 
 /// <summary>VHDL's block codec: <see cref="VhdlBlockBuilder"/> one way and <see cref="VhdlBlockEmitter"/> the other, a fresh one per call.</summary>
