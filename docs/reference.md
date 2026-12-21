@@ -11,6 +11,15 @@
 > **Note:** the in-app version string (`APP_VERSION`), the README and the push branch are all `v1.62.0`.
 
 > **Recent changelog highlights** (full details in [`Documentacion/`](../../../Documentacion/)):
+> - **2026-12-21 Own IR and neutral semantics (v3.3.1, Fase 3 stage 2)**: bench VCDs unchanged (hashes identical to `Tests/baseline/2026-11-24-v320`); traces, `shape` and the CLI are unchanged too.
+>   - **Behaviour, checked against GHDL 6.0.0:**
+>     - `kmila check` reports a package's scalar subtype used without a `use` clause (`GHDL-NOT-VISIBLE`).
+>     - A driver of a target with a dynamic index covers the target's longest static prefix (LRM 14.7.2), so `r.data(i)` in one process and `r.valid` in another no longer resolve to `X`.
+>   - **Front-end API:**
+>     - `IrDesign.Runtime` (an `IrRuntime`) replaces the internal `IrDesign.Context`, and `Kmila.Frontend` uses no internal of the Interpreter.
+>     - `IHdlLibraryService`/`HdlLibraries` prepare libraries, which is no longer part of `IHdlFrontend`.
+>     - `ProgramBuilder.Libraries`/`PreparedLibraries.Catalog` give a neutral library tree (UI queue P19).
+>     - `IrSignal.DeclaredType` (`IrType`: `Name`, `Resolved`, `RecordLeaves`) is filled.
 > - **2026-12-18 VHDL analyzer apart from the neutral engine, opaque load (v3.3.0, Fase 3 stage 1)** — bench VCDs unchanged (hashes identical to `Tests/baseline/2026-11-24-v320`), traces, `shape` and the CLI unchanged.
 >   - **Namespaces:** the Interpreter is folder = namespace: `Interpreter.Vhdl.{Analysis,Semantics,Readers,Lowering,Models}` (the VHDL analyzer) and `Interpreter.Engine{,.Execution,.Models}` (the neutral engine); `Interpreter.Services`/`Interpreter.Models` are gone.
 >   - **Front-end API:** `DesignLoad` (a load, opaque) replaces `DesignContext` in `IHdlFrontend`; `PreparedLibraries` replaces the `CompiledLibrary` lists; a parse is read through `DesignUnit` (`Name`, `HasBody`, `PortCount`, `Design`) — `ParsedUnit.Units`, `DesignResult.Units`/`TopUnit`, `PickTop(units)`, `DesignHierarchy.DesignUnits`. `Entities`/`Top`/`IrOf(Entity)`/`PickTop(Entity)`/`DesignHierarchy.Units` stay hidden for the UI until it moves (UI queue P17). `ParseFile(path)` without a load is gone (`AnalyzeEach([path])`); `IrDesign.Context` is internal (`IrDesign.CompileCount` is the neutral counter).

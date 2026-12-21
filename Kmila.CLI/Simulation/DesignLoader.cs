@@ -8,25 +8,36 @@ namespace Kmila.CLI.Simulation;
 /// available, without running it. Used by the analysis commands
 /// (<c>synth</c>, <c>flow</c>, <c>fit</c>). Stages the sources in a throw-away
 /// sandbox, delegates scan → elaborate → parse to the HDL front-end, and
-/// captures the engine's Console chatter so command stdout stays clean.
+/// captures the engine's Console chatter so command stdout stays clean. The
+/// sandbox lives as long as the <see cref="Loaded"/> (dispose it): the load's
+/// other sources are read from it after the call (<c>fit</c>'s hierarchy, v3.3.1 A2).
 /// </summary>
 public static class DesignLoader
 {
-    /// <summary>The parsed entities plus the one chosen as the top.</summary>
-    public sealed class Loaded
+    /// <summary>The parsed entities plus the one chosen as the top; disposing it deletes the sandbox.</summary>
+    public sealed class Loaded : IDisposable
     {
+        private readonly Action _release;
+
+        internal Loaded(Action release) => _release = release;
+
+        /// <summary>The load itself (its sources are the sandbox copies, alive until <see cref="Dispose"/>).</summary>
+        public required DesignResult Result { get; init; }
         /// <summary>The unit selected as the top (matches <c>entry</c> when given, else the first with a body).</summary>
         public required Kmila.Frontend.DesignUnit Top { get; init; }
         /// <summary>Every parsed unit described in the IR, in source order (v3.2.4 F).</summary>
         public required IReadOnlyList<Interpreter.Ir.IrDesign> Designs { get; init; }
         /// <summary>Captured engine Console output during parse/elaborate.</summary>
         public string Console { get; init; } = string.Empty;
+
+        /// <summary>Deletes the sandbox the sources were staged in.</summary>
+        public void Dispose() => _release();
     }
 
     /// <summary>
     /// Stages the design, loads it through the front-end and returns the
-    /// entities. Throws on a parse failure or when no entity with an
-    /// architecture is found.
+    /// entities (dispose the result). Throws on a parse failure or when no
+    /// entity with an architecture is found; the sandbox is then deleted.
     /// </summary>
     /// <param name="topFile">Primary source file (absolute path).</param>
     /// <param name="extraFiles">Additional sources.</param>
@@ -45,6 +56,7 @@ public static class DesignLoader
         var originalOut = Console.Out;
         var captured = new StringWriter();
         Console.SetOut(captured);
+        bool kept = false;
         try
         {
             var staged = SourceStaging.Stage(project, topFile, extraFiles, entry);
@@ -63,17 +75,20 @@ public static class DesignLoader
             var top = design.TopUnit
                 ?? throw new InvalidOperationException("no entity with an architecture found.");
 
-            return new Loaded
+            var loaded = new Loaded(() => store.Delete(project.Id))
             {
+                Result = design,
                 Top = top,
                 Designs = [.. design.Units.Select(u => u.Design)],
                 Console = captured.ToString(),
             };
+            kept = true;
+            return loaded;
         }
         finally
         {
             Console.SetOut(originalOut);
-            store.Delete(project.Id);
+            if (!kept) store.Delete(project.Id);
         }
     }
 }

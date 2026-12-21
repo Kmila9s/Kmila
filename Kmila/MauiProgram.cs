@@ -82,6 +82,9 @@ public static class MauiProgram
             LibraryCompilerFactory.Create(
                 provider.GetRequiredService<UserAssetStore>(),
                 provider.GetService<ILogger<FileSystemBlobStore>>()));
+        // The library services ProgramBuilder compiles a project's imports with, one per language (v3.3.1 A3).
+        builder.Services.AddSingleton(provider => new Kmila.Frontend.HdlLibraries(
+            new Kmila.Frontend.VhdlLibraryService(provider.GetRequiredService<LibraryCompiler.Services.LibraryCompiler>())));
 
         // Long-run Phase 2: per-run trace files (app cache dir — the OS may reclaim
         // it, which is fine: traces only back the most recent run's history).

@@ -58,13 +58,13 @@ public static class FitCommand
         DesignLoader.Loaded loaded;
         try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top")); }
         catch (Exception ex) { CliError.Write("fit", ex, top); return Task.FromResult(1); }
+        using var sandbox = loaded;
 
         // The whole design: a structural top (its logic in port-mapped children) counts its
         // subtree, each child specialized by its generic map, mapped to the device's fabric
         // (LUT inputs, flip-flop pins, block RAM, multipliers; the generic profile without --fpga).
-        var files = new List<string> { top };
-        files.AddRange(extras);
-        var hierarchy = Kmila.Frontend.DesignHierarchy.Load(files, fabric: fabric);
+        // The hierarchy of the load itself: the sources are scanned once (v3.3.1 A2, S6).
+        var hierarchy = Kmila.Frontend.DesignHierarchy.Of(loaded.Result, fabric);
         foreach (var d in hierarchy.Diagnostics)
             Console.Error.WriteLine($"kmila fit: {d.Format(top)}");
         Interpreter.Synthesis.ResourceUsage res;

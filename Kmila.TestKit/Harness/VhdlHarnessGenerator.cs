@@ -26,6 +26,7 @@ public sealed class VhdlHarnessGenerator : IHarnessGenerator
         var sb = new StringBuilder();
         sb.AppendLine("library ieee;");
         sb.AppendLine("use ieee.std_logic_1164.all;");
+        if (spec.Ports.Any(p => MarkOf(p) is "signed" or "unsigned")) sb.AppendLine("use ieee.numeric_std.all;");
         sb.AppendLine($"entity {TopName} is");
         sb.AppendLine($"end entity {TopName};");
         sb.AppendLine($"architecture generated of {TopName} is");
@@ -65,7 +66,27 @@ public sealed class VhdlHarnessGenerator : IHarnessGenerator
         return sb.ToString();
     }
 
-    private static string Type(HarnessPort p) => p.IsVector ? $"std_logic_vector({p.Width - 1} downto 0)" : "std_logic";
+    private static readonly HashSet<string> Scalars = ["std_logic", "std_ulogic", "bit"];
+    private static readonly HashSet<string> Vectors = ["std_logic_vector", "std_ulogic_vector", "bit_vector", "signed", "unsigned"];
+    private static readonly HashSet<string> Integers = ["integer", "natural", "positive"];
+
+    /// <summary>The port's declared mark in lower case; std_logic(_vector) by its width when the DUT's is unknown.</summary>
+    private static string MarkOf(HarnessPort p) =>
+        p.Mark?.ToLowerInvariant() ?? (p.IsVector ? "std_logic_vector" : "std_logic");
+
+    /// <summary>
+    /// The harness signal's type: the DUT port's declared mark (v3.3.1 B), a vector constrained to its width. A mark the
+    /// harness cannot spell (an enumeration, a record, an array of the design's own type) is an error naming the port.
+    /// </summary>
+    private static string Type(HarnessPort p)
+    {
+        string mark = MarkOf(p);
+        if (Vectors.Contains(mark) && p.IsVector) return $"{mark}({p.Width - 1} downto 0)";
+        if ((Scalars.Contains(mark) && !p.IsVector) || Integers.Contains(mark) || mark == "boolean") return mark;
+        throw new NotSupportedException(
+            $"harness: port {p.Name} is declared as \"{p.Mark}\" ({(p.IsVector ? $"{p.Width} bits" : "scalar")}); the VHDL harness " +
+            "declares std_logic/std_ulogic/bit (and their vectors), signed, unsigned, integer, natural, positive and boolean ports only");
+    }
 
     /// <summary>A time literal: in ns when <paramref name="fs"/> is a whole number of them, else in fs.</summary>
     private static string Time(ulong fs) => fs % (ulong)Interpreter.Vhdl.Models.PhysicalTime.FsPerNs == 0
@@ -75,6 +96,14 @@ public sealed class VhdlHarnessGenerator : IHarnessGenerator
     /// <summary>A stimulus value as a VHDL literal of the port's type (bits only: the harness never reinterprets a value).</summary>
     private static string Literal(HarnessPort p, string value)
     {
+        string mark = MarkOf(p);
+        if (Integers.Contains(mark))
+            return long.TryParse(value.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long n)
+                ? n.ToString(CultureInfo.InvariantCulture)
+                : throw new NotSupportedException($"harness: value '{value}' for {p.Name} is not an integer literal ({mark})");
+        if (mark == "boolean")
+            return bool.TryParse(value.Trim(), out bool b) ? (b ? "true" : "false")
+                : throw new NotSupportedException($"harness: value '{value}' for {p.Name} is not a boolean literal");
         string bits = value.Trim().Trim('"', '\'');
         if (bits.Length == 0 || !StdLogic.IsVector(bits))
             throw new NotSupportedException($"harness: value '{value}' for {p.Name} is not a std_logic literal");
