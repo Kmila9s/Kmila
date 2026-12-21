@@ -1,7 +1,7 @@
-using Interpreter.Services;
-using Interpreter.Models;
 using Kmila.Shared.Models;
 using Parser.Models;
+using Interpreter.Engine;
+using Interpreter.Vhdl.Models;
 
 namespace Kmila.Shared.Services;
 

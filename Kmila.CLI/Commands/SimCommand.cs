@@ -1,9 +1,10 @@
 using Kmila.CLI.Cli;
 using Kmila.CLI.I18n;
 using Kmila.CLI.Simulation;
-using Interpreter.Models;
 using Kmila.Shared.Models;
 using Kmila.Shared.Services;
+using Interpreter.Engine.Models;
+using Interpreter.Vhdl.Models;
 
 namespace Kmila.CLI.Commands;
 

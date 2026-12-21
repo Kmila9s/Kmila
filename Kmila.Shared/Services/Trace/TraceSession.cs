@@ -1,12 +1,13 @@
 using System.IO.Compression;
 using System.Threading.Channels;
 using Interpreter.Ir;
-using Interpreter.Models;
-using Interpreter.Services;
 using Kmila.Shared.Models;
 using Microsoft.Extensions.Logging;
 using Parser.Models;
 using SQLite;
+using Interpreter.Engine;
+using Interpreter.Engine.Models;
+using Interpreter.Vhdl.Models;
 
 namespace Kmila.Shared.Services.Trace;
 

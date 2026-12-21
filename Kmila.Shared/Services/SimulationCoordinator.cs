@@ -30,9 +30,9 @@ public class SimulationCoordinator : IDisposable
     // listener, and the Editor and SimulationControl listen here, never to ProgramBuilder directly.
 
     /// <summary>This session's run produced its full history (after this coordinator stamped the run).</summary>
-    public event Action<Interpreter.Services.SignalHistory>? RunCompleted;
+    public event Action<Interpreter.Engine.SignalHistory>? RunCompleted;
     /// <summary>A live frame of this session's run.</summary>
-    public event Action<Interpreter.Services.SignalHistory>? RunProgressUpdate;
+    public event Action<Interpreter.Engine.SignalHistory>? RunProgressUpdate;
     /// <summary>This session's run ended (true when it ran to the end); the run state is already stamped.</summary>
     public event Action<bool>? RunEnded;
     /// <summary>The engine aborted this session's run.</summary>
@@ -42,7 +42,7 @@ public class SimulationCoordinator : IDisposable
     /// <summary>The run watchdog stopped this session's run.</summary>
     public event Action<RunStopReason>? RunWatchdogStopped;
     /// <summary>The engine of this session's run is ready.</summary>
-    public event Action<Interpreter.Services.DeltaCycleEngine>? RunEngineReady;
+    public event Action<Interpreter.Engine.DeltaCycleEngine>? RunEngineReady;
 
     private readonly ProgramBuilder _builder;
     private readonly Ui.EngineRunOwner _runOwner;
@@ -109,10 +109,10 @@ public class SimulationCoordinator : IDisposable
     }
 
     private bool Mine => _runOwner.IsOwnedBy(_sim);
-    private void OnProgressUpdate(Interpreter.Services.SignalHistory history) { if (Mine) RunProgressUpdate?.Invoke(history); }
+    private void OnProgressUpdate(Interpreter.Engine.SignalHistory history) { if (Mine) RunProgressUpdate?.Invoke(history); }
     private void OnReport(string message) { if (Mine) RunReport?.Invoke(message); }
     private void OnWatchdogStopped(RunStopReason reason) { if (Mine) RunWatchdogStopped?.Invoke(reason); }
-    private void OnEngineReady(Interpreter.Services.DeltaCycleEngine engine) { if (Mine) RunEngineReady?.Invoke(engine); }
+    private void OnEngineReady(Interpreter.Engine.DeltaCycleEngine engine) { if (Mine) RunEngineReady?.Invoke(engine); }
 
     /// <summary>
     /// The engine aborted the run. Toasted here (not in the Editor) so the
@@ -163,7 +163,7 @@ public class SimulationCoordinator : IDisposable
     /// and fire the in-app toast + OS push notification. Runs regardless
     /// of whether the Editor is mounted — that's the whole point.
     /// </summary>
-    private async void OnSimulationCompleted(Interpreter.Services.SignalHistory history)
+    private async void OnSimulationCompleted(Interpreter.Engine.SignalHistory history)
     {
         if (!Mine) return;
         RunCompleted?.Invoke(history);

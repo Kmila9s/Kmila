@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
-using Interpreter.Models;
 using Kmila.Frontend;
+using Interpreter.Vhdl.Models;
 
 namespace Kmila.TestKit.Harness;
 
@@ -68,8 +68,8 @@ public sealed class VhdlHarnessGenerator : IHarnessGenerator
     private static string Type(HarnessPort p) => p.IsVector ? $"std_logic_vector({p.Width - 1} downto 0)" : "std_logic";
 
     /// <summary>A time literal: in ns when <paramref name="fs"/> is a whole number of them, else in fs.</summary>
-    private static string Time(ulong fs) => fs % (ulong)Interpreter.Models.PhysicalTime.FsPerNs == 0
-        ? (fs / (ulong)Interpreter.Models.PhysicalTime.FsPerNs).ToString(CultureInfo.InvariantCulture) + " ns"
+    private static string Time(ulong fs) => fs % (ulong)Interpreter.Vhdl.Models.PhysicalTime.FsPerNs == 0
+        ? (fs / (ulong)Interpreter.Vhdl.Models.PhysicalTime.FsPerNs).ToString(CultureInfo.InvariantCulture) + " ns"
         : fs.ToString(CultureInfo.InvariantCulture) + " fs";
 
     /// <summary>A stimulus value as a VHDL literal of the port's type (bits only: the harness never reinterprets a value).</summary>

@@ -2,8 +2,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
-using Interpreter.Models;
 using Parser.Models;
+using Interpreter.Vhdl.Models;
 
 namespace Kmila.Shared.Services;
 

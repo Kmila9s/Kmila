@@ -26,6 +26,9 @@ public sealed record HdlLanguage(
     public bool Owns(string path) =>
         Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>True for a source of this language a front-end reads: one of its extensions, never a file Kmila generated.</summary>
+    public bool ReadsSource(string path) => Owns(path) && !HdlLanguages.IsGeneratedArtifact(path);
+
     public override string ToString() => Id;
 }
 

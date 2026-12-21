@@ -1,4 +1,4 @@
-using Interpreter.Models;
+using Interpreter.Vhdl.Models;
 using Kmila.Shared.Models;
 
 namespace Kmila.Shared.Services.Waveform;

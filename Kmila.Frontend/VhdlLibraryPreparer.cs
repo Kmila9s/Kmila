@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
-using Interpreter.Models;
-using Interpreter.Services;
 using LibraryCompiler.Repositories;
 using LibraryCompiler.Services;
 using Parser.Models;
+using Interpreter.Vhdl.Analysis;
+using Interpreter.Vhdl.Models;
 
 namespace Kmila.Frontend;
 

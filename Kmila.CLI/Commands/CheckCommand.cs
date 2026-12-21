@@ -70,7 +70,7 @@ public static class CheckCommand
             var diags = new List<Parser.Models.Diagnostic>(unit.Diagnostics);
             if (unit.Error != null)
                 diags.Add(Parser.Models.Diagnostic.FromAnyException(unit.Error, unit.Source, "PARSE-ERROR"));
-            else if (unit.Entities.Count == 0)
+            else if (unit.Units.Count == 0)
                 diags.Add(new Parser.Models.Diagnostic
                 {
                     Severity = Sev.Warning,

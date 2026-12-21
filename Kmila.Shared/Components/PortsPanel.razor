@@ -12,8 +12,6 @@
 *@
 @implements IDisposable
 @using Parser.Models
-@using Interpreter.Models
-@using Interpreter.Services
 @inject SimulationParameters Sim
 
 @{
@@ -139,6 +137,17 @@ else
     /// per field of a record port (named <c>p.lo</c>, typed like the field), which
     /// the stimulus builder writes into that part of the port.
     /// </summary>
+    // Temporary shim (engine queue M12): v3.3.0 made DesignResult.Context internal, so the load's NumericIsBit (P6) is
+    // read with the engine's own rule (PackageRegistry.RegisterContextClauses) over the parsed source until the engine
+    // exposes it on the neutral load; removed when M12 is done.
+    private static bool NumericIsBitOf(Kmila.Frontend.DesignResult? design)
+    {
+        if (design is null) return false;
+        var packages = new PackageRegistry();
+        packages.RegisterContextClauses(design.SourceText);
+        return packages.NumericIsBit;
+    }
+
     private IEnumerable<Variable> StimulusInputs(Variable port)
     {
         if (port.Layout is not { } layout) return [port];
@@ -147,7 +156,7 @@ else
             {
                 // The design's load says whether an unsigned/signed field is numeric_bit's (starts at '0') or
                 // numeric_std's ('U'), as GHDL (P6).
-                var input = FieldCodec.Template(leaf.Field, $"{port.Name}.{leaf.Path}", Design?.Context.Packages.NumericIsBit ?? false);
+                var input = FieldCodec.Template(leaf.Field, $"{port.Name}.{leaf.Path}", NumericIsBitOf(Design));
                 input.IsPort = true;
                 input.PortType = PortType.IN;
                 return input;

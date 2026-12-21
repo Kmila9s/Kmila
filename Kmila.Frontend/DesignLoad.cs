@@ -1,0 +1,70 @@
+using Interpreter.Ir;
+using Interpreter.Vhdl.Analysis;
+
+namespace Kmila.Frontend;
+
+/// <summary>
+/// One load of a design (v3.3.0 B): the registries its sources are scanned and parsed into, opaque outside the front-ends.
+/// A caller passes it from <see cref="IHdlFrontend.ScanSources"/> to <see cref="IHdlFrontend.ParseFile(DesignLoad, string, CancellationToken)"/>
+/// without seeing what a language keeps in it (VHDL: its <c>DesignContext</c>).
+/// </summary>
+public sealed class DesignLoad
+{
+    /// <summary>A new, empty load.</summary>
+    public DesignLoad() : this(new DesignContext()) { }
+
+    internal DesignLoad(DesignContext context) => Context = context;
+
+    /// <summary>The VHDL registries of this load (the VHDL front-end's and the hierarchy's).</summary>
+    internal DesignContext Context { get; }
+}
+
+/// <summary>
+/// One design unit of a parse, as a caller outside the front-end sees it (v3.3.0 B): its name, whether it has a body
+/// (an architecture, a module body), its port count, and its language-neutral form, lowered when first asked for.
+/// </summary>
+public sealed class DesignUnit
+{
+    private readonly ParsedUnit _parse;
+
+    internal DesignUnit(ParsedUnit parse, Entity entity)
+    {
+        _parse = parse;
+        Entity = entity;
+    }
+
+    /// <summary>The VHDL entity this unit is (the front-end's view).</summary>
+    internal Entity Entity { get; }
+
+    /// <summary>The unit's name as declared.</summary>
+    public string Name => Entity.Name;
+
+    /// <summary>True when the unit has a body (VHDL: an architecture); a unit without one is an interface only.</summary>
+    public bool HasBody => Entity.Architecture is not null;
+
+    /// <summary>How many ports the unit declares.</summary>
+    public int PortCount => Entity.Ports.Count;
+
+    /// <summary>The unit in the language-neutral IR (without a body, its interface); lowered once, when first read.</summary>
+    public IrDesign Design => _parse.IrOf(Entity);
+}
+
+/// <summary>
+/// The libraries a design's sources import, compiled by <see cref="IHdlFrontend.PrepareLibrariesAsync"/> (v3.3.0 B): opaque outside
+/// the front-ends; a load seeds them into its registries (<see cref="DesignRequest.Libraries"/>).
+/// </summary>
+public sealed class PreparedLibraries
+{
+    internal PreparedLibraries(IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> compiled) => Compiled = compiled;
+
+    /// <summary>How many libraries were compiled.</summary>
+    public int Count => Compiled.Count;
+
+    /// <summary>The compiled VHDL libraries: kept for the UI's library tree until it reads a neutral view (UI queue P17; v3.3.0 B).</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary> Compiled { get; }
+
+    /// <summary>The libraries of <paramref name="compiled"/>, or null when nothing was compiled (null).</summary>
+    internal static PreparedLibraries? Of(IReadOnlyList<LibraryCompiler.Repositories.CompiledLibrary>? compiled) =>
+        compiled is null ? null : new PreparedLibraries(compiled);
+}

@@ -68,7 +68,7 @@ public static class FitCommand
         foreach (var d in hierarchy.Diagnostics)
             Console.Error.WriteLine($"kmila fit: {d.Format(top)}");
         Interpreter.Synthesis.ResourceUsage res;
-        try { res = hierarchy.HierarchicalOf(loaded.TopDesign); }
+        try { res = hierarchy.HierarchicalOf(loaded.Top.Design); }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"kmila fit: the resources of '{loaded.Top.Name}' could not be estimated: {ex.Message}");
