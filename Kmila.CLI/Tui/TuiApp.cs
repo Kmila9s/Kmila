@@ -40,7 +40,7 @@ public sealed class TuiApp
     private int _waveSel, _waveScroll;
     private bool _autoFit = true;
     private int _lastWaveTrackW = 40;
-    private readonly HashSet<string> _hidden = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _hidden = new(StringComparer.Ordinal);   // names taken from the model itself: exact
     private string _waveFilter = "";             // name filter for the signal list
     private SimRunResult? _lastResult;           // last sim result (for SVG export)
     private string _lastVcd = "";                // last VCD text (for VCD export)

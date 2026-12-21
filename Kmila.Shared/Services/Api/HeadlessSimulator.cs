@@ -80,7 +80,7 @@ public sealed class HeadlessSimulator
             TotalNs        = TotalNsFromRequest(request),
             ObsoleteTickResNs = request.TickResNs is not null,
             SystemClockMhz = request.SystemClockMhz,
-            PortMoments    = MaterializePortMoments(request.PortMoments),
+            PortMoments    = MaterializePortMoments(request.PortMoments, language?.Names),
             WallTimeoutMs  = wallMs,
             Stimulus       = StimulusOptionsOf(request),
             Strict         = request.Strict,
@@ -217,7 +217,12 @@ public sealed class HeadlessSimulator
         return (long)r.Duration * (Enum.TryParse<TimeScale>(unit, ignoreCase: true, out var scale) ? scale.NsPerUnit() : 1_000L);
     }
 
-    private static List<PortMomentConfiguration>? MaterializePortMoments(List<ApiPortMoment> raw)
+    /// <summary>
+    /// The request's (port, time, value) tuples grouped by port. Port names group by the request's language (G45); a
+    /// request that names none is read before its language is inferred from the sources, so its names group ignoring
+    /// case, as a VCD of unknown language does (<see cref="Vcd.VcdReader.Parse"/>), and the stimulus builder resolves each.
+    /// </summary>
+    private static List<PortMomentConfiguration>? MaterializePortMoments(List<ApiPortMoment> raw, Interpreter.Ir.IrNames? names)
     {
         if (raw == null || raw.Count == 0) return null;
 
@@ -225,7 +230,7 @@ public sealed class HeadlessSimulator
         // StimulusBuilder expects.
         var grouped = raw
             .Where(m => !string.IsNullOrEmpty(m.Port))
-            .GroupBy(m => m.Port, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(m => m.Port, (names ?? Interpreter.Ir.IrNames.CaseInsensitive).Comparer)
             .Select(g => new PortMomentConfiguration
             {
                 PortName = g.Key,

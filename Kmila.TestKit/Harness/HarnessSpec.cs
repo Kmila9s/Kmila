@@ -46,7 +46,7 @@ public sealed record HarnessSpec(
                 p.Type == IrTypeKind.LogicVector || p.Width > 1) { Mark = p.DeclaredType.Name }).ToList(),
             config.Clocks.Select(c => new HarnessClock(c.Signal.Name, c.HalfPeriodFs, c.InitialHigh)).ToList(),
             config.Stimuli.Select(s => new HarnessEvent(s.AtFs, s.Signal.Name, s.Value.ToString())).ToList(),
-            config.PortInitials.ToDictionary(s => s.Signal.Name, s => s.Value.ToString(), StringComparer.OrdinalIgnoreCase),
+            config.PortInitials.ToDictionary(s => s.Signal.Name, s => s.Value.ToString(), config.Design.Names.Comparer),
             config.DurationFs);
     }
 }

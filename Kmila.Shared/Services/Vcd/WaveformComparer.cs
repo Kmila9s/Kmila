@@ -124,7 +124,7 @@ public static class WaveformComparer
     {
         var names = options.Signals ?? expected.Signals.Select(s => s.Name)
             .Concat(actual.Signals.Select(s => s.Name))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            .Distinct(expected.Names.Comparer).ToList();
         var result = new List<SignalDiff>();
         foreach (var name in names)
         {

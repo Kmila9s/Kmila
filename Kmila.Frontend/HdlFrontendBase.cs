@@ -263,6 +263,5 @@ public abstract class HdlFrontendBase : IHdlFrontend
         ?? units.FirstOrDefault(hasBody);
 
     /// <summary>How identifiers (entity names, entry points) compare in this language.</summary>
-    protected StringComparison IdentifierComparison =>
-        Language.CaseSensitiveIdentifiers ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+    protected StringComparison IdentifierComparison => Language.Names.Comparison;
 }

@@ -102,7 +102,7 @@ public static class SimCommand
 
         // Stimuli.
         List<PortMomentConfiguration> portMoments;
-        try { portMoments = BuildStimuli(p.GetAll("stimulus")); }
+        try { portMoments = BuildStimuli(p.GetAll("stimulus"), Kmila.Frontend.HdlLanguages.NamesOf(extras.Prepend(topFile).Select(f => Kmila.Frontend.HdlLanguages.FromPath(f)).OfType<Kmila.Frontend.HdlLanguage>())); }
         catch (FormatException ex) { Console.Error.WriteLine($"kmila sim: {ex.Message}"); return 64; }
 
         // Initial values, declared clocks and port initial values.
@@ -358,9 +358,9 @@ public static class SimCommand
     /// Turns <c>port@time=value</c> tokens into per-port, time-sorted
     /// <see cref="PortMomentConfiguration"/> entries for the stimulus builder.
     /// </summary>
-    private static List<PortMomentConfiguration> BuildStimuli(IReadOnlyList<string> tokens)
+    private static List<PortMomentConfiguration> BuildStimuli(IReadOnlyList<string> tokens, Interpreter.Ir.IrNames names)
     {
-        var byPort = new Dictionary<string, PortMomentConfiguration>(StringComparer.OrdinalIgnoreCase);
+        var byPort = new Dictionary<string, PortMomentConfiguration>(names.Comparer);   // port names by the sources' language (G45)
         foreach (var tok in tokens)
         {
             var (port, timeNs, value) = DurationParser.ParseStimulus(tok);

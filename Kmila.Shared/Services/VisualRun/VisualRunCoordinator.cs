@@ -63,7 +63,7 @@ public sealed class VisualRunCoordinator : IDisposable
     public const ulong FrameStepFs = 10 * (ulong)Interpreter.Vhdl.Models.PhysicalTime.FsPerNs;
 
     /// <summary>Port-name → driven-value map written by input widgets (Button/Switch/Stepper) and drained into the design at the top of each tick.</summary>
-    public InputStateMap Inputs { get; } = new();
+    public InputStateMap Inputs { get; }
     /// <summary>Bounded ring buffer of past tick snapshots — backs the scrub slider and history readback.</summary>
     public FrameRing Frames { get; }
 
@@ -73,7 +73,7 @@ public sealed class VisualRunCoordinator : IDisposable
     // intent from InputStateMap reasserts. Lock-guarded because
     // EnqueueBounce is called from UI threads while the loop drains
     // from Task.Run.
-    private readonly Dictionary<string, Queue<string>> _bounceQueues = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Queue<string>> _bounceQueues;
     private readonly object _bounceGate = new();
 
     // Ring 5 (2026-07-14): write-side fan-in. When a widget binding carries
@@ -82,8 +82,7 @@ public sealed class VisualRunCoordinator : IDisposable
     // contributions are composed by SliceHelper.Compose into the full
     // packed vector and pushed to Inputs, then the existing drain path
     // writes it to the port variable.
-    private readonly Dictionary<string, Dictionary<BitSlice, string>> _slicedInputs
-        = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<BitSlice, string>> _slicedInputs;
     private readonly object _slicedGate = new();
     /// <summary>Playback speed preset that determines the per-tick delay.</summary>
     public VisualSpeed Speed { get; set; } = VisualSpeed.Normal;
@@ -137,10 +136,14 @@ public sealed class VisualRunCoordinator : IDisposable
         _frontend = Kmila.Frontend.Frontends.For(design);
         _traductor = traductor;
         _ports = design.Ports;
-        _portsByName = _ports.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
-        _userDrivenPorts = new HashSet<string>(
-            userDrivenPorts ?? Enumerable.Empty<string>(),
-            StringComparer.OrdinalIgnoreCase);
+        // Port names compare by the design language's rule (G45): two ports that differ only by case are two ports
+        // in a case-sensitive language.
+        var names = design.Names.Comparer;
+        _portsByName = _ports.ToDictionary(p => p.Name, names);
+        _userDrivenPorts = new HashSet<string>(userDrivenPorts ?? Enumerable.Empty<string>(), names);
+        _bounceQueues = new(names);
+        _slicedInputs = new(names);
+        Inputs = new InputStateMap(design.Names);
         Frames = new FrameRing(ringCapacity);
     }
 
@@ -451,7 +454,7 @@ public sealed class VisualRunCoordinator : IDisposable
             foreach (var kv in _bounceQueues)
             {
                 if (kv.Value.Count == 0) continue;
-                bounceOverlay ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                bounceOverlay ??= new Dictionary<string, string>(_design.Names.Comparer);
                 bounceOverlay[kv.Key] = kv.Value.Dequeue();
             }
         }
@@ -479,7 +482,7 @@ public sealed class VisualRunCoordinator : IDisposable
         {
             foreach (var (portName, bounced) in bounceOverlay)
             {
-                if (snap.Any(kv => string.Equals(kv.Key, portName, StringComparison.OrdinalIgnoreCase)))
+                if (snap.Any(kv => _design.Names.Same(kv.Key, portName)))
                     continue;
                 if (!_portsByName.TryGetValue(portName, out var port)) continue;
                 if (port.PortMode is not (IrPortMode.In or IrPortMode.InOut)) continue;
@@ -520,7 +523,7 @@ public sealed class VisualRunCoordinator : IDisposable
     /// <summary>Every port's value now, by name (on the engine's thread).</summary>
     private Dictionary<string, string> PortValues(DeltaCycleEngine engine)
     {
-        var dict = new Dictionary<string, string>(_ports.Count, StringComparer.OrdinalIgnoreCase);
+        var dict = new Dictionary<string, string>(_ports.Count, _design.Names.Comparer);
         foreach (var p in _ports)
             dict[p.Name] = engine.Read(p).ToString();
         return dict;

@@ -24,7 +24,7 @@ public sealed class DesignHierarchy
         public Entity Entity => Design.Entity;
     }
 
-    private readonly Dictionary<string, UnitOf> _units = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, UnitOf> _units;
     private readonly Dictionary<string, IrDesign> _specialized = new(StringComparer.Ordinal);
     private readonly Dictionary<IrDesign, Netlist> _netlists = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrDesign, ResourceUsage> _self = new(ReferenceEqualityComparer.Instance);
@@ -37,7 +37,15 @@ public sealed class DesignHierarchy
 
     private readonly Interpreter.Synthesis.FabricProfile? _fabric;
 
-    private DesignHierarchy(Interpreter.Synthesis.FabricProfile? fabric) => _fabric = fabric;
+    private DesignHierarchy(Interpreter.Synthesis.FabricProfile? fabric, IrNames names)
+    {
+        _fabric = fabric;
+        Names = names;
+        _units = new(names.Comparer);
+    }
+
+    /// <summary>How the hierarchy compares unit, architecture and generic names (G45): case-sensitive as soon as one of its languages is.</summary>
+    public IrNames Names { get; }
 
     /// <summary>
     /// Parses every HDL source of <paramref name="files"/> (each once) into one hierarchy; resources are
@@ -45,10 +53,10 @@ public sealed class DesignHierarchy
     /// </summary>
     public static DesignHierarchy Load(IEnumerable<string> files, CancellationToken cancellationToken = default, Interpreter.Synthesis.FabricProfile? fabric = null)
     {
-        var hierarchy = new DesignHierarchy(fabric);
         // A load of its own (v3.2.7 C1): the files are scanned (packages, entities, declared names) before each
         // is parsed, as the design load before it did; before C1 the parse read what that load left behind.
         var sources = HdlFiles(files).ToList();
+        var hierarchy = new DesignHierarchy(fabric, HdlLanguages.NamesOf(sources.Select(f => Frontends.ForPath(f).Language)));
         var load = new DesignLoad();
         var scanLog = new List<string>();
         foreach (var group in sources.GroupBy(Frontends.ForPath))
@@ -64,11 +72,13 @@ public sealed class DesignHierarchy
     /// </summary>
     public static DesignHierarchy Of(DesignResult design, Interpreter.Synthesis.FabricProfile? fabric = null, CancellationToken cancellationToken = default)
     {
-        var hierarchy = Of(Frontends.For(design.Language), design.Unit
-            ?? throw new ArgumentException($"the design of {design.SourcePath ?? "no source"} did not parse: it has no hierarchy", nameof(design)), fabric);
+        var others = HdlFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal))).ToList();
+        var hierarchy = new DesignHierarchy(fabric, HdlLanguages.NamesOf(others.Select(f => Frontends.ForPath(f).Language).Append(design.Language)));
+        hierarchy.Add(Frontends.For(design.Language), design.Unit
+            ?? throw new ArgumentException($"the design of {design.SourcePath ?? "no source"} did not parse: it has no hierarchy", nameof(design)));
         // What the load's scan could not register, as Load reports it; the other sources parse in the load that scanned them (v3.2.7 C1).
         hierarchy.AddScanWarnings(design.ScanLog);
-        hierarchy.AddFiles(design.Load, HdlFiles(design.Sources.Where(f => !string.Equals(f, design.SourcePath, StringComparison.Ordinal))), cancellationToken);
+        hierarchy.AddFiles(design.Load, others, cancellationToken);
         return hierarchy;
     }
 
@@ -102,7 +112,7 @@ public sealed class DesignHierarchy
     /// </summary>
     public DesignHierarchy WithFabric(Interpreter.Synthesis.FabricProfile? fabric)
     {
-        var copy = new DesignHierarchy(fabric);
+        var copy = new DesignHierarchy(fabric, Names);
         foreach (var (name, unit) in _units) copy._units[name] = unit;
         copy._diagnostics.AddRange(_diagnostics);
         return copy;
@@ -114,7 +124,7 @@ public sealed class DesignHierarchy
     /// </summary>
     public static DesignHierarchy Of(IHdlFrontend frontend, ParsedUnit unit, Interpreter.Synthesis.FabricProfile? fabric = null)
     {
-        var hierarchy = new DesignHierarchy(fabric);
+        var hierarchy = new DesignHierarchy(fabric, frontend.Language.Names);
         hierarchy.Add(frontend, unit);
         return hierarchy;
     }
@@ -144,7 +154,7 @@ public sealed class DesignHierarchy
     /// <summary>True when some unit of the hierarchy instantiates <paramref name="unit"/>.</summary>
     public bool IsInstantiated(string unit) =>
         (_instantiated ??= _units.Values.SelectMany(u => u.Unit.IrOf(u.Entity).Instances).Select(i => i.Unit)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase)).Contains(unit);
+            .ToHashSet(Names.Comparer)).Contains(unit);
 
     /// <summary>
     /// The unit <paramref name="instance"/> elaborates: the named unit with the instance's generic
@@ -165,8 +175,8 @@ public sealed class DesignHierarchy
         var generics = GenericValues(instance, child);
         if (generics.Count == 0) return child;
 
-        string key = u.Entity.Name.ToLowerInvariant() + "(" + instance.Architecture?.ToLowerInvariant() + ")|"
-            + string.Join(";", generics.OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => $"{g.Key.ToLowerInvariant()}={g.Value}"));
+        string key = Names.Key(u.Entity.Name) + "(" + (instance.Architecture is { } arch ? Names.Key(arch) : null) + ")|"
+            + string.Join(";", generics.Select(g => (Key: Names.Key(g.Key), g.Value)).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={g.Value}"));
         if (_specialized.TryGetValue(key, out var known)) return known;
 
         var specialized = child;
@@ -198,7 +208,7 @@ public sealed class DesignHierarchy
     /// <summary>The generic map's values (formal → value as written), or none when it does not bind (a diagnostic says why).</summary>
     private Dictionary<string, string> GenericValues(IrInstance instance, IrDesign child)
     {
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var values = new Dictionary<string, string>(Names.Comparer);
         if (instance.Generics.Count == 0) return values;
         try
         {

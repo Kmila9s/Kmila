@@ -8,6 +8,16 @@ namespace Kmila.Shared.Services.Vcd;
 /// </summary>
 public sealed class VcdDocument
 {
+    /// <summary>An empty document whose names compare by <paramref name="names"/> (G45).</summary>
+    public VcdDocument(Interpreter.Ir.IrNames names)
+    {
+        Names = names;
+        ByName = new(names.Comparer);
+    }
+
+    /// <summary>How the names of the dumped design compare (G45): the language's rule, given by the reader's caller.</summary>
+    public Interpreter.Ir.IrNames Names { get; }
+
     /// <summary>Femtoseconds per VCD time unit (from <c>$timescale</c>; 1 ps when absent).</summary>
     public long TimescaleFs { get; internal set; } = Interpreter.Vhdl.Models.PhysicalTime.FsPerPs;
 
@@ -18,11 +28,11 @@ public sealed class VcdDocument
     public List<VcdSignal> Signals { get; } = new();
 
     /// <summary>
-    /// Signal by leaf name (hierarchy and subscript removed), case-insensitive.
+    /// Signal by leaf name (hierarchy and subscript removed), compared by <see cref="Names"/>.
     /// The shallowest declaration wins (a testbench port over a same-named net
     /// inside an instance); among equally deep ones the last declared wins.
     /// </summary>
-    public Dictionary<string, VcdSignal> ByName { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, VcdSignal> ByName { get; }
 
     /// <summary>
     /// Leaf names declared in the outermost scope (the testbench's own signals,
@@ -34,7 +44,7 @@ public sealed class VcdDocument
         {
             if (Signals.Count == 0) return [];
             int top = Signals.Min(s => s.Depth);
-            return Signals.Where(s => s.Depth == top).Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return Signals.Where(s => s.Depth == top).Select(s => s.Name).Distinct(Names.Comparer).ToList();
         }
     }
 }

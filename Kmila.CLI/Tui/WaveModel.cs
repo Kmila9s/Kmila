@@ -21,6 +21,9 @@ public sealed class WaveModel
     /// <summary>Module name from the VCD scope, if any.</summary>
     public string Module { get; set; } = "";
 
+    /// <summary>How the dump's signal names compare (G45): the reader's rule for the file.</summary>
+    public Interpreter.Ir.IrNames Names { get; set; } = Interpreter.Ir.IrNames.CaseInsensitive;
+
     /// <summary>Femtoseconds per nanosecond (the engine's constant).</summary>
     public const long FsPerNs = Interpreter.Vhdl.Models.PhysicalTime.FsPerNs;
 
@@ -35,7 +38,7 @@ public sealed class WaveModel
     public static WaveModel FromVcd(string vcd)
     {
         var doc = VcdReader.Parse(vcd);
-        var model = new WaveModel { Module = doc.Module };
+        var model = new WaveModel { Module = doc.Module, Names = doc.Names };
         foreach (var s in doc.Signals)
         {
             var track = new WaveSignal { Name = s.DisplayName, Width = s.Width };
