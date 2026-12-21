@@ -48,7 +48,7 @@ public static class IrCanon
             for (int k = 0; k < _pending.Count; k++)
             {
                 Out.Append(CultureInfo.InvariantCulture, $"subprogram #{k} ");
-                Properties(_pending[k], 1, skip: null);
+                Properties(_pending[k], _pending[k].GetType(), 1, skip: null);
                 Out.Append('\n');
             }
         }
@@ -84,16 +84,25 @@ public static class IrCanon
                     foreach (var item in list) { Newline(depth); Value(item, depth + 1); }
                     Out.Append(']'); return;
             }
-            var type = value.GetType();
-            if (type.Namespace is { } ns && (ns.StartsWith("Interpreter.Ir", StringComparison.Ordinal) || ns.StartsWith("Parser.Models", StringComparison.Ordinal)))
-                Properties(value, depth, skip: value is IrSignal ? "Index" : null);
+            if (Described(value.GetType()) is { } type)
+                Properties(value, type, depth, skip: value is IrSignal ? "Index" : null);
             else
                 Out.Append(Convert.ToString(value, CultureInfo.InvariantCulture));
         }
 
-        private void Properties(object value, int depth, string? skip)
+        // The public IR type a value is dumped as: its own, or the nearest public base in the IR (a front-end's subclass of
+        // an IR type, such as the VHDL expression behind IrExpr, is dumped as the IR type: only the public IR is fixed).
+        private static Type? Described(Type? type)
         {
-            var type = value.GetType();
+            for (; type is not null; type = type.BaseType)
+                if (type.IsPublic && type.Namespace is { } ns
+                    && (ns.StartsWith("Interpreter.Ir", StringComparison.Ordinal) || ns.StartsWith("Parser.Models", StringComparison.Ordinal)))
+                    return type;
+            return null;
+        }
+
+        private void Properties(object value, Type type, int depth, string? skip)
+        {
             Out.Append(type.Name).Append('(');
             foreach (var p in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                          .Where(p => p.GetIndexParameters().Length == 0 && p.Name != skip && p.Name != "EqualityContract"
