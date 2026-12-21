@@ -2,7 +2,6 @@ using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using Parser.Models;
 using Interpreter.Vhdl.Analysis;
-using Interpreter.Vhdl.Semantics;
 
 namespace Kmila.Frontend;
 
@@ -216,7 +215,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
     /// <inheritdoc />
     /// <remarks>The parser's hot-path counters of the design's load (v3.2.7 C1), when <c>ParseProfile</c> is enabled.</remarks>
     public override string? LoadCounters(Interpreter.Ir.IrDesign design) =>
-        Parser.Services.ParseProfile.Enabled ? design.Context.Parser.Profile.Summarize() : null;
+        Parser.Services.ParseProfile.Enabled && design.Runtime is DesignContext load ? load.Parser.Profile.Summarize() : null;
 
     protected override Interpreter.Ir.IrDesign Lower(Entity unit, ElaborationLineMap? lineMap) =>
         Interpreter.Vhdl.Lowering.VhdlDesignAdapter.From(unit, lineMap);
