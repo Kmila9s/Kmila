@@ -3,6 +3,7 @@ using Kmila.Shared.Services;
 using Kmila.Shared.Services.Api;
 using Kmila.Shared.Services.Export;
 using Kmila.Web.Services;
+using Kmila.Web.Agents;
 using Kmila.Shared.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Kmila.Shared.Data;
@@ -376,6 +377,8 @@ public sealed class Program
         // Headless simulation API consumed by the SimulatorBench harness and
         // other automation. See Documentacion/HANDOFF_simulator_bench_api.md.
         builder.Services.AddSimulationApi();
+        // UI2-F3: /mcp, through which an agent uses this Kmila (off until Settings › Agents turns it on).
+        builder.Services.AddAgentEndpoint();
 
         // .NET 9 built-in OpenAPI — publishes /openapi/v1.json describing the
         // /api/v1 surface so external tooling (SimulatorBench, curl, generated
@@ -427,6 +430,23 @@ public sealed class Program
                 app.Logger.LogError(ex, "[API] could not load the library build mode or the local API token; /api/v1 is closed until the token is set in Settings");
             }
         });
+
+        // UI2-F3: the saved agent settings (on/off, token); if they cannot be read, agents stay off and say why.
+        _ = Task.Run(async () =>
+        {
+            var bridge = app.Services.GetRequiredService<Kmila.Shared.Services.Agents.AgentBridge>();
+            try
+            {
+                using var scope = app.Services.CreateScope();
+                await AgentEndpoint.LoadSettingsAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), bridge);
+            }
+            catch (Exception ex)
+            {
+                bridge.Fail($"{ex.GetType().Name}: {ex.Message}");
+                app.Logger.LogError(ex, "[Agents] could not load the agent settings; agents stay off until they are set in Settings › Agents");
+            }
+        });
+        app.Lifetime.ApplicationStarted.Register(() => AgentEndpoint.Announce(app));
 
         // Keep the LibraryCompiler's resolver in sync with disk: every time
         // UserAssetStore notifies a change (Settings import / delete, or an
@@ -480,6 +500,9 @@ public sealed class Program
 
         // Mount /api/v1 endpoints for headless simulation (bench harness).
         app.MapSimulationApi();
+
+        // UI2-F3: /mcp behind its gate (loopback, token, the user's «Stop»).
+        app.MapAgentEndpoint();
 
         // Publish /openapi/v1.json — machine-readable API surface (see
         // AddOpenApi wire above).

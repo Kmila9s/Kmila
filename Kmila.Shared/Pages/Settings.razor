@@ -23,6 +23,7 @@
 @inject Kmila.Shared.Services.Ui.UserPreferences Prefs
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject UiModeState ModeState
+@inject Kmila.Shared.Services.Agents.AgentBridge Agents
 @implements IDisposable
 
 <PageTitle>@Traductor.T("NAV_SETTINGS")</PageTitle>
@@ -1041,6 +1042,86 @@
         </section>
         }
 
+        @* --- Agents (UI2-F3) ---
+           Only where this Kmila serves /mcp (Kmila.Web). Off by default; on, an agent on this machine that presents
+           the token can read and run the user's projects and act in the editor. What it writes waits in «Changes
+           outside Kmila», marked «Agent»; the band shows what it does and stops it. *@
+        @if (Agents.EndpointUrl is { } agentUrl)
+        {
+        <section class="settings-card" id="agents" data-testid="settings-agents">
+            <header class="settings-card__head">
+                <span class="settings-card__icon settings-card__icon--accent">
+                    <Icon Name="IconName.Robot" />
+                </span>
+                <div class="settings-card__head-text">
+                    <h2>@Traductor.T("SETTINGS_AGENTS_TITLE")</h2>
+                    <p class="settings-card__sub">@Traductor.T("SETTINGS_AGENTS_SUB")</p>
+                </div>
+            </header>
+            <div class="settings-card__body">
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <strong>@Traductor.T("SETTINGS_AGENTS_ENABLE")</strong>
+                        <small>@Traductor.T("SETTINGS_AGENTS_ENABLE_HINT")</small>
+                    </div>
+                    <div class="settings-row__control">
+                        <KSwitch Checked="Agents.Enabled" CheckedChanged="OnAgentsEnabledAsync"
+                                 Label="@Traductor.T("SETTINGS_AGENTS_ENABLE")" TestId="settings-agents-enable" />
+                    </div>
+                </div>
+                @if (Agents.Enabled && Agents.Token is { } agentToken)
+                {
+                    var command = $"claude mcp add --transport http kmila {agentUrl} --header \"Authorization: Bearer {agentToken}\"";
+                    <div class="settings-row">
+                        <div class="settings-row__label">
+                            <strong>@Traductor.T("SETTINGS_AGENTS_URL")</strong>
+                            <small>@Traductor.T("SETTINGS_AGENTS_URL_HINT")</small>
+                        </div>
+                        <div class="settings-row__control settings-agents__control">
+                            <code class="k-mono settings-agents__value" data-testid="settings-agents-url">@agentUrl</code>
+                        </div>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row__label">
+                            <strong>@Traductor.T("SETTINGS_AGENTS_TOKEN")</strong>
+                            <small>@Traductor.T("SETTINGS_AGENTS_TOKEN_HINT")</small>
+                        </div>
+                        <div class="settings-row__control settings-agents__control">
+                            <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
+                                    @onclick="() => CopyAgentTextAsync(agentToken)" data-testid="settings-agents-token-copy">
+                                <Icon Name="IconName.Clipboard" />
+                                <span>@Traductor.T("SETTINGS_AGENTS_TOKEN_COPY")</span>
+                            </button>
+                            <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
+                                    @onclick="OnRegenerateAgentTokenAsync" data-testid="settings-agents-token-regenerate">
+                                <Icon Name="IconName.ArrowRepeat" />
+                                <span>@Traductor.T("SETTINGS_LOCALAPI_TOKEN_REGENERATE")</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row__label">
+                            <strong>@Traductor.T("SETTINGS_AGENTS_COMMAND")</strong>
+                            <small>@Traductor.T("SETTINGS_AGENTS_COMMAND_HINT")</small>
+                        </div>
+                        <div class="settings-row__control settings-agents__control">
+                            <code class="k-mono settings-agents__value">@command.Replace(agentToken, "…", StringComparison.Ordinal)</code>
+                            <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
+                                    @onclick="() => CopyAgentTextAsync(command)" data-testid="settings-agents-command-copy">
+                                <Icon Name="IconName.Clipboard" />
+                                <span>@Traductor.T("COMMON_COPY")</span>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="settings-card__note">
+                        <Icon Name="IconName.ShieldLock" />
+                        <span>@Traductor.T("SETTINGS_AGENTS_NOTE")</span>
+                    </p>
+                }
+            </div>
+        </section>
+        }
+
         @* --- Feedback / Issue reporting ---
             Tier 1: copy diagnostics to clipboard (offline, no auth).
             Tier 2: open a pre-filled GitHub issue URL (new tab, no auth).
@@ -1430,10 +1511,7 @@
     /// </summary>
     private async Task OnGenerateLocalApiTokenAsync()
     {
-        var bytes = new byte[32];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
-        _localApiToken = Convert.ToBase64String(bytes)
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        _localApiToken = Kmila.Shared.Services.Api.LocalApiTokenProvider.NewToken();
 
         await DbContext.SetSettingAsync(AppSettings.KEY_LOCAL_API_TOKEN, _localApiToken);
         LocalApiTokens?.Set(_localApiToken);
@@ -1781,21 +1859,56 @@
         StateHasChanged();
     }
 
-    /// <summary>Tier 1: copy diagnostics to clipboard. Offline, no auth.</summary>
-    private async Task CopyDiagnosticsAsync()
+    // ── UI2-F3 · Agents ─────────────────────────────────────────────────────────────────────────────────────────
+    // On: a token is made if there is none (agents are always asked for one). The settings write logs its own
+    // failure without throwing, so each change is read back: a change that did not stick is said, not assumed.
+    private async Task OnAgentsEnabledAsync(bool on)
+    {
+        var token = Agents.Token;
+        if (on && token is null)
+        {
+            token = Kmila.Shared.Services.Api.LocalApiTokenProvider.NewToken();
+            if (!await SaveAgentSettingAsync(AppSettings.KEY_AGENTS_TOKEN, token)) return;
+        }
+        if (!await SaveAgentSettingAsync(AppSettings.KEY_AGENTS_ENABLED, on ? "true" : "false")) return;
+        Agents.Configure(on, token);
+    }
+
+    private async Task OnRegenerateAgentTokenAsync()
+    {
+        var token = Kmila.Shared.Services.Api.LocalApiTokenProvider.NewToken();
+        if (!await SaveAgentSettingAsync(AppSettings.KEY_AGENTS_TOKEN, token)) return;
+        Agents.Configure(Agents.Enabled, token);
+        ToastService.Notify(Message(Traductor.T("COMMON_OK"), Traductor.T("SETTINGS_AGENTS_TOKEN_NEW"), ToastType.Success));
+    }
+
+    private async Task<bool> SaveAgentSettingAsync(string key, string value)
+    {
+        await DbContext.SetSettingAsync(key, value);
+        if (await DbContext.GetSettingAsync(key) == value) return true;
+        ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), Traductor.T("SETTINGS_AGENTS_SAVE_FAILED_FMT", key), ToastType.Danger));
+        return false;
+    }
+
+    private Task CopyAgentTextAsync(string text) => CopyTextAsync(text, "SETTINGS_AGENTS_COPIED");
+
+    /// <summary>Copies <paramref name="text"/> to the clipboard and says so (<paramref name="doneKey"/>), or why it could not.</summary>
+    private async Task CopyTextAsync(string text, string doneKey)
     {
         try
         {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText",
-                FeedbackHelper.BuildDiagnostics(Traductor.Lang ?? "en"));
-            ToastService.Notify(Message(Traductor.T("COMMON_OK"),
-                Traductor.T("SETTINGS_FEEDBACK_COPIED"), ToastType.Success));
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            ToastService.Notify(Message(Traductor.T("COMMON_OK"), Traductor.T(doneKey), ToastType.Success));
         }
         catch (Exception ex)
         {
             ToastService.Failure(Traductor.T("ERR_OP_COPY_CLIPBOARD"), ex);
         }
     }
+
+    /// <summary>Tier 1: copy diagnostics to clipboard. Offline, no auth.</summary>
+    private Task CopyDiagnosticsAsync() =>
+        CopyTextAsync(FeedbackHelper.BuildDiagnostics(Traductor.Lang ?? "en"), "SETTINGS_FEEDBACK_COPIED");
 
     /// <summary>Tier 2: open GitHub's new-issue URL with the diagnostics prefilled.</summary>
     private async Task OpenIssueUrlAsync()

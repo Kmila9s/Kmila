@@ -33,6 +33,9 @@ public sealed record ExternalChange(string RelativePath, int? FileId, DiskSyncSt
 {
     /// <summary>Kmila's version: its unsaved text, or the last save.</summary>
     public string? Mine => KmilaText ?? BaseText;
+
+    /// <summary>Whether the disk holds what an agent wrote through Kmila (UI2-F3): the change shows marked «Agent».</summary>
+    public bool ByAgent { get; init; }
 }
 
 /// <summary>The one rule that names a listed file's <see cref="DiskSyncState"/> from its three versions.</summary>

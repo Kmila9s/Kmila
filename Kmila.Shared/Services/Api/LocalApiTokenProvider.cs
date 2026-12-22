@@ -21,6 +21,10 @@ public sealed class LocalApiTokenProvider
     private volatile string? _token;
     private volatile string? _unavailable = "the API token has not been loaded yet (the host is starting); retry in a moment";
 
+    /// <summary>A new random bearer token: 32 random bytes as URL-safe base64 (for /api/v1 and for agents).</summary>
+    public static string NewToken() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
+        .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
     /// <summary>Currently active token, or null when auth is disabled.</summary>
     public string? Current => _token;
 

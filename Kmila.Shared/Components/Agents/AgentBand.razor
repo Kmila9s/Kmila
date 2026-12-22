@@ -1,0 +1,88 @@
+@*
+    UI2-F3: the band «An agent is using Kmila». On show while an agent called within AgentBridge.ActiveWindow, or
+    the user stopped it: what it did last, its log, and Stop (refuses every call and cuts the ones in flight) or
+    Resume. What an agent writes waits in «Changes outside Kmila», marked «Agent» (F1).
+*@
+@implements IDisposable
+@using System.Globalization
+@using Kmila.Shared.Services.Agents
+@inject AgentBridge Bridge
+
+@if (Bridge.InUse)
+{
+    var activity = Bridge.Activity;
+    var last = activity.FirstOrDefault();
+    <section class="agent-band @(Bridge.Stopped ? "is-stopped" : "")" role="status" aria-live="polite" data-testid="agent-band">
+        <div class="agent-band__row">
+            <Icon Name="@(Bridge.Stopped ? IconName.PauseCircle : IconName.Robot)" class="agent-band__icon" />
+            <strong class="agent-band__title">@(Bridge.Stopped ? Traductor.T("AGENT_BAND_STOPPED") : Traductor.T("AGENT_BAND_ACTIVE"))</strong>
+            @if (last is not null)
+            {
+                <span class="agent-band__last" data-testid="agent-band-last">@last.Summary</span>
+            }
+            <span class="agent-band__actions">
+                <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm" aria-expanded="@(_open ? "true" : "false")"
+                        @onclick="() => _open = !_open" data-testid="agent-band-log-toggle">
+                    <Icon Name="IconName.ListUl" />
+                    <span>@Traductor.T("AGENT_BAND_LOG")</span>
+                </button>
+                @if (Bridge.Stopped)
+                {
+                    <button type="button" class="kmila-btn kmila-btn--sm" @onclick="Bridge.Resume" data-testid="agent-band-resume">
+                        <Icon Name="IconName.PlayFill" />
+                        <span>@Traductor.T("AGENT_BAND_RESUME")</span>
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="kmila-btn kmila-btn--danger kmila-btn--sm" @onclick="Bridge.Stop" data-testid="agent-band-stop">
+                        <Icon Name="IconName.StopFill" />
+                        <span>@Traductor.T("AGENT_BAND_STOP")</span>
+                    </button>
+                }
+            </span>
+        </div>
+        @if (_open)
+        {
+            <ol class="agent-band__log" data-testid="agent-band-log">
+                @foreach (var a in activity)
+                {
+                    <li class="agent-band__entry @(a.Ok ? "" : "is-failed")">
+                        <time class="k-mono" datetime="@a.At.ToString("o", CultureInfo.InvariantCulture)">@a.At.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)</time>
+                        <span class="k-mono agent-band__tool">@a.Tool</span>
+                        <span>@a.Summary</span>
+                    </li>
+                }
+            </ol>
+        }
+    </section>
+}
+
+@code {
+    private bool _open;
+    private Timer? _tick;
+
+    protected override void OnInitialized()
+    {
+        Bridge.Changed += OnChanged;
+        _tick = new Timer(_ => OnChanged());
+    }
+
+    // The band hides by itself once the agent has been quiet for AgentBridge.ActiveWindow: one wake-up then, armed
+    // only while an agent is using Kmila (and not stopped, which stays on show until Resume).
+    protected override void OnAfterRender(bool firstRender)
+    {
+        var due = Bridge.InUse && !Bridge.Stopped && Bridge.LastSeen is { } at
+            ? TimeSpan.FromTicks(Math.Max(0, (at + AgentBridge.ActiveWindow - DateTimeOffset.UtcNow + TimeSpan.FromSeconds(1)).Ticks))
+            : Timeout.InfiniteTimeSpan;
+        _tick?.Change(due, Timeout.InfiniteTimeSpan);
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Bridge.Changed -= OnChanged;
+        _tick?.Dispose();
+    }
+}

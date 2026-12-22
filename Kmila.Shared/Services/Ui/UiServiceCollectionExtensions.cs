@@ -29,6 +29,8 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<FpgaChoice>();
         services.AddScoped<LanguageChoice>();
         services.AddScoped<Export.ProjectBundleExport>();
+        // UI2-F3: one per process; the band, Settings and the editor meet the agents through it (only Kmila.Web serves them).
+        services.AddSingleton<Agents.AgentBridge>();
         return services;
     }
 }

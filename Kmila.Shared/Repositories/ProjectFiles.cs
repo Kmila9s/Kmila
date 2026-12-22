@@ -424,33 +424,72 @@ public class ProjectFiles : IRepository<ProjectFile>
         foreach (var row in rows)
         {
             if (string.IsNullOrEmpty(row.FileName)) continue;
-            var rel = row.RelativePath;
-            listed.Add(rel);
-            var path = GetDiskPath(project.BasePath, row);
-            try
-            {
-                string? disk = File.Exists(path) ? await File.ReadAllTextAsync(path, IoToken) : null;
-                var baseText = row.Content ?? string.Empty;
-                if (string.Equals(disk, baseText, StringComparison.Ordinal)) continue;
-                var mine = kmilaText is null ? null : await kmilaText(rel);
-                var state = DiskSyncClassifier.Classify(baseText, disk, mine);
-                if (state != DiskSyncState.UpToDate) changes.Add(new ExternalChange(rel, row.Id, state, baseText, disk, mine));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogWarning(ex, "[ProjectFiles] could not read '{Path}' to compare it with Kmila's copy: {Reason}", path, ex.Message);
-            }
+            listed.Add(row.RelativePath);
+            if (await CompareAsync(project, row, kmilaText) is { } change) changes.Add(change);
         }
         foreach (var (path, rel) in ProjectTextFilesOnDisk(project.BasePath))
         {
             if (listed.Contains(rel) || ignore?.Contains(rel) == true) continue;
-            try { changes.Add(new ExternalChange(rel, null, DiskSyncState.NewOutside, null, await File.ReadAllTextAsync(path, IoToken))); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogWarning(ex, "[ProjectFiles] could not read '{Path}', found in the project folder: {Reason}", path, ex.Message);
-            }
+            if (await NewOutsideAsync(path, rel) is { } added) changes.Add(added);
         }
         return changes;
+    }
+
+    /// <summary>
+    /// How one file of <paramref name="project"/> (<paramref name="relativePath"/>, '/' separators) stands against
+    /// Kmila: its change outside Kmila, or null when it is up to date (or neither listed nor on disk). The same rule
+    /// as <see cref="ScanExternalChangesAsync"/>, without looking at the rest of the project.
+    /// </summary>
+    public async Task<ExternalChange?> ExternalChangeOfAsync(Project project, string relativePath)
+    {
+        await _initTask;
+        if (DiskIsMirror || project is null || string.IsNullOrEmpty(project.BasePath)) return null;
+        var (dir, name) = SplitPath(relativePath);
+        var row = await _applicationDbContext.ProjectFiles
+            .FirstOrDefaultAsync(f => f.ProjectId == project.Id && f.FileName == name && f.DirectoryPath == dir);
+        if (row is not null) return await CompareAsync(project, row, kmilaText: null);
+        var path = Path.Combine(project.BasePath, relativePath);
+        return File.Exists(path) ? await NewOutsideAsync(path, relativePath) : null;
+    }
+
+    /// <summary>The '/' relative paths of the files <paramref name="project"/> lists (their texts are not read).</summary>
+    public async Task<List<string>> ListedPathsAsync(Project project)
+    {
+        await _initTask;
+        var rows = await _applicationDbContext.ProjectFiles.Where(f => f.ProjectId == project.Id).ToListAsync();
+        return [.. rows.Where(r => !string.IsNullOrEmpty(r.FileName)).Select(r => r.RelativePath)];
+    }
+
+    // A listed file against its base; null when up to date. A file that cannot be read is logged and skipped.
+    private async Task<ExternalChange?> CompareAsync(Project project, ProjectFile row, Func<string, Task<string?>>? kmilaText)
+    {
+        var rel = row.RelativePath;
+        var path = GetDiskPath(project.BasePath, row);
+        try
+        {
+            string? disk = File.Exists(path) ? await File.ReadAllTextAsync(path, IoToken) : null;
+            var baseText = row.Content ?? string.Empty;
+            if (string.Equals(disk, baseText, StringComparison.Ordinal)) return null;
+            var mine = kmilaText is null ? null : await kmilaText(rel);
+            var state = DiskSyncClassifier.Classify(baseText, disk, mine);
+            return state == DiskSyncState.UpToDate ? null : new ExternalChange(rel, row.Id, state, baseText, disk, mine);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "[ProjectFiles] could not read '{Path}' to compare it with Kmila's copy: {Reason}", path, ex.Message);
+            return null;
+        }
+    }
+
+    // A file on disk the project does not list; null (logged) when it cannot be read.
+    private async Task<ExternalChange?> NewOutsideAsync(string path, string rel)
+    {
+        try { return new ExternalChange(rel, null, DiskSyncState.NewOutside, null, await File.ReadAllTextAsync(path, IoToken)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "[ProjectFiles] could not read '{Path}', found in the project folder: {Reason}", path, ex.Message);
+            return null;
+        }
     }
 
     /// <summary>

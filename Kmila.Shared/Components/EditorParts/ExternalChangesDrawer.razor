@@ -22,6 +22,10 @@
                 <li class="ext-item @(selected ? "is-selected" : "")" data-testid="external-change" data-path="@c.RelativePath" data-state="@c.State">
                     <button type="button" class="ext-item__head" @onclick="() => Select(c)" aria-expanded="@(selected ? "true" : "false")">
                         <span class="ext-chip ext-chip--@Kind(c.State)">@Traductor.T($"EXT_STATE_{Kind(c.State).ToUpperInvariant()}")</span>
+                        @if (c.ByAgent)
+                        {
+                            <span class="ext-chip ext-chip--agent" data-testid="external-change-agent" title="@Traductor.T("EXT_BY_AGENT_TIP")">@Traductor.T("EXT_BY_AGENT")</span>
+                        }
                         <span class="ext-item__path">@c.RelativePath</span>
                     </button>
                     @if (selected)

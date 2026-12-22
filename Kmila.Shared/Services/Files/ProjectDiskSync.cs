@@ -20,11 +20,14 @@ public sealed class ProjectDiskSync : IDisposable
     private bool _scanning, _again;
 
     /// <summary>Creates the sync of <paramref name="project"/>; <see cref="Watch"/> starts the live updates.</summary>
-    public ProjectDiskSync(ProjectFiles files, Project project)
+    public ProjectDiskSync(ProjectFiles files, Project project, Agents.AgentBridge? agents = null)
     {
         _files = files;
         _project = project;
+        _agents = agents;
     }
+
+    private readonly Agents.AgentBridge? _agents;
 
     /// <summary>The files that differ, from the last check.</summary>
     public IReadOnlyList<ExternalChange> Changes { get; private set; } = [];
@@ -60,7 +63,8 @@ public sealed class ProjectDiskSync : IDisposable
             do
             {
                 _again = false;
-                var found = await _files.ScanExternalChangesAsync(_project, kmilaText, _ignored);
+                IReadOnlyList<ExternalChange> found = await _files.ScanExternalChangesAsync(_project, kmilaText, _ignored);
+                if (_agents is not null) found = _agents.Mark(_project.Id, found);
                 if (!SameAs(found)) { Changes = found; changed = true; }
             } while (_again);
         }
@@ -70,7 +74,7 @@ public sealed class ProjectDiskSync : IDisposable
 
     // Same files, states and texts (reference first: an unchanged file's text is the same string read again only
     // when it changed, so the ordinal comparison is cheap in the common case).
-    private bool SameAs(List<ExternalChange> found) =>
+    private bool SameAs(IReadOnlyList<ExternalChange> found) =>
         found.Count == Changes.Count && found.Zip(Changes).All(p => p.First == p.Second);
 
     /// <summary>What <see cref="ApplyAsync"/> did, for the page to follow.</summary>

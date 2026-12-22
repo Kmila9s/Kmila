@@ -22,6 +22,7 @@
 @inject Kmila.Shared.Services.VersionControl.IProjectVersionControl Vc
 @inject Microsoft.AspNetCore.Components.NavigationManager NavigationManager
 @inject Kmila.Shared.Repositories.JSONFileReader JsonReader
+@inject Kmila.Shared.Services.Agents.AgentBridge Agents
 <PageTitle>@string.Format(Traductor.T("EDITOR_PAGE_TITLE"), _project?.Name ?? string.Empty)</PageTitle>
 @*
     The editor of «B · Estudio» (UI1): a bar (EditorTopBar), the design tree, the canvas with its
@@ -2508,9 +2509,54 @@ end architecture behavioral;",
         _diskSync = null;
         _external = [];
         if (_project is null) return;
-        _diskSync = new ProjectDiskSync(ProjectFiles, _project);
+        _diskSync = new ProjectDiskSync(ProjectFiles, _project, Agents);
         _diskSync.Watch(() => _ = InvokeAsync(RefreshExternalChangesAsync), Logger);
+        AttachAgents();
         await RefreshExternalChangesAsync();
+    }
+
+    // ── UI2-F3 · an agent acts here, where the user sees it (open a file, show a view, press Run or Check) ──────────
+    private IDisposable? _agentLink;
+
+    private void AttachAgents()
+    {
+        _agentLink?.Dispose();
+        // The agent's call comes from a request thread: the command runs on the page's, and the call waits for it.
+        _agentLink = _project is null ? null : Agents.AttachEditor(_projectId, async command =>
+        {
+            string? why = null;
+            await InvokeAsync(async () => why = await RunAgentCommandAsync(command));
+            return why;
+        });
+    }
+
+    // Does what the agent asked; returns why it could not, or null when done.
+    private async Task<string?> RunAgentCommandAsync(Kmila.Shared.Services.Agents.AgentUiCommand command)
+    {
+        switch (command.Action)
+        {
+            case Kmila.Shared.Services.Agents.AgentUiAction.OpenFile:
+                var rel = Kmila.Shared.Services.Agents.AgentWorkspace.NormalizePath(command.Path);
+                var file = _projectFiles.FirstOrDefault(f => string.Equals(f.RelativePath, rel, StringComparison.Ordinal));
+                if (file is null)
+                    return $"'{rel}' is not a file of project '{_project?.Name}' in Kmila (a file the agent created waits in «Changes outside Kmila» until the user adds it)";
+                await OpenFileInTabAsync(file);
+                break;
+            case Kmila.Shared.Services.Agents.AgentUiAction.ShowView:
+                if (command.View is not { } view) return "show_view needs a view";
+                if (view == EditorView.Circuit && !Mode.IsAdvanced)
+                    return "the circuit view is only in Advanced mode, and the user has Simple on";
+                await RevealViewAsync(view);
+                break;
+            case Kmila.Shared.Services.Agents.AgentUiAction.Run:
+                await OnRunRequested();
+                break;
+            case Kmila.Shared.Services.Agents.AgentUiAction.Build:
+                await OnBuildRequested();
+                break;
+        }
+        StateHasChanged();
+        return null;
     }
 
     private async Task RefreshExternalChangesAsync()
@@ -4194,6 +4240,8 @@ end architecture behavioral;",
     {
         _diskSync?.Dispose();
         _diskSync = null;
+        _agentLink?.Dispose();
+        _agentLink = null;
         Runs.RunCompleted                 -= OnSimulationDataReady;
         Runs.RunProgressUpdate            -= OnSimulationProgressUpdate;
         Runs.RunEnded                     -= OnSimulationEnded;
