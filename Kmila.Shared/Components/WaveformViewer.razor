@@ -136,10 +136,11 @@
                     var first = per.First().Sig!;
                     if (!Shown(first)) continue;
                     var signalName = name;
-                    <div class="waveform-row">
+                    <div class="waveform-row" data-testid="wave-row" data-signal="@signalName" data-compare="true">
                         <div class="waveform-row__label waveform-row__label--clickable"
                              @onclick="() => ToggleHidden(signalName)"
                              role="button"
+                             data-testid="wave-label"
                              title="@Traductor.T("WAVEFORM_HIDE_SIGNAL")">
                             @* label-main wrapper mirrors single mode so the name
                                gets ellipsis containment + the chip divider. *@
