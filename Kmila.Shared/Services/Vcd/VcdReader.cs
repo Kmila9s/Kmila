@@ -66,6 +66,8 @@ public static class VcdReader
                     // The module is the outermost scope holding the first variable: GHDL's empty
                     // library scopes (standard, std_logic_1164, …) come and go before it.
                     if (doc.Module.Length == 0 && depth > 0) doc.Module = scopes[0];
+                    // Its path below the module (v3.3.2 C): the scopes inside it, then the leaf.
+                    string below = depth > 1 ? string.Join('.', scopes.Skip(1)) + "." : string.Empty;
                     if (!byId.TryGetValue(id, out var sig))
                     {
                         sig = new VcdSignal
@@ -78,8 +80,11 @@ public static class VcdReader
                         byId[id] = sig;
                         doc.Signals.Add(sig);
                         sig.Depth = depth;
+                        sig.Path = below + name;
+                        sig.DisplayPath = below + sig.DisplayName;
                     }
                     else if (depth < sig.Depth) sig.Depth = depth;
+                    doc.ByPath.TryAdd(below + name, sig);
                     if (!nameDepth.TryGetValue(name, out int best) || depth <= best)
                     {
                         nameDepth[name] = depth;

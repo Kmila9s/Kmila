@@ -32,7 +32,7 @@ public sealed class WaveModel
 
     /// <summary>
     /// Adapts VCD text for the renderer: every variable in declaration order
-    /// under its display name, scalars in lower case, and repeated values
+    /// under its path and display name, scalars in lower case, and repeated values
     /// collapsed (a later change at the same instant replaces the earlier one).
     /// </summary>
     public static WaveModel FromVcd(string vcd)
@@ -41,7 +41,8 @@ public sealed class WaveModel
         var model = new WaveModel { Module = doc.Module, Names = doc.Names };
         foreach (var s in doc.Signals)
         {
-            var track = new WaveSignal { Name = s.DisplayName, Width = s.Width };
+            // The path inside the module (v3.3.2 C): `a0.c[3:0]` and the module's own `c[3:0]` are two signals.
+            var track = new WaveSignal { Name = s.DisplayPath, Width = s.Width };
             foreach (var c in s.Transitions)
                 Append(track, c.TimeFs, Display(c.Value, s.Width));
             model.Signals.Add(track);

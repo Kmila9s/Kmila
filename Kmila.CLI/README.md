@@ -148,7 +148,7 @@ clean VCD with no diagnostics mixed in.
 
 | `--output-format` | Source | Contents |
 |---|---|---|
-| `vcd`  | `SignalHistory.ExportToVcd` | Value-Change Dump — open in **Surfer** / GTKWave / any VCD viewer. |
+| `vcd`  | `SignalHistory.ExportToVcd` | Value-Change Dump — open in **Surfer** / GTKWave / any VCD viewer. Since v3.3.2 it has GHDL's hierarchy: one `$scope` per instance, generate copy (`g(0)`) and block, ports then signals in declaration order, `reg` with the declared range in the name (`cout[7:0]`), `integer 32`, `real 64`. |
 | `txt`  | `SignalHistory.ExportToText` | Human-readable signal dump. |
 | `csv`  | `SignalHistory.ExportToCsv` | One column per signal, one row per time step. |
 | `json` | wrapper | `{ entity, durationMs, durationFs, signalCount, log, vcd }` (v3.2.3: `durationFs` replaces `totalTicks`/`tickResNs`) — shape-compatible with the shared `SimulateResponse`, with the VCD embedded. |
@@ -277,7 +277,9 @@ also fails on warnings. Exit `0` clean, `1` on any error.
 ### `kmila diff <a.vcd> <b.vcd>`
 
 Compare two dumps signal-by-signal; prints divergences (`~ sig @ t: va != vb`,
-and `+`/`-` for signals present in only one). `--signals a,b` limits the set;
+and `+`/`-` for signals present in only one). When both dumps have scopes (Kmila
+since v3.3.2, GHDL) signals are compared by path (`u1.cnt`), else by leaf name.
+`--signals a,b` limits the set (a path or a leaf name);
 `--all` shows every divergence per signal (default: first only). Exit `1` if they
 differ. Great against a golden dump in a "fix-the-bug" exercise.
 

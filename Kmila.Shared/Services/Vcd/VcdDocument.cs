@@ -13,6 +13,7 @@ public sealed class VcdDocument
     {
         Names = names;
         ByName = new(names.Comparer);
+        ByPath = new(names.Comparer);
     }
 
     /// <summary>How the names of the dumped design compare (G45): the language's rule, given by the reader's caller.</summary>
@@ -44,6 +45,16 @@ public sealed class VcdDocument
     public Dictionary<string, VcdSignal> ByName { get; }
 
     /// <summary>
+    /// Signal by path below <see cref="Module"/> (v3.3.2 C): its scopes and its leaf name, joined by dots (<c>a0.f2.s</c>,
+    /// <c>g(0).t</c>, <c>cout</c> for one of the module's own), compared by <see cref="Names"/>. Every declaration has its
+    /// path, also a second one of an identifier (an <c>inout</c> formal that is its actual).
+    /// </summary>
+    public Dictionary<string, VcdSignal> ByPath { get; }
+
+    /// <summary>True when a variable is declared in a scope inside <see cref="Module"/> (a dump of a hierarchy, not a flat one).</summary>
+    public bool HasScopes => Declarations.Any(d => d.Scope.Count > 1);
+
+    /// <summary>
     /// Leaf names declared in the outermost scope (the testbench's own signals,
     /// not the nets inside its instances), in declaration order.
     /// </summary>
@@ -69,6 +80,15 @@ public sealed class VcdSignal
 
     /// <summary>Leaf name as declared, including any subscript or range token (<c>y[3:0]</c>).</summary>
     public required string DisplayName { get; init; }
+
+    /// <summary>
+    /// Its path below the module (v3.3.2 C, <see cref="VcdDocument.ByPath"/>), from its first declaration: <c>a0.f2.s</c>; its
+    /// leaf name for one of the module's own.
+    /// </summary>
+    public string Path { get; internal set; } = "";
+
+    /// <summary>Its path with the leaf as declared (<see cref="DisplayName"/>): <c>a0.c[3:0]</c>; what a viewer shows.</summary>
+    public string DisplayPath { get; internal set; } = "";
 
     /// <summary>Scope depth of its shallowest declaration (1 = the outermost module).</summary>
     public int Depth { get; internal set; }
