@@ -44,6 +44,7 @@ public static class VcdReader
                 {
                     var fields = Block(tokens, ref i);
                     scopes.Add(fields.Count >= 2 ? fields[1] : "");
+                    doc.Scopes.Add([.. scopes]);
                     break;
                 }
                 case "$upscope":
@@ -57,6 +58,9 @@ public static class VcdReader
                     if (f.Count < 4) break;
                     string id = f[2];
                     string leaf = Leaf(f[3]);
+                    doc.Declarations.Add(new VcdDeclaration([.. scopes], f[0],
+                        int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int declared) ? declared : 1,
+                        id, f.Count >= 5 && f[4].StartsWith('[') ? leaf + f[4] : leaf));
                     string name = StripSubscript(leaf);
                     int depth = scopes.Count;
                     // The module is the outermost scope holding the first variable: GHDL's empty

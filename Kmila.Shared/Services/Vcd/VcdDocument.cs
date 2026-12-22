@@ -28,6 +28,15 @@ public sealed class VcdDocument
     public List<VcdSignal> Signals { get; } = new();
 
     /// <summary>
+    /// Every <c>$var</c> of the header in order, with the scopes it sits in (v3.3.2 B): also a second declaration of one
+    /// identifier (a port aliased to its actual), which <see cref="Signals"/> keeps once.
+    /// </summary>
+    public List<VcdDeclaration> Declarations { get; } = new();
+
+    /// <summary>Every <c>$scope</c> of the header in order, as its path from the outermost (also an empty one).</summary>
+    public List<IReadOnlyList<string>> Scopes { get; } = new();
+
+    /// <summary>
     /// Signal by leaf name (hierarchy and subscript removed), compared by <see cref="Names"/>.
     /// The shallowest declaration wins (a testbench port over a same-named net
     /// inside an instance); among equally deep ones the last declared wins.
@@ -70,6 +79,14 @@ public sealed class VcdSignal
     /// <summary>Value changes as written (scalar character or vector bits without the <c>b</c>), ascending in time.</summary>
     public List<VcdChange> Transitions { get; } = new();
 }
+
+/// <summary>One <c>$var</c> of a VCD header (<see cref="VcdDocument.Declarations"/>).</summary>
+/// <param name="Scope">The scopes it sits in, from the outermost.</param>
+/// <param name="Type">The variable type as written (<c>reg</c>, <c>wire</c>, <c>integer</c>, <c>real</c>…).</param>
+/// <param name="Width">Its width.</param>
+/// <param name="Id">Its identifier code.</param>
+/// <param name="Name">Its name as written, with a range when the header gives one (<c>s[3:0]</c>).</param>
+public sealed record VcdDeclaration(IReadOnlyList<string> Scope, string Type, int Width, string Id, string Name);
 
 /// <summary>A value change at an absolute time in femtoseconds.</summary>
 public readonly record struct VcdChange(long TimeFs, string Value);
