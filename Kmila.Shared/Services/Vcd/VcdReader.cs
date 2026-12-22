@@ -84,7 +84,7 @@ public static class VcdReader
                         sig.DisplayPath = below + sig.DisplayName;
                     }
                     else if (depth < sig.Depth) sig.Depth = depth;
-                    doc.ByPath.TryAdd(below + name, sig);
+                    doc.AddPath(below + name, sig);
                     if (!nameDepth.TryGetValue(name, out int best) || depth <= best)
                     {
                         nameDepth[name] = depth;

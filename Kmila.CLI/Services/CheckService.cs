@@ -63,7 +63,7 @@ public static class CheckService
 
     /// <summary>
     /// What elaborating each root of <paramref name="analyzed"/> reports, by the root's file: the load's failure (with its
-    /// own file and line when it has them) and an elaboration Kmila could not do (<c>ELAB-FALLBACK</c>). Files that do not
+    /// own file and line when it has them) and what the load did to the design (<see cref="DesignResult.IsElaborationNotice"/>). Files that do not
     /// parse are left out: their parse error is the one to fix first.
     /// </summary>
     private static Dictionary<string, List<Diagnostic>> ElaborationDiagnostics(
@@ -82,7 +82,7 @@ public static class CheckService
             var diags = new List<Diagnostic>();
             if (design.Error is { } error)
                 diags.Add(Diagnostic.FromAnyException(error, null, "ELAB-ERROR") is var d && d.File is null ? d with { File = file } : d);
-            diags.AddRange(design.Diagnostics.Where(x => x.Code == "ELAB-FALLBACK"));
+            diags.AddRange(design.Diagnostics.Where(DesignResult.IsElaborationNotice));
             if (diags.Count == 0) continue;
             if (!found.TryGetValue(file, out var list)) found[file] = list = [];
             list.AddRange(diags);

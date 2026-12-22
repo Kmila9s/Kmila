@@ -55,6 +55,20 @@ public sealed class VcdDocument
     public bool HasScopes => Declarations.Any(d => d.Scope.Count > 1);
 
     /// <summary>
+    /// Every variable's path below <see cref="Module"/> (<see cref="ByPath"/>), in declaration order: the whole hierarchy the
+    /// dump holds, what the bench compares against the reference (v3.3.2 D).
+    /// </summary>
+    public IReadOnlyList<string> Paths => _paths;
+
+    private readonly List<string> _paths = [];
+
+    /// <summary>Adds <paramref name="signal"/> under <paramref name="path"/> unless that path is already taken (its first declaration wins).</summary>
+    internal void AddPath(string path, VcdSignal signal)
+    {
+        if (ByPath.TryAdd(path, signal)) _paths.Add(path);
+    }
+
+    /// <summary>
     /// Leaf names declared in the outermost scope (the testbench's own signals,
     /// not the nets inside its instances), in declaration order.
     /// </summary>

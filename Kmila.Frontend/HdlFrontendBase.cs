@@ -50,6 +50,12 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// <summary>The entity <paramref name="entry"/> designates in <paramref name="files"/>, analysed in <paramref name="load"/>.</summary>
     protected virtual string? ResolveEntityNameCore(DesignLoad load, IReadOnlyList<string> files, string entry) => entry;
 
+    /// <summary>
+    /// The instances <paramref name="top"/>'s body still has after the load was elaborated (label, unit, line of the parsed
+    /// text): what elaboration did not inline, so nothing of it runs (v3.3.2 D, H5). None by default.
+    /// </summary>
+    protected virtual IEnumerable<(string Label, string Unit, int Line)> InstancesNotElaborated(DesignUnit top) => [];
+
     /// <inheritdoc/>
     /// <remarks>
     /// A load of its own, scanned first as <see cref="LoadDesign"/> scans (v3.3.1 A4): a unit that uses a generic package
@@ -232,7 +238,40 @@ public abstract class HdlFrontendBase : IHdlFrontend
         string? topName = string.IsNullOrEmpty(request.Entry) ? null : ResolveEntityNameCore(load, sources, request.Entry!) ?? request.Entry;
         var top = PickTop(unit.Units, topName);
         var entryError = CheckEntry(request, topName, top, unit, log);
+        // ELAB-FALLBACK already says the whole hierarchy runs without its instances.
+        if (request.Elaborate && elaborationFailure is null && top is not null && unit.Error is null) ReportInstancesNotElaborated(load, sources, top, unit, log);
         return new DesignResult(load, Language, sources, target, unit, top, elaborated, log, entryError) { ScanLog = scanLog };
+    }
+
+    /// <summary>
+    /// Rule 25 (v3.3.2 D, H5): an instance of the top that elaboration left as written does not run (the engine only runs
+    /// what was inlined); a warning at its line says so, instead of a run that drops it in silence. A unit the load does
+    /// not have is the design's (GHDL: «not bound», a warning too); one it has is Kmila's failure.
+    /// </summary>
+    private void ReportInstancesNotElaborated(DesignLoad load, IReadOnlyList<string> sources, DesignUnit top, ParsedUnit unit, List<string> log)
+    {
+        foreach (var (label, unitName, line) in InstancesNotElaborated(top))
+        {
+            bool bound = ResolveEntityNameCore(load, sources, unitName) is not null;
+            string message = bound
+                ? $"the instance \"{label}\" of \"{unitName}\" was not elaborated: Kmila did not inline it, so its processes do not run " +
+                  "and what it drives keeps its initial value. This is a Kmila failure, not an error of the design: please report it with the design"
+                : $"instance \"{label}\" of component \"{unitName}\" is not bound: no unit \"{unitName}\" was loaded, so nothing of it runs " +
+                  "and what it drives keeps its initial value (GHDL warns the same, -Wbinding); add the file that declares it";
+            log.Add($"[elab] {message}");
+            var diagnostic = new Parser.Models.Diagnostic
+            {
+                Severity = Parser.Models.DiagnosticSeverity.Warning,
+                Code = bound ? "ELAB-INSTANCE-LEFT" : "GHDL-UNBOUND",
+                Line = line,
+                Message = message,
+            };
+            // At the file and line the user wrote, the column on the instance's label.
+            var placed = unit.LineMap?.Relocate(diagnostic) ?? diagnostic;
+            string? path = placed.File is { } written
+                ? sources.FirstOrDefault(f => Path.GetFileName(f).Equals(Path.GetFileName(written), StringComparison.Ordinal)) : null;
+            unit.Diagnostics.Add(path is null ? placed : placed.OnText(label, File.ReadAllText(path)));
+        }
     }
 
     /// <summary>The flattened text of <paramref name="entry"/>'s hierarchy, and whether there was one to inline.</summary>

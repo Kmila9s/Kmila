@@ -66,14 +66,15 @@ public static class CaseSimulation
 
     /// <summary>
     /// Kmila simulates the author's testbench (<see cref="CaseVariant.Top"/>, its generic
-    /// maps and stimulus as written) over <paramref name="sources"/>, and every signal of
-    /// the golden's outermost scope is compared strictly (nine values, t=0 included).
+    /// maps and stimulus as written) over <paramref name="sources"/>, and every signal the
+    /// golden dumps, in every scope (v3.3.2 D: the nets inside the instances too), is compared
+    /// strictly by its path (nine values, t=0 included).
     /// </summary>
     public static async Task<(SimulateResponse Response, List<SignalDiff> Diff)> RunAsync(
         IKmilaRunner kmila, CaseSpec spec, CaseVariant v, IReadOnlyList<SourceFile> sources, VcdDocument golden)
     {
         var response = await kmila.SimulateAsync(sources, Request(spec, v));
-        var diff = WaveformComparer.Compare(golden, VcdReader.Parse(response.Vcd), CompareOptions.Strict(golden.TopLevelNames, ignoreT0: false));
+        var diff = WaveformComparer.Compare(golden, VcdReader.Parse(response.Vcd), CompareOptions.Strict(golden.Paths, ignoreT0: false));
         return (response, diff);
     }
 }
