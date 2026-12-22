@@ -60,7 +60,7 @@ public static class IrCanon
             switch (value)
             {
                 case null: Out.Append('∅'); return;
-                case string s: Out.Append('"').Append(s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n")).Append('"'); return;
+                case string s: Out.Append('"').Append(s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)).Append('"'); return;
                 case char c: Out.Append('\'').Append(c).Append('\''); return;
                 case bool b: Out.Append(b ? "true" : "false"); return;
                 case Enum e: Out.Append(e.ToString()); return;

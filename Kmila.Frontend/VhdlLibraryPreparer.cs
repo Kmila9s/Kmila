@@ -43,17 +43,8 @@ internal static class VhdlLibraryPreparer
                 yield return (m.Groups[1].Value, Position(code, m.Groups[1].Index).Line);
     }
 
-    /// <summary>
-    /// The units of the <c>ieee</c> library as GHDL 6.0.0 has them (<c>--std=08</c>, the Synopsys packages included):
-    /// a <c>use ieee.x</c> of any other name is GHDL's «unit "x" not found in library "ieee"».
-    /// </summary>
-    private static readonly HashSet<string> IeeeUnits = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "std_logic_1164", "std_logic_textio", "numeric_std", "numeric_bit", "numeric_std_unsigned", "numeric_bit_unsigned",
-        "math_real", "math_complex", "fixed_float_types", "fixed_generic_pkg", "fixed_pkg", "float_generic_pkg", "float_pkg",
-        "ieee_bit_context", "ieee_std_context", "vital_timing", "vital_primitives", "vital_memory", "upf",
-        "std_logic_arith", "std_logic_unsigned", "std_logic_signed", "std_logic_misc",
-    };
+    // The units of the ieee library as GHDL 6.0.0 has them (one list, shared with the IR lowering).
+    private static IReadOnlySet<string> IeeeUnits => Interpreter.Vhdl.Analysis.StandardLibraries.IeeeUnits;
 
     /// <summary>
     /// The <c>use ieee.x…</c> clauses of <paramref name="source"/> whose unit the <c>ieee</c> library does not have
