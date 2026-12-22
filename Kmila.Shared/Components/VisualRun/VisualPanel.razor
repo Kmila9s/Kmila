@@ -36,7 +36,7 @@
         <KPageBar Title="@(_project?.Name ?? Traductor.T("PAGE_TITLE_VISUAL"))" BackHref="@($"/editor/{_projectId}")"
                   BackLabel="@Traductor.T("VISUAL_BACK")" TestId="visual-pagebar">
             @* Inside @if, Razor reads <Meta> as the HTML void element: the design's entity goes in the actions slot. *@
-            <span class="vis-entity k-mono" title="@Traductor.T("VISUAL_ENTITY_TIP")">@(_entity?.Name ?? Traductor.T("VISUAL_NO_ENTITY"))</span>
+            <span class="vis-entity k-mono" title="@Traductor.T("VISUAL_ENTITY_TIP")">@(_unit?.Name ?? Traductor.T("VISUAL_NO_ENTITY"))</span>
         </KPageBar>
     }
 
@@ -62,7 +62,7 @@
             }
             else
             {
-                <button type="button" class="ed-run" @onclick="StartRunAsync" disabled="@(_entity == null)" data-testid="visual-run"
+                <button type="button" class="ed-run" @onclick="StartRunAsync" disabled="@(_unit == null)" data-testid="visual-run"
                         title="@Traductor.T("VISUAL_RUN_TIP")">
                     <Icon Name="IconName.PlayFill" />
                     <span class="ed-run__label">@Traductor.T("VISUAL_RUN")</span>
@@ -353,8 +353,8 @@
     private Project? _project;
     private ProjectFile? _designFile;
     private ProjectFile? _kvizFile;
-    private Entity? _entity;
-    // What the run simulates: _entity in its neutral form (with the elaborated text's line map, G82).
+    private Kmila.Frontend.DesignUnit? _unit;
+    // What the run simulates: _unit in its neutral form (with the elaborated text's line map, G82).
     private Interpreter.Ir.IrDesign? _ir;
     private KvizDoc _doc = new();
     private VisualRunCoordinator? _coord;
@@ -424,7 +424,7 @@
     }
 
     private string EmptyHintText =>
-        _entity == null
+        _unit == null
             ? Traductor.T("VISUAL_EMPTY_NO_ENTITY")
             : Traductor.T("VISUAL_EMPTY_DEFAULT");
 
@@ -727,9 +727,9 @@
                 ParseTarget = filePath,
             });
             design.ThrowIfFailed();
-            _entity = design.Top;
+            _unit = design.TopUnit;
             _ir = design.Ir;
-            if (_entity == null)
+            if (_unit == null)
             {
                 _loadError = Traductor.T("VISUAL_NO_ENTITY_FOUND");
                 return;
@@ -743,13 +743,13 @@
             try
             {
                 // Flattened in the project's load, with its packages (P1); null: the top is already flat.
-                if (frontend.Flatten(design, _entity.Name) is { } unit)
+                if (frontend.Flatten(design, _unit.Name) is { } unit)
                 {
                     unit.ThrowIfFailed();
-                    if (frontend.PickTop(unit.Entities, _entity.Name) is { } flatTop)
+                    if (frontend.PickTop(unit.Units, _unit.Name) is { } flatTop)
                     {
-                        _entity = flatTop;
-                        _ir = unit.IrOf(flatTop);
+                        _unit = flatTop;
+                        _ir = flatTop.Design;
                     }
                 }
             }
@@ -758,16 +758,16 @@
                 // Fall back to the raw (un-inlined) top entity, but surface the
                 // failure: a structural design that can't elaborate here would
                 // otherwise silently drive nothing (every widget stays dark).
-                Console.Error.WriteLine($"[Visual] elaboration failed for '{_entity?.Name}': {elabEx.GetType().Name}: {elabEx.Message}");
+                Console.Error.WriteLine($"[Visual] elaboration failed for '{_unit?.Name}': {elabEx.GetType().Name}: {elabEx.Message}");
                 ToastService.Notify(Message(Traductor.T("SIM_LOG_ERROR"),
-                    string.Format(Traductor.T("VISUAL_ELAB_FAILED"), _entity?.Name, elabEx.Message),
+                    string.Format(Traductor.T("VISUAL_ELAB_FAILED"), _unit?.Name, elabEx.Message),
                     ToastType.Warning));
             }
         }
         catch (Exception ex)
         {
             _loadError = string.Format(Traductor.T("VISUAL_PARSE_FAILED"), ex.Message);
-            _entity = null;
+            _unit = null;
             _ir = null;
         }
     }
@@ -847,7 +847,7 @@
     public async Task StartRunAsync()
     {
         if (Running) return;
-        if (_entity == null)
+        if (_unit == null)
         {
             // Nothing to run: say why where the user looks (the canvas shows the same hint).
             ToastService.Show(KmilaToastLevel.Warning, _loadError ?? Traductor.T("VISUAL_EMPTY_NO_ENTITY"), Traductor.T("VISUAL_RUN"));
@@ -1181,7 +1181,7 @@
 
     KvizDoc IVisualSessionHost.Doc => _doc;
     KvizComponent? IVisualSessionHost.Selected => Selected;
-    Entity? IVisualSessionHost.Entity => _entity;
+    Interpreter.Ir.IrDesign? IVisualSessionHost.Design => _unit is null ? null : _ir;
     bool IVisualSessionHost.Running => Running;
     Func<string, string>? IVisualSessionHost.LiveValue => _liveValue;
     string IVisualSessionHost.EmptyHint => EmptyHintText;

@@ -1,5 +1,4 @@
 using Interpreter.Engine;
-using Interpreter.Vhdl.Analysis;
 
 namespace Kmila.Shared.Services.VisualRun;
 
@@ -17,8 +16,8 @@ public interface IVisualSessionHost
     /// <summary>The selected widget, or none.</summary>
     KvizComponent? Selected { get; }
 
-    /// <summary>The design's top entity (its ports are what widgets connect to), or none.</summary>
-    Entity? Entity { get; }
+    /// <summary>The design's top unit in the IR (its ports are what widgets connect to), or none.</summary>
+    Interpreter.Ir.IrDesign? Design { get; }
 
     /// <summary>The design runs: widgets cannot be added, removed or rewired.</summary>
     bool Running { get; }

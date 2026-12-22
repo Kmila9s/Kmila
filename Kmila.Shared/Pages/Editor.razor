@@ -151,8 +151,7 @@
                                      OnBuild="OnBuildRequested"
                                      Candidates="SchematicCandidates"
                                      Selected="SelectedSchematicEntity"
-                                     SelectedChanged="e => _schematicEntity = e"
-                                     DesignOf="DesignOf"
+                                     SelectedChanged="u => _schematicUnit = u"
                                      Waveform="_waveformData" />
                     </div>
                 }
@@ -593,27 +592,17 @@
     // libraries publish. The build only parses one file, so the "all files"
     // scope parses the siblings on demand and merges them.
     private EntityScope _entityScope = EntityScope.MainFile;
-    private List<Interpreter.Vhdl.Analysis.Entity> _scopedEntities = new();
-    private Interpreter.Vhdl.Analysis.Entity? _schematicEntity;
+    private List<Kmila.Frontend.DesignUnit> _scopedUnits = new();
+    private Kmila.Frontend.DesignUnit? _schematicUnit;
 
     /// <summary>
-    /// Recomputes <see cref="_scopedEntities"/> for the active scope and keeps
-    /// the schematic's selected entity valid. MainFile mirrors the build's
-    /// parser output; AllProjectFiles takes the units of the build's design
-    /// hierarchy (one per entity name).
+    /// Recomputes <see cref="_scopedUnits"/> for the active scope and keeps the schematic's selected unit valid.
+    /// MainFile mirrors the build's parse; AllProjectFiles takes the units of the build's design hierarchy (one per
+    /// name). Each <see cref="Kmila.Frontend.DesignUnit"/> carries its own IR, lowered once.
     /// </summary>
-    // The parse each scoped entity comes from: its IR is that unit's (one description per unit).
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Interpreter.Vhdl.Analysis.Entity, Kmila.Frontend.ParsedUnit> _unitOf = new();
-
-    /// <summary>The IR of <paramref name="entity"/> (the same object each time, so the schematic re-synthesizes only when it changes).</summary>
-    private Interpreter.Ir.IrDesign? DesignOf(Interpreter.Vhdl.Analysis.Entity? entity) =>
-        entity is null ? null
-        : _unitOf.TryGetValue(entity, out var unit) ? unit.IrOf(entity)
-        : BuiltDesign?.Unit?.IrOf(entity);
-
     private void RecomputeScopedEntities()
     {
-        var merged = new List<Interpreter.Vhdl.Analysis.Entity>();
+        var merged = new List<Kmila.Frontend.DesignUnit>();
         if (_entityScope == EntityScope.AllProjectFiles)
         {
             // The project's units as the build's hierarchy holds them (each file parsed once; the
@@ -622,11 +611,7 @@
             // reuses its netlists.
             var hierarchy = Builder.Hierarchy ?? Kmila.Frontend.DesignHierarchy.Load(
                 _projectFiles.Select(DiskPathFor).OfType<string>(), fabric: SelectedFPGA.FPGA?.FabricProfile());
-            foreach (var (unit, e) in hierarchy.Units)
-            {
-                _unitOf.AddOrUpdate(e, unit);
-                merged.Add(e);
-            }
+            merged.AddRange(hierarchy.DesignUnits);
         }
         else if (_entityScope == EntityScope.Flattened)
         {
@@ -635,15 +620,11 @@
             // netlist instead of black-box instances. Null: the top is already flat (the built design).
             try
             {
-                var topName = BuiltDesign?.Top?.Name ?? _schematicEntity?.Name;
+                var topName = BuiltDesign?.TopUnit?.Name ?? _schematicUnit?.Name;
                 if (BuiltDesign is { } design && !string.IsNullOrEmpty(topName))
                 {
                     var unit = Kmila.Frontend.Frontends.For(design.Language).Flatten(design, topName!);
-                    if (unit is { Error: null })
-                    {
-                        merged.AddRange(unit.Entities);
-                        foreach (var e in unit.Entities) _unitOf.AddOrUpdate(e, unit);
-                    }
+                    if (unit is { Error: null }) merged.AddRange(unit.Units);
                 }
             }
             catch (Exception ex)
@@ -656,25 +637,25 @@
             // No components to inline (or elaboration unavailable) → behave like
             // MainFile so the scope is never empty.
             if (merged.Count == 0 && BuiltDesign != null)
-                merged.AddRange(BuiltDesign.Entities);
+                merged.AddRange(BuiltDesign.Units);
         }
         else // MainFile (Libraries renders its own list, not entities)
         {
-            if (BuiltDesign != null) merged.AddRange(BuiltDesign.Entities);
+            if (BuiltDesign != null) merged.AddRange(BuiltDesign.Units);
         }
 
-        _scopedEntities = merged;
+        _scopedUnits = merged;
 
         // Keep the schematic selection valid AND bound to the current scope's own
-        // entity object: re-resolve by name within _scopedEntities (so switching
+        // unit object: re-resolve by name within _scopedUnits (so switching
         // scope, e.g. to Flattened where the top keeps its name but gains a
         // gate-level architecture, actually swaps to that object), else fall back
         // to the first entity that has an architecture.
-        _schematicEntity = (_schematicEntity != null
-                ? _scopedEntities.FirstOrDefault(e => e.Architecture != null
-                    && string.Equals(e.Name, _schematicEntity.Name, StringComparison.OrdinalIgnoreCase))
+        _schematicUnit = (_schematicUnit != null
+                ? _scopedUnits.FirstOrDefault(u => u.HasBody
+                    && string.Equals(u.Name, _schematicUnit.Name, StringComparison.OrdinalIgnoreCase))
                 : null)
-            ?? _scopedEntities.FirstOrDefault(e => e.Architecture != null);
+            ?? _scopedUnits.FirstOrDefault(u => u.HasBody);
     }
 
     /// <summary>Absolute on-disk path for a project file, or null if unknown.</summary>
@@ -698,29 +679,27 @@
     private global::Kmila.Frontend.DesignResult? BuiltDesign =>
         _project != null && Builder.DesignProjectId == _project.Id ? Builder.Design : null;
 
-    /// <summary>The entities of the current scope: the built file's, or the merged ones of the wider scopes.</summary>
-    private IReadOnlyList<Interpreter.Vhdl.Analysis.Entity> ScopeEntities =>
+    /// <summary>The units of the current scope: the built file's, or the merged ones of the wider scopes.</summary>
+    private IReadOnlyList<Kmila.Frontend.DesignUnit> ScopeUnits =>
         _entityScope is EntityScope.AllProjectFiles or EntityScope.Flattened
-            ? _scopedEntities
-            : (BuiltDesign?.Entities.ToList() ?? []);
+            ? _scopedUnits
+            : (BuiltDesign?.Units ?? []);
 
-    /// <summary>The designs the design tree lists (one per entity of the scope that has an IR).</summary>
-    private IReadOnlyList<Interpreter.Ir.IrDesign> ScopedDesigns =>
-        ScopeEntities.Select(DesignOf).OfType<Interpreter.Ir.IrDesign>().ToList();
+    /// <summary>The designs the design tree lists (one per unit of the scope).</summary>
+    private IReadOnlyList<Interpreter.Ir.IrDesign> ScopedDesigns => [.. ScopeUnits.Select(u => u.Design)];
 
-    /// <summary>The entities the Circuit view can draw (those with an architecture).</summary>
-    private IReadOnlyList<Interpreter.Vhdl.Analysis.Entity> SchematicCandidates =>
-        ScopeEntities.Where(e => e.Architecture != null).ToList();
+    /// <summary>The units the Circuit view can draw (those with a body).</summary>
+    private IReadOnlyList<Kmila.Frontend.DesignUnit> SchematicCandidates => [.. ScopeUnits.Where(u => u.HasBody)];
 
-    /// <summary>The entity drawn: the one picked, while the scope still has it, else the first drawable.</summary>
-    private Interpreter.Vhdl.Analysis.Entity? SelectedSchematicEntity
+    /// <summary>The unit drawn: the one picked, while the scope still has it, else the first drawable.</summary>
+    private Kmila.Frontend.DesignUnit? SelectedSchematicEntity
     {
         get
         {
             var candidates = SchematicCandidates;
-            return _schematicEntity != null
-                   && candidates.Any(e => string.Equals(e.Name, _schematicEntity.Name, StringComparison.OrdinalIgnoreCase))
-                ? _schematicEntity
+            return _schematicUnit != null
+                   && candidates.Any(u => string.Equals(u.Name, _schematicUnit.Name, StringComparison.OrdinalIgnoreCase))
+                ? _schematicUnit
                 : candidates.FirstOrDefault();
         }
     }
