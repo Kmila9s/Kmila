@@ -184,33 +184,63 @@ public abstract class HdlFrontendBase : IHdlFrontend
 
         string? text = null;
         bool elaborated = false;
+        Exception? elaborationFailure = null;
         if (request.Elaborate && !string.IsNullOrEmpty(request.Entry))
         {
-            try
-            {
-                text = ElaborateCore(load, sources, request.Entry!);
-                if (text != null)
-                {
-                    elaborated = true;
-                    log.Add($"[elab] inlined components for {request.Entry}");
-                }
-            }
+            try { (text, elaborated) = Elaborate(load, sources, request.Entry!, log); }
             catch (Parser.Models.ParserException ex)
             {
                 // An unresolvable unit or binding is the design's error, as in GHDL.
                 return new DesignResult(load, Language, sources, target, null, null, false, log, ex);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                log.Add($"[elab] elaboration failed, falling back to original source: {ex.Message}");
+                // Kmila's own failure: the run goes on with the source as written (rule 26), and says so (rule 25, v3.3.2 E).
+                elaborationFailure = ex;
             }
         }
 
         var unit = Parse(load, text ?? File.ReadAllText(target), elaborated ? [] : sources, cancellationToken);
+        // An entry inferred from the file name that names no unit (v3.3.2 E): elaborate the top the parse picks, instead of
+        // running it without its instances in silence. CheckEntry then warns which top was used.
+        if (request.Elaborate && !elaborated && elaborationFailure is null && !request.EntryIsExplicit && !string.IsNullOrEmpty(request.Entry)
+            && unit.Error is null && ResolveEntityNameCore(load, sources, request.Entry!) is null && PickTop(unit.Units, null) is { } inferred)
+        {
+            try
+            {
+                (text, elaborated) = Elaborate(load, sources, inferred.Name, log);
+                if (elaborated) unit = Parse(load, text!, [], cancellationToken);
+            }
+            catch (Parser.Models.ParserException ex) { return new DesignResult(load, Language, sources, target, null, null, false, log, ex); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { elaborationFailure = ex; }
+        }
+        if (elaborationFailure is { } failure)
+        {
+            log.Add($"[elab] elaboration failed, falling back to original source: {failure.Message}");
+            unit.Diagnostics.Add(new Parser.Models.Diagnostic
+            {
+                Severity = Parser.Models.DiagnosticSeverity.Warning,
+                Code = "ELAB-FALLBACK",
+                Line = 1,
+                PositionKnown = false,
+                File = target,
+                Message = $"Kmila could not elaborate \"{request.Entry}\" ({failure.GetType().Name}: {failure.Message}); it runs " +
+                          $"{Path.GetFileName(target)} as written, without inlining its instances, so what they drive stays at its initial value. " +
+                          "This is a Kmila failure, not an error of the design: please report it with the design",
+            });
+        }
         string? topName = string.IsNullOrEmpty(request.Entry) ? null : ResolveEntityNameCore(load, sources, request.Entry!) ?? request.Entry;
         var top = PickTop(unit.Units, topName);
         var entryError = CheckEntry(request, topName, top, unit, log);
         return new DesignResult(load, Language, sources, target, unit, top, elaborated, log, entryError) { ScanLog = scanLog };
+    }
+
+    /// <summary>The flattened text of <paramref name="entry"/>'s hierarchy, and whether there was one to inline.</summary>
+    private (string? Text, bool Elaborated) Elaborate(DesignLoad load, IReadOnlyList<string> sources, string entry, List<string> log)
+    {
+        string? text = ElaborateCore(load, sources, entry);
+        if (text != null) log.Add($"[elab] inlined components for {entry}");
+        return (text, text != null);
     }
 
     /// <summary>
@@ -234,6 +264,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
             Code = declared ? "ENTRY-NO-BODY" : "ENTRY-NOT-FOUND",
             Message = message + fallback,
             Line = 1,
+            PositionKnown = false,   // about the load, not a place in the file
         });
         return null;
     }
