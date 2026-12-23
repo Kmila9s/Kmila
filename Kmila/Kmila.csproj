@@ -48,8 +48,15 @@
     <!-- Display name -->
     <ApplicationTitle>Kmila</ApplicationTitle>
 
-    <!-- App Identifier -->
+    <!-- App Identifier (rule 36 of the handoff: user data never moves).
+         Android: mx.com.kmila, the package the F-Droid repo pins and the stores
+         publish (plan PLAN_2026-11-28_fdroid_repo_propio.md); fixed for good once
+         published, changing it breaks updates. Mac Catalyst, iOS and Windows keep
+         "kmila": their app data lives in a container named after the id
+         (~/Library/Containers/kmila on the Mac), so a new id would stop seeing the
+         user's projects and database (decision of 2026-12-23, v3.3.3 R2). -->
     <ApplicationId>kmila</ApplicationId>
+    <ApplicationId Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">mx.com.kmila</ApplicationId>
 
     <!-- Versions -->
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
@@ -77,9 +84,14 @@
     <!-- Keep native libs uncompressed inside the APK so the loader can mmap
          them directly from the package. Requires API 23+ (we're at 24). -->
     <AndroidExtractNativeLibs>false</AndroidExtractNativeLibs>
-    <!-- 64-bit ABIs only — 16 KB pages don't exist on 32-bit Android, and
-         Play no longer requires armeabi-v7a / x86 for new submissions. -->
-    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+    <!-- arm64 only (plan PLAN_2026-11-28_apk_android_tamano.md, paso 1).
+         Every phone/tablet Kmila targets is arm64-v8a, and so is the Android
+         emulator on Apple Silicon. android-x64 (Intel emulators, x86
+         Chromebooks) put a second .NET runtime + AOT copy in the APK: ~15 MB
+         of ~62 MB. 32-bit ABIs stay out too: 16 KB pages don't exist there
+         and Play no longer requires armeabi-v7a / x86. For an x86_64
+         emulator build, pass -r android-x64. -->
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
     <!-- Memory hardening for long runs: the original long-run crashes were Mono
          aborts on the concurrent "SGen worker" thread (sgen-los.c:367 LOS assertion,
          heap corruption). Use the non-concurrent collector: slightly longer GC pauses
@@ -115,7 +127,6 @@
 
     <!-- Images -->
     <MauiImage Include="Resources\Images\*" />
-    <MauiImage Update="Resources\Images\dotnet_bot.svg" BaseSize="168,208" />
 
     <!-- Custom Fonts -->
     <MauiFont Include="Resources\Fonts\*" />
@@ -204,5 +215,45 @@
   <ItemGroup>
     <ProjectReference Include="../Kmila.Shared/Kmila.Shared.csproj" />
   </ItemGroup>
+
+  <!--
+    Android APK size (plan PLAN_2026-11-28_apk_android_tamano.md, pasos 2-4).
+    Drops from the Android package the web assets this head never requests.
+    Runs once ResizetizeCollectItems has gathered every MauiAsset (own,
+    static-web-asset-derived and imported) and before ProcessMauiAssets turns
+    them into AndroidAsset items.
+      * Webview twins of the files the app reads from the package: everything
+        declared above as a MauiAsset with LogicalName (Learn, Practice,
+        Concepts, Dictionaries, Devices, Templates, Data, api-docs, openapi,
+        lib/swagger-ui) is opened with FileSystem.OpenAppPackageFileAsync, so
+        its copy under wwwroot/_content/Kmila.Shared/ is requested by nothing.
+        Derived from those rules (same source FullPath): no second folder list.
+      * _content/Kmila.Shared/favicon.png: index.html uses an empty data: icon.
+      * Monaco parts the BlazorWebView never loads: source maps (min-maps/),
+        the .min.js twin BlazorMonaco ships next to every module (the AMD
+        loader only asks for x.js), and the language/editor workers, which
+        index.html stubs out on purpose (MonacoEnvironment.getWorker).
+    Android only: the same duplicates exist on iOS/Mac Catalyst, but those
+    bundles need their own verification first.
+  -->
+  <Target Name="KmilaTrimAndroidWebAssets"
+          BeforeTargets="ProcessMauiAssets"
+          Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <ItemGroup>
+      <_KmilaPackageRead Include="@(MauiAsset->'%(FullPath)')" Condition="'%(MauiAsset.LogicalName)' != ''" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_KmilaPackageReadPaths>;@(_KmilaPackageRead);</_KmilaPackageReadPaths>
+      <_KmilaUnusedWebAsset>^wwwroot/_content/(Kmila\.Shared/favicon\.png|BlazorMonaco/lib/monaco-editor/(min-maps/.*|.*\.min\.js|min/vs/language/[a-z]+/[a-z]+Worker\.js|min/vs/base/worker/workerMain\.js))$</_KmilaUnusedWebAsset>
+    </PropertyGroup>
+    <ItemGroup>
+      <_KmilaShippedMauiAsset Include="@(MauiAsset)"
+          Condition="'%(MauiAsset.TargetPath)' == '' or !($([System.Text.RegularExpressions.Regex]::IsMatch('%(MauiAsset.TargetPath)', '$(_KmilaUnusedWebAsset)')) or ($([System.String]::Copy('%(MauiAsset.TargetPath)').StartsWith('wwwroot/_content/Kmila.Shared/')) and $(_KmilaPackageReadPaths.Contains(';%(MauiAsset.FullPath);'))))" />
+      <MauiAsset Remove="@(MauiAsset)" />
+      <MauiAsset Include="@(_KmilaShippedMauiAsset)" />
+      <_KmilaShippedMauiAsset Remove="@(_KmilaShippedMauiAsset)" />
+      <_KmilaPackageRead Remove="@(_KmilaPackageRead)" />
+    </ItemGroup>
+  </Target>
 
 </Project>
