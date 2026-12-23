@@ -379,6 +379,10 @@ public sealed class Program
         builder.Services.AddSimulationApi();
         // UI2-F3: /mcp, through which an agent uses this Kmila (off until Settings › Agents turns it on).
         builder.Services.AddAgentEndpoint();
+#if KMILA_HAS_HARDWARE
+        // UI2-G2 (P21): the board (catalog, pin maps, the FPGA on a connected board), one connection for the whole host.
+        builder.Services.AddSingleton<Kmila.Shared.Services.Board.IBoardHost>(_ => new Kmila.Board.BoardService());
+#endif
 
         // .NET 9 built-in OpenAPI — publishes /openapi/v1.json describing the
         // /api/v1 surface so external tooling (SimulatorBench, curl, generated

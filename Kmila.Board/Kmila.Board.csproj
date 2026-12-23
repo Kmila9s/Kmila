@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Kmila.Board (UI2-G2, P21) — the board in the App: IBoardHost (Kmila.Shared) over KmilaHardware's Kmila.Hardware
+    (PinMap, BoardCatalog, BoardConnector/BoardSession, HardBlockSources, NativeFpga for a .kbit's signals). Desktop only
+    (System.IO.Ports): Kmila.Web and kmila-mcp reference it when the KmilaHardware sibling exists; Kmila.Shared, Wasm and
+    the mobile heads never do. Kmila.Hardware builds its native core (kvfpga) with CMake and goes on with a warning that
+    says what to install when CMake is missing; then reading a .kbit says the same.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Kmila.Board</RootNamespace>
+    <NoWarn>$(NoWarn);CS1591;NETSDK1206</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../KmilaHardware/host/Kmila.Hardware/Kmila.Hardware.csproj" />
+    <ProjectReference Include="../Kmila.Shared/Kmila.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The board catalog travels with the App, as with kmila-board: boards/ next to the assembly. -->
+    <None Include="../../../KmilaHardware/boards/*.json" Exclude="../../../KmilaHardware/boards/schema.json"
+          LinkBase="boards" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
