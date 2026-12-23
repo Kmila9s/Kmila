@@ -6,7 +6,7 @@ namespace Kmila.TestKit.Reference;
 /// <param name="Sources">Source files, dependencies first; never modified on disk.</param>
 /// <param name="Top">Top unit to elaborate (the testbench).</param>
 /// <param name="DurationNs">Simulation stop time in nanoseconds.</param>
-/// <param name="Standard">Language standard the reference tool analyses with (for VHDL, GHDL's <c>--std</c>: <c>93c</c>, <c>08</c>…), or null for the tool's default.</param>
+/// <param name="Standard">The language dialect the case is written in, as its reference tool names it (VHDL with GHDL: <c>--std</c>'s <c>93c</c>, <c>08</c>…; each tool maps it to its own option), or null for the tool's default.</param>
 public sealed record ReferenceRequest(IReadOnlyList<string> Sources, string Top, long DurationNs, string? Standard = null);
 
 /// <summary>Outcome of a reference run: the dump when one was written, and the tool log either way.</summary>

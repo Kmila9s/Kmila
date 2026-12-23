@@ -21,4 +21,10 @@ public interface IReferenceSynthesizer
     /// when the tool cannot synthesize it (a testbench, an unsupported construct); the log says why.
     /// </summary>
     Task<(string? Verilog, string Log)> SynthVerilogAsync(IReadOnlyList<string> sources, string top, CancellationToken ct = default);
+
+    /// <summary>
+    /// The synthesis of <paramref name="top"/> as a netlist of yosys's generic cells (<c>$dff</c>, <c>$adff</c>, <c>$dffe</c>…, one
+    /// <c>cell</c> line each with its <c>WIDTH</c>), the form the register-count oracle reads; null when the tool cannot synthesize it.
+    /// </summary>
+    Task<(string? Raw, string Log)> SynthRawAsync(IReadOnlyList<string> sources, string top, CancellationToken ct = default);
 }

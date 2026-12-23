@@ -9,7 +9,7 @@ namespace Kmila.TestKit.Shape;
 
 /// <summary>
 /// The public IR of a design as canonical text (v3.3.1 0, <c>SimulatorBench irdump</c>): its objects, processes with
-/// their sensitivity and statements, expression trees, instances and the subprograms they call. Every public property
+/// their sensitivity and statements, expression trees, instances, the scope tree and the subprograms they call. Every public property
 /// is written by name, sorted, so a refactor of the IR that keeps what it describes gives the same text; a property
 /// that fails is written as its error, with the statement's line, instead of stopping the dump.
 /// </summary>
@@ -24,6 +24,8 @@ public static class IrCanon
         foreach (var (label, list) in new[] { ("port", design.Ports), ("generic", design.Generics), ("signal", design.Signals) })
             foreach (var s in list) { sb.Append(label).Append(' '); w.Value(s, 1, define: true); sb.Append('\n'); }
         foreach (var i in design.Instances) { sb.Append("instance "); w.Value(i, 1); sb.Append('\n'); }
+        // The scope tree (v3.3.2 B): only when the design has scopes below its top, so a flat design's text stays as it was.
+        if (design.ScopeTree.Children.Count > 0) { sb.Append("scopes "); w.Value(design.ScopeTree, 1); sb.Append('\n'); }
         int n = 0;
         foreach (var p in design.Processes)
         {
@@ -60,7 +62,7 @@ public static class IrCanon
             switch (value)
             {
                 case null: Out.Append('∅'); return;
-                case string s: Out.Append('"').Append(s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n")).Append('"'); return;
+                case string s: Out.Append('"').Append(s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)).Append('"'); return;
                 case char c: Out.Append('\'').Append(c).Append('\''); return;
                 case bool b: Out.Append(b ? "true" : "false"); return;
                 case Enum e: Out.Append(e.ToString()); return;

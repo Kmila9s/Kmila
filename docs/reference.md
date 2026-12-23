@@ -312,6 +312,13 @@ Monaco table); bundled content (Practice, Templates, Learn) is
 loaders reject other versions. Adding a language = register an `HdlLanguage` + implement an
 `HdlFrontendBase` (+ the content variants below). Plan and status: `Documentacion/handoffs/HANDOFF_multi_hdl_2026-11-15.md`.
 
+Since v3.3.2 a load never drops what it could not elaborate in silence: `DesignResult.IsElaborationNotice` marks the notices
+`ELAB-FALLBACK` (the elaboration failed and the design runs without it), `ELAB-INSTANCE-LEFT` (an instance left unflattened)
+and `GHDL-UNBOUND` (a component no loaded unit declares, as GHDL's `-Wbinding`); `HeadlessSimulator` and `kmila check` show
+them. An inferred entry that names no unit elaborates the top `PickTop` chooses, with `ENTRY-NOT-FOUND` naming it when there
+are several files. Identifiers compare with the language's rule (`HdlLanguage.Names`, an `IrNames`; G45), and the CLI's
+`CheckService`/`SynthService`/`FitService` return data that `Kmila.Mcp` reuses (engine queue M13).
+
 ### 7.4 Test kit (`Kmila.TestKit`, v3.0.7+)
 
 Not referenced by any app head; used by `SimulatorBench`, `PracticeValidator` and

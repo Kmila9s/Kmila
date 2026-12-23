@@ -21,24 +21,28 @@ public sealed class WaveModel
     /// <summary>Module name from the VCD scope, if any.</summary>
     public string Module { get; set; } = "";
 
+    /// <summary>How the dump's signal names compare (G45): the reader's rule for the file.</summary>
+    public Interpreter.Ir.IrNames Names { get; set; } = Interpreter.Ir.IrNames.CaseInsensitive;
+
     /// <summary>Femtoseconds per nanosecond (the engine's constant).</summary>
-    public const long FsPerNs = Interpreter.Vhdl.Models.PhysicalTime.FsPerNs;
+    public const long FsPerNs = Interpreter.Ir.IrTime.FsPerNs;
 
     /// <summary>True when there are no signals to show.</summary>
     public bool IsEmpty => Signals.Count == 0;
 
     /// <summary>
     /// Adapts VCD text for the renderer: every variable in declaration order
-    /// under its display name, scalars in lower case, and repeated values
+    /// under its path and display name, scalars in lower case, and repeated values
     /// collapsed (a later change at the same instant replaces the earlier one).
     /// </summary>
     public static WaveModel FromVcd(string vcd)
     {
         var doc = VcdReader.Parse(vcd);
-        var model = new WaveModel { Module = doc.Module };
+        var model = new WaveModel { Module = doc.Module, Names = doc.Names };
         foreach (var s in doc.Signals)
         {
-            var track = new WaveSignal { Name = s.DisplayName, Width = s.Width };
+            // The path inside the module (v3.3.2 C): `a0.c[3:0]` and the module's own `c[3:0]` are two signals.
+            var track = new WaveSignal { Name = s.DisplayPath, Width = s.Width };
             foreach (var c in s.Transitions)
                 Append(track, c.TimeFs, Display(c.Value, s.Width));
             model.Signals.Add(track);

@@ -1,5 +1,5 @@
 using System.Globalization;
-using Interpreter.Vhdl.Models;
+using Interpreter.Ir;
 
 namespace Kmila.Shared.Services.Vcd;
 
@@ -13,19 +13,23 @@ namespace Kmila.Shared.Services.Vcd;
 /// </summary>
 public static class VcdReader
 {
-    /// <summary>Reads a VCD file.</summary>
-    public static VcdDocument ParseFile(string path) => Parse(File.ReadAllText(path));
+    /// <summary>Reads a VCD file; its names compare by <paramref name="names"/> (see <see cref="Parse"/>).</summary>
+    public static VcdDocument ParseFile(string path, IrNames? names = null) => Parse(File.ReadAllText(path), names);
 
-    /// <summary>Parses VCD text.</summary>
-    public static VcdDocument Parse(string text)
+    /// <summary>
+    /// Parses VCD text. Its names compare by <paramref name="names"/>, the rule of the language that wrote it (G45); when
+    /// the caller does not know it, case is ignored: a VCD carries no language, and the tools of a case-insensitive one
+    /// (GHDL) write its names in a case of their own, so ignoring case is what keeps two dumps of one design comparable.
+    /// </summary>
+    public static VcdDocument Parse(string text, IrNames? names = null)
     {
         var tokens = Tokenize(text);
         int i = 0;
-        var doc = new VcdDocument();
+        var doc = new VcdDocument(names ?? IrNames.CaseInsensitive);
         var byId = new Dictionary<string, VcdSignal>(StringComparer.Ordinal);
         var scopes = new List<string>();
         // ByName: the shallowest declaration wins; among equally deep ones, the last.
-        var nameDepth = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var nameDepth = new Dictionary<string, int>(doc.Names.Comparer);
 
         for (; i < tokens.Count; i++)
         {
@@ -40,6 +44,7 @@ public static class VcdReader
                 {
                     var fields = Block(tokens, ref i);
                     scopes.Add(fields.Count >= 2 ? fields[1] : "");
+                    doc.Scopes.Add([.. scopes]);
                     break;
                 }
                 case "$upscope":
@@ -53,11 +58,16 @@ public static class VcdReader
                     if (f.Count < 4) break;
                     string id = f[2];
                     string leaf = Leaf(f[3]);
+                    doc.Declarations.Add(new VcdDeclaration([.. scopes], f[0],
+                        int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int declared) ? declared : 1,
+                        id, f.Count >= 5 && f[4].StartsWith('[') ? leaf + f[4] : leaf));
                     string name = StripSubscript(leaf);
                     int depth = scopes.Count;
                     // The module is the outermost scope holding the first variable: GHDL's empty
                     // library scopes (standard, std_logic_1164, …) come and go before it.
                     if (doc.Module.Length == 0 && depth > 0) doc.Module = scopes[0];
+                    // Its path below the module (v3.3.2 C): the scopes inside it, then the leaf.
+                    string below = depth > 1 ? string.Join('.', scopes.Skip(1)) + "." : string.Empty;
                     if (!byId.TryGetValue(id, out var sig))
                     {
                         sig = new VcdSignal
@@ -70,8 +80,11 @@ public static class VcdReader
                         byId[id] = sig;
                         doc.Signals.Add(sig);
                         sig.Depth = depth;
+                        sig.Path = below + name;
+                        sig.DisplayPath = below + sig.DisplayName;
                     }
                     else if (depth < sig.Depth) sig.Depth = depth;
+                    doc.AddPath(below + name, sig);
                     if (!nameDepth.TryGetValue(name, out int best) || depth <= best)
                     {
                         nameDepth[name] = depth;
@@ -110,7 +123,8 @@ public static class VcdReader
             {
                 i++; // string value: skip the identifier as well
             }
-            else if (StdLogic.IsValue(c0))
+            // The scalar states a dump may hold: std_logic's nine (GHDL's VCD writes them all); v3.3.3 N5 moves this to IrLogicSystem.
+            else if (Interpreter.Vhdl.Models.StdLogic.IsValue(c0))
             {
                 if (byId.TryGetValue(tok[1..], out var sig))
                     sig.Transitions.Add(new VcdChange(now, c0.ToString()));
@@ -166,7 +180,7 @@ public static class VcdReader
         while (k < spec.Length && (char.IsDigit(spec[k]) || spec[k] == '.')) k++;
         double magnitude = k > 0 && double.TryParse(spec[..k], NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? m : 1;
         string unit = spec[k..].Trim();
-        long unitFs = PhysicalTime.UnitFs.TryGetValue(unit.Equals("s", StringComparison.OrdinalIgnoreCase) ? "sec" : unit, out long u) ? u : PhysicalTime.UnitFs["ps"];
+        long unitFs = IrTime.UnitFs.TryGetValue(unit.Equals("s", StringComparison.OrdinalIgnoreCase) ? "sec" : unit, out long u) ? u : IrTime.UnitFs["ps"];
         return Math.Max(1, (long)(magnitude * unitFs));
     }
 }

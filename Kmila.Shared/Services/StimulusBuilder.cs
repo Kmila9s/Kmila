@@ -2,7 +2,6 @@ using Interpreter.Ir;
 using Kmila.Shared.Models;
 using Interpreter.Engine;
 using Interpreter.Engine.Models;
-using Interpreter.Vhdl.Models;
 
 namespace Kmila.Shared.Services;
 
@@ -85,13 +84,13 @@ public static class StimulusBuilder
             var port = (frontend.ResolvePort(design, spec.Port) is { Part: null, Port: { PortMode: IrPortMode.In or IrPortMode.InOut } clockPort } ? clockPort : null)
                 ?? throw new InvalidOperationException($"clock \"{spec.Port}\" is not an input port of {design.Name}");
             double halfPeriodNs = (spec.PeriodNs > 0 ? spec.PeriodNs : systemPeriodNs) / 2.0;
-            clockSpecs.Add((port, Math.Max(1, (long)Math.Round(halfPeriodNs * PhysicalTime.FsPerNs)), spec.InitialHigh));
+            clockSpecs.Add((port, Math.Max(1, (long)Math.Round(halfPeriodNs * IrTime.FsPerNs)), spec.InitialHigh));
         }
 
         // Femtoseconds in an unsigned 64-bit count: about 5.1 hours of simulated time.
-        if (totalNs > (long)(ulong.MaxValue / (ulong)PhysicalTime.FsPerNs) || totalNs < 0)
+        if (totalNs > (long)(ulong.MaxValue / (ulong)IrTime.FsPerNs) || totalNs < 0)
             throw new InvalidOperationException($"a run of {totalNs} ns exceeds the engine's time range (about 5 hours)");
-        ulong durationFs = Math.Max(1UL, (ulong)totalNs * (ulong)PhysicalTime.FsPerNs);
+        ulong durationFs = Math.Max(1UL, (ulong)totalNs * (ulong)IrTime.FsPerNs);
 
         var stimuli = timedStimuli
             .Select(st => new StimulusEvent { AtFs = (ulong)Math.Max(0, st.Fs), Signal = st.Signal, Value = frontend.ParseValue(st.Signal, st.Part, st.Value), Part = st.Part })

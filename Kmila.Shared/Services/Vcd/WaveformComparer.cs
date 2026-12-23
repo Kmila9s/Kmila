@@ -20,7 +20,10 @@ public enum ValueEquality
 /// <summary>What <see cref="WaveformComparer.Compare"/> compares and how.</summary>
 public sealed record CompareOptions
 {
-    /// <summary>Signals to compare by leaf name; null compares every name present in either dump.</summary>
+    /// <summary>
+    /// Signals to compare, each by path (<c>a0.s</c>, v3.3.2 C) or leaf name (the shallowest declaration); null compares every
+    /// signal present in either dump: by path when both dumps have scopes, else by leaf name.
+    /// </summary>
     public IReadOnlyCollection<string>? Signals { get; init; }
 
     /// <summary>
@@ -53,7 +56,7 @@ public sealed record CompareOptions
     public static CompareOptions Strict(IEnumerable<string> ports, bool ignoreT0) => new()
     {
         Signals = ports.ToList(),
-        SnapFs = Interpreter.Vhdl.Models.PhysicalTime.FsPerNs,
+        SnapFs = Interpreter.Ir.IrTime.FsPerNs,
         IgnoreT0 = ignoreT0,
         InitialValue = "U",
     };
@@ -99,7 +102,7 @@ public sealed class SignalDiff
     public string Describe(string expected, string actual, bool firstMismatch = true) =>
         $"{Signal}: " + (MissingFrom(expected, actual) ?? $"{Mismatches}/{Samples} mismatched"
             + (firstMismatch && Examples.Count > 0
-                ? $" (first at {Examples[0].TimeFs / Interpreter.Vhdl.Models.PhysicalTime.FsPerNs} ns: {expected}={Examples[0].Expected} {actual}={Examples[0].Actual})"
+                ? $" (first at {Examples[0].TimeFs / Interpreter.Ir.IrTime.FsPerNs} ns: {expected}={Examples[0].Expected} {actual}={Examples[0].Actual})"
                 : ""));
 
     /// <summary>Which dump lacks the signal, in words (<paramref name="expected"/> and <paramref name="actual"/> name the dumps); null when both have it.</summary>
@@ -122,14 +125,16 @@ public static class WaveformComparer
     /// <summary>Compares <paramref name="actual"/> against <paramref name="expected"/>, one result per signal.</summary>
     public static List<SignalDiff> Compare(VcdDocument expected, VcdDocument actual, CompareOptions options)
     {
-        var names = options.Signals ?? expected.Signals.Select(s => s.Name)
-            .Concat(actual.Signals.Select(s => s.Name))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        bool byPath = expected.HasScopes && actual.HasScopes;
+        var names = options.Signals ?? (byPath
+                ? expected.ByPath.Keys.Concat(actual.ByPath.Keys)
+                : expected.Signals.Select(s => s.Name).Concat(actual.Signals.Select(s => s.Name)))
+            .Distinct(expected.Names.Comparer).ToList();
         var result = new List<SignalDiff>();
         foreach (var name in names)
         {
-            expected.ByName.TryGetValue(name, out var e);
-            actual.ByName.TryGetValue(name, out var a);
+            var e = Find(expected, name);
+            var a = Find(actual, name);
             if (e is null || a is null)
             {
                 result.Add(new SignalDiff
@@ -145,6 +150,10 @@ public static class WaveformComparer
         }
         return result;
     }
+
+    /// <summary>The signal <paramref name="name"/> names in <paramref name="doc"/>: by path, else by leaf name (its shallowest declaration).</summary>
+    private static VcdSignal? Find(VcdDocument doc, string name) =>
+        doc.ByPath.TryGetValue(name, out var signal) || doc.ByName.TryGetValue(name, out signal) ? signal : null;
 
     private static SignalDiff CompareSignal(string name, VcdSignal e, VcdSignal a, CompareOptions o)
     {

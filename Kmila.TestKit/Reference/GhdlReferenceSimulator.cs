@@ -29,6 +29,10 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator, IRefer
         SynthAsync(sources, top, "verilog", ct);
 
     /// <inheritdoc />
+    public Task<(string? Raw, string Log)> SynthRawAsync(IReadOnlyList<string> sources, string top, CancellationToken ct = default) =>
+        SynthAsync(sources, top, "raw", ct);
+
+    /// <inheritdoc />
     public async Task<(bool Installed, string Version)> VersionAsync(CancellationToken ct = default)
     {
         try
@@ -70,7 +74,7 @@ public sealed partial class GhdlReferenceSimulator : IReferenceSimulator, IRefer
     /// <c>SimulatorBench lutcheck</c>), or null when GHDL cannot synthesize it (a testbench, an
     /// unsupported construct); <paramref name="log"/> says why.
     /// </summary>
-    public async Task<(string? Raw, string Log)> SynthAsync(IReadOnlyList<string> sources, string top, string format = "raw", CancellationToken ct = default)
+    private async Task<(string? Raw, string Log)> SynthAsync(IReadOnlyList<string> sources, string top, string format = "raw", CancellationToken ct = default)
     {
         string work = Path.Combine(Path.GetTempPath(), "kmila-bench", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);

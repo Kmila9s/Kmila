@@ -9,8 +9,15 @@ public sealed record BlockWorkspace(string WorkspaceJson, int RawCount);
 
 /// <summary>A block-editor workspace turned back into source code, and what the codec could not express.</summary>
 /// <param name="Source">The emitted source.</param>
-/// <param name="Diagnostics">One entry per block the codec emitted with a problem.</param>
-public sealed record BlockSource(string Source, IReadOnlyList<EmitterDiagnostic> Diagnostics);
+/// <param name="Diagnostics">One entry per block the codec emitted with a problem, each at its line of <paramref name="Source"/>.</param>
+public sealed record BlockSource(string Source, IReadOnlyList<EmitterDiagnostic> Diagnostics)
+{
+    /// <summary>
+    /// Which block wrote each line of <see cref="Source"/> (1-based line → block id; the first block on a line), so an editor
+    /// can take a diagnostic or a caret line back to its block (engine queue M11). Empty when the workspace had no blocks.
+    /// </summary>
+    public IReadOnlyDictionary<int, string> BlockLineMap { get; init; } = new Dictionary<int, string>();
+}
 
 /// <summary>
 /// The block editor's codec for one HDL language: source ↔ workspace JSON, and the toolbox it offers.
@@ -62,6 +69,6 @@ public sealed class VhdlBlockCodec : IBlockCodec
     {
         var emitter = new VhdlBlockEmitter();
         string source = emitter.Emit(workspaceJson);
-        return new BlockSource(source, emitter.LastDiagnostics);
+        return new BlockSource(source, emitter.LastDiagnostics) { BlockLineMap = emitter.LastBlockLineMap };
     }
 }

@@ -41,7 +41,7 @@ so the tool ships with the smallest footprint and the widest terminal reach
 |---|---|---|
 | `kmila sim` | Non-interactive run → VCD/TXT/CSV/JSON/SVG (or stdout). Pipe/CI friendly. Supports `--assert`, `--testbench`, `--watch`. | No |
 | `kmila ui` | Full-screen ANSI UI: file browser + VHDL editor + waveform viewer. | Yes |
-| `kmila check` | Parse + lint a design (no simulation); CI gate. | No |
+| `kmila check` | Parse, lint and elaborate a design (no simulation); CI gate. | No |
 | `kmila diff` | Compare two VCD dumps and report divergences. | No |
 | `kmila practice` | List / show / auto-grade the bundled practice exercises. | No |
 | `kmila synth` | Synthesize a design → SVG schematic. | No |
@@ -148,7 +148,7 @@ clean VCD with no diagnostics mixed in.
 
 | `--output-format` | Source | Contents |
 |---|---|---|
-| `vcd`  | `SignalHistory.ExportToVcd` | Value-Change Dump — open in **Surfer** / GTKWave / any VCD viewer. |
+| `vcd`  | `SignalHistory.ExportToVcd` | Value-Change Dump — open in **Surfer** / GTKWave / any VCD viewer. Since v3.3.2 it has GHDL's hierarchy: one `$scope` per instance, generate copy (`g(0)`) and block, ports then signals in declaration order, `reg` with the declared range in the name (`cout[7:0]`), `integer 32`, `real 64`. |
 | `txt`  | `SignalHistory.ExportToText` | Human-readable signal dump. |
 | `csv`  | `SignalHistory.ExportToCsv` | One column per signal, one row per time step. |
 | `json` | wrapper | `{ entity, durationMs, durationFs, signalCount, log, vcd }` (v3.2.3: `durationFs` replaces `totalTicks`/`tickResNs`) — shape-compatible with the shared `SimulateResponse`, with the VCD embedded. |
@@ -270,14 +270,21 @@ VHDL, wrong answer, assertion miss, diff found), so they slot into pipelines.
 
 ### `kmila check <file.vhdl>`
 
-Parse + lint, **no simulation** — a fast "does it compile?" gate. Diagnostics
-print on stderr as `file:line:col: severity [code]: message`. `--warnings-as-errors`
-also fails on warnings. Exit `0` clean, `1` on any error.
+Parse + lint, **no simulation** — a fast "does it compile?" gate. Since v3.3.2 it
+also elaborates each root (a unit with a body that nobody instantiates) of the files
+given, so it reports what GHDL rejects at elaboration (an entity without an
+architecture, an instance of a missing unit, `signal name must be static`). Running
+is unchanged: `sim` runs those designs with a notice (rule 26). Diagnostics print on
+stderr as `file:line:col: severity [code]: message`. `--warnings-as-errors` also
+fails on warnings. Exit `0` clean, `1` on any error. The same core is
+`Kmila.CLI.Services.CheckService` (it returns the diagnostics as data).
 
 ### `kmila diff <a.vcd> <b.vcd>`
 
 Compare two dumps signal-by-signal; prints divergences (`~ sig @ t: va != vb`,
-and `+`/`-` for signals present in only one). `--signals a,b` limits the set;
+and `+`/`-` for signals present in only one). When both dumps have scopes (Kmila
+since v3.3.2, GHDL) signals are compared by path (`u1.cnt`), else by leaf name.
+`--signals a,b` limits the set (a path or a leaf name);
 `--all` shows every divergence per signal (default: first only). Exit `1` if they
 differ. Great against a golden dump in a "fix-the-bug" exercise.
 

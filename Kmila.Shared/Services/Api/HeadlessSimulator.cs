@@ -80,7 +80,7 @@ public sealed class HeadlessSimulator
             TotalNs        = TotalNsFromRequest(request),
             ObsoleteTickResNs = request.TickResNs is not null,
             SystemClockMhz = request.SystemClockMhz,
-            PortMoments    = MaterializePortMoments(request.PortMoments),
+            PortMoments    = PortMoments.From(request.PortMoments, language?.Names),
             WallTimeoutMs  = wallMs,
             Stimulus       = StimulusOptionsOf(request),
             Strict         = request.Strict,
@@ -148,8 +148,12 @@ public sealed class HeadlessSimulator
         log.AddRange(design.Log);
         Phase("load-end");
         design.ThrowIfFailed();
-        // Rule 26: forms GHDL rejects that this run executes anyway, shown with the run (never blocking it).
-        var notices = design.Unit?.Diagnostics.Where(d => d.GhdlRejects).ToList() ?? [];
+        // Rule 26: forms GHDL rejects that this run executes anyway, shown with the run (never blocking it); and what the load
+        // did on its own (v3.3.2 E, D): an elaboration it could not do or an instance it did not inline, and — when there are several files to pick from — the
+        // top it picked for an entry that names no unit (one file has one design to run; its log still says it).
+        bool picked = sources.Count > 1;
+        var notices = design.Unit?.Diagnostics.Where(d => d.GhdlRejects || Kmila.Frontend.DesignResult.IsElaborationNotice(d)
+            || (picked && d.Code is "ENTRY-NOT-FOUND" or "ENTRY-NO-BODY")).ToList() ?? [];
         string noticeFile = Path.GetFileName(design.SourcePath ?? "design");
         foreach (var notice in notices) log.Add($"[ghdl-rejects] {notice.Format(noticeFile)}");
 
@@ -215,32 +219,6 @@ public sealed class HeadlessSimulator
         // truncates sub-100ns sims (e.g. a 20ns bench case rounded to 0).
         var unit = r.TimeScale ?? "NS";
         return (long)r.Duration * (Enum.TryParse<TimeScale>(unit, ignoreCase: true, out var scale) ? scale.NsPerUnit() : 1_000L);
-    }
-
-    private static List<PortMomentConfiguration>? MaterializePortMoments(List<ApiPortMoment> raw)
-    {
-        if (raw == null || raw.Count == 0) return null;
-
-        // Group flat (port, t, value) tuples into the nested shape the
-        // StimulusBuilder expects.
-        var grouped = raw
-            .Where(m => !string.IsNullOrEmpty(m.Port))
-            .GroupBy(m => m.Port, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new PortMomentConfiguration
-            {
-                PortName = g.Key,
-                Values = g.OrderBy(v => v.Time)
-                          .Select(v => new PortMomentValue
-                          {
-                              Time      = v.Time,
-                              TimeScale = string.IsNullOrEmpty(v.Scale) ? "NS" : v.Scale.ToUpperInvariant(),
-                              Value     = v.Value ?? string.Empty,
-                          })
-                          .ToList()
-            })
-            .ToList();
-
-        return grouped.Count > 0 ? grouped : null;
     }
 }
 

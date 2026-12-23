@@ -32,13 +32,9 @@ public static class SynthCommand
             return Task.FromResult(64);
         }
 
-        DesignLoader.Loaded loaded;
         // The schematic keeps component instances as black boxes, so skip
         // elaboration by default (matches the GUI); --elaborate would flatten.
         bool elaborate = !(p.Has("no-elaborate") || p.Has("structural"));
-        try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top"), elaborate); }
-        catch (Exception ex) { CliError.Write("synth", ex, top); return Task.FromResult(1); }
-        using var sandbox = loaded;
 
         SchematicRenderMode mode = (p.Get("mode") ?? "grouped").Trim().ToLowerInvariant() switch
         {
@@ -59,9 +55,13 @@ public static class SynthCommand
 
         string svg;
         int cells, nets;
+        string entity;
         try
         {
-            var netlist = Synthesizer.Synthesize(loaded.Top.Design);
+            // The netlist (Services.SynthService, shared with the MCP connector), then the layout of the GUI.
+            var synthesized = Services.SynthService.Synthesize(top, extras, p.Get("entity", "top"), elaborate);
+            var netlist = synthesized.Netlist;
+            entity = synthesized.Entity;
             cells = netlist.Cells.Count; nets = netlist.Nets.Count;
             // Lay out exactly like the GUI (SchematicViewer) does per style so the
             // terminal figure matches the app: Raw keeps the literal gate netlist +
@@ -89,7 +89,7 @@ public static class SynthCommand
                 ColorMode = p.Has("mono") ? SchematicExportColorMode.Monochrome : SchematicExportColorMode.Color,
                 IncludeTitle = !p.Has("no-title"),
             };
-            svg = SchematicExporter.BuildSvg(filtered, req, title: loaded.Top.Name);
+            svg = SchematicExporter.BuildSvg(filtered, req, title: entity);
         }
         catch (Exception ex) { CliError.Write("synth", ex, top); return Task.FromResult(1); }
 
@@ -104,7 +104,7 @@ public static class SynthCommand
             outFile = Path.GetFullPath(outFile);
             File.WriteAllText(outFile, svg);
             if (!p.Has("quiet", "q"))
-                Console.Error.WriteLine($"[synth] entity={loaded.Top.Name} cells={cells} nets={nets} → {outFile}");
+                Console.Error.WriteLine($"[synth] entity={entity} cells={cells} nets={nets} → {outFile}");
         }
         return Task.FromResult(0);
     }
