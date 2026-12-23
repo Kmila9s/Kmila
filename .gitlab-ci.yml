@@ -5,6 +5,8 @@ include:
       file: '/release.yml'
     - project: 'kmila-9s/ci-templates'
       file: '/commit-guard.yml'
+    - project: 'kmila-9s/ci-templates'
+      file: '/siblings.yml'
 
 stages:
     - build
@@ -21,15 +23,13 @@ variables:
 # (they must sit two levels above Kmila.sln). Used by the dotnet build job.
 # ---------------------------------------------------------------------
 .setup:
+    variables:
+        # ci-templates/siblings.yml; Core holds the IR and the engine since v3.3.3 N1.
+        SIBLINGS: "Core Interpreter LibraryCompiler Debugger TimeMachine Parser"
+        SIBLINGS_ROOT: "../.."
     before_script:
         - cd "$CI_PROJECT_DIR"
-        - |
-          for m in Interpreter LibraryCompiler Debugger TimeMachine Parser; do
-            rm -rf "../../$m"
-            git clone --depth 20 \
-              "http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}:8083/${CI_PROJECT_NAMESPACE}/$m.git" \
-              "../../$m"
-          done
+        - !reference [.clone-siblings, script]
 
 # =====================================================================
 # Compile the web targets (fast feedback). Arch-neutral -> runs on the Pi.
@@ -77,13 +77,9 @@ docker-build:
         - rm -rf "$CTX"; mkdir -p "$CTX/App/Kmila"
         # the Kmila repo (this checkout) provides App/Kmila/*
         - cp -a "$CI_PROJECT_DIR/." "$CTX/App/Kmila/"
-        # sibling module repos go at the context root, matching the Dockerfile COPYs
-        - |
-          for m in Debugger Interpreter LibraryCompiler Parser TimeMachine; do
-            git clone --depth 20 \
-              "http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}:8083/${CI_PROJECT_NAMESPACE}/$m.git" \
-              "$CTX/$m"
-          done
+        # sibling module repos go at the context root, matching the Dockerfile COPYs (ci-templates/siblings.yml)
+        - export SIBLINGS="Core Debugger Interpreter LibraryCompiler Parser TimeMachine" SIBLINGS_ROOT="$CTX"
+        - !reference [.clone-siblings, script]
     script:
         - export TAG="${CI_COMMIT_SHORT_SHA}"
         - docker build -f "$CTX/App/Kmila/deploy/Dockerfile"            -t "kmila-web:$TAG"  "$CTX"
