@@ -148,6 +148,18 @@ android() {
   dotnet build Kmila/Kmila.csproj "${Q[@]}" -c Release -f "$tfm" \
     -p:ApplicationVersion=$CODE -p:ApplicationDisplayVersion=$VER ${sign[@]+"${sign[@]}"}
   cp Kmila/bin/Release/"$tfm"/*-Signed.apk "$OUT/kmila-$TAG-android-arm64$kind.apk"
+  apk_check "$OUT/kmila-$TAG-android-arm64$kind.apk"
+}
+
+# The APK's package, version and signing certificate in the log (R5 compares the
+# certificate's SHA-256 with the one published for the release keystore).
+apk_check() {
+  local bt
+  bt=$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/* 2>/dev/null | tail -1)
+  [ -n "$bt" ] || { echo "dist.sh android: no Android build-tools found; APK not checked"; return 0; }
+  "$bt/aapt2" dump badging "$1" | grep -E "^package|native-code"
+  "$bt/apksigner" verify --print-certs "$1" | grep -E "certificate (DN|SHA-256)" \
+    || { echo "dist.sh android: apksigner does not verify $1" >&2; exit 3; }
 }
 
 macos() {
@@ -168,7 +180,7 @@ sums() {
   [ -n "$parts" ] || { echo "dist.sh sums: no dist/*.sha256 parts (did the dist jobs run?)" >&2; exit 3; }
   sort -k2 $parts > "$OUT/SHA256SUMS"
   rm -f $parts
-  if (cd "$OUT" && ls | grep -qv '^SHA256SUMS$'); then   # dry run: the binaries are here too
+  if (cd "$OUT" && ls | grep -qv '^SHA256SUMS$'); then   # a local run: the binaries are here too
     (cd "$OUT" && sha -c SHA256SUMS) || { echo "dist.sh sums: a file does not match its SHA256SUMS line" >&2; exit 3; }
   fi
   security find-generic-password -a "$USER" -s kmila-gpg-release -w 2>/dev/null \
