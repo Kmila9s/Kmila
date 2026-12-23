@@ -135,7 +135,7 @@
                 <div class="ed-view ed-view--blocks" hidden="@(!UiState.Shows(EditorView.Blocks))" style="@place.StyleOf(EditorView.Blocks)"
                      data-wb-view="@EditorView.Blocks" data-focused="@(UiState.Focused == EditorView.Blocks)">
                     <BlockEditor @ref="_vhdlBlockEditor"
-                                 Toolbox="@VhdlBlockEmitter.ToolboxJson"
+                                 Toolbox="@BlockToolbox"
                                  OnChange="OnBlockWorkspaceChanged" />
                 </div>
 
@@ -1897,7 +1897,7 @@
 
     /// <summary>
     /// 2026-07-20 Phase 23a — publish silent-loss diagnostics from the
-    /// most recent <c>_vhdlEmitter.Emit</c> call as Monaco line markers
+    /// most recent blocks → code emit (<see cref="_lastEmit"/>) as Monaco line markers
     /// under a distinct owner (<c>"kmila-vhdl-emit"</c>), separate from
     /// the parser-driven owner (<c>"kmila-vhdl"</c>) used by
     /// <see cref="PublishDiagnosticsAsync"/>. Each entry projects to a
@@ -1910,8 +1910,7 @@
     {
         try
         {
-            var diags = _vhdlEmitter.LastDiagnostics
-                ?? new List<Kmila.Shared.Services.EmitterDiagnostic>();
+            var diags = _lastEmit?.Diagnostics ?? [];
             var markers = diags.Select(d => new
             {
                 severity        = d.Severity,
@@ -2475,8 +2474,15 @@ end architecture behavioral;",
 
 
     private BlockEditor? _vhdlBlockEditor;
-    private readonly VhdlBlockEmitter _vhdlEmitter = new();
-    private readonly VhdlBlockBuilder _vhdlBuilder = new();
+    /// <summary>The last blocks → code emit (its diagnostics become Monaco markers and a toast), null before the first.</summary>
+    private BlockSource? _lastEmit;
+
+    /// <summary>The block codec of the focused file (P16: <see cref="BlockCodecs.ForPath"/>), null when it has none.</summary>
+    private IBlockCodec? BlockCodec => BlockCodecs.ForPath(_openedFile?.FileName);
+
+    // The block editor reads its toolbox once, when it mounts: the focused file's codec's, else VHDL's (the only codec
+    // today; a second language's codec needs the block editor to swap toolboxes).
+    private string BlockToolbox => (BlockCodec ?? BlockCodecs.For(Kmila.Frontend.HdlLanguages.Vhdl))?.ToolboxJson ?? "{}";
 
     /// <summary>
     /// The file whose blocks the canvas holds (UI2-E2), as <see cref="BlocksKey"/>: set when the canvas loads a
@@ -2494,7 +2500,7 @@ end architecture behavioral;",
     private bool CanvasHoldsActiveFile => _blocksLoaded is { } b && b.File == BlocksKey(_openedFile);
 
     /// <summary>The focused file has a block editor (<see cref="BlockCodecs.ForPath"/>, UI2-E2).</summary>
-    private bool BlocksAvailable => BlockCodecs.ForPath(_openedFile?.FileName) is not null;
+    private bool BlocksAvailable => BlockCodec is not null;
 
     /// <summary>The canvas now holds the focused file's blocks, as loaded (UI2-E2).</summary>
     private async Task NoteBlocksLoadedAsync() =>
@@ -3005,9 +3011,11 @@ end architecture behavioral;",
                 _blocksLoaded?.File ?? "no file's blocks", BlocksKey(_openedFile) ?? "none");
             return;
         }
+        if (BlockCodec is not { } codec) return;
         var ws = canvas ?? await _vhdlBlockEditor.SerializeAsync();
         if (string.IsNullOrWhiteSpace(ws)) return;
-        var vhdl = _vhdlEmitter.Emit(ws);
+        _lastEmit = codec.ToSource(ws);
+        var vhdl = _lastEmit.Source;
         SurfaceEmitterDiagnostics();
         // 2026-07-20 Phase 23a — always publish emit-diagnostics as
         // Monaco markers, even when the diagnostic list is empty (the
@@ -3022,7 +3030,7 @@ end architecture behavioral;",
             // Capture the freshly-built line → blockId map so the
             // diagnostic publisher can decorate offending blocks the
             // next time the simulator surfaces errors.
-            _vhdlBlockLineMap = new Dictionary<int, string>(_vhdlEmitter.LastBlockLineMap);
+            _vhdlBlockLineMap = new Dictionary<int, string>(_lastEmit.BlockLineMap);
             // The blocks' code is not the compiled design's: the next Run builds it again.
             SimControl.SourcesChanged();
         }
@@ -3031,7 +3039,7 @@ end architecture behavioral;",
 
     /// <summary>
     /// Reverse of <see cref="SyncBlocksToCodeAsync"/> — read the active
-    /// Monaco buffer, parse with <see cref="VhdlBlockBuilder"/>, and
+    /// Monaco buffer, turn it into blocks with the file's codec (<see cref="BlockCodec"/>), and
     /// load the workspace JSON into the kmila-blocks canvas. Constructs
     /// the block library doesn't yet recognize become raw-VHDL blocks
     /// so the source survives round-trip even when the recognizer is
@@ -3042,7 +3050,7 @@ end architecture behavioral;",
         if (_vhdlBlockEditor == null) return;
         if (_pane?.Monaco == null) return;
         // Only an HDL source with a block codec turns into blocks (UI2-E2); the canvas then holds no file's blocks.
-        if (!BlocksAvailable)
+        if (BlockCodec is not { } codec)
         {
             _blocksLoaded = null;
             return;
@@ -3071,10 +3079,10 @@ end architecture behavioral;",
             return;
         }
 
-        var workspaceJson = _vhdlBuilder.Build(source);
-        if (!string.IsNullOrWhiteSpace(workspaceJson))
+        var workspace = codec.ToBlocks(source);
+        if (!string.IsNullOrWhiteSpace(workspace.WorkspaceJson))
         {
-            await _vhdlBlockEditor.LoadAsync(workspaceJson);
+            await _vhdlBlockEditor.LoadAsync(workspace.WorkspaceJson);
         }
         await NoteBlocksLoadedAsync();
 
@@ -3084,9 +3092,9 @@ end architecture behavioral;",
         // loss; it just tells the student the raw fragments will round-trip
         // unchanged. When the whole workspace resolves to first-class
         // blocks (the common case now), no toast fires.
-        if (_vhdlBuilder.LastRawCount > 0)
+        if (workspace.RawCount > 0)
         {
-            var rawCount = _vhdlBuilder.LastRawCount;
+            var rawCount = workspace.RawCount;
             var bodyKey = rawCount == 1
                 ? "EDITOR_BLOCKS_RAW_BODY_ONE"
                 : "EDITOR_BLOCKS_RAW_BODY_OTHER";
@@ -3106,8 +3114,7 @@ end architecture behavioral;",
     /// </summary>
     private void SurfaceEmitterDiagnostics()
     {
-        if (_vhdlEmitter.LastDiagnostics.Count == 0) return;
-        var count = _vhdlEmitter.LastDiagnostics.Count;
+        if (_lastEmit is not { Diagnostics.Count: > 0 and var count }) return;
         var bodyKey = count == 1
             ? "EDITOR_BLOCKS_SILENT_LOSS_BODY_ONE"
             : "EDITOR_BLOCKS_SILENT_LOSS_BODY_OTHER";

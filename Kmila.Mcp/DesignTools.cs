@@ -60,23 +60,12 @@ public sealed class DesignTools
         {
             var paths = ToolErrors.ExistingFiles(files);
             if (paths.Count == 0) throw ToolErrors.Usage("give at least one HDL file");
-            IReadOnlyList<(string File, ParsedUnit Unit)> analyzed;
-            try { analyzed = Frontends.ForSources(paths).AnalyzeEach(paths); }
+            // The core of `kmila check` (v3.3.2 E): each file analysed, then each root elaborated.
+            Kmila.CLI.Services.CheckReport report;
+            try { report = Kmila.CLI.Services.CheckService.Check(paths); }
             catch (Exception ex) { throw ToolErrors.From(ex, paths[0]); }
-
-            // The same rules as `kmila check` (Kmila.CLI CheckCommand; engine queue M13 asks for one shared core).
-            var found = new List<DiagnosticInfo>();
-            foreach (var (file, unit) in analyzed)
-            {
-                var diags = new List<Parser.Models.Diagnostic>(unit.Diagnostics);
-                if (unit.Error != null)
-                    diags.Add(Parser.Models.Diagnostic.FromAnyException(unit.Error, unit.Source, "PARSE-ERROR"));
-                else if (unit.Units.Count == 0)
-                    diags.Add(new Parser.Models.Diagnostic { Severity = Sev.Warning, Line = 1, Code = "NO-ENTITY", Message = "no entity was parsed from this file" });
-                var name = Path.GetFileName(file);
-                foreach (var d in diags.Select(d => d.AsValidated()).OrderBy(d => d.Line).ThenBy(d => d.StartColumn))
-                    found.Add(new DiagnosticInfo(file, d.Line, d.StartColumn, d.Severity.ToString(), d.Code, d.Message, d.Format(name)));
-            }
+            var found = report.Files.SelectMany(f => f.Diagnostics.Select(d =>
+                new DiagnosticInfo(f.File, d.Line, d.StartColumn, d.Severity.ToString(), d.Code, d.Message, d.Format(Path.GetFileName(f.File))))).ToList();
             int errors = found.Count(d => d.Severity == nameof(Sev.Error));
             int warnings = found.Count(d => d.Severity == nameof(Sev.Warning));
             return new CheckResult(errors == 0 && !(warningsAsErrors && warnings > 0), errors, warnings,
@@ -104,22 +93,15 @@ public sealed class DesignTools
                 fabric = spec.FabricProfile();
             }
 
-            // The same steps as `kmila fit` (Kmila.CLI FitCommand; engine queue M13 asks for one shared core).
-            DesignLoader.Loaded loaded;
-            try { loaded = DesignLoader.Load(top, extras, entity); }
+            // The core of `kmila fit` (v3.3.2 E).
+            Kmila.CLI.Services.FitReport report;
+            try { report = Kmila.CLI.Services.FitService.Estimate(top, extras, entity, fabric, device); }
             catch (Exception ex) { throw ToolErrors.From(ex, top); }
-            using var sandbox = loaded;
-            var hierarchy = DesignHierarchy.Of(loaded.Result, fabric);
-            Interpreter.Synthesis.ResourceUsage used;
-            try { used = hierarchy.HierarchicalOf(loaded.Top.Design); }
-            catch (Exception ex)
-            {
-                throw ToolErrors.Usage($"the resources of '{loaded.Top.Name}' could not be estimated: {ex.Message}");
-            }
-            var rows = ResourceReport.Build(used, device);
-            return new ResourceResult(loaded.Top.Name, fpga, ResourceReport.AnyOverBudget(rows),
+            if (report.Failure is { } failure) throw ToolErrors.Usage(failure.Message);
+            var rows = report.Rows;
+            return new ResourceResult(report.Entity, fpga, report.OverBudget,
                 [.. rows.Select(r => new ResourceRow(r.Name, r.Used, r.Available, r.Fraction, r.Status))],
-                [.. hierarchy.Diagnostics.Select(d => d.Format(top))]);
+                [.. report.HierarchyDiagnostics.Select(d => d.Format(top))]);
         }, cancellationToken);
 
     [McpServerTool(Name = "kmila_list_fpgas", ReadOnly = true, Idempotent = true)]

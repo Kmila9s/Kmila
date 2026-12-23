@@ -1,3 +1,4 @@
+using Kmila.Frontend;
 using Kmila.CLI.Simulation;
 using Kmila.CLI.Tui;
 using Kmila.Shared.Models;
@@ -32,8 +33,10 @@ internal static class RunCache
         string key = KeyOf(options, totalNs, [top, .. extras, .. testbench is null ? [] : new[] { testbench }]);
         if (_last is { } last && last.Key == key) return last.Run;
 
-        var moments = Stimuli(options.Stimuli ?? []);
-        List<ClockSpec> clocks = [.. (options.Clocks ?? []).Select(Clock)];
+        // As `kmila sim --stimulus/--clock` (StimulusParser, v3.3.2 E): ports grouped by the sources' language.
+        var moments = StimulusParser.BuildStimuli(options.Stimuli ?? [],
+            HdlLanguages.NamesOf(new[] { top }.Concat(extras).Select(HdlLanguages.FromPath).OfType<HdlLanguage>()));
+        List<ClockSpec> clocks = [.. (options.Clocks ?? []).Select(StimulusParser.ParseClock)];
         var device = string.IsNullOrWhiteSpace(options.Fpga) ? null : ToolErrors.Fpga(options.Fpga);
         int clock = options.ClockMhz is > 0 ? options.ClockMhz.Value : device?.Clocking?.GetDefaultSimClockMhz() ?? 50;
 
@@ -74,33 +77,4 @@ internal static class RunCache
             var info = new FileInfo(f);
             return $"{f}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
         })));
-
-    // port@time=value tokens as per-port, time-sorted moments; the same rules as `kmila sim --stimulus`
-    // (Kmila.CLI SimCommand; engine queue M13 asks for one shared core).
-    private static List<PortMomentConfiguration> Stimuli(IReadOnlyList<string> tokens)
-    {
-        var byPort = new Dictionary<string, PortMomentConfiguration>(StringComparer.OrdinalIgnoreCase);
-        foreach (var token in tokens)
-        {
-            var (port, timeNs, value) = DurationParser.ParseStimulus(token);
-            if (!byPort.TryGetValue(port, out var moments))
-                byPort[port] = moments = new PortMomentConfiguration { PortName = port };
-            moments.Values.Add(new PortMomentValue { Time = timeNs, TimeScale = "NS", Value = value });
-        }
-        foreach (var moments in byPort.Values) moments.Values.Sort((a, b) => a.Time.CompareTo(b.Time));
-        return [.. byPort.Values];
-    }
-
-    // port[:period]: a time (20ns) or a frequency (50MHz); none = the system clock. As `kmila sim --clock`.
-    private static ClockSpec Clock(string spec)
-    {
-        int colon = spec.IndexOf(':', StringComparison.Ordinal);
-        if (colon < 0) return new ClockSpec(spec.Trim());
-        string port = spec[..colon].Trim(), period = spec[(colon + 1)..].Trim();
-        if (port.Length == 0) throw new FormatException($"invalid clock '{spec}' (use port[:20ns|:50MHz])");
-        if (period.EndsWith("mhz", StringComparison.OrdinalIgnoreCase)
-            && double.TryParse(period[..^3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double mhz) && mhz > 0)
-            return new ClockSpec(port, 1_000.0 / mhz);
-        return new ClockSpec(port, DurationParser.ParseToNs(period));
-    }
 }
