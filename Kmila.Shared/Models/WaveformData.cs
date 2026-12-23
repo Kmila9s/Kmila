@@ -636,7 +636,7 @@ public class WaveformData
         if (isEnum) return (WaveformSignal.EnumKind, Math.Max(width, 1));
         var type = isBit ? "std_logic"
             : isVector ? "std_logic_vector"
-            : isInteger ? "integer"
+            : isInteger ? WaveformSignal.IntegerKind
             : width > 1 ? "std_logic_vector" : "std_logic";
         return (type, width > 0 ? width : isInteger ? 32 : 1);
     }
@@ -669,7 +669,7 @@ public class WaveformData
         }
 
         // Integer signals: parse directly as numeric value
-        if (dataType == "integer")
+        if (dataType == WaveformSignal.IntegerKind)
         {
             if (int.TryParse(str, out int intVal))
                 return intVal;
@@ -704,7 +704,7 @@ public class WaveformData
         string str = value.ToString() ?? "";
 
         // An integer, and an enumeration's literal, read as they are.
-        if (dataType is "integer" or WaveformSignal.EnumKind)
+        if (dataType is WaveformSignal.IntegerKind or WaveformSignal.EnumKind)
             return str;
 
         // For vectors, convert binary string to zero-padded hexadecimal
@@ -780,9 +780,16 @@ public class WaveformSignal
     /// <summary>The <see cref="DataType"/> of an enumeration.</summary>
     public const string EnumKind = "enum";
 
+    /// <summary>The <see cref="DataType"/> of an integer: drawn and written (VCD <c>integer 32</c>) as a signed number.</summary>
+    public const string IntegerKind = "integer";
+
     /// <summary>An enumeration: a lane labelled with its literal, with no chart number.</summary>
     [JsonIgnore]
     public bool IsEnum => DataType == EnumKind;
+
+    /// <summary>True for an integer (<see cref="IntegerKind"/>).</summary>
+    [JsonIgnore]
+    public bool IsInteger => DataType == IntegerKind;
 
     /// <summary>The row reads as a number in a base (a vector or an integer), not as one bit or a literal.</summary>
     [JsonIgnore]

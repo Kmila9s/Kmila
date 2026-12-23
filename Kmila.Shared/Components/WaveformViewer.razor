@@ -415,7 +415,7 @@ else if (Data != null && Data.Signals.Count > 0)
                                     <span class="waveform-signal-chip waveform-signal-chip--@signal.PortType.ToLowerInvariant()"
                                           title="">@PortTypeChip(signal.PortType)</span>
                                 </KmilaTooltip>
-                                <span class="waveform-signal-name" title="@(signal.Scope is null ? signal.Name : $"{signal.Scope}.{signal.Label}")">@signal.Label</span>
+                                <span class="waveform-signal-name" title="@signal.Path">@signal.Label</span>
                                 @if (signal.HasBits)
                                 {
                                     <span class="waveform-signal-width">[@signal.BitWidth]</span>
@@ -999,7 +999,7 @@ else if (Data != null && Data.Signals.Count > 0)
     private readonly Dictionary<string, WaveRadix> _radixOverride = new();
 
     private static WaveRadix DefaultRadix(WaveformSignal s)
-        => s.DataType == "integer" ? WaveRadix.SignedDec : WaveRadix.Hex;
+        => s.IsInteger ? WaveRadix.SignedDec : WaveRadix.Hex;
 
     private WaveRadix EffectiveRadix(WaveformSignal s)
         => _radixOverride.TryGetValue(s.Name, out var r) ? r

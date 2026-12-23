@@ -41,7 +41,7 @@ public static class WaveBits
             }
             return null;
         }
-        if (s.DataType == "integer")
+        if (s.IsInteger)
         {
             if (!t.Value.HasValue) return null;
             uint uv = unchecked((uint)(int)t.Value.Value);

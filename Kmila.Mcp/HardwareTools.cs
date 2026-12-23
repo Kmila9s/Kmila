@@ -95,13 +95,7 @@ public sealed class HardwareTools
         ToolGate.RunAsync(async () =>
         {
             var image = Read(kbit);
-            var runMode = mode.Trim() switch
-            {
-                "timer" => BoardRunMode.Timer,
-                "fastest" => BoardRunMode.Fastest,
-                "free" => BoardRunMode.Free,
-                _ => throw ToolErrors.Usage($"mode '{mode}' is not one of timer, fastest, free"),
-            };
+            var runMode = BoardRunModes.Parse(mode) ?? throw ToolErrors.Usage($"mode '{mode}' is not one of {BoardRunModes.Names}");
             await Board.RunAsync(new BoardRunRequest(image, kbit, runMode, hz, clock, cycles), cancellationToken);
             return await Board.StatusAsync(image, cancellationToken);
         }, cancellationToken);

@@ -508,7 +508,16 @@ public class ProjectFiles : IRepository<ProjectFile>
     }
 
     // The project's text files on disk with their '/' relative paths, without looking into dot folders (.git, …).
-    private IEnumerable<(string Path, string Rel)> ProjectTextFilesOnDisk(string basePath)
+    private IEnumerable<(string Path, string Rel)> ProjectTextFilesOnDisk(string basePath) =>
+        FilesOnDisk(basePath, FileTypes.IsProjectText, (dir, ex) =>
+            _logger.LogWarning(ex, "[ProjectFiles] could not list '{Dir}' to look for files added outside Kmila: {Reason}", dir, ex.Message));
+
+    /// <summary>
+    /// The files under <paramref name="basePath"/> that <paramref name="keep"/> accepts, with their '/' relative paths,
+    /// without looking into dot folders (.git, …). A folder that cannot be listed is skipped and handed to
+    /// <paramref name="unreadable"/> with the reason (the caller logs or reports it), the rest still counts.
+    /// </summary>
+    public static IEnumerable<(string Path, string Rel)> FilesOnDisk(string basePath, Func<string, bool> keep, Action<string, Exception> unreadable)
     {
         var pending = new Stack<string>();
         pending.Push(basePath);
@@ -519,11 +528,11 @@ public class ProjectFiles : IRepository<ProjectFile>
             try { files = Directory.GetFiles(dir); dirs = Directory.GetDirectories(dir); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _logger.LogWarning(ex, "[ProjectFiles] could not list '{Dir}' to look for files added outside Kmila: {Reason}", dir, ex.Message);
+                unreadable(dir, ex);
                 continue;
             }
             foreach (var f in files)
-                if (FileTypes.IsProjectText(f)) yield return (f, Path.GetRelativePath(basePath, f).Replace('\\', '/'));
+                if (keep(f)) yield return (f, Path.GetRelativePath(basePath, f).Replace('\\', '/'));
             foreach (var d in dirs)
                 if (!Path.GetFileName(d).StartsWith('.')) pending.Push(d);
         }

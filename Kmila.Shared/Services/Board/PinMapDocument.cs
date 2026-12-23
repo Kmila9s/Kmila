@@ -86,7 +86,7 @@ public sealed class PinMapDocument
             foreach (string port in p.Width == 1 ? [p.Name] : Enumerable.Range(p.Low, p.High - p.Low + 1).Select(i => $"{p.Name}[{i}]"))
                 bindings.Add(new JsonObject { ["port"] = port, ["pin"] = "", ["dir"] = p.IsOutput && !p.IsInput ? "out" : "in" });
         var root = new JsonObject { ["board"] = board, ["bindings"] = bindings };
-        if (clock is not null) root["clock"] = new JsonObject { ["port"] = clock, ["source"] = "timer", ["hz"] = 1 };
+        if (clock is not null) root["clock"] = new JsonObject { ["port"] = clock, ["source"] = "timer", ["hz"] = 1.0 };
         var blocks = new JsonObject();
         foreach (var i in design.Instances)
             if (blockTypes.FirstOrDefault(t => t.Type == i.Unit) is { } type)
@@ -96,9 +96,8 @@ public sealed class PinMapDocument
     }
 
     // A number as written in the file (a JsonElement) or as set here (a CLR int or double).
-    private static double? Number(JsonNode? node) => node is JsonValue v
-        ? v.TryGetValue(out double d) ? d : v.TryGetValue(out long l) ? l : v.TryGetValue(out int i) ? i : null
-        : null;
+    // Kmila writes hz as a double; a map written by hand or by kmila-board reads as a JSON number, also a double.
+    private static double? Number(JsonNode? node) => node is JsonValue v && v.TryGetValue(out double d) ? d : null;
 
     private static string Text(JsonNode? node) => node is JsonValue v && v.TryGetValue(out string? s) ? s : "";
 }

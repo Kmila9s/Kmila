@@ -208,11 +208,14 @@ public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentB
     public async Task<Board.BoardDesign> BoardDesignAsync(int projectId, string top)
     {
         var project = await ProjectAsync(projectId);
-        var files = Directory.EnumerateFiles(project.BasePath, "*", SearchOption.AllDirectories)
-            .Where(f => !Path.GetRelativePath(project.BasePath, f).Replace('\\', '/').Split('/').Any(s => s.StartsWith('.')));
+        var unreadable = new List<string>();
+        var files = Repositories.ProjectFiles.FilesOnDisk(project.BasePath, Kmila.Frontend.HdlLanguages.IsHdlSource,
+            (dir, e) => unreadable.Add($"{dir} ({e.Message})")).Select(f => f.Path).ToList();
+        if (unreadable.Count > 0)
+            throw new AgentToolException($"project '{project.Name}': these folders could not be read, so the design may be incomplete: {string.Join("; ", unreadable)}");
         var hierarchy = Kmila.Frontend.DesignHierarchy.Load(files);
         var units = hierarchy.DesignUnits.Where(u => u.HasBody).ToList();
-        var unit = units.FirstOrDefault(u => string.Equals(u.Name, top, StringComparison.Ordinal))
+        var unit = units.FirstOrDefault(u => hierarchy.Names.Same(u.Name, top))
             ?? throw new AgentToolException($"project '{project.Name}' has no entity '{top}' with an architecture; it has {(units.Count == 0 ? "none" : string.Join(", ", units.Select(u => u.Name)))}");
         return Board.BoardDesign.Of(unit.Name, unit.Design);
     }

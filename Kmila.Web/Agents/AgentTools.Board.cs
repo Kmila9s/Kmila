@@ -22,8 +22,7 @@ public sealed partial class AgentTools
             if (Board.Connection is not { } c) return "no board is connected; the user connects one in the editor's Board view, or use kmila_board_connect";
             var s = await Board.StatusAsync();
             return $"connected to {c.BoardId} on {c.Where}, firmware {c.Firmware} ({c.Variant}){(c.RunsBlocks ? "" : "; this firmware does not run the board's blocks")}; " +
-                   $"FPGA {s.State}" + (s.State == BoardFpgaState.Empty ? "" : $", .kbit {s.Size} bytes CRC32 {s.Crc32}, run: {s.Run ?? "not yet"}, {s.Cycles} cycles") +
-                   (s.Problem is null ? "" : $"; last problem: {s.Problem}");
+                   Describe(s);
         });
 
     [McpServerTool(Name = "kmila_board_connect")]
@@ -69,13 +68,8 @@ public sealed partial class AgentTools
                     return $"{loaded.Bytes} bytes stored on the board (CRC32 {loaded.Crc32}) in {loaded.Elapsed.TotalMilliseconds:0} ms" +
                            (loaded.Warning is null ? "" : $"; {loaded.Warning}");
                 case "run":
-                    var runMode = mode.Trim() switch
-                    {
-                        "timer" => BoardRunMode.Timer,
-                        "fastest" => BoardRunMode.Fastest,
-                        "free" => BoardRunMode.Free,
-                        _ => throw new AgentToolException($"mode '{mode}' is not one of timer, fastest, free"),
-                    };
+                    var runMode = BoardRunModes.Parse(mode)
+                        ?? throw new AgentToolException($"mode '{mode}' is not one of {BoardRunModes.Names}");
                     await Board.RunAsync(new BoardRunRequest(image, kbit, runMode, hz, clock));
                     return Describe(await Board.StatusAsync(image));
                 case "watch":
@@ -87,6 +81,6 @@ public sealed partial class AgentTools
         });
 
     private static string Describe(BoardFpgaStatus s) =>
-        $"FPGA {s.State}" + (s.State == BoardFpgaState.Empty ? "" : $", run: {s.Run ?? "not yet"}, {s.Cycles} cycles") +
+        $"FPGA {s.State}" + (s.State == BoardFpgaState.Empty ? "" : $", .kbit {s.Size} bytes CRC32 {s.Crc32}, run: {s.Run ?? "not yet"}, {s.Cycles} cycles") +
         (s.Problem is null ? "" : $"; last problem: {s.Problem}");
 }

@@ -120,6 +120,18 @@ public sealed record BoardLoadResult(int Bytes, string Crc32, TimeSpan Elapsed, 
 /// <summary>How the board clocks the design: its timer at <see cref="BoardRunRequest.Hz"/>, as fast as it can, or no clock.</summary>
 public enum BoardRunMode { Timer, Fastest, Free }
 
+/// <summary>The run modes as the agents' tools write them (timer, fastest, free): one reading for kmila-mcp and /mcp.</summary>
+public static class BoardRunModes
+{
+    /// <summary>The modes, in words: «timer, fastest, free».</summary>
+    public static string Names { get; } = string.Join(", ", Enum.GetNames<BoardRunMode>().Select(n => n.ToLowerInvariant()));
+
+    /// <summary>The mode named <paramref name="text"/> (any case); null when it names none (a number is not a mode).</summary>
+    public static BoardRunMode? Parse(string text) =>
+        Enum.GetValues<BoardRunMode>().Select(m => (BoardRunMode?)m)
+            .FirstOrDefault(m => string.Equals(m.ToString(), text.Trim(), StringComparison.OrdinalIgnoreCase));
+}
+
 /// <summary>
 /// A run of the .kbit the board keeps (<see cref="Kbit"/>, to find <see cref="Clock"/>'s port: by that name, else the
 /// input named like a clock). <see cref="Cycles"/> 0 runs until stopped.

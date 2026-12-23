@@ -54,7 +54,7 @@ public static class WaveformVcdWriter
         sb.AppendLine("$scope module top $end");
         foreach (var signal in signals)
         {
-            if (IsInteger(signal)) sb.AppendLine(CultureInfo.InvariantCulture, $"$var integer 32 {ids[signal.Name]} {signal.Name} $end");
+            if (signal.IsInteger) sb.AppendLine(CultureInfo.InvariantCulture, $"$var integer 32 {ids[signal.Name]} {signal.Name} $end");
             else sb.AppendLine(CultureInfo.InvariantCulture, $"$var reg {signal.BitWidth} {ids[signal.Name]} {signal.Name}{signal.VcdRange} $end");
         }
         sb.AppendLine("$upscope $end");
@@ -70,7 +70,6 @@ public static class WaveformVcdWriter
     }
 
     // An integer row is dumped as GHDL dumps one: `integer 32`, its value in binary.
-    private static bool IsInteger(WaveformSignal s) => s.DataType == "integer";
 
     /// <summary>
     /// The value as VCD writes it (<see cref="VcdFormat.Bits(string?, int)"/>, the engine's rule): one character for one
@@ -78,15 +77,14 @@ public static class WaveformVcdWriter
     /// </summary>
     private static string VcdValue(WaveformTransition t, WaveformSignal s)
     {
-        if (IsInteger(s)) return t.Value is { } n ? VcdFormat.Integer((long)n) : VcdFormat.Bits((string?)null, 32);
+        if (s.IsInteger) return t.Value is { } n ? VcdFormat.Integer((long)n) : VcdFormat.Bits((string?)null, 32);
         int w = Math.Max(1, s.BitWidth);
-        string unknown = new('X', w);
-        // An enumeration is written as its literal's position, as the engine's VCD does.
-        string bits = s.IsEnum ? (s.LiteralPosition(t.Label) is >= 0 and var at ? Convert.ToString(at, 2).PadLeft(w, '0') : unknown)
+        // An enumeration is written as its literal's position, as the engine's VCD does; no value is X (VcdFormat.Bits).
+        string? bits = s.IsEnum ? (s.LiteralPosition(t.Label) is >= 0 and var at ? Convert.ToString(at, 2).PadLeft(w, '0') : null)
             : w == 1 ? WaveBits.Level(t)
             : WaveBits.ResolveBits(t, s) is { Length: > 0 } raw ? raw
             : t.Value.HasValue ? Convert.ToString((long)t.Value.Value, 2).PadLeft(w, '0')
-            : unknown;
+            : null;
         return VcdFormat.Bits(bits, w);
     }
 }

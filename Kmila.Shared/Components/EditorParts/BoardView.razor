@@ -240,7 +240,7 @@ else
         @if (Host.Connection is not null)
         {
             <div class="brd-actions" data-testid="board-fpga-actions">
-                <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--accent" disabled="@(_busy || _kbit is null or "")" @onclick="LoadAsync" data-testid="board-load">
+                <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--accent" disabled="@(_busy || !HasKbit)" @onclick="LoadAsync" data-testid="board-load">
                     <Icon Name="IconName.Upload" /> @Traductor.T("BOARD_LOAD")
                 </button>
                 <select @bind="_mode" disabled="@_busy" aria-label="@Traductor.T("BOARD_RUN_MODE")" data-testid="board-run-mode">
@@ -253,7 +253,7 @@ else
                     <input type="number" class="brd-hz" min="0.001" step="any" inputmode="decimal" @bind="_hz" disabled="@_busy"
                            aria-label="@Traductor.T("BOARD_HZ")" data-testid="board-hz" />
                 }
-                <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--ghost" disabled="@(_busy || _kbit is null or "")" @onclick="RunAsync" data-testid="board-run">
+                <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--ghost" disabled="@(_busy || !HasKbit)" @onclick="RunAsync" data-testid="board-run">
                     <Icon Name="IconName.PlayFill" /> @Traductor.T("BOARD_RUN")
                 </button>
                 <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--ghost" disabled="@_busy" @onclick="StopAsync" data-testid="board-stop">
@@ -262,7 +262,7 @@ else
                 <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--ghost" disabled="@_busy" @onclick="StatusAsync" data-testid="board-status-refresh">
                     <Icon Name="IconName.ArrowClockwise" /> @Traductor.T("BOARD_STATUS")
                 </button>
-                <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--ghost" disabled="@(_busy || _kbit is null or "")" @onclick="WatchAsync" data-testid="board-watch">
+                <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--ghost" disabled="@(_busy || !HasKbit)" @onclick="WatchAsync" data-testid="board-watch">
                     <Icon Name="IconName.Eye" /> @Traductor.T("BOARD_WATCH")
                 </button>
             </div>
@@ -334,7 +334,8 @@ else
     /// <summary>Builds the design (the map needs its ports and instances).</summary>
     [Parameter] public EventCallback OnBuild { get; set; }
 
-    private IBoardHost? Host => Services.GetService(typeof(IBoardHost)) as IBoardHost;
+    // Resolved once: the host is a singleton of the app (or absent there).
+    private IBoardHost? Host { get; set; }
 
     private IReadOnlyList<BoardInfo>? _boards;
     private IReadOnlyList<BoardInfo> Boards => _boards ??= Try(() => Host!.Boards()) ?? [];
@@ -360,35 +361,28 @@ else
 
     private bool HasLibrary => Files.Any(f => f.FileName == "kmila_hw.vhd") && Files.Any(f => f.FileName == "kmila_hw_models.vhd");
 
-    private IReadOnlyList<ProjectFile> Maps =>
-        [.. Files.Where(f => f.FileName.EndsWith(".json", StringComparison.Ordinal) && PinMapDocument.IsPinMap(f.Content))
-                 .OrderBy(f => f.RelativePath, StringComparer.Ordinal)];
+    // Read once per file list and per build (OnParametersSet), not on each render: the view stays mounted while hidden.
+    private IReadOnlyList<ProjectFile> Maps { get; set; } = [];
+    private IReadOnlyList<string> Kbits { get; set; } = [];
+    private BoardDesign? TopDesign { get; set; }
+    private IReadOnlyList<ProjectFile>? _readFiles;
+    private global::Kmila.Frontend.DesignResult? _readDesign;
 
     private global::Kmila.Frontend.DesignUnit? Top => Design?.TopUnit;
 
-    private BoardDesign? TopDesign => Top is { } t ? BoardDesign.Of(t.Name, t.Design) : null;
+    private bool HasKbit => !string.IsNullOrEmpty(_kbit);
 
     private ExternalChange? ExternalOf(string path) => External.FirstOrDefault(x => x.RelativePath == path);
 
-    // The .kbit files of the project's folder (binary, so not project files): their paths from the folder.
-    private IReadOnlyList<string> Kbits
+    // The .kbit files of the project's folder (binary, so not project files): their paths from the folder. Read when the
+    // files are reloaded and on connecting, not on each render.
+    private void ReadKbits()
     {
-        get
-        {
-            if (Project is null || !Directory.Exists(Project.BasePath)) return [];
-            try
-            {
-                return [.. Directory.EnumerateFiles(Project.BasePath, "*.kbit", SearchOption.AllDirectories)
-                    .Select(p => Path.GetRelativePath(Project.BasePath, p).Replace('\\', '/'))
-                    .Where(p => !p.Split('/').Any(s => s.StartsWith('.')))
-                    .Order(StringComparer.Ordinal)];
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                _error = Traductor.T("BOARD_KBIT_LIST_FAILED_FMT", Project.BasePath, e.Message);
-                return [];
-            }
-        }
+        Kbits = [];
+        if (Project is null || !Directory.Exists(Project.BasePath)) return;
+        Kbits = [.. ProjectFiles.FilesOnDisk(Project.BasePath, f => f.EndsWith(".kbit", StringComparison.OrdinalIgnoreCase),
+                        (dir, e) => _error = Traductor.T("BOARD_KBIT_LIST_FAILED_FMT", dir, e.Message))
+                    .Select(f => f.Rel).Order(StringComparer.Ordinal)];
     }
 
     private static IEnumerable<string> PinsOf(BoardInfo? board, string current)
@@ -400,6 +394,7 @@ else
 
     protected override void OnInitialized()
     {
+        Host = Services.GetService(typeof(IBoardHost)) as IBoardHost;
         if (Host is { } h) h.Changed += OnHostChanged;
     }
 
@@ -409,7 +404,19 @@ else
     // text or the design changed.
     protected override void OnParametersSet()
     {
-        if (Host is null) return;
+        if (Host is null || !Shown) return;  // hidden, it waits: shown again, it reads what changed meanwhile
+        if (!ReferenceEquals(Files, _readFiles))
+        {
+            _readFiles = Files;
+            Maps = [.. Files.Where(f => f.FileName.EndsWith(".json", StringComparison.Ordinal) && PinMapDocument.IsPinMap(f.Content))
+                            .OrderBy(f => f.RelativePath, StringComparer.Ordinal)];
+            ReadKbits();
+        }
+        if (!ReferenceEquals(Design, _readDesign))
+        {
+            _readDesign = Design;
+            TopDesign = Top is { } top ? BoardDesign.Of(top.Name, top.Design) : null;
+        }
         if (_mapPath.Length == 0 && Maps.Count > 0) _mapPath = Maps[0].RelativePath;
         _mapFile = Files.FirstOrDefault(f => f.RelativePath == _mapPath);
         string key = $"{_mapPath}\n{_mapFile?.Content}\n{ExternalOf(_mapPath)?.DiskText}\n{Top?.Name}\n{Design?.GetHashCode()}";
@@ -451,8 +458,9 @@ else
         if (TopDesign is not { } design) return;
         await Busy(async () =>
         {
-            string clock = design.Ports.FirstOrDefault(p => p.IsInput && p.Width == 1 && ClockPortPolicy.IsClockPortName(p.Name))?.Name ?? "";
-            var map = PinMapDocument.New(_newBoard, design, Host!.BlockTypes(), clock.Length == 0 ? null : clock);
+            // The editor's clock rule (ClockPortPolicy.Suggest, inputs first); the board clocks one bit.
+            string? clock = ClockPortPolicy.Suggest(Top!.Design) is { Width: 1 } c ? c.Name : null;
+            var map = PinMapDocument.New(_newBoard, design, Host!.BlockTypes(), clock);
             string name = UniqueName($"{design.Top}-{_newBoard}.json");
             await WriteMapAsync(null, name, map);
             _mapPath = name;
@@ -502,6 +510,7 @@ else
     private Task ConnectAsync() => Busy(async () =>
     {
         await Host!.ConnectAsync(_address.Trim());
+        ReadKbits();
         _status = await Host.StatusAsync(KbitBytes());
     });
 
@@ -515,7 +524,7 @@ else
     private Task LoadAsync() => Busy(async () =>
     {
         _progress = 0;
-        var image = KbitBytes() ?? throw new BoardHostException(Traductor.T("BOARD_KBIT_CHOOSE"));
+        var image = RequireKbit();
         var progress = new Progress<int>(sent =>
         {
             _progress = (int)(100L * sent / Math.Max(1, image.Length));
@@ -528,7 +537,7 @@ else
 
     private Task RunAsync() => Busy(async () =>
     {
-        var image = KbitBytes() ?? throw new BoardHostException(Traductor.T("BOARD_KBIT_CHOOSE"));
+        var image = RequireKbit();
         await Host!.RunAsync(new BoardRunRequest(image, _kbit!, _mode, _mode == BoardRunMode.Timer ? _hz : null,
             _mode == BoardRunMode.Free ? null : _map?.Clock?.Port is { Length: > 0 } clock ? clock : null));
         _status = await Host.StatusAsync(image);
@@ -544,7 +553,7 @@ else
 
     private Task WatchAsync() => Busy(async () =>
     {
-        var image = KbitBytes() ?? throw new BoardHostException(Traductor.T("BOARD_KBIT_CHOOSE"));
+        var image = RequireKbit();
         _watch = await Host!.WatchAsync(image, _kbit!, null);
     });
 
@@ -561,6 +570,8 @@ else
             throw new BoardHostException(Traductor.T("BOARD_KBIT_READ_FAILED_FMT", path, e.Message), e);
         }
     }
+
+    private byte[] RequireKbit() => KbitBytes() ?? throw new BoardHostException(Traductor.T("BOARD_KBIT_CHOOSE"));
 
     // One operation at a time; its failure (already worded with what, where and what to do) is shown, not thrown.
     private async Task Busy(Func<Task> work)

@@ -118,11 +118,7 @@ public sealed class BoardService : IBoardHost, IAsyncDisposable
         return Connection;
     }, changes: true);
 
-    public Task DisconnectAsync() => Locked(async () =>
-    {
-        await CloseAsync().ConfigureAwait(false);
-        return true;
-    }, changes: true);
+    public Task DisconnectAsync() => Locked(CloseAsync, changes: true);
 
     private async Task CloseAsync()
     {
@@ -149,7 +145,6 @@ public sealed class BoardService : IBoardHost, IAsyncDisposable
     {
         var settings = await SettingsAsync(run, ct).ConfigureAwait(false);
         await Session.FpgaRunAsync(settings, Timeout, ct).ConfigureAwait(false);
-        return true;
     }, changes: true);
 
     // FPGA_RUN's settings, with the clock port found in the .kbit the board keeps (as 'kmila-board fpga run --kbit').
@@ -178,7 +173,7 @@ public sealed class BoardService : IBoardHost, IAsyncDisposable
     {
         var inputs = fpga.Ports.Where(p => p.Direction == FpgaDirection.Input).ToList();
         if (name is not null)
-            return inputs.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal))
+            return inputs.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
                 ?? throw new BoardHostException($"{origin}: the design has no input '{name}'; its inputs are {string.Join(", ", inputs.Select(p => p.Name))}.");
         var bits = inputs.Where(p => fpga.Width(p) == 1).ToList();
         return bits.FirstOrDefault(p => ClockPortPolicy.IsClockPortName(p.Name))
@@ -197,11 +192,7 @@ public sealed class BoardService : IBoardHost, IAsyncDisposable
             throw new BoardHostException($"The board keeps another .kbit ({status.Size} bytes, CRC32 {status.Crc32:x8}); {name} has CRC32 {crc:x8}: load {name} first.");
     }
 
-    public Task StopAsync(CancellationToken ct = default) => Locked(async () =>
-    {
-        await Session.FpgaStopAsync(Timeout, ct).ConfigureAwait(false);
-        return true;
-    }, changes: true);
+    public Task StopAsync(CancellationToken ct = default) => Locked(() => Session.FpgaStopAsync(Timeout, ct), changes: true);
 
     public Task<BoardFpgaStatus> StatusAsync(byte[]? kbit = null, CancellationToken ct = default) => Locked(async () =>
     {
@@ -248,7 +239,7 @@ public sealed class BoardService : IBoardHost, IAsyncDisposable
                 var all = fpga.WatchSignals;
                 chosen = signals is null
                     ? [.. all.Where(s => fpga.Ports.Any(p => p.Direction == FpgaDirection.Output && p.Name == s.Name))]
-                    : [.. signals.Select(n => all.FirstOrDefault(s => string.Equals(s.Name, n, StringComparison.Ordinal))
+                    : [.. signals.Select(n => all.FirstOrDefault(s => string.Equals(s.Name, n, StringComparison.OrdinalIgnoreCase))
                         ?? throw new BoardHostException($"{name} has no port, watch or pin '{n}'; it has {string.Join(", ", all.Select(s => s.Name))}."))];
             }
             var reply = await Session.FpgaWatchAsync([.. chosen.Select(s => s.Number)], Timeout, ct).ConfigureAwait(false);
@@ -288,6 +279,9 @@ public sealed class BoardService : IBoardHost, IAsyncDisposable
 
     private BoardSession Session =>
         _board?.Session ?? throw new BoardHostException("No board is connected: connect one first (a USB port or a board on the network).");
+
+    // An operation with no result, under the same lock.
+    private Task Locked(Func<Task> work, bool changes) => Locked(async () => { await work().ConfigureAwait(false); return true; }, changes);
 
     // One call at a time on the board; the hardware's own exceptions already say what, where and what to do.
     private async Task<T> Locked<T>(Func<Task<T>> work, bool changes)
