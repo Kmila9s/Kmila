@@ -2446,7 +2446,10 @@ end architecture behavioral;",
     private async Task ReloadProjectFilesAsync()
     {
         if (_project is null) return;
-        SetProjectFiles(await ProjectFiles.GetProjectFilesAsync(_project));
+        // The files card reloads the tree and hands the editor its list (OnFilesReloaded); undrawn (the phone's closed
+        // drawer), the editor reads the list itself.
+        if (_filesCard.Project is not null) await _filesCard.ReloadFiles();
+        else SetProjectFiles(await ProjectFiles.GetProjectFilesAsync(_project));
         StateHasChanged();
     }
 
