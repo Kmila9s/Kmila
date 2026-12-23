@@ -62,6 +62,13 @@ RUN dotnet publish "App/Kmila/Kmila.Web/Kmila.Web.csproj" \
 
 # ────────────────────────── runtime stage ──────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+ARG VERSION=dev
+LABEL org.opencontainers.image.source="https://github.com/Kmila9s/Kmila" \
+      org.opencontainers.image.url="https://kmila.com.mx" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.title="kmila" \
+      org.opencontainers.image.description="Kmila: learn and debug HDL without an FPGA (web app)"
 
 # curl is only needed for the container HEALTHCHECK below.
 RUN apt-get update \
