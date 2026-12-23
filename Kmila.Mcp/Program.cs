@@ -15,5 +15,9 @@ builder.Services
     .AddMcpServer(o => o.ServerInfo = new() { Name = "kmila", Version = ToolGate.Version })
     .WithStdioServerTransport()
     .WithTools<DesignTools>()
-    .WithTools<SimulationTools>();
+    .WithTools<SimulationTools>()
+#if KMILA_HAS_HARDWARE
+    .WithTools<HardwareTools>()
+#endif
+    ;
 await builder.Build().RunAsync();

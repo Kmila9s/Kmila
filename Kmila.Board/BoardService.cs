@@ -262,6 +262,9 @@ public sealed class BoardService : IBoardHost, IAsyncDisposable
         new(HardBlockSources.ModelsFile, HardBlockSources.Models, "their simulation models (only to simulate; the board runs the real blocks)"),
     ];
 
+    public IReadOnlyList<BoardBlockType> BlockTypes() =>
+        [.. HardBlocks.All.Select(b => new BoardBlockType(b.Type, b.Summary, [.. b.Pins.Select(p => new BoardBlockPin(p.Role, p.Output))]))];
+
     // A .kbit read by the native core (the one reader of the format): its ports, watches, pins and blocks, or the core's
     // reason it is not a usable .kbit.
     private static NativeFpga Open(byte[] kbit, string name)

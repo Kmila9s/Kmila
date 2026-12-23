@@ -56,7 +56,16 @@ public interface IBoardHost
 
     /// <summary>The board's blocks library, to add to a project: the VHDL package and its simulation models.</summary>
     IReadOnlyList<BoardLibraryFile> Library();
+
+    /// <summary>The board's block types (<c>kmila_uart</c>, <c>kmila_pwm</c>…) and the pins each takes in a map.</summary>
+    IReadOnlyList<BoardBlockType> BlockTypes();
 }
+
+/// <summary>A block type of the board: its component name, what it does and the board pins a map gives it.</summary>
+public sealed record BoardBlockType(string Type, string Summary, IReadOnlyList<BoardBlockPin> Pins);
+
+/// <summary>A pin a block takes in the map (<c>"blocks": {"u_uart": {"tx": "GPIO4"}}</c>): its role and whether it drives the pin.</summary>
+public sealed record BoardBlockPin(string Role, bool Output);
 
 /// <summary>A board of the catalog.</summary>
 public sealed record BoardInfo(string Id, string Name, string Mcu, double Voltage, bool Verified, IReadOnlyList<BoardPinInfo> Pins);

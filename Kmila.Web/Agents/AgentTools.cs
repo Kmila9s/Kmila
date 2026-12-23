@@ -11,7 +11,7 @@ namespace Kmila.Web.Agents;
 /// Kmila» (<see cref="AgentBridge"/>); a failure reaches the agent with what, where and why (rule 25).
 /// </summary>
 [McpServerToolType]
-public sealed class AgentTools(AgentWorkspace workspace, AgentBridge bridge, ILogger<AgentTools> logger)
+public sealed partial class AgentTools(AgentWorkspace workspace, AgentBridge bridge, IServiceProvider services, ILogger<AgentTools> logger)
 {
     [McpServerTool(Name = "kmila_list_projects", ReadOnly = true)]
     [Description("Lists the user's Kmila projects: id, name, folder on disk, and whether it is open in Kmila's editor now.")]
@@ -63,12 +63,12 @@ public sealed class AgentTools(AgentWorkspace workspace, AgentBridge bridge, ILo
         Call("kmila_signal_values", $"read {signal}", () => Task.FromResult(workspace.SignalValues(projectId, signal, fromNs, toNs, maxChanges)));
 
     [McpServerTool(Name = "kmila_editor")]
-    [Description("Acts in Kmila's editor where the user sees it, on a project open there: open_file (path), show_view (view: code, blocks, circuit, visual), run or build (as pressing Run or Check, with the user's own run settings). Returns what was done; the results show in Kmila's panels.")]
+    [Description("Acts in Kmila's editor where the user sees it, on a project open there: open_file (path), show_view (view: code, blocks, circuit, visual, board), run or build (as pressing Run or Check, with the user's own run settings). Returns what was done; the results show in Kmila's panels.")]
     public Task<string> Editor(
         [Description("The project's id; it must be open in the editor (kmila_list_projects says).")] int projectId,
         [Description("open_file, show_view, run or build.")] string action,
         [Description("For open_file: the file's path relative to the project folder.")] string? path = null,
-        [Description("For show_view: code, blocks, circuit or visual.")] string? view = null) =>
+        [Description("For show_view: code, blocks, circuit, visual or board.")] string? view = null) =>
         Call("kmila_editor", $"{action} {path ?? view} in the editor", async () =>
         {
             var command = action.Trim().ToLowerInvariant() switch
@@ -76,7 +76,7 @@ public sealed class AgentTools(AgentWorkspace workspace, AgentBridge bridge, ILo
                 "open_file" when !string.IsNullOrWhiteSpace(path) => new AgentUiCommand(AgentUiAction.OpenFile, Path: path),
                 "open_file" => throw new AgentToolException("open_file needs path (relative to the project folder)"),
                 "show_view" => new AgentUiCommand(AgentUiAction.ShowView, View: Enum.TryParse<EditorView>(view, ignoreCase: true, out var v) ? v
-                    : throw new AgentToolException($"unknown view '{view}'; use code, blocks, circuit or visual")),
+                    : throw new AgentToolException($"unknown view '{view}'; use code, blocks, circuit, visual or board")),
                 "run" => new AgentUiCommand(AgentUiAction.Run),
                 "build" => new AgentUiCommand(AgentUiAction.Build),
                 _ => throw new AgentToolException($"unknown action '{action}'; use open_file, show_view, run or build"),
@@ -95,7 +95,7 @@ public sealed class AgentTools(AgentWorkspace workspace, AgentBridge bridge, ILo
             bridge.Record(tool, summary, ok: true);
             return result;
         }
-        catch (AgentToolException ex)
+        catch (Exception ex) when (ex is AgentToolException or Kmila.Shared.Services.Board.BoardHostException)
         {
             bridge.Record(tool, $"{summary}: {ex.Message}", ok: false);
             throw new McpException(ex.Message, ex);

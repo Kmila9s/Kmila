@@ -193,6 +193,31 @@ public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentB
         return project;
     }
 
+    /// <summary>The full path of a project file that exists on disk (UI2-G2: a pin map, a .kbit), kept inside the project's folder.</summary>
+    public async Task<string> FileOnDiskAsync(int projectId, string path)
+    {
+        var project = await ProjectAsync(projectId);
+        var (rel, full) = Resolve(project, path);
+        return File.Exists(full) ? full
+            : throw new AgentToolException($"project '{project.Name}' has no file '{rel}' on disk ({project.BasePath}); kmila_list_files lists its files");
+    }
+
+    /// <summary>
+    /// The design unit <paramref name="top"/> of the project's HDL files on disk, as written (UI2-G2: what a pin map is
+    /// checked against; flattening would dissolve its instances, the board's blocks among them).
+    /// </summary>
+    public async Task<Board.BoardDesign> BoardDesignAsync(int projectId, string top)
+    {
+        var project = await ProjectAsync(projectId);
+        var files = Directory.EnumerateFiles(project.BasePath, "*", SearchOption.AllDirectories)
+            .Where(f => !Path.GetRelativePath(project.BasePath, f).Replace('\\', '/').Split('/').Any(s => s.StartsWith('.')));
+        var hierarchy = Kmila.Frontend.DesignHierarchy.Load(files);
+        var units = hierarchy.DesignUnits.Where(u => u.HasBody).ToList();
+        var unit = units.FirstOrDefault(u => string.Equals(u.Name, top, StringComparison.Ordinal))
+            ?? throw new AgentToolException($"project '{project.Name}' has no entity '{top}' with an architecture; it has {(units.Count == 0 ? "none" : string.Join(", ", units.Select(u => u.Name)))}");
+        return Board.BoardDesign.Of(unit.Name, unit.Design);
+    }
+
     /// <summary>A path as an agent gives it, as Kmila keeps it: '/' separators, no leading '/'.</summary>
     public static string NormalizePath(string? path) => (path ?? "").Replace('\\', '/').Trim().TrimStart('/');
 

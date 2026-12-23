@@ -13,6 +13,8 @@ public enum EditorView
     Circuit,
     /// <summary>The Visual editor (widgets on a board).</summary>
     Visual,
+    /// <summary>The board (UI2-G2, P21): pin map, blocks and the FPGA of a connected board. Desktop hosts only.</summary>
+    Board,
 }
 
 /// <summary>The panels of the editor's timeline.</summary>

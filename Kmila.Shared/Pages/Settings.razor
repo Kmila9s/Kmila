@@ -369,6 +369,41 @@
             </div>
         </section>
 
+        @* --- Boards (UI2-G2, P21): the catalog of the boards Kmila reaches; only where the host can (desktop). --- *@
+        @if (_boardHost is { } boardHost)
+        {
+            <section class="settings-card" data-testid="settings-boards">
+                <header class="settings-card__head">
+                    <span class="settings-card__icon settings-card__icon--accent">
+                        <Icon Name="IconName.Motherboard" />
+                    </span>
+                    <div class="settings-card__head-text">
+                        <h2>@Traductor.T("SETTINGS_BOARDS_TITLE")</h2>
+                        <p class="settings-card__sub">@Traductor.T("SETTINGS_BOARDS_SUB")</p>
+                    </div>
+                </header>
+                <div class="settings-card__body">
+                    @foreach (var b in BoardsOf(boardHost))
+                    {
+                        <div class="settings-row" data-testid="settings-board" data-board="@b.Id">
+                            <div class="settings-row__label">
+                                <strong>@b.Name</strong>
+                                <small class="k-mono">@b.Id · @b.Mcu · @b.Voltage.ToString(System.Globalization.CultureInfo.InvariantCulture) V</small>
+                            </div>
+                            <div class="settings-row__control">
+                                <span class="k-badge @(b.Verified ? "" : "is-warn")">@Traductor.T(b.Verified ? "SETTINGS_BOARD_VERIFIED" : "BOARD_UNVERIFIED")</span>
+                                <span class="k-muted">@Traductor.T("SETTINGS_BOARD_PINS_FMT", b.Pins.Count(p => p.Reserved is null))</span>
+                            </div>
+                        </div>
+                    }
+                    @if (_boardsError is not null)
+                    {
+                        <p class="settings-card__sub" role="alert" data-testid="settings-boards-error">@_boardsError</p>
+                    }
+                </div>
+            </section>
+        }
+
         @* --- User languages --- *@
         <section class="settings-card">
             <header class="settings-card__head">
@@ -1188,6 +1223,23 @@
     // present only on the WASM demo. Resolved via the already-injected
     // IServiceProvider so an unregistered service returns null (no throw).
     private IDemoCapabilities? _demo => Services.GetService(typeof(IDemoCapabilities)) as IDemoCapabilities;
+
+    // UI2-G2 (P21): the board host, only on desktop hosts (null elsewhere: the card stays hidden).
+    private Kmila.Shared.Services.Board.IBoardHost? _boardHost => Services.GetService(typeof(Kmila.Shared.Services.Board.IBoardHost)) as Kmila.Shared.Services.Board.IBoardHost;
+    private string? _boardsError;
+
+    private IReadOnlyList<Kmila.Shared.Services.Board.BoardInfo> BoardsOf(Kmila.Shared.Services.Board.IBoardHost host)
+    {
+        try
+        {
+            return host.Boards();
+        }
+        catch (Kmila.Shared.Services.Board.BoardHostException e)
+        {
+            _boardsError = e.Message;
+            return [];
+        }
+    }
 
     /// <summary>What Kmila does (Acerca de): each feature's glyph and its title key; its text is the key + «_DESC».</summary>
     private static readonly (IconName Icon, string Title)[] AboutFeatures =

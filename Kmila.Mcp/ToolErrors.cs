@@ -17,6 +17,7 @@ internal static class ToolErrors
     public static McpException From(Exception ex, string? file = null) => ex switch
     {
         McpException mcp => mcp,
+        Kmila.Shared.Services.Board.BoardHostException board => new McpException(board.Message, board),
         Kmila.Frontend.DesignLoadException { InnerException: { } inner } => From(inner, file),
         ParserException or ISourcePosition => new McpException(Diagnostic.Describe(ex, file ?? "design", TextOf(file)), ex),
         IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException

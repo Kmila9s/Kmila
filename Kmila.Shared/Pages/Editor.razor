@@ -170,6 +170,19 @@
                             IsActiveTab="@UiState.Shows(EditorView.Visual)" />
                     </div>
                 }
+
+                @* Board (UI2-G2, P21): only where the host reaches a board (desktop); mounted on the first visit. *@
+                @if (_boardVisited)
+                {
+                    <div class="ed-view ed-view--board" hidden="@(!UiState.Shows(EditorView.Board))" style="@place.StyleOf(EditorView.Board)"
+                         data-wb-view="@EditorView.Board" data-focused="@(UiState.Focused == EditorView.Board)">
+                        <BoardView Project="_project" Files="_projectFiles" Design="BuiltDesign" External="_external"
+                                   Shown="@UiState.Shows(EditorView.Board)"
+                                   OnFilesChanged="ReloadProjectFilesAsync"
+                                   OnOpenFile="OpenFromBoardAsync"
+                                   OnBuild="OnBuildRequested" />
+                    </div>
+                }
             </section>
         </Canvas>
     </Workbench>
@@ -354,6 +367,7 @@
         var opened = beside is { } b && b != _beside ? b : (EditorView?)null;
         _beside = beside;
         if (opened == EditorView.Visual) _visualVisited = true;
+        if (opened == EditorView.Board) _boardVisited = true;
         InvokeAsync(async () =>
         {
             StateHasChanged();
@@ -2427,6 +2441,22 @@ end architecture behavioral;",
     // surface's startup cost. Once visited, it stays mounted so the
     // coordinator + canvas state survive subsequent tab flips.
     private bool _visualVisited;
+    private bool _boardVisited;
+
+    // The board view wrote the blocks library or a map: the project's files are read again.
+    private async Task ReloadProjectFilesAsync()
+    {
+        if (_project is null) return;
+        SetProjectFiles(await ProjectFiles.GetProjectFilesAsync(_project));
+        StateHasChanged();
+    }
+
+    // The board view opens its map's JSON in the code view.
+    private async Task OpenFromBoardAsync(ProjectFile file)
+    {
+        await SwitchViewAsync(EditorView.Code);
+        await OpenFileInTabAsync(_projectFiles.FirstOrDefault(f => f.Id == file.Id) ?? file);
+    }
     private Kmila.Shared.Components.VisualRun.VisualPanel? _visualPanel;
 
     // Editor sync mode (2026-07-06). Auto (default) = pre-2026-07-06 behavior
@@ -2749,6 +2779,7 @@ end architecture behavioral;",
         await FitCanvasToShortScreenAsync(previous, view);
         // The Visual panel mounts on its first visit and stays mounted afterwards.
         if (view == EditorView.Visual) _visualVisited = true;
+        if (view == EditorView.Board) _boardVisited = true;
         StateHasChanged();
         await SyncOnLeaveAsync(from, view);
         await MeasureAsync(view);

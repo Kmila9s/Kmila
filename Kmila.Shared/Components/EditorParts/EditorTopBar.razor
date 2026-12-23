@@ -14,6 +14,7 @@
 @inject SimulationControl SimControl
 @inject SimulationParameters Sim
 @inject WorkbenchState Wb
+@inject IServiceProvider Services
 
 <header class="ed-top" data-testid="editor-topbar">
     <div class="ed-top__start">
@@ -229,9 +230,14 @@
     private string ClockText => $"{Sim.GetEffectiveClockMhz(SelectedFPGA.FPGA?.Clocking?.GetDefaultSimClockMhz() ?? 50)} MHz";
     private string ChipLabel => Traductor.T("ED_SIM_CHIP_FMT", FpgaText, Duration, ClockText);
 
-    private IReadOnlyList<KOption<EditorView>> ViewOptions => Mode.IsAdvanced
-        ? [Code, Blocks, new(EditorView.Circuit, Traductor.T("ED_VIEW_CIRCUIT"), null, "view-circuit"), Visual]
-        : [Code, Blocks, Visual];
+    private IReadOnlyList<KOption<EditorView>> ViewOptions => [
+        .. Mode.IsAdvanced
+            ? [Code, Blocks, new(EditorView.Circuit, Traductor.T("ED_VIEW_CIRCUIT"), null, "view-circuit"), Visual]
+            : new[] { Code, Blocks, Visual },
+        // The board only where the host can reach one (UI2-G2, P21: desktop).
+        .. HasBoard ? new[] { new KOption<EditorView>(EditorView.Board, Traductor.T("EDITOR_VIEW_BOARD"), null, "view-board") } : []];
+
+    private bool HasBoard => Services.GetService(typeof(Kmila.Shared.Services.Board.IBoardHost)) is not null;
 
     private KOption<EditorView> Code => new(EditorView.Code, Traductor.T("EDITOR_VIEW_CODE"), null, "view-code");
     private KOption<EditorView> Blocks => new(EditorView.Blocks, Traductor.T("EDITOR_VIEW_BLOCKS"), null, "view-blocks",
