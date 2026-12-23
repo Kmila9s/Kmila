@@ -30,6 +30,21 @@ public sealed class WaveModel
     /// <summary>True when there are no signals to show.</summary>
     public bool IsEmpty => Signals.Count == 0;
 
+    // The dump's own lookups (VcdDocument.ByPath / ByName), resolved to this model's tracks.
+    private Dictionary<string, WaveSignal> _byPath = [];
+    private Dictionary<string, WaveSignal> _byName = [];
+
+    /// <summary>
+    /// The track a user names (<c>kmila sim --assert</c>, v3.3.3 M17): by its path below the module without the range
+    /// (<c>cout</c>, <c>a0.f2.s</c>), else by its leaf name (the shallowest declaration, as <see cref="VcdDocument.ByName"/>),
+    /// else as shown (<c>cout[7:0]</c>); null when none. Since v3.3.2 C a track's <see cref="WaveSignal.Name"/> carries the
+    /// declared range, so comparing the bare name against it no longer matched.
+    /// </summary>
+    public WaveSignal? Find(string name) =>
+        _byPath.TryGetValue(name, out var byPath) ? byPath
+        : _byName.TryGetValue(name, out var byName) ? byName
+        : Signals.FirstOrDefault(s => Names.Same(s.Name, name));
+
     /// <summary>
     /// Adapts VCD text for the renderer: every variable in declaration order
     /// under its path and display name, scalars in lower case, and repeated values
@@ -39,6 +54,7 @@ public sealed class WaveModel
     {
         var doc = VcdReader.Parse(vcd);
         var model = new WaveModel { Module = doc.Module, Names = doc.Names };
+        var tracks = new Dictionary<VcdSignal, WaveSignal>(ReferenceEqualityComparer.Instance);
         foreach (var s in doc.Signals)
         {
             // The path inside the module (v3.3.2 C): `a0.c[3:0]` and the module's own `c[3:0]` are two signals.
@@ -46,9 +62,21 @@ public sealed class WaveModel
             foreach (var c in s.Transitions)
                 Append(track, c.TimeFs, Display(c.Value, s.Width));
             model.Signals.Add(track);
+            tracks[s] = track;
             if (track.Transitions.Count > 0) model.MaxTimeFs = Math.Max(model.MaxTimeFs, track.Transitions[^1].TimeFs);
         }
+        model.Index(doc, tracks);
         return model;
+    }
+
+    private void Index(VcdDocument doc, Dictionary<VcdSignal, WaveSignal> tracks)
+    {
+        _byPath = new Dictionary<string, WaveSignal>(doc.ByPath.Comparer);
+        _byName = new Dictionary<string, WaveSignal>(doc.ByName.Comparer);
+        foreach (var (path, signal) in doc.ByPath)
+            if (tracks.TryGetValue(signal, out var track)) _byPath.Add(path, track);
+        foreach (var (leaf, signal) in doc.ByName)
+            if (tracks.TryGetValue(signal, out var track)) _byName.Add(leaf, track);
     }
 
     /// <summary>How the terminal shows a value: scalars in lower case (<c>x</c>, <c>z</c>, <c>u</c>), buses as written.</summary>
