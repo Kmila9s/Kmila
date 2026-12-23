@@ -766,6 +766,10 @@ public class WaveformSignal
     [JsonIgnore]
     public string Label => Leaf ?? Name;
 
+    /// <summary>The signal's path in the design, scope and name (<c>h0.s</c>), as the VCD and GHDL write it; the top's own signals are their name.</summary>
+    [JsonIgnore]
+    public string Path => Scope is null ? Name : $"{Scope}.{Leaf ?? Name}";
+
     /// <summary>
     /// The literals of an <c>"enum"</c> row in declaration order: a VCD writes a value as its
     /// position, as the engine's VCD does. Null for other rows and for runs saved before UI2-B3.

@@ -365,7 +365,7 @@ else if (Data != null && Data.Signals.Count > 0)
                                     <span class="waveform-scope-name" title="@path">@scopeName</span>
                                     <span class="waveform-resize-grip" role="separator" aria-orientation="vertical" title="@Traductor.T("WAVEFORM_RESIZE_LABELS")"></span>
                                 </div>
-                                <div class="waveform-row__track" style="width: @(contentWidthPx)px;"></div>
+                                <div class="waveform-row__track"></div>
                             </div>
                         }
                         openScope = signal.Scope;
@@ -406,7 +406,7 @@ else if (Data != null && Data.Signals.Count > 0)
                                   @onclick="e => OnLabelClick(signalName, e)"
                                   role="button"
                                   data-testid="wave-label"
-                                  title="@(OnSignalPicked.HasDelegate ? signalName : Traductor.T("WAVEFORM_HIDE_SIGNAL"))">
+                                  title="@(OnSignalPicked.HasDelegate ? signal.Path : Traductor.T("WAVEFORM_HIDE_SIGNAL"))">
                                 @* Styled tooltip (KmilaTooltip) explaining the port
                                    direction. title="" on the chip suppresses the
                                    parent label's native "hide signal" tooltip when
