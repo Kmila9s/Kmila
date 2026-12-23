@@ -190,10 +190,10 @@ public static class SimulationApiHandlers
         {
             return ApiResponse.Json(400, new ApiError { Error = "bad_request", Detail = ex.Message });
         }
-        catch (Exception ex) when (ex is Parser.Models.ISourcePosition)
+        catch (Exception ex) when (ex is Interpreter.Engine.Models.ISourcePosition)
         {
             // An analysis error of the design (v3.2.4 J6): 422 with where it is, as `kmila check` says it.
-            var at = (Parser.Models.ISourcePosition)ex;
+            var at = (Interpreter.Engine.Models.ISourcePosition)ex;
             return ApiResponse.Json(422, new ApiError
             {
                 Error  = "design_error",
