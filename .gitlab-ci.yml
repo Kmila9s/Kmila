@@ -140,6 +140,8 @@ docker-build:
               docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION="$ver" -f "$CTX/${spec#*=}" "$CTX"
               echo "dry run: ${spec%%=*} built for linux/amd64 and linux/arm64, not pushed"
             done
+            ls -l dist/; cat dist/docker-build.sha256
+            rm -f "dist/kmila-wasm-$REL.zip"     # as on a tag, the artifact keeps only the part (100 MB cap)
             exit 0
           fi
           ghcr="${KMILA_GHCR_NAMESPACE:-kmila9s}"; regs=""
@@ -226,9 +228,9 @@ dist-macos:
         - !reference [.kmila-dist-publish, script]
 
 # Joins the *.sha256 parts of every dist job into SHA256SUMS and signs it with the
-# release GPG key from the Mac's keychain (ci/dist.sh sums). On a tag the parts are
-# the whole artifact of each job (the binaries are already in the registry); in a
-# dry run the binaries come too and sums checks every line against them.
+# release GPG key from the Mac's keychain (ci/dist.sh sums). The parts are the whole
+# artifact of each job, on a tag and in a dry run (the binaries are in the registry,
+# or were only listed with their hashes in each job's log).
 dist-sums:
     extends: .kmila-dist
     stage: dist
