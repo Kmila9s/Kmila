@@ -102,7 +102,7 @@ public static class SimCommand
 
         // Stimuli.
         List<PortMomentConfiguration> portMoments;
-        try { portMoments = BuildStimuli(p.GetAll("stimulus")); }
+        try { portMoments = StimulusParser.BuildStimuli(p.GetAll("stimulus"), Kmila.Frontend.HdlLanguages.NamesOf(extras.Prepend(topFile).Select(f => Kmila.Frontend.HdlLanguages.FromPath(f)).OfType<Kmila.Frontend.HdlLanguage>())); }
         catch (FormatException ex) { Console.Error.WriteLine($"kmila sim: {ex.Message}"); return 64; }
 
         // Initial values, declared clocks and port initial values.
@@ -110,8 +110,8 @@ public static class SimCommand
         try
         {
             var policy = p.Has("didactic") ? InitialValuePolicy.Didactic : StimulusOptions.ParsePolicy(cfg.InitialValues);
-            var clockSpecs = p.GetAll("clock").Concat(cfg.Clocks ?? []).Select(ParseClock).ToList();
-            var initials = p.GetAll("initial").Select(ParseInitial).ToList();
+            var clockSpecs = p.GetAll("clock").Concat(cfg.Clocks ?? []).Select(StimulusParser.ParseClock).ToList();
+            var initials = p.GetAll("initial").Select(StimulusParser.ParseInitial).ToList();
             stimulusOptions = StimulusOptions.Declared(policy, clockSpecs, initials);
         }
         catch (Exception ex) when (ex is FormatException or NotSupportedException)
@@ -330,46 +330,4 @@ public static class SimCommand
         return 0;
     }
 
-    /// <summary>
-    /// Parses <c>--clock port[:period]</c>: the period is a time (<c>20ns</c>) or a
-    /// frequency (<c>50MHz</c>); without one the system clock (<c>--clockMHZ</c>) is used.
-    /// </summary>
-    private static ClockSpec ParseClock(string spec)
-    {
-        int colon = spec.IndexOf(':');
-        if (colon < 0) return new ClockSpec(spec.Trim());
-        string port = spec[..colon].Trim(), period = spec[(colon + 1)..].Trim();
-        if (port.Length == 0) throw new FormatException($"invalid --clock '{spec}' (use port[:20ns|:50MHz])");
-        if (period.EndsWith("mhz", StringComparison.OrdinalIgnoreCase)
-            && double.TryParse(period[..^3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double mhz) && mhz > 0)
-            return new ClockSpec(port, 1_000.0 / mhz);
-        return new ClockSpec(port, DurationParser.ParseToNs(period));
-    }
-
-    /// <summary>Parses <c>--initial port=value</c> (the port's value before time 0).</summary>
-    private static KeyValuePair<string, string> ParseInitial(string token)
-    {
-        int eq = token.IndexOf('=');
-        if (eq <= 0 || eq == token.Length - 1) throw new FormatException($"invalid --initial '{token}' (use port=value, e.g. clk=0)");
-        return KeyValuePair.Create(token[..eq].Trim(), token[(eq + 1)..].Trim());
-    }
-
-    /// <summary>
-    /// Turns <c>port@time=value</c> tokens into per-port, time-sorted
-    /// <see cref="PortMomentConfiguration"/> entries for the stimulus builder.
-    /// </summary>
-    private static List<PortMomentConfiguration> BuildStimuli(IReadOnlyList<string> tokens)
-    {
-        var byPort = new Dictionary<string, PortMomentConfiguration>(StringComparer.OrdinalIgnoreCase);
-        foreach (var tok in tokens)
-        {
-            var (port, timeNs, value) = DurationParser.ParseStimulus(tok);
-            if (!byPort.TryGetValue(port, out var cfg))
-                byPort[port] = cfg = new PortMomentConfiguration { PortName = port };
-            cfg.Values.Add(new PortMomentValue { Time = timeNs, TimeScale = "NS", Value = value });
-        }
-        foreach (var cfg in byPort.Values)
-            cfg.Values.Sort((a, b) => a.Time.CompareTo(b.Time));
-        return byPort.Values.ToList();
-    }
 }

@@ -16,7 +16,7 @@ public static class ExecutionTrace
     public static string Of(HeadlessRunResult run)
     {
         var text = new StringBuilder();
-        foreach (var (signal, samples) in run.History.RawHistory.OrderBy(kv => kv.Key.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var (signal, samples) in run.History.RawHistory.OrderBy(kv => kv.Key.Name, run.History.Names.Comparer))
             foreach (var (time, value) in samples)
                 text.Append(signal.Name).Append(' ')
                     .Append(time.Fs.ToString(CultureInfo.InvariantCulture)).Append(' ')

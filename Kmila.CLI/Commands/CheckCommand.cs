@@ -1,5 +1,4 @@
 using Kmila.CLI.Cli;
-using Sev = Parser.Models.DiagnosticSeverity;
 
 namespace Kmila.CLI.Commands;
 
@@ -39,17 +38,12 @@ public static class CheckCommand
         bool quiet = p.Has("quiet", "q");
         bool warnAsError = p.Has("warnings-as-errors");
 
-        int errors = 0, warnings = 0, infos = 0;
-
-        // The front-end scans every input first (so cross-file entities and
-        // packages resolve — single-file input still only sees its own
-        // packages, like GHDL analysing one file) and then parses each file on
-        // its own. Synthesis writes chatter to Console.Out; capture it so the
-        // diagnostics on stderr stay clean.
-        IReadOnlyList<(string File, Kmila.Frontend.ParsedUnit Unit)> analyzed;
+        // The analysis and the elaboration of the roots (Services.CheckService, shared with the MCP connector). Synthesis
+        // writes chatter to Console.Out; capture it so the diagnostics on stderr stay clean.
+        Services.CheckReport report;
         var originalOut = Console.Out;
         Console.SetOut(new StringWriter());
-        try { analyzed = Kmila.Frontend.Frontends.ForSources(files).AnalyzeEach(files.Where(File.Exists).ToList()); }
+        try { report = Services.CheckService.Check(files); }
         catch (NotSupportedException ex)
         {
             Console.Error.WriteLine($"kmila check: {ex.Message}");
@@ -57,41 +51,18 @@ public static class CheckCommand
         }
         finally { Console.SetOut(originalOut); }
 
-        var unitByFile = analyzed.ToDictionary(a => a.File, a => a.Unit);
-        foreach (var file in files)
+        foreach (var file in report.Files)
         {
-            if (!unitByFile.TryGetValue(file, out var unit))
+            if (!file.Found)
             {
-                Console.Error.WriteLine($"kmila check: file not found: {file}");
-                errors++;
+                Console.Error.WriteLine($"kmila check: file not found: {file.File}");
                 continue;
             }
-            // Lint diagnostics are kept even when the parse failed.
-            var diags = new List<Parser.Models.Diagnostic>(unit.Diagnostics);
-            if (unit.Error != null)
-                diags.Add(Parser.Models.Diagnostic.FromAnyException(unit.Error, unit.Source, "PARSE-ERROR"));
-            else if (unit.Units.Count == 0)
-                diags.Add(new Parser.Models.Diagnostic
-                {
-                    Severity = Sev.Warning,
-                    Line = 1,
-                    Code = "NO-ENTITY",
-                    Message = "no entity was parsed from this file",
-                });
-
-            var name = Path.GetFileName(file);
             // The strict validator (rule 26): a form GHDL rejects is an error here, a warning when simulating.
-            foreach (var d in diags.Select(d => d.AsValidated()).OrderBy(d => d.Line).ThenBy(d => d.StartColumn))
-            {
-                switch (d.Severity)
-                {
-                    case Sev.Error: errors++; break;
-                    case Sev.Warning: warnings++; break;
-                    default: infos++; break;
-                }
-                if (!quiet) Console.Error.WriteLine(d.Format(name));
-            }
+            var name = Path.GetFileName(file.File);
+            if (!quiet) foreach (var d in file.Diagnostics) Console.Error.WriteLine(d.Format(name));
         }
+        int errors = report.Errors, warnings = report.Warnings, infos = report.Infos;
 
         if (!quiet)
             Console.Error.WriteLine($"[check] {errors} error(s), {warnings} warning(s), {infos} info across {files.Count} file(s)");

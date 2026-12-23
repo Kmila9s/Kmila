@@ -72,7 +72,7 @@ public static class TestbenchRunner
             {
                 Entity = Path.GetFileNameWithoutExtension(tbName),
                 History = history,
-                DurationFs = (ulong)totalNs * (ulong)Interpreter.Vhdl.Models.PhysicalTime.FsPerNs,
+                DurationFs = (ulong)totalNs * (ulong)Interpreter.Ir.IrTime.FsPerNs,
                 DurationMs = sw.ElapsedMilliseconds,
                 SignalCount = history.SignalCount,
                 Log = log,

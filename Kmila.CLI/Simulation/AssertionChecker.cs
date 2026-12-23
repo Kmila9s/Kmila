@@ -25,8 +25,7 @@ public static class AssertionChecker
         foreach (var tok in tokens)
         {
             var (name, timeNs, expected) = Parse(tok);
-            var sig = model.Signals.FirstOrDefault(s =>
-                string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+            var sig = model.Signals.FirstOrDefault(s => model.Names.Same(s.Name, name));
             if (sig == null)
             {
                 results.Add(new Result(false, name, timeNs, expected, "(no such signal)"));

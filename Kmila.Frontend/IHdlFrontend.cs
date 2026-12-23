@@ -258,6 +258,14 @@ public sealed class DesignResult
 
     private readonly Exception? _setupError;
 
+    /// <summary>
+    /// What the load itself did to the design, to show with every run and check (v3.3.2 E, D): an elaboration Kmila could
+    /// not do (<c>ELAB-FALLBACK</c>), an instance it left without inlining (<c>ELAB-INSTANCE-LEFT</c>) and an instance whose
+    /// unit was not loaded (<c>GHDL-UNBOUND</c>, GHDL's <c>-Wbinding</c>): in each, something of the design does not run.
+    /// </summary>
+    public static bool IsElaborationNotice(Parser.Models.Diagnostic diagnostic) =>
+        diagnostic.Code is "ELAB-FALLBACK" or "ELAB-INSTANCE-LEFT" or "GHDL-UNBOUND";
+
     public HdlLanguage Language { get; }
 
     /// <summary>The load (v3.2.7 C1): what it scanned, elaborated and parsed in (its unit's too).</summary>
@@ -265,6 +273,13 @@ public sealed class DesignResult
 
     /// <summary>The VHDL registries of <see cref="Load"/>.</summary>
     internal Interpreter.Vhdl.Analysis.DesignContext Context => Load.Context;
+
+    /// <summary>
+    /// The load's default-value policy for the numeric vectors (engine queue M12): true when any source of the load uses
+    /// <c>ieee.numeric_bit</c>, so its <c>signed</c>/<c>unsigned</c> are arrays of <c>bit</c> and start at <c>'0'</c>. It is the
+    /// value the engine itself starts objects with; pass it to <c>FieldCodec.Template</c> for a record field's initial value.
+    /// </summary>
+    public bool NumericIsBit => Context.Packages.NumericIsBit;
 
     /// <summary>Every user source that was scanned.</summary>
     public IReadOnlyList<string> Sources { get; }

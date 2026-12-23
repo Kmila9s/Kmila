@@ -11,9 +11,16 @@ namespace Kmila.Shared.Services.VisualRun;
 /// </summary>
 public sealed class InputStateMap
 {
-    private readonly Dictionary<string, string> _values =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _values;
+    private readonly Interpreter.Ir.IrNames _names;
     private readonly object _gate = new();
+
+    /// <summary>An empty map whose port names compare by <paramref name="names"/> (the design language's rule, G45).</summary>
+    public InputStateMap(Interpreter.Ir.IrNames names)
+    {
+        _names = names;
+        _values = new(names.Comparer);
+    }
 
     /// <summary>Raised with the port name whenever a port's value changes.</summary>
     public event Action<string>? OnPortChanged;
@@ -52,7 +59,7 @@ public sealed class InputStateMap
     {
         lock (_gate)
         {
-            return new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase);
+            return new Dictionary<string, string>(_values, _names.Comparer);
         }
     }
 

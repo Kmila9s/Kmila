@@ -55,30 +55,21 @@ public static class FitCommand
             deviceName = fpga;
         }
 
-        DesignLoader.Loaded loaded;
-        try { loaded = DesignLoader.Load(top, extras, p.Get("entity", "top")); }
+        // The whole design mapped to the device's fabric (Services.FitService, shared with the MCP connector).
+        Services.FitReport report;
+        try { report = Services.FitService.Estimate(top, extras, p.Get("entity", "top"), fabric, device); }
         catch (Exception ex) { CliError.Write("fit", ex, top); return Task.FromResult(1); }
-        using var sandbox = loaded;
-
-        // The whole design: a structural top (its logic in port-mapped children) counts its
-        // subtree, each child specialized by its generic map, mapped to the device's fabric
-        // (LUT inputs, flip-flop pins, block RAM, multipliers; the generic profile without --fpga).
-        // The hierarchy of the load itself: the sources are scanned once (v3.3.1 A2, S6).
-        var hierarchy = Kmila.Frontend.DesignHierarchy.Of(loaded.Result, fabric);
-        foreach (var d in hierarchy.Diagnostics)
+        foreach (var d in report.HierarchyDiagnostics)
             Console.Error.WriteLine($"kmila fit: {d.Format(top)}");
-        Interpreter.Synthesis.ResourceUsage res;
-        try { res = hierarchy.HierarchicalOf(loaded.Top.Design); }
-        catch (Exception ex)
+        if (report.Failure is { } failure)
         {
-            Console.Error.WriteLine($"kmila fit: the resources of '{loaded.Top.Name}' could not be estimated: {ex.Message}");
+            Console.Error.WriteLine($"kmila fit: {failure.Message}");
             return Task.FromResult(1);
         }
 
-        var rows = ResourceReport.Build(res, device);
-        Console.Out.WriteLine(ResourceReport.Format(rows, loaded.Top.Name, deviceName));
+        Console.Out.WriteLine(ResourceReport.Format(report.Rows, report.Entity, deviceName));
 
-        bool over = ResourceReport.AnyOverBudget(rows);
+        bool over = report.OverBudget;
         if (over && !p.Has("quiet", "q"))
             Console.Error.WriteLine("[fit] design EXCEEDS the selected device budget");
         return Task.FromResult(over ? 1 : 0);

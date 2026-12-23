@@ -19,6 +19,9 @@ public sealed record HdlLanguage(
     string MonacoId,
     bool CaseSensitiveIdentifiers)
 {
+    /// <summary>How the language compares its identifiers (G45, v3.3.2): the one rule for its names outside the front-end.</summary>
+    public Interpreter.Ir.IrNames Names => Interpreter.Ir.IrNames.For(CaseSensitiveIdentifiers);
+
     /// <summary>The preferred extension for new files (the first of <see cref="Extensions"/>).</summary>
     public string PrimaryExtension => Extensions[0];
 
@@ -73,6 +76,13 @@ public static class HdlLanguages
         var name = Path.GetFileName(path);
         return GeneratedPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>
+    /// The identifier rule of a load that mixes <paramref name="languages"/> (G45): names differ by case as soon as one of
+    /// them is case-sensitive, so no two units of a case-sensitive language collapse into one.
+    /// </summary>
+    public static Interpreter.Ir.IrNames NamesOf(IEnumerable<HdlLanguage> languages) =>
+        Interpreter.Ir.IrNames.For(languages.Any(l => l.CaseSensitiveIdentifiers));
 
     /// <summary>Comma-separated extension list for an HTML <c>accept</c> attribute.</summary>
     public static string AcceptList() =>
