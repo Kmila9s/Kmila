@@ -133,8 +133,8 @@ public static class WaveformComparer
         var result = new List<SignalDiff>();
         foreach (var name in names)
         {
-            var e = Find(expected, name);
-            var a = Find(actual, name);
+            var e = expected.Find(name);
+            var a = actual.Find(name);
             if (e is null || a is null)
             {
                 result.Add(new SignalDiff
@@ -150,10 +150,6 @@ public static class WaveformComparer
         }
         return result;
     }
-
-    /// <summary>The signal <paramref name="name"/> names in <paramref name="doc"/>: by path, else by leaf name (its shallowest declaration).</summary>
-    private static VcdSignal? Find(VcdDocument doc, string name) =>
-        doc.ByPath.TryGetValue(name, out var signal) || doc.ByName.TryGetValue(name, out signal) ? signal : null;
 
     private static SignalDiff CompareSignal(string name, VcdSignal e, VcdSignal a, CompareOptions o)
     {

@@ -2,7 +2,7 @@
 #
 # build.sh — one-shot builder for the Kmila web app.
 #
-# Kmila's code is split across 6 git repos; this script clones them into the
+# Kmila's code is split across 7 git repos; this script clones them into the
 # correct layout, applies the net10.0-only "clean build" fix (no MAUI workload
 # needed), and builds — either a native `dotnet publish` or a Docker image.
 #
@@ -31,6 +31,7 @@ PORT="${KMILA_PORT:-8080}"
 # git repo name  ->  destination path inside the workspace root
 REPOS=(
   "Kmila:App/Kmila"
+  "Core:Core"
   "Interpreter:Interpreter"
   "Parser:Parser"
   "Debugger:Debugger"
@@ -67,7 +68,7 @@ done
 # ── prerequisites ───────────────────────────────────────────────────────────
 command -v git >/dev/null 2>&1 || die "git is required but not installed."
 
-# ── clone / update the 6 repos into the workspace layout ────────────────────
+# ── clone / update the 7 repos into the workspace layout ────────────────────
 log "workspace: $WORKDIR"
 log "repo base: $REPO_BASE"
 mkdir -p "$WORKDIR"

@@ -1,4 +1,5 @@
 using Parser.Models;
+using Interpreter.Engine.Models;
 
 namespace Kmila.Frontend;
 
@@ -34,7 +35,7 @@ public sealed class DesignLoadException : Exception
     {
         var placed = failure;
         for (var e = failure; e is not null; e = e.InnerException)
-            if (e is ParserException or ISourcePosition) { placed = e; break; }
+            if (e is ISourcePosition) { placed = e; break; }
         var failed = Diagnostic.FromAnyException(placed, text, "LOAD-FAILED");
         failed = failed with { File = failed.File ?? file };
         // The failure once, even when the analysis listed it.

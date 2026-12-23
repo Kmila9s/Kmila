@@ -4,7 +4,7 @@
 # Multi-stage: full SDK to restore/publish, slim ASP.NET runtime to serve.
 #
 # Build context MUST be the repo root — Kmila.Shared references the repo-root
-# sibling projects (Debugger/Interpreter/LibraryCompiler/Parser/TimeMachine)
+# sibling projects (Core/Debugger/Interpreter/LibraryCompiler/Parser/TimeMachine)
 # via ../../../…, so they have to be inside the context.
 #
 #   docker build -t kmila-web .
@@ -28,6 +28,7 @@ WORKDIR /src
 COPY ["App/Kmila/Kmila.Web/Kmila.Web.csproj", "App/Kmila/Kmila.Web/"]
 COPY ["App/Kmila/Kmila.Shared/Kmila.Shared.csproj", "App/Kmila/Kmila.Shared/"]
 COPY ["App/Kmila/Kmila.Frontend/Kmila.Frontend.csproj", "App/Kmila/Kmila.Frontend/"]
+COPY ["Core/Interpreter.Core.csproj", "Core/"]
 COPY ["Debugger/Debugger.csproj", "Debugger/"]
 COPY ["Interpreter/Interpreter.csproj", "Interpreter/"]
 COPY ["LibraryCompiler/LibraryCompiler.csproj", "LibraryCompiler/"]
@@ -45,6 +46,7 @@ RUN dotnet restore "App/Kmila/Kmila.Web/Kmila.Web.csproj" -p:TargetFrameworks=ne
 COPY App/Kmila/Kmila.Web/   App/Kmila/Kmila.Web/
 COPY App/Kmila/Kmila.Shared/ App/Kmila/Kmila.Shared/
 COPY App/Kmila/Kmila.Frontend/ App/Kmila/Kmila.Frontend/
+COPY Core/           Core/
 COPY Debugger/       Debugger/
 COPY Interpreter/    Interpreter/
 COPY LibraryCompiler/ LibraryCompiler/
