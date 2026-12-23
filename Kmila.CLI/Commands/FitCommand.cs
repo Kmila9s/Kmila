@@ -67,10 +67,9 @@ public static class FitCommand
             return Task.FromResult(1);
         }
 
-        var rows = report.Rows;
-        Console.Out.WriteLine(ResourceReport.Format(rows, report.Entity, deviceName));
+        Console.Out.WriteLine(ResourceReport.Format(report.Rows, report.Entity, deviceName));
 
-        bool over = ResourceReport.AnyOverBudget(rows);
+        bool over = report.OverBudget;
         if (over && !p.Has("quiet", "q"))
             Console.Error.WriteLine("[fit] design EXCEEDS the selected device budget");
         return Task.FromResult(over ? 1 : 0);

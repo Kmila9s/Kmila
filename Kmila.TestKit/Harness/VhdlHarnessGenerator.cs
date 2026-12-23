@@ -230,9 +230,9 @@ public sealed class VhdlHarnessGenerator : IHarnessGenerator
     private static string Aggregate(HarnessPort p, IReadOnlyList<IrRecordLeaf> leaves, string bits)
     {
         string Level(IEnumerable<(string[] Path, IrRecordLeaf Leaf)> items, int depth) =>
-            "(" + string.Join(", ", items.GroupBy(x => x.Path[depth], Names.Comparer).Select(g =>
-                g.First().Path.Length == depth + 1 ? $"{g.Key} => {LeafLiteral(p, g.First().Leaf, bits.Substring(g.First().Leaf.Offset, g.First().Leaf.Width))}"
-                                                   : $"{g.Key} => {Level(g, depth + 1)}")) + ")";
+            "(" + string.Join(", ", items.GroupBy(x => x.Path[depth], Names.Comparer).Select(g => g.First() is var (path, leaf)
+                && path.Length == depth + 1 ? $"{g.Key} => {LeafLiteral(p, leaf, bits.Substring(leaf.Offset, leaf.Width))}"
+                                            : $"{g.Key} => {Level(g, depth + 1)}")) + ")";
         return Level(leaves.Select(l => (l.Path.Split('.'), l)), 0);
     }
 

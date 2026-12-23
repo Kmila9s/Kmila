@@ -14,18 +14,18 @@ namespace Kmila.Shared.Services.Vcd;
 public static class VcdReader
 {
     /// <summary>Reads a VCD file; its names compare by <paramref name="names"/> (see <see cref="Parse"/>).</summary>
-    public static VcdDocument ParseFile(string path, Interpreter.Ir.IrNames? names = null) => Parse(File.ReadAllText(path), names);
+    public static VcdDocument ParseFile(string path, IrNames? names = null) => Parse(File.ReadAllText(path), names);
 
     /// <summary>
     /// Parses VCD text. Its names compare by <paramref name="names"/>, the rule of the language that wrote it (G45); when
     /// the caller does not know it, case is ignored: a VCD carries no language, and the tools of a case-insensitive one
     /// (GHDL) write its names in a case of their own, so ignoring case is what keeps two dumps of one design comparable.
     /// </summary>
-    public static VcdDocument Parse(string text, Interpreter.Ir.IrNames? names = null)
+    public static VcdDocument Parse(string text, IrNames? names = null)
     {
         var tokens = Tokenize(text);
         int i = 0;
-        var doc = new VcdDocument(names ?? Interpreter.Ir.IrNames.CaseInsensitive);
+        var doc = new VcdDocument(names ?? IrNames.CaseInsensitive);
         var byId = new Dictionary<string, VcdSignal>(StringComparer.Ordinal);
         var scopes = new List<string>();
         // ByName: the shallowest declaration wins; among equally deep ones, the last.
