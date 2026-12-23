@@ -1800,10 +1800,8 @@ else if (Data != null && Data.Signals.Count > 0)
     /// <summary>Exports the shown signals as VCD (the toolbar's button and the editor's ⋯ menu).</summary>
     public async Task HandleVcdExport()
     {
-        // The VCD is written from the transition list the viewer draws (in fs), not from the
-        // engine's SignalHistory.ExportToVcd: a saved run, the part of a long run already sent to
-        // disk and a lesson's run exist only as WaveformData here, and the engine's export cannot
-        // yet keep only the visible signals (queue PENDIENTES_MOTOR_desde_la_UI.md, M4).
+        // The engine's own VCD when the run's history is at hand, else the one written from the transitions drawn
+        // (WaveformVcdWriter.Export, UI queue P20).
         // Guard against exporting with no data (mirrors OpenExportModalAsync):
         // BuildVcd would otherwise emit an empty string that the download helper
         // still "saves", leaving the user with an empty .vcd and a success toast.
@@ -1878,8 +1876,7 @@ else if (Data != null && Data.Signals.Count > 0)
     }
 
     /// <summary>The VCD of the signals shown (the hidden ones left out), from the transitions drawn.</summary>
-    private string BuildVcd() => Data == null ? string.Empty
-        : WaveformVcdWriter.Build(Data.Signals.Where(s => !_hiddenSignals.Contains(s.Name)).ToList(), DateTime.Now);
+    private string BuildVcd() => Data == null ? string.Empty : WaveformVcdWriter.Export(Data, _hiddenSignals, DateTime.Now);
 
     // ─── Image export (SVG / PNG, optional multi-page split) ────────────────
 

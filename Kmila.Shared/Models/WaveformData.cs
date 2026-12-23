@@ -28,6 +28,13 @@ public class WaveformData
     public IrNames Names { get; set; } = IrNames.CaseInsensitive;
 
     /// <summary>
+    /// The run this waveform shows while its engine history is at hand (UI queue P20): the viewer then exports the engine's
+    /// own VCD (<see cref="SignalHistory.ExportToVcd"/>, GHDL's hierarchy of scopes). Null for a stored run or a lesson's.
+    /// </summary>
+    [JsonIgnore]
+    public LiveRun? Run { get; set; }
+
+    /// <summary>
     /// (Deprecated.) Time labels for the legacy Chart.js categorical X-axis.
     /// The SVG viewer derives its own ruler from <see cref="TotalFs"/>; kept as an
     /// empty list for JSON-shape compatibility with older snapshot payloads.
@@ -503,11 +510,12 @@ public class WaveformData
     }
 
     /// <summary>A waveform row of a signal: its name, type/width source and how its value is taken from the signal's.</summary>
-    private sealed record WaveRow(string Name, string DataType, int BitWidth, string[]? Literals, Func<object?, object?> Project)
+    private sealed record WaveRow(string Name, string DataType, int BitWidth, string[]? Literals, Func<object?, object?> Project,
+        string? VcdRange = null)
     {
         /// <summary>The empty waveform row this describes.</summary>
         public WaveformSignal NewSignal(string portType) =>
-            new() { Name = Name, DataType = DataType, BitWidth = BitWidth, Literals = Literals, PortType = portType };
+            new() { Name = Name, DataType = DataType, BitWidth = BitWidth, Literals = Literals, PortType = portType, VcdRange = VcdRange };
     }
 
     /// <summary>
@@ -521,7 +529,8 @@ public class WaveformData
         if (signal.DeclaredType.RecordLeaves is not { Count: > 0 } leaves)
         {
             var (type, width) = Classify(signal);
-            return [new WaveRow(signal.Name, type, width, signal.EnumLiterals?.ToArray(), v => v)];
+            return [new WaveRow(signal.Name, type, width, signal.EnumLiterals?.ToArray(), v => v,
+                signal is { Type: IrTypeKind.LogicVector, Range: { } range } ? VcdFormat.Range(range) : null)];
         }
         return [.. leaves.Select(leaf =>
         {
@@ -710,6 +719,9 @@ public class WaveformData
 /// <summary>
 /// Represents a single signal's waveform data for chart display.
 /// </summary>
+/// <summary>The engine history of a run and the name of the design it simulated (its VCD's top scope).</summary>
+public sealed record LiveRun(SignalHistory History, string Module);
+
 public class WaveformSignal
 {
     /// <summary>
@@ -727,6 +739,12 @@ public class WaveformSignal
     /// Bit width of the signal.
     /// </summary>
     public int BitWidth { get; init; } = 1;
+
+    /// <summary>
+    /// A vector's declared range as a VCD writes it after the name (<c>[7:0]</c>, <see cref="VcdFormat.Range"/>; UI queue P20),
+    /// kept with a stored run so its export reads as the engine's; null for any other row, and in runs stored before v3.3.2.
+    /// </summary>
+    public string? VcdRange { get; init; }
 
     /// <summary>
     /// The literals of an <c>"enum"</c> row in declaration order: a VCD writes a value as its

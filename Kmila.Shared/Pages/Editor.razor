@@ -3544,6 +3544,8 @@ end architecture behavioral;",
             // complete on-disk history so scrolling back / zooming out / VCD export
             // see the whole run. No-op for runs that fit in memory.
             if (wd != null) Builder.LastTrace?.AttachArchives(wd);
+            // Its history is at hand: the viewer exports the engine's own VCD, by scope (UI queue P20).
+            if (wd != null) wd.Run = new LiveRun(history, BuiltDesign?.Ir?.Name ?? "top");
 
             // Snapshot capture lives in SimulationCoordinator now so the
             // run is persisted even when the Editor isn't mounted at the

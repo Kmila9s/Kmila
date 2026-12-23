@@ -6,18 +6,27 @@ using Kmila.Shared.Models;
 namespace Kmila.Shared.Services.Waveform;
 
 /// <summary>
-/// The waveform viewer's VCD: written from the transitions it draws, in femtoseconds, with the
-/// engine's choice of unit and column identifiers (<see cref="VcdFormat"/>: <c>1ps</c> when every instant is a whole
-/// picosecond, else <c>1fs</c>; G103).
-/// <para>
-/// It is not the engine's <c>SignalHistory.ExportToVcd</c>: a saved run, the part of a long run
-/// already sent to disk and a lesson's run exist only as <see cref="WaveformData"/>, and the
-/// engine's export only has the run it is simulating. Both take the unit and the identifiers from
-/// <see cref="VcdFormat"/> (M4/P9), so for the same signals they give the same file.
-/// </para>
+/// The waveform viewer's VCD (UI queue P20). A run whose engine history is at hand, all of it in memory, is exported by the
+/// engine itself (<see cref="SignalHistory.ExportToVcd"/>): GHDL's hierarchy of scopes, the same file as <c>kmila sim</c>.
+/// A stored run, a lesson's, or a long run partly sent to disk exist only as <see cref="WaveformData"/>: they are written
+/// flat from the transitions the viewer draws, in femtoseconds, with GHDL's kinds (<c>reg</c> named with its declared range,
+/// <c>integer 32</c>) and the engine's unit, identifiers and value text (<see cref="VcdFormat"/>, M4/P9).
 /// </summary>
 public static class WaveformVcdWriter
 {
+    /// <summary>The VCD of <paramref name="data"/>'s signals but <paramref name="hidden"/>, dated <paramref name="date"/> when written here.</summary>
+    public static string Export(WaveformData data, IReadOnlySet<string> hidden, DateTime date)
+    {
+        var shown = data.Signals.Where(s => !hidden.Contains(s.Name)).ToList();
+        if (data.Run is { } run && data.Signals.All(s => s.Archive is null))
+        {
+            // The engine keeps a whole signal: a record's field rows (`p.lo`) name their record (`p`).
+            var only = hidden.Count == 0 ? null : shown.Select(s => s.Name.Split('.')[0]).Distinct(StringComparer.Ordinal).ToList();
+            return run.History.ExportToVcd(run.Module, only);
+        }
+        return Build(shown, date);
+    }
+
     /// <summary>The VCD of <paramref name="signals"/>, dated <paramref name="date"/>.</summary>
     public static string Build(IReadOnlyList<WaveformSignal> signals, DateTime date)
     {
@@ -44,7 +53,10 @@ public static class WaveformVcdWriter
         sb.AppendLine(CultureInfo.InvariantCulture, $"$timescale {unit} $end");
         sb.AppendLine("$scope module top $end");
         foreach (var signal in signals)
-            sb.AppendLine(CultureInfo.InvariantCulture, $"$var wire {signal.BitWidth} {ids[signal.Name]} {signal.Name} $end");
+        {
+            if (IsInteger(signal)) sb.AppendLine(CultureInfo.InvariantCulture, $"$var integer 32 {ids[signal.Name]} {signal.Name} $end");
+            else sb.AppendLine(CultureInfo.InvariantCulture, $"$var reg {signal.BitWidth} {ids[signal.Name]} {signal.Name}{signal.VcdRange} $end");
+        }
         sb.AppendLine("$upscope $end");
         sb.AppendLine("$enddefinitions $end");
 
@@ -57,12 +69,16 @@ public static class WaveformVcdWriter
         return sb.ToString();
     }
 
+    // An integer row is dumped as GHDL dumps one: `integer 32`, its value in binary.
+    private static bool IsInteger(WaveformSignal s) => s.DataType == "integer";
+
     /// <summary>
     /// The value as VCD writes it (<see cref="VcdFormat.Bits(string?, int)"/>, the engine's rule): one character for one
     /// bit, else <c>b</c>, the bits and a space; metavalues kept (U, X, Z, W, L, H, -).
     /// </summary>
     private static string VcdValue(WaveformTransition t, WaveformSignal s)
     {
+        if (IsInteger(s)) return t.Value is { } n ? VcdFormat.Integer((long)n) : VcdFormat.Bits((string?)null, 32);
         int w = Math.Max(1, s.BitWidth);
         string unknown = new('X', w);
         // An enumeration is written as its literal's position, as the engine's VCD does.
