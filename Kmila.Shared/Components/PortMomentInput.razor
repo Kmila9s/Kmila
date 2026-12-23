@@ -16,9 +16,10 @@
     table of numbers.
 
     Public API (unchanged from the previous version so callers don't break):
-      • Variable, LimitTime, TimeScale, IsRunning, InitialConfiguration
+      • Target, LimitTime, TimeScale, IsRunning, InitialConfiguration
       • OnPortMomentsChanged(PortMomentConfiguration)
 *@
+@using Interpreter.Ir
 
 <div class="port-moment @(_isClock ? "port-moment--clock" : "") @(IsRunning ? "port-moment--running" : "")">
 
@@ -27,7 +28,7 @@
         <span class="port-moment__dir" aria-hidden="true">
             <Icon Name="IconName.ArrowDownCircleFill" />
         </span>
-        <span class="port-moment__name">@(Variable?.Name ?? "—")</span>
+        <span class="port-moment__name">@(Target?.Name ?? "—")</span>
         <span class="port-moment__type">@TypeLabel</span>
 
         @* Auto-detected system clock ports get a compact badge instead of
@@ -127,7 +128,7 @@
                             </select>
 
                             <div class="port-moment__value-wrap">
-                                @if (Variable?.EnumLiterals is { } literals)
+                                @if (Target?.EnumLiterals is { } literals)
                                 {
                                     @* enumeration (port or record field): pick a literal *@
                                     <select class="form-select form-select-sm port-moment__value"
@@ -142,22 +143,21 @@
                                         }
                                     </select>
                                 }
-                                else switch (Variable?.Type ?? DATATYPES.UNKNOWN)
+                                else switch (Target?.Kind)
                                 {
-                                    case DATATYPES.INTEGER:
-                                    case DATATYPES.NATURAL:
+                                    case IrTypeKind.Integer:
                                         <input type="number"
                                                class="form-control form-control-sm port-moment__value"
                                                placeholder="@ValuePlaceholder"
                                                value="@m.Value"
-                                               min="@(Variable!.Type == DATATYPES.NATURAL ? "0" : null)"
-                                               inputmode="@(Variable!.Type == DATATYPES.NATURAL ? "numeric" : "numeric")"
+                                               min="@(Target!.NonNegative ? "0" : null)"
+                                               inputmode="numeric"
                                                enterkeyhint="next"
                                                disabled="@IsRunning"
                                                @onchange="@(e => OnValueChangedAsync(idx, e))"
                                                aria-label="@Traductor.T("PORT_VALUE")" />
                                         break;
-                                    case DATATYPES.BOOLEAN:
+                                    case IrTypeKind.Boolean:
                                         <select class="form-select form-select-sm port-moment__value"
                                                 value="@m.Value"
                                                 disabled="@IsRunning"
@@ -220,7 +220,8 @@
 @code {
     #region Parameters
 
-    [Parameter] public Variable? Variable { get; set; }
+    /// <summary>The port, or the record port's field, this input drives.</summary>
+    [Parameter] public StimulusTarget? Target { get; set; }
     [Parameter] public int LimitTime { get; set; }
     [Parameter] public TimeScale TimeScale { get; set; } = TimeScale.US;
     [Parameter] public bool IsRunning { get; set; }
@@ -247,31 +248,28 @@
     /// and replaces the legacy "use as clock" toggle.
     /// </summary>
     private bool _isSystemClockPort =>
-        Variable is not null &&
-        Kmila.Shared.Services.ClockPortPolicy.IsClockPortName(Variable.Name);
+        Target is not null &&
+        Kmila.Shared.Services.ClockPortPolicy.IsClockPortName(Target.Name);
 
     // All scales not coarser than the current simulation scale. US sim → NS/US.
     private IEnumerable<TimeScale> _availableScales =>
         Enum.GetValues<TimeScale>().Where(s => (int)s <= (int)TimeScale);
 
-    /// <summary>Pretty label for the port's VHDL type — e.g. "STD_LOGIC_VECTOR".</summary>
-    private string TypeLabel =>
-        Enum.GetName(typeof(DATATYPES), Variable?.Type ?? DATATYPES.UNKNOWN) ?? "UNKNOWN";
+    /// <summary>The port's type as declared (<c>STD_LOGIC_VECTOR</c>), or its class when the front-end does not name it.</summary>
+    private string TypeLabel => (Target?.TypeName ?? Target?.Kind.ToString() ?? "—").ToUpperInvariant();
 
     /// <summary>
     /// Helpful placeholder for the value input, tailored to the port's type.
     /// Student-friendly — shows an example of what to type.
     /// </summary>
-    private string ValuePlaceholder => (Variable?.Type ?? DATATYPES.UNKNOWN) switch
+    private string ValuePlaceholder => Target?.Kind switch
     {
-        DATATYPES.STD_LOGIC        => "'0' · '1' · 'Z' · 'X'",
-        DATATYPES.STD_LOGIC_VECTOR => "\"01010101\"",
-        DATATYPES.BIT              => "'0' · '1'",
-        DATATYPES.INTEGER          => "42",
-        DATATYPES.NATURAL          => "42",
-        DATATYPES.BOOLEAN          => "true · false",
-        DATATYPES.HEX              => "x\"FF\"",
-        _                          => ""
+        IrTypeKind.Logic       => "'0' · '1' · 'Z' · 'X'",
+        IrTypeKind.LogicVector => "\"" + new string('0', Math.Min(Math.Max(1, Target.Width), 8)) + "\"",
+        IrTypeKind.Bit         => "'0' · '1'",
+        IrTypeKind.Integer     => "42",
+        IrTypeKind.Boolean     => "true · false",
+        _                      => ""
     };
 
     protected override void OnParametersSet()
@@ -373,21 +371,16 @@
     /// <summary>Legal std_logic values per IEEE 1164. Case-insensitive on input; stored uppercase.</summary>
     private static readonly HashSet<char> _stdLogicChars = new() { '0', '1', 'Z', 'X', 'U', 'W', 'L', 'H', '-' };
     private static readonly HashSet<char> _bitChars      = new() { '0', '1' };
-    private static readonly HashSet<char> _hexChars      = new() {
-        '0','1','2','3','4','5','6','7','8','9','A','B','C','D','E','F'
-    };
-
     /// <summary>
     /// Max characters allowed in the Value input for the current port type.
-    /// For vectors this is <c>Variable.Size</c>; for scalars the natural width.
+    /// For vectors this is <see cref="StimulusTarget.Width"/>; for scalars the natural width.
     /// </summary>
-    private int MaxValueLength => (Variable?.Type ?? DATATYPES.UNKNOWN) switch
+    private int MaxValueLength => Target?.Kind switch
     {
-        DATATYPES.STD_LOGIC        => 1,
-        DATATYPES.BIT              => 1,
-        DATATYPES.STD_LOGIC_VECTOR => Math.Max(1, Variable?.Size ?? 1),
-        DATATYPES.HEX              => 32, // arbitrary cap — most vectors fit in ≤32 hex digits
-        _                           => 64
+        IrTypeKind.Logic       => 1,
+        IrTypeKind.Bit         => 1,
+        IrTypeKind.LogicVector => Math.Max(1, Target.Width),
+        _                      => 64
     };
 
     /// <summary>
@@ -399,27 +392,22 @@
     {
         if (string.IsNullOrEmpty(raw)) return string.Empty;
         // An enumeration accepts exactly one of its literals.
-        if (Variable?.EnumLiterals is { } literals)
+        if (Target?.EnumLiterals is { } literals)
             return literals.FirstOrDefault(l => l.Equals(raw.Trim(), StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
-        var type = Variable?.Type ?? DATATYPES.UNKNOWN;
         var maxLen = MaxValueLength;
 
-        switch (type)
+        switch (Target?.Kind)
         {
-            case DATATYPES.STD_LOGIC:
-            case DATATYPES.STD_LOGIC_VECTOR:
+            case IrTypeKind.Logic:
+            case IrTypeKind.LogicVector:
                 return new string(raw.ToUpperInvariant().Where(c => _stdLogicChars.Contains(c)).Take(maxLen).ToArray());
-            case DATATYPES.BIT:
+            case IrTypeKind.Bit:
                 return new string(raw.Where(c => _bitChars.Contains(c)).Take(maxLen).ToArray());
-            case DATATYPES.HEX:
-                return new string(raw.ToUpperInvariant().Where(c => _hexChars.Contains(c)).Take(maxLen).ToArray());
-            case DATATYPES.BOOLEAN:
+            case IrTypeKind.Boolean:
                 var lower = raw.Trim().ToLowerInvariant();
                 return lower == "true" || lower == "false" ? lower : string.Empty;
-            case DATATYPES.INTEGER:
-                return int.TryParse(raw, out _) ? raw.Trim() : string.Empty;
-            case DATATYPES.NATURAL:
-                return int.TryParse(raw, out var n) && n >= 0 ? raw.Trim() : string.Empty;
+            case IrTypeKind.Integer:
+                return int.TryParse(raw, out var n) && (n >= 0 || !Target.NonNegative) ? raw.Trim() : string.Empty;
             default:
                 return raw.Length > maxLen ? raw[..maxLen] : raw;
         }
@@ -434,12 +422,12 @@
     private bool IsValueInvalid(string value)
     {
         if (string.IsNullOrEmpty(value)) return false;
-        return (Variable?.Type ?? DATATYPES.UNKNOWN) switch
+        return Target?.Kind switch
         {
-            DATATYPES.STD_LOGIC_VECTOR => value.Length != MaxValueLength,
-            DATATYPES.STD_LOGIC        => value.Length != 1,
-            DATATYPES.BIT              => value.Length != 1,
-            _                          => false
+            IrTypeKind.LogicVector => value.Length != MaxValueLength,
+            IrTypeKind.Logic       => value.Length != 1,
+            IrTypeKind.Bit         => value.Length != 1,
+            _                      => false
         };
     }
 
@@ -449,8 +437,7 @@
     /// </summary>
     private bool ShowCounter(string value)
     {
-        var type = Variable?.Type ?? DATATYPES.UNKNOWN;
-        return type == DATATYPES.STD_LOGIC_VECTOR && MaxValueLength > 1;
+        return Target?.Kind == IrTypeKind.LogicVector && MaxValueLength > 1;
     }
 
     /// <summary>
@@ -475,7 +462,7 @@
     {
         var config = new PortMomentConfiguration
         {
-            PortName = Variable?.Name ?? string.Empty,
+            PortName = Target?.Name ?? string.Empty,
             Values = new List<PortMomentValue>()
         };
 

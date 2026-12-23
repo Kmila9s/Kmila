@@ -517,23 +517,18 @@ public class WaveformData
     /// </summary>
     private static IReadOnlyList<WaveRow> RowsOf(IrSignal signal)
     {
-        if (signal.Layout is not { } layout)
+        // A record's leaf fields (P19(2)): the IR's, from which the VCD's columns come too (v3.3.1 G1b).
+        if (signal.DeclaredType.RecordLeaves is not { Count: > 0 } leaves)
         {
             var (type, width) = Classify(signal);
             return [new WaveRow(signal.Name, type, width, signal.EnumLiterals?.ToArray(), v => v)];
         }
-        return layout.Leaves().Select(leaf =>
+        return [.. leaves.Select(leaf =>
         {
-            string name = $"{signal.Name}.{leaf.Path}";
-            var field = leaf.Field;
-            int at = leaf.Offset;
-            // Only the row's type, width and literals come from the template; its values come from the run, so the
-            // load's NumericIsBit (the template's default value, P6) does not matter here.
-            var meta = FieldCodec.Template(field, name);
-            var (type, width) = Classify(meta);
-            return new WaveRow(name, type, width, meta.EnumLiterals?.ToArray(),
-                v => FieldCodec.Slice(v, at, field.Width) is { } bits ? FieldCodec.DecodeValue(field, bits) : null);
-        }).ToList();
+            var (type, width) = Classify(leaf);
+            return new WaveRow($"{signal.Name}.{leaf.Path}", type, width, leaf.EnumLiterals?.ToArray(),
+                v => v?.ToString() is { } all && all.Length >= leaf.Offset + leaf.Width ? leaf.Decode(all.Substring(leaf.Offset, leaf.Width)) : null);
+        })];
     }
 
     /// <summary>
@@ -605,13 +600,13 @@ public class WaveformData
     internal static string? DisplayLabel(object? value, string dataType, int bitWidth)
         => FormatDisplayLabel(value, dataType, bitWidth);
 
-    /// <summary>The chart kind and width of a record field, by <see cref="Classify(bool, bool, bool, bool, int)"/>.</summary>
-    private static (string DataType, int BitWidth) Classify(Variable field) => Classify(
-        isEnum: field.EnumLiterals is not null,
-        isBit: field.Type is DATATYPES.STD_LOGIC or DATATYPES.BIT or DATATYPES.BOOLEAN,
-        isVector: field.Type == DATATYPES.STD_LOGIC_VECTOR,
-        isInteger: field.Type is DATATYPES.INTEGER or DATATYPES.NATURAL,
-        width: field.Size);
+    /// <summary>The chart kind and width of a record's leaf field, by <see cref="Classify(bool, bool, bool, bool, int)"/>.</summary>
+    private static (string DataType, int BitWidth) Classify(IrRecordLeaf field) => Classify(
+        isEnum: field.Kind == IrTypeKind.Enum || field.EnumLiterals is not null,
+        isBit: field.Kind is IrTypeKind.Logic or IrTypeKind.Bit or IrTypeKind.Boolean,
+        isVector: field.Kind == IrTypeKind.LogicVector,
+        isInteger: field.Kind == IrTypeKind.Integer,
+        width: field.Width);
 
     /// <summary>
     /// The one rule for a waveform row's chart kind and bit width, for signals and record fields
