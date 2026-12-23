@@ -511,11 +511,14 @@ public class WaveformData
 
     /// <summary>A waveform row of a signal: its name, type/width source and how its value is taken from the signal's.</summary>
     private sealed record WaveRow(string Name, string DataType, int BitWidth, string[]? Literals, Func<object?, object?> Project,
-        string? VcdRange = null)
+        string? VcdRange = null, string? Scope = null, string? Leaf = null)
     {
         /// <summary>The empty waveform row this describes.</summary>
-        public WaveformSignal NewSignal(string portType) =>
-            new() { Name = Name, DataType = DataType, BitWidth = BitWidth, Literals = Literals, PortType = portType, VcdRange = VcdRange };
+        public WaveformSignal NewSignal(string portType) => new()
+        {
+            Name = Name, DataType = DataType, BitWidth = BitWidth, Literals = Literals, PortType = portType,
+            VcdRange = VcdRange, Scope = Scope, Leaf = Leaf,
+        };
     }
 
     /// <summary>
@@ -525,18 +528,22 @@ public class WaveformData
     /// </summary>
     private static IReadOnlyList<WaveRow> RowsOf(IrSignal signal)
     {
+        // Where it is declared (P20): a scope below the top shows its rows under it, by their own names.
+        string? scope = signal.Place is { Path.Count: > 0 } place ? place.PathText : null;
+        string? leafName = scope is null ? null : signal.Place!.Leaf;
         // A record's leaf fields (P19(2)): the IR's, from which the VCD's columns come too (v3.3.1 G1b).
         if (signal.DeclaredType.RecordLeaves is not { Count: > 0 } leaves)
         {
             var (type, width) = Classify(signal);
             return [new WaveRow(signal.Name, type, width, signal.EnumLiterals?.ToArray(), v => v,
-                signal is { Type: IrTypeKind.LogicVector, Range: { } range } ? VcdFormat.Range(range) : null)];
+                signal is { Type: IrTypeKind.LogicVector, Range: { } range } ? VcdFormat.Range(range) : null, scope, leafName)];
         }
         return [.. leaves.Select(leaf =>
         {
             var (type, width) = Classify(leaf);
             return new WaveRow($"{signal.Name}.{leaf.Path}", type, width, leaf.EnumLiterals?.ToArray(),
-                v => v?.ToString() is { } all && all.Length >= leaf.Offset + leaf.Width ? leaf.Decode(all.Substring(leaf.Offset, leaf.Width)) : null);
+                v => v?.ToString() is { } all && all.Length >= leaf.Offset + leaf.Width ? leaf.Decode(all.Substring(leaf.Offset, leaf.Width)) : null,
+                Scope: scope, Leaf: leafName is null ? null : $"{leafName}.{leaf.Path}");
         })];
     }
 
@@ -745,6 +752,19 @@ public class WaveformSignal
     /// kept with a stored run so its export reads as the engine's; null for any other row, and in runs stored before v3.3.2.
     /// </summary>
     public string? VcdRange { get; init; }
+
+    /// <summary>
+    /// The scope that declares the signal, as a path of instances, generate copies and blocks (<c>m0.g(0).u</c>; UI queue
+    /// P20, from <see cref="IrPlace"/>); null for the top's own and in runs stored before v3.3.2. The viewer groups by it.
+    /// </summary>
+    public string? Scope { get; init; }
+
+    /// <summary>The signal's own name in its <see cref="Scope"/> (<c>inner</c>; a record's field row: <c>p.lo</c>); null when it is <see cref="Name"/>.</summary>
+    public string? Leaf { get; init; }
+
+    /// <summary>What a row shows as its name: the name in its scope, else <see cref="Name"/>.</summary>
+    [JsonIgnore]
+    public string Label => Leaf ?? Name;
 
     /// <summary>
     /// The literals of an <c>"enum"</c> row in declaration order: a VCD writes a value as its

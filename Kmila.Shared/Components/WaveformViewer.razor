@@ -335,9 +335,9 @@ else if (Data != null && Data.Signals.Count > 0)
              data-label-width="@LabelWidthPx"
              style="--wf-label-w:@(LabelWidthPx)px;">
             <div class="waveform-grid">
-                @for (int i = 0; i < Data.Signals.Count; i++)
+                @{ string? openScope = null; }
+                @foreach (var signal in RowOrder(Data))
                 {
-                    var signal = Data.Signals[i];
                     // Honor the eye toggle: when off, clk / clock rows hide.
                     // The data remains in Data + the exported VCD.
                     if (!_showClock && IsClockName(signal.Name)) continue;
@@ -347,6 +347,31 @@ else if (Data != null && Data.Signals.Count > 0)
                     if (_hiddenSignals.Contains(signal.Name)) continue;
                     // Simple mode shows the ports only (the student's inputs and outputs); see Shown.
                     if (!Shown(signal)) continue;
+                    // P20 (2): the signals of an instance, a generate copy or a block go under its scope, as Surfer shows a VCD.
+                    if (signal.Scope != openScope)
+                    {
+                        foreach (var (scopePath, scopeName, scopeDepth) in ScopesOpening(openScope, signal.Scope))
+                        {
+                            var path = scopePath;
+                            var open = !_collapsedScopes.Contains(path);
+                            <div class="waveform-row waveform-row--scope" data-testid="wave-scope" data-scope="@path">
+                                <div class="waveform-row__label">
+                                    <span class="waveform-row__indent" style="--wf-depth:@(scopeDepth - 1)" aria-hidden="true"></span>
+                                    <button type="button" class="waveform-row__expand-toggle" data-testid="wave-scope-toggle"
+                                            @onclick="() => ToggleScope(path)" aria-expanded="@open"
+                                            title="@Traductor.T(open ? "WAVEFORM_SCOPE_COLLAPSE" : "WAVEFORM_SCOPE_EXPAND")">
+                                        @(open ? "▾" : "▸")
+                                    </button>
+                                    <span class="waveform-scope-name" title="@path">@scopeName</span>
+                                    <span class="waveform-resize-grip" role="separator" aria-orientation="vertical" title="@Traductor.T("WAVEFORM_RESIZE_LABELS")"></span>
+                                </div>
+                                <div class="waveform-row__track" style="width: @(contentWidthPx)px;"></div>
+                            </div>
+                        }
+                        openScope = signal.Scope;
+                    }
+                    if (InCollapsedScope(signal.Scope)) continue;
+                    var depth = signal.Scope is null ? 0 : signal.Scope.Split('.').Length;
                     var color  = WaveTraceGeometry.ColorFor(signal, WaveStyles.Style);
                     var signalName = signal.Name;
                     var valueMode = IsValueMode(signal);
@@ -355,6 +380,10 @@ else if (Data != null && Data.Signals.Count > 0)
                     <div class="waveform-row @(string.Equals(SelectedSignal, signalName, StringComparison.OrdinalIgnoreCase) ? "is-sel" : "")"
                          data-testid="wave-row" data-signal="@signalName">
                         <div class="waveform-row__label">
+                            @if (depth > 0)
+                            {
+                                <span class="waveform-row__indent" style="--wf-depth:@depth" aria-hidden="true"></span>
+                            }
                             @if (isVector)
                             {
                                 @* Expand/collapse the bus into one std_logic wave
@@ -386,7 +415,7 @@ else if (Data != null && Data.Signals.Count > 0)
                                     <span class="waveform-signal-chip waveform-signal-chip--@signal.PortType.ToLowerInvariant()"
                                           title="">@PortTypeChip(signal.PortType)</span>
                                 </KmilaTooltip>
-                                <span class="waveform-signal-name" title="@signal.Name">@signal.Name</span>
+                                <span class="waveform-signal-name" title="@(signal.Scope is null ? signal.Name : $"{signal.Scope}.{signal.Label}")">@signal.Label</span>
                                 @if (signal.HasBits)
                                 {
                                     <span class="waveform-signal-width">[@signal.BitWidth]</span>
@@ -1380,6 +1409,47 @@ else if (Data != null && Data.Signals.Count > 0)
     /// the exported file mirrors what the student is actually looking at.
     /// </summary>
     private HashSet<string> _hiddenSignals = new(StringComparer.Ordinal);
+
+    // P20 (2): the scopes the user folded, by path (m0.g(0)); their signals and inner scopes are not drawn.
+    private readonly HashSet<string> _collapsedScopes = new(StringComparer.Ordinal);
+
+    private void ToggleScope(string path)
+    {
+        if (!_collapsedScopes.Remove(path)) _collapsedScopes.Add(path);
+        StateHasChanged();
+    }
+
+    /// <summary>The rows in the order drawn: the top's own as they come, then each scope's, scope by scope (a stable sort).</summary>
+    private static IEnumerable<WaveformSignal> RowOrder(WaveformData data) =>
+        data.Signals.Where(s => s.Scope is null).Concat(data.Signals.Where(s => s.Scope is not null).OrderBy(s => s.Scope, StringComparer.Ordinal));
+
+    /// <summary>
+    /// The scope headers to draw going from the rows of <paramref name="from"/> to those of <paramref name="to"/>: each scope of
+    /// <paramref name="to"/>'s path below what the two share (path, name, depth 1 for a scope of the top), except inside a folded one.
+    /// </summary>
+    private IEnumerable<(string Path, string Name, int Depth)> ScopesOpening(string? from, string? to)
+    {
+        if (to is null) yield break;
+        string[] before = from?.Split('.') ?? [], after = to.Split('.');
+        int shared = 0;
+        while (shared < before.Length && shared < after.Length && before[shared] == after[shared]) shared++;
+        for (int k = shared; k < after.Length; k++)
+        {
+            string path = string.Join('.', after[..(k + 1)]);
+            if (InCollapsedScope(k == 0 ? null : string.Join('.', after[..k]))) yield break;
+            yield return (path, after[k], k + 1);
+        }
+    }
+
+    /// <summary>True when <paramref name="scope"/> or a scope around it is folded.</summary>
+    private bool InCollapsedScope(string? scope)
+    {
+        if (scope is null || _collapsedScopes.Count == 0) return false;
+        var parts = scope.Split('.');
+        for (int k = 1; k <= parts.Length; k++)
+            if (_collapsedScopes.Contains(string.Join('.', parts[..k]))) return true;
+        return false;
+    }
 
     private void ToggleHidden(string name)
     {
