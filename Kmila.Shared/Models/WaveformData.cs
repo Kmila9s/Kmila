@@ -21,6 +21,13 @@ public class WaveformData
     public List<WaveformSignal> Signals { get; init; } = new();
 
     /// <summary>
+    /// How the design's language compares its names (G45, UI queue P20): the run's (<see cref="SignalHistory.Names"/>).
+    /// Not stored with a snapshot (its JSON keeps its shape, rule 36): a reloaded one, VHDL until v3.3.2, ignores case.
+    /// </summary>
+    [JsonIgnore]
+    public IrNames Names { get; set; } = IrNames.CaseInsensitive;
+
+    /// <summary>
     /// (Deprecated.) Time labels for the legacy Chart.js categorical X-axis.
     /// The SVG viewer derives its own ruler from <see cref="TotalFs"/>; kept as an
     /// empty list for JSON-shape compatibility with older snapshot payloads.
@@ -338,7 +345,8 @@ public class WaveformData
         // Signals (e.g. after a snapshot reload), then keep it in sync below.
         if (_byName == null)
         {
-            _byName = new Dictionary<string, WaveformSignal>(Signals.Count);
+            Names = history.Names;
+            _byName = new Dictionary<string, WaveformSignal>(Signals.Count, Names.Comparer);
             foreach (var s in Signals) _byName[s.Name] = s;
         }
 
@@ -490,6 +498,7 @@ public class WaveformData
         {
             Signals = waveformSignals,
             TotalFs = maxTime.Fs,
+            Names = history.Names,
         };
     }
 

@@ -349,10 +349,8 @@ public class PracticeEvaluator
 
         foreach (var port in outputPorts)
         {
-            var expSig = expected.Signals.FirstOrDefault(s =>
-                string.Equals(s.Name, port, StringComparison.OrdinalIgnoreCase));
-            var actSig = actual.Signals.FirstOrDefault(s =>
-                string.Equals(s.Name, port, StringComparison.OrdinalIgnoreCase));
+            var expSig = expected.Signals.FirstOrDefault(s => expected.Names.Same(s.Name, port));
+            var actSig = actual.Signals.FirstOrDefault(s => actual.Names.Same(s.Name, port));
 
             if (expSig == null || actSig == null)
             {

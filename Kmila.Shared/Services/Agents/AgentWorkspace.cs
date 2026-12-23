@@ -135,7 +135,7 @@ public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentB
             EntryPoint = string.IsNullOrWhiteSpace(entity) ? null : entity,
             TotalNs = durationNs,
             SystemClockMhz = clockMhz ?? 0,
-            PortMoments = Moments(stimuli),
+            PortMoments = PortMoments.From([.. (stimuli ?? []).Select(s => new ApiPortMoment { Port = s.Port, Time = s.TimeNs, Scale = "NS", Value = s.Value })], null),
             Stimulus = StimulusOptions.Declared(InitialValuePolicy.Lrm,
                 [.. (clocks ?? []).Select(c => new ClockSpec(c.Port, c.PeriodNs))], null),
             WallTimeoutMs = 120_000,
@@ -156,13 +156,13 @@ public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentB
         }
 
         var name = result.Design.Name;
-        var vcd = VcdReader.Parse(result.History.ExportToVcd(name));
+        var vcd = VcdReader.Parse(result.History.ExportToVcd(name), result.Design.Names);
         runs.Keep(projectId, vcd, (long)result.Config.DurationFs);
         return new RunSummary(name, result.EngineError is null, result.EngineError,
             result.Config.DurationFs / (double)FsPerNs, result.DurationMs,
             [.. result.Notices.Select(n => n.Format(n.File ?? name))],
             [.. result.Log.Where(l => l.StartsWith("[report] ", StringComparison.Ordinal)).Select(l => l["[report] ".Length..])],
-            [.. vcd.Signals.Select(s => new SignalSummary(s.DisplayName, s.Width, s.Transitions.Count == 0 ? null : s.Transitions[^1].Value, s.Transitions.Count))]);
+            [.. vcd.Signals.Select(s => new SignalSummary(s.DisplayPath, s.Width, s.Transitions.Count == 0 ? null : s.Transitions[^1].Value, s.Transitions.Count))]);
     }
 
     /// <summary>The values of <paramref name="signal"/> in the last run of the project, from <paramref name="fromNs"/> to <paramref name="toNs"/> (null: the end).</summary>
@@ -170,15 +170,14 @@ public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentB
     {
         var (vcd, durationFs) = runs.Last(projectId)
             ?? throw new AgentToolException($"project {projectId} has no kept run (none since Kmila started, or {AgentRunCache.Capacity} other projects ran after it); call kmila_simulate first");
-        var track = vcd.Signals.FirstOrDefault(s => string.Equals(s.DisplayName, signal, StringComparison.OrdinalIgnoreCase))
-            ?? (vcd.ByName.TryGetValue(signal, out var byName) ? byName : null)
-            ?? throw new AgentToolException($"the last run has no signal '{signal}'; it has: {string.Join(", ", vcd.Signals.Select(s => s.DisplayName))}");
+        var track = SignalLookup.Find(vcd, signal)
+            ?? throw new AgentToolException($"the last run has no signal '{signal}'; it has: {string.Join(", ", vcd.Signals.Select(s => s.DisplayPath))}");
         if (maxChanges < 1) throw new AgentToolException($"maxChanges must be at least 1 (got {maxChanges})");
         long from = (long)(fromNs * FsPerNs), to = toNs is { } t ? (long)(t * FsPerNs) : durationFs;
         if (to < from) throw new AgentToolException($"the window ends ({toNs} ns) before it starts ({fromNs} ns)");
         var inside = track.Transitions.Where(c => c.TimeFs > from && c.TimeFs <= to).ToList();
         string? start = track.Transitions.LastOrDefault(c => c.TimeFs <= from) is { Value: { } v } ? v : null;
-        return new SignalWindow(track.DisplayName, track.Width, fromNs, to / (double)FsPerNs, start,
+        return new SignalWindow(track.DisplayPath, track.Width, fromNs, to / (double)FsPerNs, start,
             [.. inside.Take(maxChanges).Select(c => new Change(c.TimeFs / (double)FsPerNs, c.Value))], inside.Count > maxChanges);
     }
 
@@ -234,15 +233,6 @@ public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentB
             throw new AgentToolException($"'{rel}' is inside a hidden folder or is a hidden file; Kmila does not edit those");
         return (Path.GetRelativePath(root, full).Replace('\\', '/'), full);
     }
-
-    // Per-port, time-sorted moments for the stimulus builder (as the API's run does).
-    private static List<PortMomentConfiguration>? Moments(IReadOnlyList<StimulusInput>? stimuli) =>
-        stimuli is not { Count: > 0 } ? null
-        : [.. stimuli.GroupBy(s => s.Port, StringComparer.OrdinalIgnoreCase).Select(g => new PortMomentConfiguration
-        {
-            PortName = g.Key,
-            Values = [.. g.OrderBy(s => s.TimeNs).Select(s => new PortMomentValue { Time = s.TimeNs, TimeScale = "NS", Value = s.Value })],
-        })];
 }
 
 /// <summary>

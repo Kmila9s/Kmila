@@ -66,7 +66,12 @@ public sealed class SimulationTools
             var run = await RunCache.RunAsync(new RunOptions(topFile, files, entity, duration, testbench, stimuli, clocks, clockMhz, fpga))
                 .ConfigureAwait(false);
 
-            var checks = assertions is { Length: > 0 } ? AssertionChecker.Evaluate(run.Waves, assertions) : [];
+            var checks = new List<AssertionChecker.Result>();
+            if (assertions is { Length: > 0 })
+            {
+                var (tokens, given) = SignalNames.ForChecker(run, assertions);
+                checks = [.. AssertionChecker.Evaluate(run.Waves, tokens).Select((c, i) => c with { Signal = given[i] })];
+            }
 
             string? written = null;
             if (!string.IsNullOrWhiteSpace(vcdFile))
@@ -92,7 +97,7 @@ public sealed class SimulationTools
     [McpServerTool(Name = "kmila_signal_values", ReadOnly = true)]
     [Description("The values of one signal of a run over a time window: its value at the start and every change inside. Takes the same run options as kmila_simulate; the last run is reused when nothing changed (files and options), so reading several signals runs once.")]
     public static Task<SignalValues> SignalValuesOf(
-        [Description("The signal, as kmila_simulate lists it (e.g. q, cnt, c.state).")] string signal,
+        [Description("The signal: its name (cnt), its path (dut.u_mid.cnt) or as kmila_simulate lists it (dut.u_mid.cnt[7:0]).")] string signal,
         [Description(RunTop)] string topFile,
         [Description("Window start, with a unit (default 0ns).")] string from = "0ns",
         [Description("Window end, with a unit (default: the end of the run).")] string? to = null,
@@ -110,9 +115,7 @@ public sealed class SimulationTools
         {
             var run = await RunCache.RunAsync(new RunOptions(topFile, files, entity, duration, testbench, stimuli, clocks, clockMhz, fpga))
                 .ConfigureAwait(false);
-            var track = run.Waves.Signals.FirstOrDefault(s => string.Equals(s.Name, signal, StringComparison.OrdinalIgnoreCase))
-                ?? throw ToolErrors.Usage($"the run of '{run.Result.Entity}' has no signal '{signal}'; it has: " +
-                    string.Join(", ", run.Waves.Signals.Select(s => s.Name)));
+            var track = SignalNames.Find(run, signal);
             long fromFs = DurationParser.ParseInstantNs(from) * WaveModel.FsPerNs;
             long toFs = to is null ? Math.Max((long)run.Result.DurationFs, run.Waves.MaxTimeFs) : DurationParser.ParseInstantNs(to) * WaveModel.FsPerNs;
             if (toFs < fromFs) throw ToolErrors.Usage($"the window ends ({to}) before it starts ({from})");

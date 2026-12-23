@@ -26,13 +26,13 @@ public static class WaveformVcdWriter
 
         // Merge every signal's transitions into one time-sorted stream (instants in fs).
         // AllTransitions: the complete run (on-disk archive) for long runs, the in-memory list otherwise.
-        var stream = new SortedDictionary<long, List<(string Id, string Bits)>>();
+        var stream = new SortedDictionary<long, List<(string Id, string Value)>>();
         foreach (var signal in signals)
         {
             foreach (var t in signal.AllTransitions())
             {
                 if (!stream.TryGetValue(t.TimeFs, out var list)) stream[t.TimeFs] = list = new();
-                list.Add((ids[signal.Name], VcdBits(t, signal)));
+                list.Add((ids[signal.Name], VcdValue(t, signal)));
             }
         }
 
@@ -51,24 +51,26 @@ public static class WaveformVcdWriter
         foreach (var kv in stream)
         {
             sb.Append('#').AppendLine(((ulong)kv.Key / fsPerUnit).ToString(CultureInfo.InvariantCulture));
-            foreach (var (id, bits) in kv.Value)
-                sb.AppendLine(bits.Length == 1 ? $"{bits}{id}" : $"b{bits} {id}");
+            foreach (var (id, value) in kv.Value)
+                sb.Append(value).AppendLine(id);
         }
         return sb.ToString();
     }
 
-    /// <summary>The value as VCD bits, metavalues kept (U, X, Z, W, L, H, -).</summary>
-    private static string VcdBits(WaveformTransition t, WaveformSignal s)
+    /// <summary>
+    /// The value as VCD writes it (<see cref="VcdFormat.Bits(string?, int)"/>, the engine's rule): one character for one
+    /// bit, else <c>b</c>, the bits and a space; metavalues kept (U, X, Z, W, L, H, -).
+    /// </summary>
+    private static string VcdValue(WaveformTransition t, WaveformSignal s)
     {
         int w = Math.Max(1, s.BitWidth);
+        string unknown = new('X', w);
         // An enumeration is written as its literal's position, as the engine's VCD does.
-        if (s.IsEnum)
-        {
-            int at = s.LiteralPosition(t.Label);
-            return at >= 0 ? Convert.ToString(at, 2).PadLeft(w, '0') : new string('X', w);
-        }
-        if (w == 1) return WaveBits.Level(t);
-        if (WaveBits.ResolveBits(t, s) is { Length: > 0 } raw) return raw.ToUpperInvariant();
-        return t.Value.HasValue ? Convert.ToString((long)t.Value.Value, 2).PadLeft(w, '0') : new string('X', w);
+        string bits = s.IsEnum ? (s.LiteralPosition(t.Label) is >= 0 and var at ? Convert.ToString(at, 2).PadLeft(w, '0') : unknown)
+            : w == 1 ? WaveBits.Level(t)
+            : WaveBits.ResolveBits(t, s) is { Length: > 0 } raw ? raw
+            : t.Value.HasValue ? Convert.ToString((long)t.Value.Value, 2).PadLeft(w, '0')
+            : unknown;
+        return VcdFormat.Bits(bits, w);
     }
 }
