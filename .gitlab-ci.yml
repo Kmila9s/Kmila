@@ -25,7 +25,7 @@ variables:
     before_script:
         - cd "$CI_PROJECT_DIR"
         - |
-          for m in Interpreter LibraryCompiler Debugger TimeMachine Parser; do
+          for m in Core Interpreter LibraryCompiler Debugger TimeMachine Parser; do
             rm -rf "../../$m"
             git clone --depth 20 \
               "http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}:8083/${CI_PROJECT_NAMESPACE}/$m.git" \
@@ -88,7 +88,7 @@ docker-build:
         - cp -a "$CI_PROJECT_DIR/." "$CTX/App/Kmila/"
         # sibling module repos go at the context root, matching the Dockerfile COPYs
         - |
-          for m in Debugger Interpreter LibraryCompiler Parser TimeMachine; do
+          for m in Core Debugger Interpreter LibraryCompiler Parser TimeMachine; do
             git clone --depth 20 \
               "http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}:8083/${CI_PROJECT_NAMESPACE}/$m.git" \
               "$CTX/$m"
