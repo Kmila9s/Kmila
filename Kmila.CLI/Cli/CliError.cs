@@ -1,4 +1,5 @@
 using Parser.Models;
+using Interpreter.Engine.Models;
 
 namespace Kmila.CLI.Cli;
 
@@ -29,7 +30,7 @@ public static class CliError
             case Kmila.Frontend.DesignLoadException load:
                 // A failed load reads as the failure itself (the App shows its diagnostics instead).
                 return Describe(command, load.InnerException!, file, verbose);
-            case ParserException or ISourcePosition:
+            case ISourcePosition:
                 string? source = null;
                 if (file is not null && File.Exists(file))
                 {

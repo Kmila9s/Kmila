@@ -1,7 +1,7 @@
 # Kmila.Wasm — static Blazor WebAssembly demo image.
 #
 # The build context MUST be the repo root: Kmila.Wasm -> Kmila.Shared ->
-# ../../../{Debugger,Interpreter,LibraryCompiler,Parser,TimeMachine}. Build with:
+# ../../../{Core,Debugger,Interpreter,LibraryCompiler,Parser,TimeMachine}. Build with:
 #
 #   docker build -f App/Kmila/Kmila.Wasm/deploy/Dockerfile -t kmila-wasm:latest .
 #

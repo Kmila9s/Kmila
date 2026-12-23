@@ -51,6 +51,10 @@ public sealed class VcdDocument
     /// </summary>
     public Dictionary<string, VcdSignal> ByPath { get; }
 
+    /// <summary>The signal <paramref name="name"/> names: by path (<see cref="ByPath"/>), else by leaf name (<see cref="ByName"/>, its shallowest declaration); null when none.</summary>
+    public VcdSignal? Find(string name) =>
+        ByPath.TryGetValue(name, out var signal) || ByName.TryGetValue(name, out signal) ? signal : null;
+
     /// <summary>True when a variable is declared in a scope inside <see cref="Module"/> (a dump of a hierarchy, not a flat one).</summary>
     public bool HasScopes => Declarations.Any(d => d.Scope.Count > 1);
 

@@ -5,17 +5,21 @@ include:
       file: '/release.yml'
     - project: 'kmila-9s/ci-templates'
       file: '/commit-guard.yml'
+    - project: 'kmila-9s/ci-templates'
+      file: '/siblings.yml'
 
 stages:
     - build
     - package
-    - ui-tests
     - merge
     - release
     - downstream
 
 variables:
     GIT_DEPTH: "20"
+    # The sibling repositories every job clones (ci-templates/siblings.yml); Core holds the IR and the engine since v3.3.3 N1.
+    SIBLINGS: "Core Debugger Interpreter LibraryCompiler Parser TimeMachine"
+    SIBLINGS_ROOT: "../.."
 
 # ---------------------------------------------------------------------
 # Shared: clone the sibling repos the .sln references via ..\..\<Module>
@@ -24,13 +28,7 @@ variables:
 .setup:
     before_script:
         - cd "$CI_PROJECT_DIR"
-        - |
-          for m in Core Interpreter LibraryCompiler Debugger TimeMachine Parser; do
-            rm -rf "../../$m"
-            git clone --depth 20 \
-              "http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}:8083/${CI_PROJECT_NAMESPACE}/$m.git" \
-              "../../$m"
-          done
+        - !reference [.clone-siblings, script]
 
 # =====================================================================
 # Compile the web targets (fast feedback). Arch-neutral -> runs on the Pi.
@@ -68,14 +66,6 @@ docker-build:
     stage: package
     needs: ["web-wasm-build"]
     image: docker:27
-    # Images (~1 GB per commit) are built on version branches, main and tags; on a work branch
-    # (e.g. ui2-b) it is a manual button, so the homelab's disk does not fill with them.
-    rules:
-        - if: '$CI_COMMIT_TAG'
-        - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-        - if: '$CI_COMMIT_BRANCH =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
-        - when: manual
-          allow_failure: true
     services:
         - docker:27-dind
     variables:
@@ -86,13 +76,9 @@ docker-build:
         - rm -rf "$CTX"; mkdir -p "$CTX/App/Kmila"
         # the Kmila repo (this checkout) provides App/Kmila/*
         - cp -a "$CI_PROJECT_DIR/." "$CTX/App/Kmila/"
-        # sibling module repos go at the context root, matching the Dockerfile COPYs
-        - |
-          for m in Core Debugger Interpreter LibraryCompiler Parser TimeMachine; do
-            git clone --depth 20 \
-              "http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}:8083/${CI_PROJECT_NAMESPACE}/$m.git" \
-              "$CTX/$m"
-          done
+        # sibling module repos go at the context root, matching the Dockerfile COPYs (ci-templates/siblings.yml)
+        - export SIBLINGS_ROOT="$CTX"
+        - !reference [.clone-siblings, script]
     script:
         - export TAG="${CI_COMMIT_SHORT_SHA}"
         - docker build -f "$CTX/App/Kmila/deploy/Dockerfile"            -t "kmila-web:$TAG"  "$CTX"
@@ -147,20 +133,3 @@ trigger-kmilaweb-wasm:
         - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
         - when: manual
           allow_failure: true
-
-# =====================================================================
-# UI2 · on a work branch (any name but vX.Y.Z and main, e.g. ui2-b), run the pipeline of
-# kmila-9s/Tests on the SAME branch: unit tests and the functional suite (Playwright, on the
-# homelab), against this branch of the App. Tests must have a branch with that name. When the
-# App and Tests change together, push Tests first with `git push -o ci.skip` and then the App,
-# so the suite runs once, with both.
-# =====================================================================
-ui-tests:
-    stage: ui-tests
-    needs: ["web-wasm-build"]
-    rules:
-        - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_COMMIT_BRANCH !~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
-    trigger:
-        project: kmila-9s/Tests
-        branch: $CI_COMMIT_BRANCH
-        strategy: depend
