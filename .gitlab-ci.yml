@@ -17,16 +17,15 @@ stages:
 
 variables:
     GIT_DEPTH: "20"
+    # The sibling repositories every job clones (ci-templates/siblings.yml); Core holds the IR and the engine since v3.3.3 N1.
+    SIBLINGS: "Core Debugger Interpreter LibraryCompiler Parser TimeMachine"
+    SIBLINGS_ROOT: "../.."
 
 # ---------------------------------------------------------------------
 # Shared: clone the sibling repos the .sln references via ..\..\<Module>
 # (they must sit two levels above Kmila.sln). Used by the dotnet build job.
 # ---------------------------------------------------------------------
 .setup:
-    variables:
-        # ci-templates/siblings.yml; Core holds the IR and the engine since v3.3.3 N1.
-        SIBLINGS: "Core Interpreter LibraryCompiler Debugger TimeMachine Parser"
-        SIBLINGS_ROOT: "../.."
     before_script:
         - cd "$CI_PROJECT_DIR"
         - !reference [.clone-siblings, script]
@@ -78,7 +77,7 @@ docker-build:
         # the Kmila repo (this checkout) provides App/Kmila/*
         - cp -a "$CI_PROJECT_DIR/." "$CTX/App/Kmila/"
         # sibling module repos go at the context root, matching the Dockerfile COPYs (ci-templates/siblings.yml)
-        - export SIBLINGS="Core Debugger Interpreter LibraryCompiler Parser TimeMachine" SIBLINGS_ROOT="$CTX"
+        - export SIBLINGS_ROOT="$CTX"
         - !reference [.clone-siblings, script]
     script:
         - export TAG="${CI_COMMIT_SHORT_SHA}"
