@@ -90,9 +90,6 @@ public class WaveformData
     /// <summary>The nanosecond that contains <paramref name="fs"/> (rounded toward minus infinity).</summary>
     public static long NsFloor(long fs) => Math.DivRem(fs, PhysicalTime.FsPerNs) is var (q, r) && r < 0 ? q - 1 : q;
 
-    /// <summary>The first nanosecond that starts at or after <paramref name="fs"/>.</summary>
-    public static long NsCeiling(long fs) => -NsFloor(-Math.Max(fs, long.MinValue + 1));
-
     /// <summary>The first femtosecond of nanosecond <paramref name="ns"/>, saturated to the <c>long</c> range.</summary>
     public static long StartOfNs(long ns) =>
         ns >= long.MaxValue / PhysicalTime.FsPerNs ? long.MaxValue
@@ -852,20 +849,11 @@ public class WaveformSignal
     }
 
     /// <summary>
-    /// Compatibility in ns (UI2-B4, rule 34 of the handoff): <see cref="IndexAtOrBeforeFs"/> at the
-    /// end of nanosecond <paramref name="ns"/>, the meaning it had when the viewer drew whole ns.
-    /// </summary>
-    public int IndexAtOrBefore(long ns) => IndexAtOrBeforeFs(WaveformData.EndOfNs(ns));
-
-    /// <summary>
     /// Value + formatted label at the instant <paramref name="fs"/> using last-write-wins step
     /// semantics (nearest sample at or before). (null, null) when the signal has no sample yet.
     /// </summary>
     public (double? Value, string? Label) ValueAtFs(long fs)
         => TransitionAtOrBeforeFs(fs) is { } tr ? (tr.Value, tr.Label) : (null, null);
-
-    /// <summary>Compatibility in ns (rule 34): <see cref="ValueAtFs"/> at the end of nanosecond <paramref name="ns"/>.</summary>
-    public (double? Value, string? Label) ValueAtNs(long ns) => ValueAtFs(WaveformData.EndOfNs(ns));
 
     /// <summary>
     /// On-disk history of a long run (long-run Phase 2): when set, it is the
@@ -893,9 +881,6 @@ public class WaveformSignal
         int idx = IndexAtOrBeforeFs(fs);
         return idx < 0 ? null : Transitions[idx];
     }
-
-    /// <summary>Compatibility in ns (rule 34): <see cref="TransitionAtOrBeforeFs"/> at the end of nanosecond <paramref name="ns"/>.</summary>
-    public WaveformTransition? TransitionAtOrBefore(long ns) => TransitionAtOrBeforeFs(WaveformData.EndOfNs(ns));
 
     /// <summary>
     /// Every transition of the run in time order: the archive (complete history)
@@ -985,13 +970,6 @@ public class WaveformSignal
         }
         return new WaveformWindow(entry, haveEntry, result);
     }
-
-    /// <summary>
-    /// Compatibility in ns (rule 34): <see cref="GetWindowFs"/> over the nanoseconds
-    /// (<paramref name="startNs"/>, <paramref name="endNs"/>], each read at its end.
-    /// </summary>
-    public WaveformWindow GetWindow(long startNs, long endNs, int maxPoints)
-        => GetWindowFs(WaveformData.EndOfNs(startNs), WaveformData.EndOfNs(endNs), maxPoints);
 
     /// <summary>The last instant of decimation bucket <paramref name="b"/> of <paramref name="buckets"/> over [start, end].</summary>
     private static long BucketEnd(long startFs, long endFs, int b, int buckets)
@@ -1084,27 +1062,15 @@ public class WaveformSignal
 /// Read side of a long run's on-disk transition history (long-run Phase 2). Holds
 /// the COMPLETE, already-collapsed transition list of one signal (same rules as
 /// <see cref="WaveformData.FromSignalHistory"/>), served by time range.
-/// <para>
-/// The members in femtoseconds are the ones the viewer uses. The members in ns stay for
-/// compatibility (UI2-B4, rule 34 of the handoff: existing tests implement this interface in
-/// ns); the fs members default to them, which is exact for a history whose instants are whole
-/// nanoseconds. An archive that holds sub-ns instants implements both.
-/// </para>
+/// <para>Time is in femtoseconds, as everywhere since UI2-B4 (the ns members went at v3.4.0, UI2-H5).</para>
 /// </summary>
 public interface ITransitionArchive
 {
-    /// <summary>The transition in effect at <paramref name="ns"/> (nearest at or before), or null.</summary>
-    WaveformTransition? LastAtOrBefore(long ns);
-
-    /// <summary>Transitions with <c>fromNs &lt;= TimeNs &lt;= toNs</c>, time-ascending, streamed.</summary>
-    IEnumerable<WaveformTransition> ReadRange(long fromNs, long toNs);
-
     /// <summary>The transition in effect at the instant <paramref name="fs"/> (nearest at or before), or null.</summary>
-    WaveformTransition? LastAtOrBeforeFs(long fs) => LastAtOrBefore(WaveformData.NsFloor(fs));
+    WaveformTransition? LastAtOrBeforeFs(long fs);
 
     /// <summary>Transitions with <c>fromFs &lt;= TimeFs &lt;= toFs</c>, time-ascending, streamed.</summary>
-    IEnumerable<WaveformTransition> ReadRangeFs(long fromFs, long toFs)
-        => ReadRange(WaveformData.NsCeiling(fromFs), WaveformData.NsFloor(toFs));
+    IEnumerable<WaveformTransition> ReadRangeFs(long fromFs, long toFs);
 
     /// <summary>Total number of archived transitions.</summary>
     long Count { get; }
@@ -1157,13 +1123,6 @@ public sealed class BitSliceArchive : ITransitionArchive
             yield return WaveformTransition.AtFs(t.TimeFs, v, null);
         }
     }
-
-    /// <inheritdoc />
-    public WaveformTransition? LastAtOrBefore(long ns) => LastAtOrBeforeFs(WaveformData.EndOfNs(ns));
-
-    /// <inheritdoc />
-    public IEnumerable<WaveformTransition> ReadRange(long fromNs, long toNs)
-        => ReadRangeFs(WaveformData.StartOfNs(fromNs), WaveformData.EndOfNs(toNs));
 }
 
 /// <summary>
@@ -1258,9 +1217,7 @@ public readonly record struct WaveformWindow(
 /// value/label/export path reads it, so the VCD/CSV output is unaffected.
 /// </para>
 /// <para>
-/// Time is kept in femtoseconds since UI2-B4. The constructor and <see cref="TimeNs"/> in ns stay
-/// for compatibility (rule 34 of the handoff: existing tests build transitions in ns); new code
-/// uses <see cref="AtFs"/>. JSON (<see cref="WaveformTransitionJsonConverter"/>) writes <c>TimeFs</c> and also
+/// Time is kept in femtoseconds since UI2-B4; a transition is made with <see cref="AtFs"/>. JSON (<see cref="WaveformTransitionJsonConverter"/>) writes <c>TimeFs</c> and also
 /// <c>TimeNs</c>, the nanosecond that holds it, so a version before UI2-B4 still reads a run saved now (rule 36);
 /// on reading, <c>TimeFs</c> wins and <c>TimeNs</c> counts only for runs saved before.
 /// </para>
@@ -1268,10 +1225,6 @@ public readonly record struct WaveformWindow(
 [JsonConverter(typeof(WaveformTransitionJsonConverter))]
 public readonly record struct WaveformTransition
 {
-    /// <summary>Compatibility in ns (rule 34): a transition at the start of nanosecond <paramref name="timeNs"/>.</summary>
-    public WaveformTransition(long timeNs, double? value, string? label, int sourceLine = 0, string? bits = null)
-        : this() => (TimeFs, Value, Label, SourceLine, Bits) = (WaveformData.StartOfNs(timeNs), value, label, sourceLine, bits);
-
     /// <summary>A transition at the instant <paramref name="fs"/>, in femtoseconds.</summary>
     public static WaveformTransition AtFs(long fs, double? value, string? label, int sourceLine = 0, string? bits = null)
         => new() { TimeFs = fs, Value = value, Label = label, SourceLine = sourceLine, Bits = bits };
@@ -1279,7 +1232,7 @@ public readonly record struct WaveformTransition
     /// <summary>The instant of the transition, in femtoseconds.</summary>
     public long TimeFs { get; init; }
 
-    /// <summary>The nanosecond that contains <see cref="TimeFs"/> (rounded down); kept for compatibility (rule 34).</summary>
+    /// <summary>The nanosecond that contains <see cref="TimeFs"/> (rounded down); the JSON writes it so a version before UI2-B4 reads a run saved now (rule 36).</summary>
     [JsonIgnore]
     public long TimeNs => WaveformData.NsFloor(TimeFs);
 

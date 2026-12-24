@@ -105,22 +105,6 @@ public static class WaveformExporter
     }
 
     /// <summary>
-    /// Compatibility in ns (UI2-B4, rule 34 of the handoff): <see cref="BuildSvgFs"/> over the view from
-    /// the start of nanosecond <paramref name="viewStartNs"/> to the start of <paramref name="viewEndNs"/>.
-    /// </summary>
-    public static string BuildSvg(
-        WaveformData data,
-        long viewStartNs,
-        long viewEndNs,
-        int trackWidthPx,
-        bool includeClock,
-        string title,
-        WaveStyle style = WaveStyle.Kmila,
-        Func<WaveformSignal, WaveformTransition, string?>? label = null)
-        => BuildSvgFs(data, WaveformData.StartOfNs(viewStartNs), WaveformData.StartOfNs(viewEndNs),
-            trackWidthPx, includeClock, title, style, label);
-
-    /// <summary>
     /// Generates the (start, end) windows for a multi-page split. When
     /// <paramref name="pageSpanFs"/> is null or ≥ the full range, returns
     /// a single window covering [<paramref name="rangeStartFs"/>,

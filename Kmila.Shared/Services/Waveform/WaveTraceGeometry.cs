@@ -133,13 +133,6 @@ public static class WaveTraceGeometry
     }
 
     /// <summary>
-    /// Compatibility in ns (UI2-B4, rule 34 of the handoff): <see cref="SliceFs"/> over the view from
-    /// the start of nanosecond <paramref name="viewStartNs"/> to the start of <paramref name="viewEndNs"/>.
-    /// </summary>
-    public static TraceWindow? Slice(WaveformSignal signal, long viewStartNs, long viewEndNs)
-        => SliceFs(signal, WaveformData.StartOfNs(viewStartNs), WaveformData.StartOfNs(viewEndNs));
-
-    /// <summary>
     /// Writes the trace of <paramref name="signal"/> in <paramref name="box"/>.
     /// </summary>
     /// <param name="entry">The level at the left edge (the last change at or before <paramref name="viewStartFs"/>, or the first change when there is none).</param>
@@ -167,17 +160,6 @@ public static class WaveTraceGeometry
         // An enumeration has no number: its value is known when it has a literal.
         else AppendClassicBus(sb, segments, box, paint, knownByText: signal.IsEnum);
     }
-
-    /// <summary>
-    /// Compatibility in ns (rule 34): <see cref="AppendTraceFs"/> over the view from the start of
-    /// nanosecond <paramref name="viewStartNs"/> to the start of <paramref name="viewEndNs"/>.
-    /// </summary>
-    public static void AppendTrace(StringBuilder sb, WaveStyle style, WaveformSignal signal,
-        WaveformTransition entry, bool haveEntry, IReadOnlyList<WaveformTransition> points,
-        long viewStartNs, long viewEndNs, TraceBox box, TracePaint paint,
-        Func<WaveformTransition, string?> label)
-        => AppendTraceFs(sb, style, signal, entry, haveEntry, points,
-            WaveformData.StartOfNs(viewStartNs), WaveformData.StartOfNs(viewEndNs), box, paint, label);
 
     // ─── Kmila style ────────────────────────────────────────────────────
 

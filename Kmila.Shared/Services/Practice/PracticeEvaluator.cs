@@ -367,8 +367,9 @@ public class PracticeEvaluator
             bool byLiteral = expSig.IsEnum || actSig.IsEnum;
             foreach (var t in times)
             {
-                var e = expSig.ValueAtNs(t);
-                var a = actSig.ValueAtNs(t);
+                // Each sample time is read at the end of its nanosecond (the deltas of that ns settled).
+                var e = expSig.ValueAtFs(WaveformData.EndOfNs(t));
+                var a = actSig.ValueAtFs(WaveformData.EndOfNs(t));
                 if (!SamplesEqual(e, a, byLiteral))
                 {
                     mismatches++;

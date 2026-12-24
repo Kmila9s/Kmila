@@ -412,11 +412,6 @@ public sealed class TraceSession : IDisposable
             }
         }
 
-        public WaveformTransition? LastAtOrBefore(long ns) => LastAtOrBeforeFs(WaveformData.EndOfNs(ns));
-
-        public IEnumerable<WaveformTransition> ReadRange(long fromNs, long toNs)
-            => ReadRangeFs(WaveformData.StartOfNs(fromNs), WaveformData.EndOfNs(toNs));
-
         // One-chunk cache: cursor scrubbing hits the same chunk repeatedly.
         private WaveformTransition[] Decode(ChunkRow row)
         {
