@@ -72,12 +72,12 @@ public static class WaveformVcdWriter
     // An integer row is dumped as GHDL dumps one: `integer 32`, its value in binary.
 
     /// <summary>
-    /// The value as VCD writes it (<see cref="VcdFormat.Bits(string?, int)"/>, the engine's rule): one character for one
+    /// The value as VCD writes it (<see cref="VcdFormat.Bits(string?, int, Interpreter.Ir.IrLogicSystem?)"/>, the engine's rule, in its canonical form: a history read from a dump carries no logic system (v3.3.3 N5)): one character for one
     /// bit, else <c>b</c>, the bits and a space; metavalues kept (U, X, Z, W, L, H, -).
     /// </summary>
     private static string VcdValue(WaveformTransition t, WaveformSignal s)
     {
-        if (s.IsInteger) return t.Value is { } n ? VcdFormat.Integer((long)n) : VcdFormat.Bits((string?)null, 32);
+        if (s.IsInteger) return t.Value is { } n ? VcdFormat.Integer((long)n) : VcdFormat.Bits((string?)null, 32, logic: null);
         int w = Math.Max(1, s.BitWidth);
         // An enumeration is written as its literal's position, as the engine's VCD does; no value is X (VcdFormat.Bits).
         string? bits = s.IsEnum ? (s.LiteralPosition(t.Label) is >= 0 and var at ? Convert.ToString(at, 2).PadLeft(w, '0') : null)
@@ -85,6 +85,6 @@ public static class WaveformVcdWriter
             : WaveBits.ResolveBits(t, s) is { Length: > 0 } raw ? raw
             : t.Value.HasValue ? Convert.ToString((long)t.Value.Value, 2).PadLeft(w, '0')
             : null;
-        return VcdFormat.Bits(bits, w);
+        return VcdFormat.Bits(bits, w, logic: null);
     }
 }
