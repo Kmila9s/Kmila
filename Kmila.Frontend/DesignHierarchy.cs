@@ -32,7 +32,6 @@ public sealed class DesignHierarchy
     private readonly Dictionary<IrDesign, (Netlist Netlist, int KeptLuts)> _flat = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<IrDesign> _flattening = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrInstance, IrDesign?> _resolved = new(ReferenceEqualityComparer.Instance);
-    private HashSet<string>? _instantiated;
     private readonly List<Diagnostic> _diagnostics = [];
 
     private readonly Interpreter.Synthesis.FabricProfile? _fabric;
@@ -150,11 +149,6 @@ public sealed class DesignHierarchy
 
     /// <summary>The unit named <paramref name="name"/> with its default generics, or null.</summary>
     public IrDesign? Find(string name) => _units.TryGetValue(name, out var u) ? u.Unit.IrOf(u.Entity) : null;
-
-    /// <summary>True when some unit of the hierarchy instantiates <paramref name="unit"/>.</summary>
-    public bool IsInstantiated(string unit) =>
-        (_instantiated ??= _units.Values.SelectMany(u => u.Unit.IrOf(u.Entity).Instances).Select(i => i.Unit)
-            .ToHashSet(Names.Comparer)).Contains(unit);
 
     /// <summary>
     /// The unit <paramref name="instance"/> elaborates: the named unit with the instance's generic

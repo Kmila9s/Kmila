@@ -232,9 +232,6 @@ public sealed class VhdlFrontend : HdlFrontendBase
         return unit.Entities;
     }
 
-    protected override IEnumerable<(string Label, string Unit, int Line)> InstancesNotElaborated(DesignUnit top) =>
-        top.Entity.Architecture?.Instances.Select(i => (i.InstanceName, i.EntityName, i.SourceLine)) ?? [];
-
     protected override string? ElaborateCore(DesignLoad load, IReadOnlyList<string> files, string entry) =>
         SourceElaborator.ElaborateOrNull(Analysis(load), files, entry);
 

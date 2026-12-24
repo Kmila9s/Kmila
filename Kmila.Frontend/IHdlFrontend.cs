@@ -59,9 +59,15 @@ public interface IHdlFrontend
     /// <summary>Reads and parses one file in <paramref name="load"/>; an I/O failure is reported as the unit's error.</summary>
     ParsedUnit ParseFile(DesignLoad load, string path, CancellationToken cancellationToken = default);
 
-    /// <summary>The entry unit when it has a body, else the first unit that has one
+    /// <summary>The entry unit when it has a body, else the first of <see cref="Roots"/>, else the first unit that has one
     /// (identifiers compared with this language's case rule).</summary>
     DesignUnit? PickTop(IEnumerable<DesignUnit> units, string? entry);
+
+    /// <summary>
+    /// The units of <paramref name="units"/> with a body that no other of them instantiates, in source order (the first of a
+    /// name): the tops GHDL's <c>--find-top</c> looks for (v3.3.3 N6).
+    /// </summary>
+    IReadOnlyList<DesignUnit> Roots(IEnumerable<DesignUnit> units);
 
     /// <summary>VHDL view of <see cref="PickTop(IEnumerable{DesignUnit}, string?)"/>: kept for the UI until it moves to
     /// <see cref="DesignUnit"/> (UI queue P17; v3.3.0 B).</summary>

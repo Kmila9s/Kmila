@@ -71,13 +71,11 @@ public static class CheckService
     {
         var found = new Dictionary<string, List<Diagnostic>>(StringComparer.Ordinal);
         if (analyzed.Any(a => a.Unit.Error is not null)) return found;
-        var names = frontend.Language.Names;
-        var bodies = analyzed.SelectMany(a => a.Unit.Units.Where(u => u.HasBody).Select(u => (a.File, Unit: u))).ToList();
-        var instantiated = bodies.SelectMany(b => b.Unit.Design.Instances).Select(i => i.Unit).ToHashSet(names.Comparer);
-        var roots = bodies.Where(b => !instantiated.Contains(b.Unit.Name) && b.Unit.Design.Instances.Count > 0)
-                          .DistinctBy(b => b.Unit.Name, names.Comparer);
-        foreach (var (file, root) in roots)
+        var units = analyzed.SelectMany(a => a.Unit.Units.Select(u => (a.File, Unit: u))).ToList();
+        // The tops by the front-end's one rule (Roots), in the files' order; one without instances has nothing to elaborate.
+        foreach (var root in frontend.Roots(units.Select(u => u.Unit)).Where(r => r.Design.Instances.Count > 0))
         {
+            string file = units.First(u => ReferenceEquals(u.Unit, root)).File;
             var design = frontend.LoadDesign(new DesignRequest { Files = files, Entry = root.Name, EntryIsExplicit = true, Elaborate = true });
             var diags = new List<Diagnostic>();
             if (design.Error is { } error)
