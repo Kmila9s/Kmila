@@ -14,8 +14,23 @@
 
 @implements IDisposable
 
-@if (Tabs != null && Tabs.Count > 0)
+@if (Lead is not null)
 {
+    @* UI2-I7: a control at the start of the row (the editor's Code | Blocks switch), outside the tablist. *@
+    <div class="editor-tabs-row">
+        <div class="editor-tabs-row__lead">@Lead</div>
+        @Strip()
+    </div>
+}
+else
+{
+    @Strip()
+}
+
+@code {
+    private RenderFragment Strip() => __builder =>
+    {
+        if (Tabs is not { Count: > 0 }) return;
     <nav class="editor-tabs" role="tablist" aria-label="@Traductor.T("EDITOR_TABS_ARIA")">
         @for (int i = 0; i < Tabs.Count; i++)
         {
@@ -57,9 +72,8 @@
             </button>
         }
     </nav>
-}
+    };
 
-@code {
     /// <summary>Tabs to render, in display order.</summary>
     [Parameter] public List<OpenFileTab> Tabs { get; set; } = new();
 
@@ -86,6 +100,9 @@
     /// other state changes (active index, focus, etc.).
     /// </summary>
     [Parameter] public EventCallback<TabMoveRequest> OnTabMove { get; set; }
+
+    /// <summary>Shown at the start of the row, before the tabs (UI2-I7: the Code | Blocks switch).</summary>
+    [Parameter] public RenderFragment? Lead { get; set; }
 
     protected override void OnInitialized()
     {

@@ -40,10 +40,12 @@
         }
     </div>
 
+    @* Editor · Visual · Circuito · Placa (UI2-I7, order chosen by the user on 2026-12-23). «Editor» is Code
+       or Blocks: its own switch (EditorViewSwitch) sits at the start of the editor's tab row. *@
     <KSegmented TValue="EditorView" Class="ed-top__views" Label="@Traductor.T("EDITOR_VIEW_SWITCH")"
                 Options="ViewOptions" Value="UiState.View" ValueChanged="OnViewChanged" TestId="editor-views">
         <Badge Context="view">
-            @if (StaleView == view)
+            @if (StaleView is not null && view == EditorFace)
             {
                 <span class="ed-stale" title="@Traductor.T("EDITOR_SYNC_PENDING_HINT")" aria-label="@Traductor.T("EDITOR_SYNC_PENDING_HINT")"></span>
             }
@@ -63,7 +65,7 @@
                     </button>
                 </Trigger>
                 <ChildContent>
-                    @foreach (var option in ViewOptions.Where(o => o.Value != UiState.View && !o.Disabled))
+                    @foreach (var option in BesideOptions.Where(o => o.Value != UiState.View && !o.Disabled))
                     {
                         var view = option.Value;
                         <KMenuItem Checked="@(UiState.Beside == view)" TestId="@($"editor-beside-{view.ToString().ToLowerInvariant()}")"
@@ -231,17 +233,32 @@
     private string ChipLabel => Traductor.T("ED_SIM_CHIP_FMT", FpgaText, Duration, ClockText);
 
     private IReadOnlyList<KOption<EditorView>> ViewOptions => [
-        .. Mode.IsAdvanced
-            ? [Code, Blocks, new(EditorView.Circuit, Traductor.T("ED_VIEW_CIRCUIT"), null, "view-circuit"), Visual]
-            : new[] { Code, Blocks, Visual },
+        new(EditorFace, Traductor.T("EDITOR_VIEW_EDITOR"), null, "view-editor"),
+        Visual,
+        .. Mode.IsAdvanced ? new[] { new KOption<EditorView>(EditorView.Circuit, Traductor.T("ED_VIEW_CIRCUIT"), null, "view-circuit") } : [],
         // The board only where the host can reach one (UI2-G2, P21: desktop).
         .. HasBoard ? new[] { new KOption<EditorView>(EditorView.Board, Traductor.T("EDITOR_VIEW_BOARD"), null, "view-board") } : []];
 
     private bool HasBoard => Services.GetService(typeof(Kmila.Shared.Services.Board.IBoardHost)) is not null;
 
-    private KOption<EditorView> Code => new(EditorView.Code, Traductor.T("EDITOR_VIEW_CODE"), null, "view-code");
-    private KOption<EditorView> Blocks => new(EditorView.Blocks, Traductor.T("EDITOR_VIEW_BLOCKS"), null, "view-blocks",
-        BlocksAvailable ? null : Traductor.T("EDITOR_BLOCKS_HDL_ONLY"));
+    // «Al lado» offers every view on its own, Code and Blocks too (Code beside Blocks, in Advanced).
+    private IReadOnlyList<KOption<EditorView>> BesideOptions => [
+        new(EditorView.Code, Traductor.T("EDITOR_VIEW_CODE"), null, "view-code"),
+        new(EditorView.Blocks, Traductor.T("EDITOR_VIEW_BLOCKS"), null, "view-blocks",
+            BlocksAvailable ? null : Traductor.T("EDITOR_BLOCKS_HDL_ONLY")),
+        .. ViewOptions.Where(o => o.Value is not (EditorView.Code or EditorView.Blocks))];
+
+    // The face «Editor» stands for: the one on show, else the last of Code and Blocks used (Code when the
+    // active file has no blocks editor). Choosing «Editor» from another view goes back to it.
+    private EditorView _lastFace = EditorView.Code;
+    private EditorView EditorFace =>
+        UiState.View is EditorView.Code or EditorView.Blocks ? UiState.View
+        : _lastFace == EditorView.Blocks && BlocksAvailable ? EditorView.Blocks : EditorView.Code;
+
+    protected override void OnParametersSet()
+    {
+        if (UiState.View is EditorView.Code or EditorView.Blocks) _lastFace = UiState.View;
+    }
     private KOption<EditorView> Visual => new(EditorView.Visual, Traductor.T("EDITOR_VIEW_VISUAL"), null, "view-visual");
 
     protected override void OnInitialized()
@@ -254,7 +271,11 @@
         Traductor.StaticOnLangChanged += OnChanged;
     }
 
-    private void OnChanged() => InvokeAsync(StateHasChanged);
+    private void OnChanged() => InvokeAsync(() =>
+    {
+        if (UiState.View is EditorView.Code or EditorView.Blocks) _lastFace = UiState.View;
+        StateHasChanged();
+    });
 
     // A second view beside the main one, or none (UI2-A6): part of the arrangement, a draft until saved.
     private void SetBeside(EditorView? view) => Wb.Apply(l => WorkbenchOps.SetBeside(l, view, Wb.Registry));

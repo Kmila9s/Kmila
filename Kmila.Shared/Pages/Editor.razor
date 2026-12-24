@@ -75,12 +75,16 @@
                                      class="editor-pane @(paneIsFocused ? "is-focused" : "")"
                                      @onclick="() => SetFocusedPane(paneIdx)">
 
+                                @if (paneIdx != _focusedPaneIndex || !BlocksHaveTheTabs)
+                                {
                                 <EditorTabStrip Tabs="pane.Tabs"
                                                 ActiveIndex="pane.ActiveIndex"
                                                 PaneIndex="paneIdx"
                                                 OnTabSelect="@((int idx) => ActivateTabAsync(idx, paneIdx))"
                                                 OnTabClose="@((int idx) => CloseTabAsync(idx, paneIdx))"
-                                                OnTabMove="HandleTabMoveAsync" />
+                                                OnTabMove="HandleTabMoveAsync"
+                                                Lead="@(paneIdx == 0 && UiState.View is EditorView.Code or EditorView.Blocks ? ViewSwitch : null)" />
+                                }
 
                                 @* One Monaco per pane, always at the same place of the render tree: a Markdown
                                    file only adds its preview beside it. Before UI2-C, Markdown and code each had
@@ -134,6 +138,19 @@
                    Run and Check from here emit VHDL into the active buffer first (SyncBlocksToCodeAsync). *@
                 <div class="ed-view ed-view--blocks" hidden="@(!UiState.Shows(EditorView.Blocks))" style="@place.StyleOf(EditorView.Blocks)"
                      data-wb-view="@EditorView.Blocks" data-focused="@(UiState.Focused == EditorView.Blocks)">
+                    @* UI2-I7: Blocks shows the tab row too (its blocks follow the active tab), led by the
+                       Code | Blocks switch. The row moves here, not copied: one row of the first pane is in
+                       the page at a time (with Code beside Blocks it stays in Code). *@
+                    @if (BlocksHaveTheTabs)
+                    {
+                    <EditorTabStrip Tabs="_pane.Tabs"
+                                    ActiveIndex="_pane.ActiveIndex"
+                                    PaneIndex="_focusedPaneIndex"
+                                    OnTabSelect="@((int idx) => ActivateTabAsync(idx, _focusedPaneIndex))"
+                                    OnTabClose="@((int idx) => CloseTabAsync(idx, _focusedPaneIndex))"
+                                    OnTabMove="HandleTabMoveAsync"
+                                    Lead="ViewSwitch" />
+                    }
                     <BlockEditor @ref="_vhdlBlockEditor"
                                  Toolbox="@BlockToolbox"
                                  OnChange="OnBlockWorkspaceChanged" />
@@ -2851,6 +2868,13 @@ end architecture behavioral;",
     }
 
     /// <summary>The view whose content waits for a manual sync (Manual sync mode), marked in the bar.</summary>
+    /// <summary>Whether the focused pane's tab row is drawn over Blocks (Blocks on show without Code beside it).</summary>
+    private bool BlocksHaveTheTabs => UiState.Shows(EditorView.Blocks) && !UiState.Shows(EditorView.Code);
+
+    /// <summary>The Code | Blocks switch at the start of the tab row of the face on show (UI2-I7).</summary>
+    private RenderFragment ViewSwitch => @<EditorViewSwitch View="UiState.View" BlocksAvailable="BlocksAvailable"
+                                                          StaleView="StaleView" OnViewChanged="SwitchViewAsync" />;
+
     private EditorView? StaleView =>
         _editorSyncMode != EditorSyncMode.Manual || !_crossEditorSyncDirty ? null
         : UiState.Focused == EditorView.Code ? EditorView.Blocks

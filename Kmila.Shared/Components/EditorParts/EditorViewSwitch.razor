@@ -1,0 +1,34 @@
+@*
+    EditorViewSwitch (UI2-I7): Code | Blocks, the two faces of the top bar's «Editor» view, at the start
+    of the editor's tab row. Icons only; each label stays for screen readers and as its tooltip. Blocks
+    is offered only for HDL files (its reason in the tooltip), and the dot of a pending sync (Manual
+    mode, StaleView) marks the face that is behind.
+*@
+
+<KSegmented TValue="EditorView" Class="ed-view-switch" Label="@Traductor.T("EDITOR_VIEW_SWITCH")" IconsOnly="true"
+            Options="Options" Value="View" ValueChanged="OnViewChanged" TestId="editor-code-blocks">
+    <Badge Context="view">
+        @if (StaleView == view)
+        {
+            <span class="ed-stale" title="@Traductor.T("EDITOR_SYNC_PENDING_HINT")" aria-label="@Traductor.T("EDITOR_SYNC_PENDING_HINT")"></span>
+        }
+    </Badge>
+</KSegmented>
+
+@code {
+    /// <summary>The view on show (Code or Blocks while this switch is).</summary>
+    [Parameter] public EditorView View { get; set; }
+
+    /// <summary>Whether the active file has a blocks editor (HDL).</summary>
+    [Parameter] public bool BlocksAvailable { get; set; } = true;
+
+    /// <summary>The face behind the other one while syncing is Manual, if any.</summary>
+    [Parameter] public EditorView? StaleView { get; set; }
+
+    [Parameter] public EventCallback<EditorView> OnViewChanged { get; set; }
+
+    private IReadOnlyList<KOption<EditorView>> Options => [
+        new(EditorView.Code, Traductor.T("EDITOR_VIEW_CODE"), IconName.CodeSlash, "view-code"),
+        new(EditorView.Blocks, Traductor.T("EDITOR_VIEW_BLOCKS"), IconName.PuzzleFill, "view-blocks",
+            BlocksAvailable ? null : Traductor.T("EDITOR_BLOCKS_HDL_ONLY"))];
+}
