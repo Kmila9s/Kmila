@@ -391,7 +391,9 @@ else
             </ul>
         }
 
-        <div class="schematic-viewer__body">
+        @* A click on empty space — on the drawing or the area around it — drops the selection and its
+           trace filter (UI2-I3); gates, wires, ports, notes and the floating panels stop their clicks. *@
+        <div class="schematic-viewer__body" @onclick="OnCanvasBackgroundClick">
             @{
                 // Build the group containers first: a grouped box may widen to
                 // fit its title, so its extent (tracked in _groupExtentX/Y) can
@@ -411,8 +413,7 @@ else
                  viewBox="@($"0 0 {canvasW.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} {canvasH.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}")"
                  width="@(w.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))"
                  height="@(h.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))"
-                 preserveAspectRatio="xMinYMin meet"
-                 @onclick="OnCanvasBackgroundClick">
+                 preserveAspectRatio="xMinYMin meet">
 
                 @* RTL style draws bus arrows; the marker inherits each wire's
                    stroke via context-stroke so it matches the net's colour. *@
@@ -551,8 +552,9 @@ else
 
             @* Floating info panel for the currently-selected element.
                Anchors top-right of the body, fixed width, scrollable
-               content. Clears when the user clicks empty space. *@
-            @if (hasSelection)
+               content. Its ✕ (and pinning it) only closes the panel: the
+               trace filter stays until a click on empty space (UI2-I3). *@
+            @if (hasSelection && _infoOpen)
             {
                 @* Inline style overrides the default top-right anchor when
                    PositionInfoAsync resolved click coords — see _infoStyle.
@@ -570,7 +572,7 @@ else
                         </KmilaTooltip>
                         <KmilaTooltip TextKey="SCHEMATIC_CLOSE_INFO">
                             <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                                    @onclick="ClearSelection"
+                                    @onclick="CloseInfo" data-testid="schem-info-close"
                                     aria-label="@Traductor.T("SCHEMATIC_CLOSE_INFO")">
                                 <Icon Name="IconName.XLg" />
                             </button>
@@ -1676,6 +1678,7 @@ else
         _tracedCells = cells;
         BuildSelectionFields(cell);
         _selectionDoc = GateDocumentation.Get(cell.Kind, Traductor.T);
+        _infoOpen = true;
         UpdateNaiveFocus(cell.SourceLine);
         // Also share the primary output net with the waveform viewer so
         // the matching row scrolls into view.
@@ -1704,6 +1707,7 @@ else
         _tracedCells = cells;
         BuildSelectionFieldsForNet(net);
         _selectionDoc = null;
+        _infoOpen = true;
         // For wire / port clicks, the "owning" source line is whichever
         // cell drives the net (preferred) or the first consumer
         // otherwise. Wires going strictly between two ports have no
@@ -1732,8 +1736,18 @@ else
         ClearSelection();
     }
 
+    /// <summary>The info panel's ✕: closes the panel and keeps the selection's trace filter
+    /// (only a click on empty space, <see cref="OnCanvasBackgroundClick"/>, drops it; UI2-I3).</summary>
+    private void CloseInfo()
+    {
+        _infoOpen = false;
+        _infoStyle = "";
+        StateHasChanged();
+    }
+
     private void ClearSelection()
     {
+        _infoOpen = false;
         _selectedCellId = null;
         _selectedNetId = null;
         _tracedNets = new();
@@ -1911,7 +1925,7 @@ else
         ann.X = x; ann.Y = y;
         _annotations.Add(ann);
         _selectedAnnId = ann.Id;
-        ClearSelection(); // dismiss the transient follow-cursor card
+        CloseInfo(); // dismiss the transient follow-cursor card; the trace filter stays (UI2-I3)
         await SaveAnnotationsAsync();
         StateHasChanged();
     }
@@ -2275,6 +2289,10 @@ else
     // ───────────────────────── Style selectors ───────────────────────────
 
     private bool HasTrace => _selectedCellId != null || _selectedNetId != null;
+
+    /// <summary>Whether the selection's info panel is shown. Separate from the selection: closing the
+    /// panel keeps the trace filter (UI2-I3).</summary>
+    private bool _infoOpen;
 
     /// <summary>
     /// Selection highlighting is ONE behaviour across every view mode: clicking

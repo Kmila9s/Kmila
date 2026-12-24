@@ -859,7 +859,7 @@ window.downloadFile = function (fileName, content) {
             // (per the pointer-events compat-mouse spec when pointerdown and
             // pointerup target the same captured element), which means clicks
             // on schematic <path>/<g>/<port> elements get redirected to the
-            // SVG's @onclick="ClearSelection" handler — the user can't pick
+            // body's @onclick="OnCanvasBackgroundClick" handler — the user can't pick
             // wires/cells anymore. We only capture once real movement crosses
             // the threshold (see onPointerMove). Below threshold this stays a
             // plain click and the schematic's children-level handlers fire.
@@ -870,6 +870,7 @@ window.downloadFile = function (fileName, content) {
                 state.panStartTy = state.ty;
                 state.panning = true;
                 state.pointerCaptured = false;
+                state.dragged = false;
             } else if (pointers.size === 2) {
                 state.panning = false;
                 const pts = Array.from(pointers.values());
@@ -883,7 +884,18 @@ window.downloadFile = function (fileName, content) {
                 // tracked even if they leave the SVG bounds, and a 2-finger
                 // gesture is unambiguously not a click.
                 try { root.setPointerCapture(e.pointerId); state.pointerCaptured = true; } catch (_) {}
+                state.dragged = true;
             }
+        }
+
+        // A pan or pinch ends with a click on root (the pointer was captured there).
+        // It is not a click: swallow it in capture so «click on empty space» handlers
+        // (the schematic drops its trace filter, UI2-I3) don't see a drag as one.
+        function onClickAfterDrag(e) {
+            if (!state.dragged) return;
+            state.dragged = false;
+            e.stopPropagation();
+            e.preventDefault();
         }
 
         function onPointerMove(e) {
@@ -900,6 +912,7 @@ window.downloadFile = function (fileName, content) {
                 // drag survives if the user's finger leaves the SVG bounds. We
                 // delayed this from pointerdown specifically so single-tap
                 // clicks still hit child elements (wires, gates, ports).
+                state.dragged = true;
                 if (!state.pointerCaptured) {
                     try { root.setPointerCapture(e.pointerId); state.pointerCaptured = true; } catch (_) {}
                     // Wipe any selection that the browser may have started
@@ -1045,6 +1058,7 @@ window.downloadFile = function (fileName, content) {
         root.addEventListener('pointercancel', onPointerUp);
         root.addEventListener('wheel', onWheel, { passive: false });
         root.addEventListener('dblclick', onDblClick);
+        root.addEventListener('click', onClickAfterDrag, true);
         // WebKit-only events; other engines ignore the addEventListener call
         // for an unknown type and we pay nothing for the listener slot.
         root.addEventListener('gesturestart', onGestureStart, { passive: false });
@@ -1096,6 +1110,7 @@ window.downloadFile = function (fileName, content) {
                 root.removeEventListener('pointercancel', onPointerUp);
                 root.removeEventListener('wheel', onWheel);
                 root.removeEventListener('dblclick', onDblClick);
+                root.removeEventListener('click', onClickAfterDrag, true);
                 root.removeEventListener('gesturestart', onGestureStart);
                 root.removeEventListener('gesturechange', onGestureChange);
                 root.removeEventListener('gestureend', onGestureEnd);
