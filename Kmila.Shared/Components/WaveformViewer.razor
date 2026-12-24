@@ -371,7 +371,7 @@ else if (Data != null && Data.Signals.Count > 0)
                         openScope = signal.Scope;
                     }
                     if (InCollapsedScope(signal.Scope)) continue;
-                    var depth = signal.Scope is null ? 0 : signal.Scope.Split('.').Length;
+                    var depth = signal.ScopeDepth;
                     var color  = WaveTraceGeometry.ColorFor(signal, WaveStyles.Style);
                     var signalName = signal.Name;
                     var valueMode = IsValueMode(signal);
@@ -1445,9 +1445,9 @@ else if (Data != null && Data.Signals.Count > 0)
     private bool InCollapsedScope(string? scope)
     {
         if (scope is null || _collapsedScopes.Count == 0) return false;
-        var parts = scope.Split('.');
-        for (int k = 1; k <= parts.Length; k++)
-            if (_collapsedScopes.Contains(string.Join('.', parts[..k]))) return true;
+        // Folded itself, or below a folded scope (its path continues with a dot).
+        foreach (var folded in _collapsedScopes)
+            if (scope.StartsWith(folded, StringComparison.Ordinal) && (scope.Length == folded.Length || scope[folded.Length] == '.')) return true;
         return false;
     }
 

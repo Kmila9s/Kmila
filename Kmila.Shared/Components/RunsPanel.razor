@@ -20,7 +20,9 @@
    doesn't disappear and force the user to capture a run first just to learn
    the import path exists. *@
 <div class="runs-panel__toolbar" data-testid="runs-toolbar">
-    <span class="runs-panel__count" data-testid="runs-count">@(_snapshots?.Count ?? 0)</span>
+    @* UI2-H2: the bare number says what it counts to a screen reader and on hover. *@
+    <span class="runs-panel__count" data-testid="runs-count" role="status"
+          aria-label="@Traductor.T("RUNS_COUNT_LABEL_FMT", _snapshots?.Count ?? 0)" title="@Traductor.T("RUNS_COUNT_LABEL_FMT", _snapshots?.Count ?? 0)">@(_snapshots?.Count ?? 0)</span>
     <span class="runs-panel__toolbar-spacer"></span>
     <label class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm runs-panel__import"
            title="@Traductor.T("RUNS_IMPORT")">

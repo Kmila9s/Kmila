@@ -158,7 +158,7 @@
 
                 @* Visual: mounted on the first visit (it parses the entity and loads the .kviz), then
                    kept so the canvas survives view switches; IsActiveTab pauses its loop while hidden. *@
-                @if (_visualVisited)
+                @if (_mounted.Contains(EditorView.Visual))
                 {
                     <div class="ed-view ed-view--visual" hidden="@(!UiState.Shows(EditorView.Visual))" style="@place.StyleOf(EditorView.Visual)"
                          data-wb-view="@EditorView.Visual" data-focused="@(UiState.Focused == EditorView.Visual)">
@@ -172,13 +172,13 @@
                 }
 
                 @* Board (UI2-G2, P21): only where the host reaches a board (desktop); mounted on the first visit. *@
-                @if (_boardVisited)
+                @if (_mounted.Contains(EditorView.Board))
                 {
                     <div class="ed-view ed-view--board" hidden="@(!UiState.Shows(EditorView.Board))" style="@place.StyleOf(EditorView.Board)"
                          data-wb-view="@EditorView.Board" data-focused="@(UiState.Focused == EditorView.Board)">
                         <BoardView Project="_project" Files="_projectFiles" Design="BuiltDesign" External="_external"
                                    Shown="@UiState.Shows(EditorView.Board)"
-                                   OnFilesChanged="ReloadProjectFilesAsync"
+                                   OnFilesChanged="ReloadFilesAsync"
                                    OnOpenFile="OpenFromBoardAsync"
                                    OnBuild="OnBuildRequested" />
                     </div>
@@ -273,7 +273,7 @@
             }
             // The Visual's palette and inspector are workbench panels only where the workbench has
             // zones; elsewhere they stay the Visual's own drawers (UI2-A3).
-            if (Wb.Zoned && _visualVisited)
+            if (Wb.Zoned && _mounted.Contains(EditorView.Visual))
             {
                 panels[WbPanelIds.Widgets] = new(VisualWidgetsPanel);
                 panels[WbPanelIds.VisualInspector] = new(VisualInspectorPanel);
@@ -366,8 +366,7 @@
         _zoned = Wb.Zoned;
         var opened = beside is { } b && b != _beside ? b : (EditorView?)null;
         _beside = beside;
-        if (opened == EditorView.Visual) _visualVisited = true;
-        if (opened == EditorView.Board) _boardVisited = true;
+        if (opened is { } shown) _mounted.Add(shown);
         InvokeAsync(async () =>
         {
             StateHasChanged();
@@ -386,7 +385,7 @@
     {
         var reload = ReferenceEquals(Wb.Project, _layoutFileProject) && Wb.HasProjectFile != _layoutFile;
         (_layoutFileProject, _layoutFile) = (Wb.Project, Wb.HasProjectFile);
-        if (reload) InvokeAsync(async () => { await _filesCard.ReloadFiles(); StateHasChanged(); });
+        if (reload) InvokeAsync(ReloadFilesAsync);
     }
 
     // A widget was just added: connecting it is next, so its inspector comes to the front.
@@ -458,7 +457,7 @@
     public string ProjectId { get; set; } = string.Empty;
     private int _projectId = -1;
     private Project _project = null!;
-    private FilesCard _filesCard = new();
+    private FilesCard? _filesCard;
     private CircuitView? _circuit;
     private WaveformViewer? _waveViewer;
     private SignalCard? _signalCard;
@@ -2167,7 +2166,7 @@
     /// </summary>
     private async Task OnFileCreatedAsync(){
         await _multiUseModal.HideAsync(Logger);
-        await _filesCard.ReloadFiles();
+        await ReloadFilesAsync();
     }
     /// <summary>
     /// Configures the options for the standalone code editor.
@@ -2433,22 +2432,19 @@ end architecture behavioral;",
     [Microsoft.JSInterop.JSInvokable]
     public Task JsSaveFile() => OnSaveFile();
 
-    // Phase 2 (2026-06-26): latches true on the first switch to the Visual
-    // tab. The VisualPanel is heavy (parses entity from disk, allocates a
-    // 2000-frame ring buffer) so we mount it lazily — the user can sit on
-    // Code/Blocks/Replay for the whole session without paying the visual
-    // surface's startup cost. Once visited, it stays mounted so the
-    // coordinator + canvas state survive subsequent tab flips.
-    private bool _visualVisited;
-    private bool _boardVisited;
+    // The views shown at least once. The heavy ones (Visual parses the entity and allocates a 2000-frame
+    // ring buffer; Board) mount lazily on their first visit, then stay mounted so their state survives
+    // view switches.
+    private readonly HashSet<EditorView> _mounted = [];
 
-    // The board view wrote the blocks library or a map: the project's files are read again.
-    private async Task ReloadProjectFilesAsync()
+    // The project's files changed (a new file, the arrangement file, the board's library or maps, an
+    // external change): they are read again.
+    private async Task ReloadFilesAsync()
     {
         if (_project is null) return;
         // The files card reloads the tree and hands the editor its list (OnFilesReloaded); undrawn (the phone's closed
         // drawer), the editor reads the list itself.
-        if (_filesCard.Project is not null) await _filesCard.ReloadFiles();
+        if (_filesCard?.Project is not null) await _filesCard.ReloadFiles();
         else SetProjectFiles(await ProjectFiles.GetProjectFilesAsync(_project));
         StateHasChanged();
     }
@@ -2628,7 +2624,7 @@ end architecture behavioral;",
             }
             if (request.Resolution == ExternalResolution.RemoveFromProject && applied.File is { } removed) await OnFileRemoved(removed);
             // The files card holds its own list: reloading it also hands the page the new one (SetProjectFiles).
-            if (applied.FilesChanged) await _filesCard.ReloadFiles();
+            if (applied.FilesChanged) await ReloadFilesAsync();
             SimControl.SourcesChanged();
         }
         await RefreshExternalChangesAsync();
@@ -2739,15 +2735,16 @@ end architecture behavioral;",
                              StringComparison.OrdinalIgnoreCase));
     }
 
-    // Same query as editor.css's «little height» block (landscape phones).
-    private const string ShortScreenQuery = "(max-height: 32.5em)";
+    // Where a canvas view has no room beside the open timeline: editor.css's «little height» block
+    // (landscape phones) and its phone block (portrait phones, where the timeline sits under the canvas).
+    private const string ShortScreenQuery = "(max-height: 32.5em), (max-width: 47.99em)";
     private bool _foldedForCanvas;
 
     private static bool IsCanvasView(EditorView view) => view is EditorView.Circuit or EditorView.Visual;
 
     /// <summary>
-    /// On a landscape phone a canvas view's bars (Circuit, Visual) and the open timeline take the
-    /// whole height and leave no canvas to drag, zoom or watch (rule 27). Entering one there folds
+    /// On a phone, landscape or portrait (UI2-H2), a canvas view's bars (Circuit, Visual) and the open
+    /// timeline take the height and leave little canvas to drag, zoom or watch (rule 27). Entering one there folds
     /// the timeline to its header (a tab opens it again); leaving the canvas views gives it back as
     /// it was. This fold is not remembered: the user's own choice stays the stored one.
     /// </summary>
@@ -2787,8 +2784,7 @@ end architecture behavioral;",
         _beside = UiState.Beside;
         await FitCanvasToShortScreenAsync(previous, view);
         // The Visual panel mounts on its first visit and stays mounted afterwards.
-        if (view == EditorView.Visual) _visualVisited = true;
-        if (view == EditorView.Board) _boardVisited = true;
+        _mounted.Add(view);
         StateHasChanged();
         await SyncOnLeaveAsync(from, view);
         await MeasureAsync(view);

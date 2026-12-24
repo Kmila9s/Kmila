@@ -8,6 +8,7 @@
 @using Kmila.Shared.Services
 @using Kmila.Shared.Repositories
 @using Kmila.Shared.Models
+@using System.Globalization
 @inject IServiceProvider Services
 @inject Microsoft.Extensions.Logging.ILogger<Settings> Logger
 @inject UserAssetStore UserAssets
@@ -132,6 +133,25 @@
                                 @onchange="OnEditorSyncModeChanged" data-testid="settings-editor-sync">
                             <option value="auto">@Traductor.T("SETTINGS_EDITOR_SYNC_MODE_AUTO")</option>
                             <option value="manual">@Traductor.T("SETTINGS_EDITOR_SYNC_MODE_MANUAL")</option>
+                        </select>
+                    </div>
+                </div>
+
+                @* UI2-H2: the code editors' font size; Automatic follows the text size of Appearance. *@
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <strong>@Traductor.T("SETTINGS_EDITOR_FONT_TITLE")</strong>
+                        <small>@Traductor.T("SETTINGS_EDITOR_FONT_HINT")</small>
+                    </div>
+                    <div class="settings-row__control">
+                        <select class="form-select form-select-sm" value="@(_editorFont?.ToString(CultureInfo.InvariantCulture) ?? "")"
+                                @onchange="OnEditorFontChanged" data-testid="settings-editor-font"
+                                aria-label="@Traductor.T("SETTINGS_EDITOR_FONT_TITLE")">
+                            <option value="">@Traductor.T("SETTINGS_EDITOR_FONT_AUTO")</option>
+                            @foreach (var size in EditorFontSizes)
+                            {
+                                <option value="@size.ToString(CultureInfo.InvariantCulture)">@size.ToString(CultureInfo.CurrentCulture)</option>
+                            }
                         </select>
                     </div>
                 </div>
@@ -1394,6 +1414,31 @@
     /// in another circuit, the user will pick up the change on their next
     /// tab-switch or file re-open.
     /// </summary>
+    /// <summary>The fixed sizes offered for the code editors (pixels); null follows the text size.</summary>
+    private static readonly int[] EditorFontSizes = [11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
+    private int? _editorFont;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The preference lives in localStorage (UserPreferences), reachable only after the first render.
+        if (!firstRender) return;
+        var stored = await Prefs.GetAsync(PrefKey.EditorFontSize);
+        if (int.TryParse(stored, NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0)
+        {
+            _editorFont = size;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnEditorFontChanged(ChangeEventArgs e)
+    {
+        _editorFont = int.TryParse(e.Value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0 ? size : null;
+        if (_editorFont is { } fixedSize) await Prefs.SetAsync(PrefKey.EditorFontSize, fixedSize.ToString(CultureInfo.InvariantCulture));
+        else await Prefs.RemoveAsync(PrefKey.EditorFontSize);
+        // Open editors take the new size now (kmila-ui.js; SafeJs logs a failure).
+        await SafeJs.TryInvokeVoidAsync("kmilaUi.editorFont.applyAll");
+    }
+
     private async Task OnEditorSyncModeChanged(ChangeEventArgs e)
     {
         _editorSyncMode = EditorSyncModeExtensions.ParseToken(e.Value?.ToString());

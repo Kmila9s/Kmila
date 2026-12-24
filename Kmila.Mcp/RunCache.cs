@@ -12,8 +12,17 @@ internal sealed record RunOptions(
     string TopFile, string[]? Files, string? Entity, string Duration, string? Testbench,
     string[]? Stimuli, string[]? Clocks, int? ClockMhz, string? Fpga);
 
-/// <summary>A finished run: the engine's result, the waves read from it, and its dump as read (to find a signal as an agent names it).</summary>
-internal sealed record Run(SimRunResult Result, WaveModel Waves, Kmila.Shared.Services.Vcd.VcdDocument Vcd);
+/// <summary>A finished run: the engine's result and the waves read from it.</summary>
+internal sealed record Run(SimRunResult Result, WaveModel Waves)
+{
+    /// <summary>
+    /// The wave <paramref name="name"/> refers to, as an agent names it: its path, its leaf or as the run lists it
+    /// (<see cref="WaveModel.Find"/>, the CLI's rule); a usage error that lists the run's signals when none.
+    /// </summary>
+    public WaveSignal Track(string name) =>
+        Waves.Find(name.Trim())
+        ?? throw ToolErrors.Usage($"the run of '{Result.Entity}' has no signal '{name}'; it has: {string.Join(", ", Waves.Signals.Select(s => s.Name))}");
+}
 
 /// <summary>
 /// Runs a design and keeps the last run: the same options over the same files (path, size and time of each) give
@@ -60,7 +69,7 @@ internal static class RunCache
         catch (Exception ex) { throw ToolErrors.From(ex, top); }
 
         string vcd = result.History.ExportToVcd(result.Entity);
-        var run = new Run(result, WaveModel.FromVcd(vcd), Kmila.Shared.Services.Vcd.VcdReader.Parse(vcd));
+        var run = new Run(result, WaveModel.FromVcd(vcd));
         _last = (key, run);
         return run;
     }

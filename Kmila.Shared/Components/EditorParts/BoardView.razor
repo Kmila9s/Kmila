@@ -108,14 +108,7 @@ else
                                     <th scope="row" class="k-mono">@b.Port</th>
                                     <td>@b.Dir</td>
                                     <td>
-                                        <select value="@b.Pin" disabled="@_busy" aria-label="@Traductor.T("BOARD_PIN_OF_FMT", b.Port)"
-                                                @onchange="e => OnBindingPin(b.Index, e)">
-                                            <option value="">—</option>
-                                            @foreach (var p in PinsOf(board, b.Pin))
-                                            {
-                                                <option value="@p">@p</option>
-                                            }
-                                        </select>
+                                        @PinSelect(board, b.Pin, b.Port, e => OnBindingPin(b.Index, e))
                                     </td>
                                 </tr>
                             }
@@ -134,14 +127,7 @@ else
                                     <th scope="row" class="k-mono">@p.Instance</th>
                                     <td class="k-mono">@p.Role</td>
                                     <td>
-                                        <select value="@p.Pin" disabled="@_busy" aria-label="@Traductor.T("BOARD_PIN_OF_FMT", p.Instance + "." + p.Role)"
-                                                @onchange="e => OnBlockPin(p.Instance, p.Role, e)">
-                                            <option value="">—</option>
-                                            @foreach (var pin in PinsOf(board, p.Pin))
-                                            {
-                                                <option value="@pin">@pin</option>
-                                            }
-                                        </select>
+                                        @PinSelect(board, p.Pin, p.Instance + "." + p.Role, e => OnBlockPin(p.Instance, p.Role, e))
                                     </td>
                                 </tr>
                             }
@@ -384,6 +370,16 @@ else
                         (dir, e) => _error = Traductor.T("BOARD_KBIT_LIST_FAILED_FMT", dir, e.Message))
                     .Select(f => f.Rel).Order(StringComparer.Ordinal)];
     }
+
+    /// <summary>The pin picker of a port or a block's role (<paramref name="what"/> names it for a screen reader).</summary>
+    private RenderFragment PinSelect(BoardInfo? board, string current, string what, Func<ChangeEventArgs, Task> onChange) =>
+        @<select value="@current" disabled="@_busy" aria-label="@Traductor.T("BOARD_PIN_OF_FMT", what)" @onchange="onChange">
+            <option value="">—</option>
+            @foreach (var pin in PinsOf(board, current))
+            {
+                <option value="@pin">@pin</option>
+            }
+        </select>;
 
     private static IEnumerable<string> PinsOf(BoardInfo? board, string current)
     {

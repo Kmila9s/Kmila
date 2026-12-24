@@ -336,6 +336,7 @@
                 var t = ui.theme.current();
                 window.monaco.editor.defineTheme("kmila-" + t, monacoThemeData(t));
                 window.monaco.editor.setTheme("kmila-" + t);
+                if (ui.editorFont) ui.editorFont.applyAll();
                 return true;
             } catch (e) { warn("tema de Monaco", e); return false; }
         }
@@ -346,6 +347,54 @@
         new MutationObserver(function () { ui.theme.syncMonaco(); })
             .observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
     } catch (e) { warn("observar el tema", e); }
+
+    // ------------------------------------------------------------------
+    // 3b) Letra de los editores Monaco (UI2-H2). Cada editor declara su tamaño base al construirse
+    //     (Editor 14, Práctica 16, «Pruébalo» 13…); aquí se escala con el tamaño de texto global
+    //     (--user-text-scale), salvo que el usuario fije uno en Ajustes › Editor (kmila-editor-font-size,
+    //     escrito por UserPreferences). Un editor nuevo, un cambio de escala o de ajuste lo aplica sin recargar.
+    // ------------------------------------------------------------------
+    var EDITOR_FONT_KEY = "kmila-editor-font-size";
+    function textScale() {
+        var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--user-text-scale"));
+        return v > 0 ? v : 1;
+    }
+    function fixedEditorFont() {
+        var v = parseInt(localStorage.getItem(EDITOR_FONT_KEY), 10);
+        return v > 0 ? v : null;
+    }
+    ui.editorFont = {
+        _hooked: false,
+        /** Aplica el tamaño a un editor (su base es la de su construcción). */
+        apply: function (ed) {
+            if (!ed.__kmilaFontBase) ed.__kmilaFontBase = ed.getRawOptions().fontSize || 14;
+            var size = fixedEditorFont() || Math.round(ed.__kmilaFontBase * textScale());
+            if (ed.getRawOptions().fontSize !== size) ed.updateOptions({ fontSize: size });
+        },
+        /** Aplica el tamaño a todos los editores abiertos; engancha los que se creen después. */
+        applyAll: function () {
+            if (!window.monaco || !window.monaco.editor) return false;
+            try {
+                if (!ui.editorFont._hooked) {
+                    ui.editorFont._hooked = true;
+                    window.monaco.editor.onDidCreateEditor(function (ed) {
+                        // Después de la construcción: el tamaño base ya está en sus opciones.
+                        setTimeout(function () {
+                            try { ui.editorFont.apply(ed); } catch (e) { warn("letra de un editor nuevo", e); }
+                        }, 0);
+                    });
+                }
+                window.monaco.editor.getEditors().forEach(ui.editorFont.apply);
+                return true;
+            } catch (e) { warn("letra de los editores", e); return false; }
+        }
+    };
+    ui.editorFont.applyAll();
+    // El tamaño de texto global cambia por kmilaApplyTextScale (style de <html>).
+    try {
+        new MutationObserver(function () { ui.editorFont.applyAll(); })
+            .observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    } catch (e) { warn("observar el tamaño de texto", e); }
 
     // ------------------------------------------------------------------
     // 4) Modo

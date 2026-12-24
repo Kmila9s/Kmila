@@ -69,8 +69,9 @@ public sealed class SimulationTools
             var checks = new List<AssertionChecker.Result>();
             if (assertions is { Length: > 0 })
             {
-                var (tokens, given) = SignalNames.ForChecker(run, assertions);
-                checks = [.. AssertionChecker.Evaluate(run.Waves, tokens).Select((c, i) => c with { Signal = given[i] })];
+                // An unknown signal is the agent's mistake: say which ones the run has instead of failing the check.
+                foreach (var token in assertions) run.Track(AssertionChecker.Parse(token).Signal);
+                checks = AssertionChecker.Evaluate(run.Waves, assertions);
             }
 
             string? written = null;
@@ -115,7 +116,7 @@ public sealed class SimulationTools
         {
             var run = await RunCache.RunAsync(new RunOptions(topFile, files, entity, duration, testbench, stimuli, clocks, clockMhz, fpga))
                 .ConfigureAwait(false);
-            var track = SignalNames.Find(run, signal);
+            var track = run.Track(signal);
             long fromFs = DurationParser.ParseInstantNs(from) * WaveModel.FsPerNs;
             long toFs = to is null ? Math.Max((long)run.Result.DurationFs, run.Waves.MaxTimeFs) : DurationParser.ParseInstantNs(to) * WaveModel.FsPerNs;
             if (toFs < fromFs) throw ToolErrors.Usage($"the window ends ({to}) before it starts ({from})");

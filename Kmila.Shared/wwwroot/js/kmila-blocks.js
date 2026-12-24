@@ -28,7 +28,6 @@
 (function () {
 
     const SNAP_PX        = 28;     // hit-radius for "this slot will catch your block"
-    const PALETTE_W      = 180;    // visual width of the flyout sidebar
     const STACK_GAP      = 0;      // notch-free design: blocks butt directly
     const UNDO_CAP       = 50;
     // 2026-08-08 mobile round 11 (Fix 7) — displacement in CSS pixels

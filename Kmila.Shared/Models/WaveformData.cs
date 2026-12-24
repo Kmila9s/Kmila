@@ -384,8 +384,9 @@ public class WaveformData
             {
                 if (time.Fs > maxFs) maxFs = time.Fs;
                 long fs = FsOf(time.Fs);
+                var sample = SampleOf(rows, raw);
                 for (int r = 0; r < rows.Count; r++)
-                    localAppended |= AppendLive(sigs[r], fs, rows[r].Project(raw));
+                    localAppended |= AppendLive(sigs[r], fs, rows[r].Project(sample));
             });
             _liveWatermarks[signal] = newCount;
             if (localAppended) appendedAny = true;
@@ -497,8 +498,7 @@ public class WaveformData
             if (rawHistory.Count == 0) continue;
             string portType = PortTypeOf(signal);
 
-            foreach (var row in RowsOf(signal))
-                waveformSignals.Add(BuildSignal(row, portType, rawHistory));
+            waveformSignals.AddRange(BuildSignals(RowsOf(signal), portType, rawHistory));
         }
 
         return new WaveformData
@@ -509,9 +509,12 @@ public class WaveformData
         };
     }
 
-    /// <summary>A waveform row of a signal: its name, type/width source and how its value is taken from the signal's.</summary>
+    /// <summary>
+    /// A waveform row of a signal: its name, type/width source and how its value is taken from the signal's sample
+    /// (<see cref="SampleOf"/>). A record's field row (<paramref name="OfRecord"/>) reads its bits out of the record's text.
+    /// </summary>
     private sealed record WaveRow(string Name, string DataType, int BitWidth, string[]? Literals, Func<object?, object?> Project,
-        string? VcdRange = null, string? Scope = null, string? Leaf = null)
+        string? VcdRange = null, string? Scope = null, string? Leaf = null, bool OfRecord = false)
     {
         /// <summary>The empty waveform row this describes.</summary>
         public WaveformSignal NewSignal(string portType) => new()
@@ -542,25 +545,34 @@ public class WaveformData
         {
             var (type, width) = Classify(leaf);
             return new WaveRow($"{signal.Name}.{leaf.Path}", type, width, leaf.EnumLiterals?.ToArray(),
-                v => v?.ToString() is { } all && all.Length >= leaf.Offset + leaf.Width ? leaf.Decode(all.Substring(leaf.Offset, leaf.Width)) : null,
-                Scope: scope, Leaf: leafName is null ? null : $"{leafName}.{leaf.Path}");
+                v => v is string all && all.Length >= leaf.Offset + leaf.Width ? leaf.Decode(all.Substring(leaf.Offset, leaf.Width)) : null,
+                Scope: scope, Leaf: leafName is null ? null : $"{leafName}.{leaf.Path}", OfRecord: true);
         })];
     }
 
+    /// <summary>What the rows of one signal read a recorded value from: a record's text, made once for all its field rows, or the value itself.</summary>
+    private static object? SampleOf(IReadOnlyList<WaveRow> rows, object? value) =>
+        rows.Count > 0 && rows[0].OfRecord ? value?.ToString() : value;
+
     /// <summary>
-    /// One waveform row from a signal's history: the row's projection takes its value out
+    /// The waveform rows of a signal from its history: each row's projection takes its value out
     /// of each recorded value (the whole value, or a record field).
     /// </summary>
-    private static WaveformSignal BuildSignal(WaveRow row, string portType,
+    private static WaveformSignal[] BuildSignals(IReadOnlyList<WaveRow> rows, string portType,
         List<(SimTime Time, IrValue Value, int SourceLine)> rawHistory)
     {
         // One forward pass over the raw history with the live builder's rules
         // (same-tick deltas keep the last value and its source line; an
         // unchanged state is skipped).
-        var sig = row.NewSignal(portType);
+        var sigs = rows.Select(r => r.NewSignal(portType)).ToArray();
         foreach (var entry in rawHistory)
-            AppendLive(sig, FsOf(entry.Time.Fs), row.Project(entry.Value), entry.SourceLine);
-        return sig;
+        {
+            long fs = FsOf(entry.Time.Fs);
+            var sample = SampleOf(rows, entry.Value);
+            for (int r = 0; r < rows.Count; r++)
+                AppendLive(sigs[r], fs, rows[r].Project(sample), entry.SourceLine);
+        }
+        return sigs;
     }
 
     /// <summary>
@@ -758,6 +770,11 @@ public class WaveformSignal
     /// P20, from <see cref="IrPlace"/>); null for the top's own and in runs stored before v3.3.2. The viewer groups by it.
     /// </summary>
     public string? Scope { get; init; }
+
+    /// <summary>How deep <see cref="Scope"/> is: 0 for the top's own, 1 for a scope of the top (the viewer's indent).</summary>
+    [JsonIgnore]
+    public int ScopeDepth => _scopeDepth ??= Scope is null ? 0 : Scope.Count(c => c == '.') + 1;
+    private int? _scopeDepth;
 
     /// <summary>The signal's own name in its <see cref="Scope"/> (<c>inner</c>; a record's field row: <c>p.lo</c>); null when it is <see cref="Name"/>.</summary>
     public string? Leaf { get; init; }
