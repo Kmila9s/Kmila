@@ -171,6 +171,23 @@
         if (ui.fullscreen.exitTop()) e.preventDefault();
     });
 
+    // UI2-I6: un <select> recorta su opción larga con «…»; su title lleva el texto completo de la
+    // elegida. Un solo delegado para todos (no se editan uno por uno). Un title escrito por el autor
+    // se respeta: solo se toca el que puso este delegado (data-kmila-auto-title).
+    function syncSelectTitle(e) {
+        var s = e.target;
+        if (!(s instanceof HTMLSelectElement) || s.multiple) return;
+        var authored = s.hasAttribute("title") && s.getAttribute("title") !== s.getAttribute("data-kmila-auto-title");
+        if (authored) return;
+        var o = s.selectedOptions && s.selectedOptions[0];
+        var text = o ? o.textContent.trim() : "";
+        s.setAttribute("title", text);
+        s.setAttribute("data-kmila-auto-title", text);
+    }
+    ["focusin", "pointerover", "change"].forEach(function (type) {
+        document.addEventListener(type, syncSelectTitle, true);
+    });
+
     // ------------------------------------------------------------------
     // 2) Colocación
     // ------------------------------------------------------------------

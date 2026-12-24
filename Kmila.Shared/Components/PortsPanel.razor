@@ -70,17 +70,21 @@ else
                 }
                 else
                 {
-                    <div class="form-floating">
-                        <select class="form-select" id="workbenchTb" disabled="@running" data-testid="stimuli-testbench"
-                                value="@(Sim.TestbenchFile ?? string.Empty)"
-                                @onchange="OnTestbenchSelected">
-                            <option value="">@Traductor.T("WORKBENCH_NONE")</option>
-                            @foreach (var f in tbFiles)
-                            {
-                                <option value="@f">@f</option>
-                            }
-                        </select>
-                        <label for="workbenchTb">@Traductor.T("WORKBENCH_PICK_TESTBENCH")</label>
+                    @* The inspector's own field (label above, select at --ctl-h), not Bootstrap's 3.5rem
+                       floating label: the same height and look as every other picker (UI2-I6). *@
+                    <div class="ed-form">
+                        <label class="ed-form__field">
+                            <span class="ed-form__label">@Traductor.T("WORKBENCH_PICK_TESTBENCH")</span>
+                            <select disabled="@running" data-testid="stimuli-testbench"
+                                    value="@(Sim.TestbenchFile ?? string.Empty)"
+                                    @onchange="OnTestbenchSelected">
+                                <option value="">@Traductor.T("WORKBENCH_NONE")</option>
+                                @foreach (var f in tbFiles)
+                                {
+                                    <option value="@f">@f</option>
+                                }
+                            </select>
+                        </label>
                     </div>
                     <p class="ports-panel__testbench-info">
                         <Icon Name="IconName.InfoCircle" />
