@@ -85,44 +85,36 @@ else
                 }
             </div>
             <div class="schematic-viewer__actions">
-                @* Render-style picker. A Blazor-controlled button+backdrop
-                   dropdown (not a native <select>): the schematic re-renders on
-                   every sim cursor / live-step event, and those re-renders
-                   collapsed the native popup mid-open — the user saw the picker
-                   "stop working". This pattern (mirrors the old run-target menu
-                   and BlockEditor's export menu) is immune to re-renders. *@
-                <div class="schematic-style-select @(_styleMenuOpen ? "is-open" : "")" data-render-mode="@_renderMode">
-                    <KmilaTooltip TextKey="SCHEMATIC_STYLE_TITLE" Placement="Bottom">
-                        <button type="button"
-                                class="schematic-style-select__toggle"
-                                aria-haspopup="menu"
-                                aria-expanded="@_styleMenuOpen"
-                                @onclick="ToggleStyleMenu" data-testid="schem-style"
-                                aria-label="@Traductor.T("SCHEMATIC_STYLE_TITLE")">
-                            <Icon Name="IconName.Diagram2" />
-                            <span class="schematic-style-select__value">@Traductor.T(CurrentStyleLabelKey)</span>
-                            <Icon Name="IconName.ChevronDown" />
-                        </button>
-                    </KmilaTooltip>
-                    @if (_styleMenuOpen)
-                    {
-                        <div class="schematic-style-select__backdrop" @onclick="CloseStyleMenu" aria-hidden="true"></div>
-                        <div class="schematic-style-select__menu" role="menu">
+                @* Render-style picker: a KMenu (UI2-I1), the app's one popover. Its state lives in the
+                   KPopover component, so the re-render of every sim cursor / live-step event keeps it open
+                   (a native <select> collapsed mid-open). *@
+                <div class="schematic-style-select" data-render-mode="@_renderMode">
+                    <KMenu Label="@Traductor.T("SCHEMATIC_STYLE_TITLE")" Placement="bottom-start">
+                        <Trigger Context="pop">
+                            <KmilaTooltip TextKey="SCHEMATIC_STYLE_TITLE" Placement="Bottom">
+                                <button type="button"
+                                        class="schematic-style-select__toggle"
+                                        aria-haspopup="menu"
+                                        aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id"
+                                        @onclick="pop.Toggle" data-testid="schem-style"
+                                        aria-label="@Traductor.T("SCHEMATIC_STYLE_TITLE")">
+                                    <Icon Name="IconName.Diagram2" />
+                                    <span class="schematic-style-select__value">@Traductor.T(CurrentStyleLabelKey)</span>
+                                    <Icon Name="IconName.ChevronDown" />
+                                </button>
+                            </KmilaTooltip>
+                        </Trigger>
+                        <ChildContent>
                             @foreach (var opt in _styleOptions)
                             {
-                                <button type="button" role="menuitemradio"
-                                        aria-checked="@(_renderMode == opt.Mode)"
-                                        class="schematic-style-select__item @(_renderMode == opt.Mode ? "is-active" : "")"
-                                        @onclick="() => SelectStyleAsync(opt.Mode)" data-testid="schem-style-item" data-style="@opt.Mode">
-                                    <span>@Traductor.T(opt.LabelKey)</span>
-                                    @if (_renderMode == opt.Mode)
-                                    {
-                                        <Icon Name="IconName.CheckLg" />
-                                    }
-                                </button>
+                                <KMenuItem Checked="@(_renderMode == opt.Mode)"
+                                           Class="@(_renderMode == opt.Mode ? "is-active" : null)"
+                                           OnClick="() => SetRenderMode(opt.Mode)" TestId="schem-style-item" data-style="@opt.Mode">
+                                    @Traductor.T(opt.LabelKey)
+                                </KMenuItem>
                             }
-                        </div>
-                    }
+                        </ChildContent>
+                    </KMenu>
                 </div>
                 @if (_mode == ViewMode.Debug)
                 {
@@ -851,9 +843,7 @@ else
     private SchematicRenderMode _renderMode = SchematicRenderMode.Grouped;
     private const string RenderModeStorageKey = "kmila.schematic.style";
 
-    // Render-style dropdown (Blazor-controlled; see the toolbar markup for why
-    // it is not a native <select>).
-    private bool _styleMenuOpen;
+    // Render-style menu (a KMenu; see the toolbar markup for why it is not a native <select>).
     private static readonly (SchematicRenderMode Mode, string LabelKey)[] _styleOptions =
     {
         (SchematicRenderMode.Grouped, "SCHEMATIC_STYLE_GROUPED"),
@@ -863,15 +853,6 @@ else
     };
     private string CurrentStyleLabelKey =>
         _styleOptions.FirstOrDefault(o => o.Mode == _renderMode).LabelKey ?? "SCHEMATIC_STYLE_GROUPED";
-
-    private void ToggleStyleMenu() => _styleMenuOpen = !_styleMenuOpen;
-    private void CloseStyleMenu() => _styleMenuOpen = false;
-
-    private async Task SelectStyleAsync(SchematicRenderMode mode)
-    {
-        _styleMenuOpen = false;
-        await SetRenderMode(mode);
-    }
 
     private async Task SetRenderMode(SchematicRenderMode mode)
     {

@@ -78,38 +78,32 @@
                 </button>
             </KmilaTooltip>
             <span class="kmila-block-toolbar__sep" aria-hidden="true"></span>
-            @* Export menu. Blazor-controlled open state (not a native <details>) so
-               the open/close is deterministic and immune to the global
-               <details>-closing handlers + Blazor re-renders that made the old
-               one collapse on first click. A transparent backdrop closes it on
-               an outside click; the download button shows a spinner while an
+            @* Export menu: a KMenu (UI2-I1), the app's one popover; the button shows a spinner while an
                export is in flight so the user always sees progress. *@
-            <div class="kmila-block-export @(_exportOpen ? "is-open" : "")">
-                <button type="button" class="kmila-block-toolbar__btn"
-                        title="@Traductor.T("BLOCK_EDITOR_EXPORT")"
-                        aria-label="@Traductor.T("BLOCK_EDITOR_EXPORT")"
-                        aria-haspopup="menu" aria-expanded="@(_exportOpen ? "true" : "false")"
-                        disabled="@_exporting"
-                        @onclick="ToggleExportMenu">
-                    @if (_exporting)
-                    {
-                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                    }
-                    else
-                    {
-                        <i class="bi bi-download" aria-hidden="true"></i>
-                    }
-                </button>
-                @if (_exportOpen)
-                {
-                    <div class="kmila-block-export__backdrop" @onclick="CloseExportMenu"></div>
-                    <div class="kmila-block-export__menu" role="menu">
-                        <button type="button" role="menuitem" @onclick='() => ExportAsync("png")'>PNG</button>
-                        <button type="button" role="menuitem" @onclick='() => ExportAsync("svg")'>SVG</button>
-                        <button type="button" role="menuitem" @onclick='() => ExportAsync("pdf")'>PDF</button>
-                    </div>
-                }
-            </div>
+            <KMenu Label="@Traductor.T("BLOCK_EDITOR_EXPORT")" Class="kmila-block-export__menu" Placement="bottom-end">
+                <Trigger Context="pop">
+                    <button type="button" class="kmila-block-toolbar__btn"
+                            title="@Traductor.T("BLOCK_EDITOR_EXPORT")"
+                            aria-label="@Traductor.T("BLOCK_EDITOR_EXPORT")"
+                            aria-haspopup="menu" aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id"
+                            disabled="@_exporting"
+                            @onclick="pop.Toggle">
+                        @if (_exporting)
+                        {
+                            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-download" aria-hidden="true"></i>
+                        }
+                    </button>
+                </Trigger>
+                <ChildContent>
+                    <KMenuItem Icon="IconName.FileEarmarkImage" OnClick='() => ExportAsync("png")'>PNG</KMenuItem>
+                    <KMenuItem Icon="IconName.FileEarmarkCode" OnClick='() => ExportAsync("svg")'>SVG</KMenuItem>
+                    <KMenuItem Icon="IconName.FileEarmarkPdf" OnClick='() => ExportAsync("pdf")'>PDF</KMenuItem>
+                </ChildContent>
+            </KMenu>
             <span class="kmila-block-toolbar__sep" aria-hidden="true"></span>
             <KmilaTooltip TextKey="BLOCK_EDITOR_CLEAR">
                 <button type="button" class="kmila-block-toolbar__btn kmila-block-toolbar__btn--danger"
@@ -250,14 +244,8 @@
         StateHasChanged();
     }
 
-    // Export-menu open state + in-flight guard. Blazor-controlled so the
-    // dropdown no longer relies on native <details> (which raced with the
-    // global <details>-closers and collapsed on first click).
-    private bool _exportOpen;
+    // In-flight guard of an export (the menu itself is a KMenu).
     private bool _exporting;
-
-    private void ToggleExportMenu() => _exportOpen = !_exportOpen;
-    private void CloseExportMenu() => _exportOpen = false;
 
     // #6 Phase C — export the workspace as PNG / SVG / PDF via the JS engine.
     // The JS returns false when the browser couldn't produce the file (e.g. a
@@ -267,7 +255,6 @@
     private async Task ExportAsync(string format)
     {
         if (!_mounted || _exporting) return;
-        _exportOpen = false;
         _exporting = true;
         StateHasChanged();
 

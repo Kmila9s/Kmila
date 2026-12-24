@@ -1,7 +1,8 @@
 @*
     KPopover (UI1): the one popover of the app. It renders its trigger (Trigger, which gets
     this component to call Toggle/IsOpen) and, while open, a panel placed next to the trigger
-    inside the screen by kmilaUi.place. Esc, a click outside and Android Back close it through
+    inside the screen by kmilaUi.place, in the browser's top layer (HTML popover, UI2-I1) so no
+    container clips it and no other view covers it. Esc, a click outside and Android Back close it through
     the single layer stack of kmila-ui.js (kmilaUi.overlays). KMenu builds on it.
     Sheet = true turns it into a bottom sheet on phones (signal card, settings).
     OpenAt(x, y) opens it next to a point of the screen instead of the trigger (the card of a
@@ -14,7 +15,10 @@
     <span class="k-anchor" @ref="_anchor">@Trigger?.Invoke(this)</span>
     @if (IsOpen)
     {
+        @* popover="manual": kmilaUi shows it in the browser's top layer, above every container
+           that would clip or cover it (UI2-I1); the stack of kmila-ui.js still closes it. *@
         <div class="k-pop @Class @(Sheet ? "k-pop--sheet" : "")"
+             popover="manual"
              id="@Id"
              role="@Role"
              aria-label="@Label"

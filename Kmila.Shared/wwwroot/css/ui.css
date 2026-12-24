@@ -70,6 +70,10 @@
     animation: k-fade-in var(--dur) var(--ease) both;
 }
 .k-pop[data-placing] { visibility: hidden; }
+/* In the top layer (popover="manual", UI2-I1) the browser's own [popover] rules would centre the
+   panel (inset: 0 + margin: auto) and pad it; zero specificity, so every panel's own rule wins. */
+:where(.k-pop[popover]) { inset: auto; margin: 0; padding: 0; }
+.k-pop[popover]:not(:popover-open) { display: none; } /* above the variants' own display (grid…) */
 .k-pop--form { inline-size: min(17rem, calc(100vw - 1rem)); padding: 0.875rem; display: grid; gap: 0.625rem; }
 .k-pop--card { inline-size: min(18rem, calc(100vw - 1rem)); padding: 0.875rem 1rem; display: grid; gap: 0.5rem; }
 @keyframes k-fade-in { from { opacity: 0; } to { opacity: 1; } }

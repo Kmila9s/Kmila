@@ -209,35 +209,6 @@ window.downloadFile = function (fileName, content) {
         } catch (_) { /* fall back to browser default */ }
     }, true);
 
-    /* ─── Kebab popover positioning ────────────────────────────────────────
-     * Blazor owns the open/close state for the FilesCard kebab. When the user
-     * clicks a trigger, FilesCard asks for the trigger button's rect via
-     * kmilaGetButtonRectByKey and only then renders the panel — so the panel
-     * never paints at (0,0) covering other UI even if the JS round-trip fails.
-     * --------------------------------------------------------------------- */
-    window.kmilaGetButtonRectByKey = function (key) {
-        const el = document.querySelector('[data-kmila-menu-key="' + CSS.escape(key) + '"]');
-        if (!el) return null;
-        const r = el.getBoundingClientRect();
-        return {
-            left: r.left, top: r.top, right: r.right, bottom: r.bottom,
-            width: r.width, height: r.height
-        };
-    };
-    window.kmilaViewportWidth = function () {
-        return window.innerWidth || document.documentElement.clientWidth;
-    };
-
-    /**
-     * Sibling of kmilaViewportWidth — returns the current viewport height so
-     * C# placement code can flip popovers upward when there isn't room below.
-     * Used by FilesCard's file-row burger menu to keep the dropdown in view
-     * for low rows (see [[project_file_menu_overflow]]).
-     */
-    window.kmilaViewportHeight = function () {
-        return window.innerHeight || document.documentElement.clientHeight;
-    };
-
     /* Export the rendered Flow-diagram SVG as either an SVG file or a PNG
        raster. Mermaid replaces our <pre.mermaid> with an inline <svg>; we
        grab that, inline the computed CSS so the saved file looks identical

@@ -177,17 +177,45 @@
         } catch (e) { warn("colocar el popover", e); }
     };
 
-    /** El ancla real: el contenedor .k-anchor usa display: contents y no tiene caja. */
+    /**
+     * El ancla real: el contenedor .k-anchor usa display: contents y no tiene caja, y el disparador
+     * puede ir dentro de otro envoltorio sin caja (KmilaTooltip): se baja hasta la primera caja.
+     */
     function anchorBox(anchor) {
         if (!anchor) return null;
-        var r = anchor.getBoundingClientRect();
-        if (r.width === 0 && r.height === 0 && anchor.firstElementChild) return anchor.firstElementChild;
-        return anchor;
+        var el = anchor;
+        while (el.firstElementChild) {
+            var r = el.getBoundingClientRect();
+            if (r.width !== 0 || r.height !== 0) return el;
+            el = el.firstElementChild;
+        }
+        return el;
+    }
+
+    /**
+     * Sube un panel con popover="manual" a la capa superior del navegador (UI2-I1): ningún
+     * contenedor lo recorta (overflow, contain/container) y ninguna vista lo tapa (z-index).
+     * Va antes de medir: sin abrir, el navegador lo deja en display: none. Sin la API
+     * (iOS < 17, WebView viejo) el panel se queda en su contenedor, como antes, con un aviso.
+     */
+    var noTopLayerWarned = false;
+    function showOnTop(el) {
+        if (!el.hasAttribute("popover")) return;
+        if (typeof el.showPopover !== "function") {
+            if (!noTopLayerWarned) {
+                noTopLayerWarned = true;
+                warn("este navegador no tiene la API popover de HTML", "los menús se dibujan dentro de su panel y uno de ellos puede recortarlos; actualiza el navegador o el WebView del sistema");
+            }
+            return;
+        }
+        try { if (!el.matches(":popover-open")) el.showPopover(); }
+        catch (e) { warn("subir el panel a la capa superior", e); }
     }
 
     /** Coloca y muestra un panel de KPopover (en celular, una hoja inferior se queda abajo). */
     ui.placeAndShow = function (el, anchor, placement) {
         if (!el) return;
+        showOnTop(el);
         var sheet = el.classList.contains("k-pop--sheet") && window.matchMedia("(max-width: 47.99em)").matches;
         if (!sheet) ui.place(el, anchorBox(anchor), placement);
         el.removeAttribute("data-placing");
@@ -197,6 +225,7 @@
     /** Igual que placeAndShow, pero junto a un punto de la pantalla (la ficha de una señal tocada en el código). */
     ui.placeAtPointAndShow = function (el, x, y, placement) {
         if (!el) return;
+        showOnTop(el);
         var point = {
             getBoundingClientRect: function () { return { left: x, right: x, top: y, bottom: y, width: 0, height: 0 }; },
             closest: function () { return document.documentElement; }

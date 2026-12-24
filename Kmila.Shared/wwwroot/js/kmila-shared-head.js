@@ -692,8 +692,28 @@
         _ktArrow = document.createElement("div");
         _ktArrow.className = "kmila-tip-arrow";
         _ktArrow.setAttribute("aria-hidden", "true");
+        // UI2-I1: menus live in the browser's top layer (HTML popover), above every z-index; the
+        // bubble joins that layer too, or a tooltip of a menu item would paint under its menu.
+        if (typeof _ktBubble.showPopover === "function") {
+            _ktArrow.setAttribute("popover", "manual");
+            _ktBubble.setAttribute("popover", "manual");
+        }
         document.body.appendChild(_ktBubble);
         document.body.appendChild(_ktArrow);
+    }
+
+    /** Raises the arrow, then the bubble, to the top of the top layer (above an open menu). */
+    function _ktRaise() {
+        if (!_ktBubble.hasAttribute("popover")) return;
+        [_ktArrow, _ktBubble].forEach(function (el) {
+            try {
+                if (el.matches(":popover-open")) el.hidePopover();
+                el.showPopover();
+            } catch (e) {
+                // Best effort: the tooltip still shows with its z-index, it may sit under an open menu.
+                console.warn("[kmila-tooltip] could not raise the tooltip to the top layer: " + (e && e.message ? e.message : e));
+            }
+        });
     }
 
     function _ktHide() {
@@ -764,6 +784,7 @@
         if (!text) return;
         _ktCurrent = tip;
         _ktBubble.textContent = text;
+        _ktRaise();
         _ktPlace(tip, r); // measurable: bubble is opacity:0, not display:none
         _ktBubble.classList.add("is-visible");
         _ktArrow.classList.add("is-visible");
