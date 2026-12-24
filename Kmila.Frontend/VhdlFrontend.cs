@@ -270,6 +270,19 @@ public sealed class VhdlFrontend : HdlFrontendBase
     private static readonly Regex PackageDeclRe =
         new(@"(?im)^\s*package\s+([a-z_][a-z0-9_]*)\s+is\b", RegexOptions.Compiled);
 
+    private static readonly Regex UnitDeclRe =
+        new(@"(?im)^\s*(?:entity|package|configuration|context)\s+(?!body\b)([a-z][a-z0-9_]*)\s+(?:is|of)\b", RegexOptions.Compiled);
+
+    private static readonly Regex WordRe = new(@"(?i)\b[a-z][a-z0-9_]*\b", RegexOptions.Compiled);
+
+    /// <inheritdoc />
+    protected override IReadOnlyList<string> UnitNames(string text) =>
+        [.. UnitDeclRe.Matches(Parser.Models.VhdlText.StripLineComments(text)).Select(m => m.Groups[1].Value)];
+
+    /// <inheritdoc />
+    protected override IEnumerable<string> Words(string text) =>
+        WordRe.Matches(Parser.Models.VhdlText.StripLineComments(text)).Select(m => m.Value);
+
     /// <summary>Every <c>package X is</c> name; <c>package body X is</c> is skipped.</summary>
     public override IReadOnlyList<string> DeclaredLibraryUnits(string source) =>
         PackageDeclRe.Matches(source ?? string.Empty)

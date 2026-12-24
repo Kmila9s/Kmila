@@ -183,16 +183,19 @@ public abstract class HdlFrontendBase : IHdlFrontend
         });
         if (request.Libraries is { Count: > 0 } libraries) SeedLibraries(load, libraries);
 
-        var sources = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
+        var project = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
                       ?? (request.Root != null ? DiscoverSources(request.Root, request.Recursive) : []);
+        List<string> sources;
+        try { sources = [.. ImplicitFiles(project, request.ImplicitSources, log), .. project]; }
+        catch (IOException ex) { return new DesignResult(load, Language, project, null, null, null, false, log, ex); }
 
         var scanLog = new List<string>();
         ScanCore(load, sources, line => { log.Add(line); scanLog.Add(line); });
 
         var target = request.ParseTarget
-                     ?? sources.FirstOrDefault(f => !string.IsNullOrEmpty(request.Entry) &&
+                     ?? project.FirstOrDefault(f => !string.IsNullOrEmpty(request.Entry) &&
                             string.Equals(Path.GetFileNameWithoutExtension(f), request.Entry, IdentifierComparison))
-                     ?? sources.FirstOrDefault();
+                     ?? project.FirstOrDefault();
         if (target == null)
             return new DesignResult(load, Language, sources, null, null, null, false, log,
                 new InvalidOperationException($"No {Language.DisplayName} source ({string.Join("/", Language.Extensions)}) found."));
@@ -284,6 +287,47 @@ public abstract class HdlFrontendBase : IHdlFrontend
             unit.Diagnostics.Add(path is null ? placed : placed.OnText(label, File.ReadAllText(path)));
         }
     }
+
+    /// <summary>
+    /// The files <paramref name="implicitSources"/> of this language are analysed from (M16): one whose units a project file
+    /// names and none declares, written once to a folder of its own named by its content. A project that declares one of its
+    /// units keeps its own (it copied the files, or declares the components itself).
+    /// </summary>
+    /// <exception cref="IOException">The file could not be written: the message names the source, its origin and the folder.</exception>
+    private List<string> ImplicitFiles(IReadOnlyList<string> project, IReadOnlyList<ImplicitSource> implicitSources, List<string> log)
+    {
+        var own = implicitSources.Where(s => Language.Owns(s.FileName)).ToList();
+        if (own.Count == 0) return [];
+        var names = StringComparer.FromComparison(IdentifierComparison);
+        var declared = new HashSet<string>(names);
+        var named = new HashSet<string>(names);
+        foreach (var file in project)
+        {
+            string text = File.ReadAllText(file);
+            declared.UnionWith(UnitNames(text));
+            named.UnionWith(Words(text));
+        }
+        var files = new List<string>();
+        foreach (var source in own)
+        {
+            var units = UnitNames(source.Text);
+            if (units.FirstOrDefault(declared.Contains) is { } mine)
+            {
+                log.Add($"[implicit] the project declares \"{mine}\": its own is used, not the one of {source.Origin}");
+                continue;
+            }
+            if (!units.Any(named.Contains)) continue;
+            files.Add(ImplicitSourceFile.Write(source));
+            log.Add($"[implicit] {source.FileName} of {source.Origin}: analysed in work");
+        }
+        return files;
+    }
+
+    /// <summary>The names of the design units <paramref name="text"/> declares (M16). None by default.</summary>
+    protected virtual IReadOnlyList<string> UnitNames(string text) => [];
+
+    /// <summary>The identifiers <paramref name="text"/> writes outside its comments (M16). None by default.</summary>
+    protected virtual IEnumerable<string> Words(string text) => [];
 
     /// <summary>
     /// The flattened text of <paramref name="entry"/>'s hierarchy, and whether there was one to inline; what elaboration

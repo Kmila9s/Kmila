@@ -136,6 +136,13 @@ public interface IHdlFrontend
         IReadOnlyList<string> files, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// A source a host carries (v3.3.3 N6, M16): <paramref name="FileName"/> (its language's extension), its
+/// <paramref name="Text"/>, and where it comes from (<paramref name="Origin"/>, e.g. «kmila_hw integrada, KmilaHardware 0.9.0»),
+/// which the file a load analyses it from is named with, so every message about it says so.
+/// </summary>
+public sealed record ImplicitSource(string FileName, string Text, string Origin);
+
 /// <summary>What to load.</summary>
 public sealed record DesignRequest
 {
@@ -173,6 +180,12 @@ public sealed record DesignRequest
 
     /// <summary>The folder the design's relative <c>std.textio</c> file names open from (its project); null: the current directory.</summary>
     public string? TextioDirectory { get; init; }
+
+    /// <summary>
+    /// Sources a host carries for its designs (the board's <c>kmila_hw</c>, M16): each is analysed in <c>work</c> before the
+    /// project's files when a project file names one of its units and none declares any of them (the project's own wins).
+    /// </summary>
+    public IReadOnlyList<ImplicitSource> ImplicitSources { get; init; } = [];
 
     /// <summary>Where the load reports its progress and is cancelled (the host's, subscribed to); null: nobody listens.</summary>
     public Interpreter.Engine.ProgressReporter? Progress { get; init; }
