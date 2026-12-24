@@ -196,4 +196,31 @@
   -->
   <Target Name="_AddBlazorWebViewAssets" />
 
+  <!--
+    Android APK size (plan PLAN_2026-11-28_apk_android_tamano.md, paso 2).
+    The WebView package's ConvertStaticWebAssetsToMauiAssets (BeforeTargets
+    GetMauiItems) also runs in this RCL and turns its own wwwroot into MauiAsset
+    items at the ROOT path (wwwroot/lib/..., wwwroot/app.css, wwwroot/Learn/...,
+    plus a Root-mode Kmila.Shared.styles.css). The MAUI head imports them via
+    ResizetizeCollectItems -> GetMauiItems, so the APK carried this wwwroot
+    twice: under _content/Kmila.Shared/ (the copy every page references) and at
+    / (referenced by nothing; ~6 MB). An RCL's assets reach the host through the
+    static-web-assets reference pipeline, never as MauiAssets, so the derived
+    items are dropped here. Android only for now (iOS/Mac Catalyst: see plan).
+  -->
+  <Target Name="_KmilaSharedNoMauiWebAssets"
+          AfterTargets="ConvertStaticWebAssetsToMauiAssets"
+          Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <ItemGroup>
+      <MauiAsset Remove="@(MauiAsset)" Condition="'%(MauiAsset.TargetPath)' != ''" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Assets/CapstoneCalc/*.vhd ship as EmbeddedResource (ProjectsView.CapstoneCalc.cs);
+       the Android SDK's default Assets\** AndroidAsset rule packed them a second
+       time into Kmila.Shared.aar -> APK assets/CapstoneCalc/. -->
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <AndroidAsset Remove="Assets\**" />
+  </ItemGroup>
+
 </Project>
