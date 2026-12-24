@@ -34,6 +34,11 @@
             <strong class="k-mono">@WaveformViewer.FormatValueAt(wave, Cursor.CursorFs)</strong>
             <span class="k-mono">@Traductor.T("ED_VALUE_AT_FMT", WaveformData.FormatTime(WaveformData.FsOf(Cursor.CursorFs)))</span>
         </div>
+        @* The signal alone over the whole run, with the cursor; a click opens the waves at that instant (UI2-I5).
+           Drawn decimated to the strip (GetWindowFs) and only redrawn when the run, style or signal change. *@
+        <WavePreview Data="Waveform" Signals="[wave]" Window="(0L, Waveform!.ViewEndFs)" ShowNames="false"
+                     CursorFs="WaveformData.FsOf(Cursor.CursorFs)" OnPick="PickAsync"
+                     PickTitle="@Traductor.T("ED_WAVE_PICK_HINT")" TestId="signal-wave" />
         <button type="button" class="ed-link" @onclick="() => OnShowInWaves.InvokeAsync()">
             <Icon Name="IconName.Activity" /> @Traductor.T("ED_SHOW_IN_WAVES")
         </button>
@@ -88,6 +93,13 @@
     [Parameter] public string? CloseLabel { get; set; }
 
     [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>A click on the signal's wave: the cursor goes to that instant and the waves open there.</summary>
+    private async Task PickAsync(long fs)
+    {
+        Cursor.SetCursorFs((ulong)Math.Max(0, fs));
+        await OnShowInWaves.InvokeAsync();
+    }
 
     private Interpreter.Ir.IrSignal? Signal =>
         Design?.Objects.FirstOrDefault(s => string.Equals(s.Name, Name, StringComparison.OrdinalIgnoreCase));

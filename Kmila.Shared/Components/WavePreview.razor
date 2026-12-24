@@ -2,22 +2,38 @@
     WavePreview (UI1-F): a run in miniature for Inicio: a few of its ports, the whole run end to end or,
     when that would run its changes together, its last stretch (PreviewWindow, UI2-E4), drawn by
     WaveTraceGeometry (the viewer's and the export's own geometry) in the chosen wave style.
-    No values are written: the strip is stretched to the card, so text would be distorted; the
+    No values are written: the strip is stretched to its box, so text would be distorted; the
     project opens for that.
+    UI2-I5: the inspector shows one signal through it: `Signals` names what to draw, `Window` the stretch
+    (the whole run there), `CursorFs` a cursor line drawn apart from the traces (a cursor move redraws
+    only the line) and `OnPick` gives the instant under a click.
 *@
 @using System.Text
 @using Kmila.Shared.Services.Waveform
 @implements IDisposable
 @inject WaveStyleState WaveStyleState
+@inject IJSRuntime JS
+@inject ILogger<WavePreview> Logger
 
 @if (_rows.Count > 0)
 {
-    <div class="wprev" role="img" aria-label="@AriaLabel" data-testid="@TestId">
-        @foreach (var row in _rows)
+    <div class="wprev @(ShowNames ? null : "wprev--bare")" role="img" aria-label="@AriaLabel" data-testid="@TestId">
+        @for (int i = 0; i < _rows.Count; i++)
         {
-            <span class="wprev__name" title="@row.Name">@row.Name</span>
-            <svg class="wprev__trace" viewBox="0 0 @Width @RowHeight" preserveAspectRatio="none" aria-hidden="true">
+            var row = _rows[i];
+            var traceId = $"{_uid}-{i}";
+            @if (ShowNames)
+            {
+                <span class="wprev__name" title="@row.Name">@row.Name</span>
+            }
+            <svg class="wprev__trace @(OnPick.HasDelegate ? "is-pickable" : null)" viewBox="0 0 @Width @RowHeight"
+                 preserveAspectRatio="none" aria-hidden="true" id="@traceId"
+                 @onclick="e => PickAsync(row.Name, traceId, e)" title="@PickTitle">
                 @((MarkupString)row.Svg)
+                @if (CursorX is { } x)
+                {
+                    <line class="wprev__cursor" x1="@x" x2="@x" y1="0" y2="@RowHeight" vector-effect="non-scaling-stroke" />
+                }
             </svg>
         }
         @if (_windowNote is not null)
@@ -42,12 +58,49 @@
 
     [Parameter] public string? TestId { get; set; }
 
+    /// <summary>When set, exactly these signals are drawn (in this order), not the most active ones.</summary>
+    [Parameter] public IReadOnlyList<WaveformSignal>? Signals { get; set; }
+
+    /// <summary>When set, the stretch [start, end] fs to draw instead of <see cref="PreviewWindow"/>'s choice.</summary>
+    [Parameter] public (long Start, long End)? Window { get; set; }
+
+    /// <summary>When set, a cursor line at this instant (fs). It moves without redrawing the traces.</summary>
+    [Parameter] public long? CursorFs { get; set; }
+
+    /// <summary>Whether each row carries its signal's name (off where the name is already shown).</summary>
+    [Parameter] public bool ShowNames { get; set; } = true;
+
+    /// <summary>A click on a trace: the instant (fs) under the pointer.</summary>
+    [Parameter] public EventCallback<long> OnPick { get; set; }
+
+    /// <summary>Tooltip of a pickable trace.</summary>
+    [Parameter] public string? PickTitle { get; set; }
+
     private sealed record Row(string Name, string Svg);
+    // Ids of this instance's traces, to measure a click on one (kmilaUi.fractionX).
+    private readonly string _uid = "wprev-" + Guid.NewGuid().ToString("N")[..8];
     private List<Row> _rows = new();
     // «Last 2 µs of 1 ms» when the miniature shows a stretch of the run, else null.
     private string? _windowNote;
     private WaveformData? _drawn;
     private WaveStyle _drawnStyle;
+    // What the traces were drawn for: a new key redraws them; a cursor move alone does not.
+    private string _drawnKey = "";
+    private long _start, _end;
+
+    private string DrawKey => string.Join("|", Window?.Start, Window?.End, MaxRows,
+        Signals is null ? "" : string.Join(",", Signals.Select(x => x.Name)));
+
+    /// <summary>The cursor's x in the strip's 0..Width units, or null outside the drawn stretch.</summary>
+    private string? CursorX
+    {
+        get
+        {
+            if (CursorFs is not { } fs || _end <= _start || fs < _start || fs > _end) return null;
+            double x = (double)(fs - _start) / (_end - _start) * Width;
+            return x.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
 
     private string AriaLabel => string.Format(Traductor.T("HOME_WAVE_PREVIEW_ARIA_FMT"), string.Join(", ", _rows.Select(r => r.Name)));
 
@@ -57,24 +110,27 @@
 
     protected override void OnParametersSet()
     {
-        if (!ReferenceEquals(Data, _drawn) || _drawnStyle != WaveStyleState.Style) Draw();
+        if (!ReferenceEquals(Data, _drawn) || _drawnStyle != WaveStyleState.Style || DrawKey != _drawnKey) Draw();
     }
 
     private void Draw()
     {
         _drawn = Data;
         _drawnStyle = WaveStyleState.Style;
+        _drawnKey = DrawKey;
         _rows = new();
         _windowNote = null;
+        _start = _end = 0;
         if (Data is null) return;
-        var picked = Data.Signals
+        var picked = Signals?.ToList() ?? Data.Signals
             .Where(s => s.Transitions.Count > 0 || s.Archive != null)
             .OrderBy(s => s.Transitions.Count > 1 || s.Archive != null ? 0 : 1)
             .ThenBy(s => ClockPortPolicy.IsClockPortName(s.Name) ? 3 : s.PortType switch { "OUT" => 0, "IN" => 1, _ => 2 })
             .Take(MaxRows)
             .ToList();
-        var (start, end) = PreviewWindow.For(picked, Data.ViewEndFs);
-        if (start > 0)
+        var (start, end) = Window ?? PreviewWindow.For(picked, Data.ViewEndFs);
+        (_start, _end) = (start, end);
+        if (Window is null && start > 0)
             _windowNote = Traductor.T("HOME_WAVE_WINDOW_FMT", WaveformData.FormatTime(end - start), WaveformData.FormatTime((long)Data.TotalFs));
         foreach (var s in picked)
         {
@@ -88,6 +144,24 @@
                 _ => null);
             _rows.Add(new Row(s.Name, sb.ToString()));
         }
+    }
+
+    private async Task PickAsync(string signal, string traceId, MouseEventArgs e)
+    {
+        if (!OnPick.HasDelegate || _end <= _start) return;
+        double frac;
+        try
+        {
+            frac = await JS.InvokeAsync<double>("kmilaUi.fractionX", traceId, e.ClientX);
+        }
+        catch (JSException ex)
+        {
+            // The click is lost, not the app: the reason goes to the log (rule 25).
+            Logger.LogWarning(ex, "WavePreview: no se pudo medir el clic sobre la onda de «{Signal}»", signal);
+            return;
+        }
+        long fs = _start + (long)Math.Round(Math.Clamp(frac, 0, 1) * (_end - _start));
+        await OnPick.InvokeAsync(fs);
     }
 
     public void Dispose() => WaveStyleState.Changed -= OnStyleChanged;

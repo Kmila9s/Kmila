@@ -138,6 +138,15 @@
      * estado de C# no se duplica. La de más arriba es la más interna (Visual dentro de un panel
      * maximizado sale primero). Esc y el Atrás de Android usan esta misma función.
      */
+    /** Dónde cae un clic a lo ancho de un elemento: 0 en su borde izquierdo, 1 en el derecho (la onda del inspector, UI2-I5). */
+    ui.fractionX = function (id, clientX) {
+        var el = document.getElementById(id);
+        if (!el) throw new Error("fractionX: no hay ningún elemento con id «" + id + "» (¿se volvió a dibujar?)");
+        var r = el.getBoundingClientRect();
+        if (r.width <= 0) throw new Error("fractionX: «" + id + "» no tiene ancho (¿está oculto?)");
+        return (clientX - r.left) / r.width;
+    };
+
     ui.fullscreen = {
         top: function () {
             var on = document.querySelectorAll('[data-kmila-fullscreen="on"]');
