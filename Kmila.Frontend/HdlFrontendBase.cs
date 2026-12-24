@@ -200,10 +200,10 @@ public abstract class HdlFrontendBase : IHdlFrontend
         string? text = null;
         bool elaborated = false;
         Exception? elaborationFailure = null;
-        int elaborationMark = NoticeMark(load);
+        var elaborationNotices = new List<Parser.Models.Diagnostic>();
         if (request.Elaborate && !string.IsNullOrEmpty(request.Entry))
         {
-            try { (text, elaborated) = Elaborate(load, sources, request.Entry!, log); }
+            try { (text, elaborated) = Elaborate(load, sources, request.Entry!, log, elaborationNotices); }
             catch (Parser.Models.ParserException ex)
             {
                 // An unresolvable unit or binding is the design's error, as in GHDL.
@@ -217,7 +217,6 @@ public abstract class HdlFrontendBase : IHdlFrontend
         }
 
         var unit = Parse(load, text ?? File.ReadAllText(target), elaborated ? [] : sources, cancellationToken);
-        var elaborationNotices = NoticesSince(load, elaborationMark).ToList();
         // An entry inferred from the file name that names no unit (v3.3.2 E): elaborate the top the parse picks, instead of
         // running it without its instances in silence. CheckEntry then warns which top was used.
         if (request.Elaborate && !elaborated && elaborationFailure is null && !request.EntryIsExplicit && !string.IsNullOrEmpty(request.Entry)
@@ -225,9 +224,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         {
             try
             {
-                int mark = NoticeMark(load);
-                (text, elaborated) = Elaborate(load, sources, inferred.Name, log);
-                elaborationNotices.AddRange(NoticesSince(load, mark));
+                (text, elaborated) = Elaborate(load, sources, inferred.Name, log, elaborationNotices);
                 if (elaborated) unit = Parse(load, text!, [], cancellationToken);
             }
             catch (Parser.Models.ParserException ex) { return new DesignResult(load, Language, sources, target, null, null, false, log, ex); }
@@ -288,10 +285,17 @@ public abstract class HdlFrontendBase : IHdlFrontend
         }
     }
 
-    /// <summary>The flattened text of <paramref name="entry"/>'s hierarchy, and whether there was one to inline.</summary>
-    private (string? Text, bool Elaborated) Elaborate(DesignLoad load, IReadOnlyList<string> sources, string entry, List<string> log)
+    /// <summary>
+    /// The flattened text of <paramref name="entry"/>'s hierarchy, and whether there was one to inline; what elaboration
+    /// noticed goes to <paramref name="notices"/> (taken before the parse adds its own to the load).
+    /// </summary>
+    private (string? Text, bool Elaborated) Elaborate(DesignLoad load, IReadOnlyList<string> sources, string entry, List<string> log,
+        List<Parser.Models.Diagnostic> notices)
     {
-        string? text = ElaborateCore(load, sources, entry);
+        int mark = NoticeMark(load);
+        string? text;
+        try { text = ElaborateCore(load, sources, entry); }
+        finally { notices.AddRange(NoticesSince(load, mark)); }
         if (text != null) log.Add($"[elab] inlined components for {entry}");
         return (text, text != null);
     }
