@@ -607,18 +607,19 @@ All sizes are fluid (rem / % / `clamp` / container queries; a guard, `Tests/ui/f
 #### Primitives (`Components/Ui/`, styles in `wwwroot/css/ui.css`)
 *   **KPageBar** — The bar at the top of every page outside the editor: back link, title, actions.
 *   **KDrawer** — Side drawer or bottom sheet with scrim, trapped focus, Esc and Android Back; with `InlineFrom` the same element is a column from that width up. Stays mounted while closed (`visibility: hidden`); «open» is `.is-open`. `Side="center"` (UI2-A7) is a dialog: a centered card from 40em, a bottom sheet below (the one modal layer; no `KDialog`).
-*   **KPopover** / **KMenu** / **KMenuItem** / **KMenuSeparator** — The one popover (placed by `kmilaUi.place`, closed through the single layer stack `kmilaUi.overlays`) and the menu built on it.
-*   **KSegmented**, **KSwitch**, **KChip** — Mutually exclusive choices (tabs or radios), on/off switches, and the compact chip that opens a setting.
+*   **KPopover** / **KMenu** / **KMenuItem** / **KMenuSeparator** — The one popover (placed by `kmilaUi.place`, closed through the single layer stack `kmilaUi.overlays`) and the menu built on it. Since UI2-I1 the panel is `popover="manual"`, so it opens in the browser's top layer and no panel, `overflow` or `container` clips it; where the Popover API is missing (iOS < 17) it falls back to the old fixed placement and logs why.
+*   **KSegmented**, **KSwitch**, **KChip** — Mutually exclusive choices (tabs or radios), on/off switches, and the compact chip that opens a setting. `KSegmented IconsOnly` (UI2-I7) shows only the icons; the label stays for screen readers and in the `title`.
 *   **KEmptyState** — What is missing, why, and what to do.
 *   **KHint** — An inline hint that stays dismissed on the device (`kmila-hint.<id>`); Ajustes › Sugerencias shows them again.
 *   **FpgaPicker**, **LanguageMenuItems** — The target-FPGA list (search, manufacturer filter; `FpgaChoice`) and the language items (`LanguageChoice`).
 
 #### Editor parts (`Components/EditorParts/`)
-*   **EditorTopBar** — Tree drawer button (phones), Projects › name, saved state (a button while there are changes), the views, the simulation chip (Simple) or inspector toggle (Advanced), Simulate / Stop (F5) and the ⋯ menu (new file, save, check, split, export image / VCD / project, import, details, version control, shortcuts).
+*   **EditorTopBar** — Tree drawer button (phones), Projects › name, saved state (a button while there are changes), the views (UI2-I7: **Editor · Visual · Circuit** (Advanced) **· Board** (with an `IBoardHost`); «Editor» stands for Code or Blocks and reopens the last one used; «Beside» still lists Code and Blocks on their own), the simulation chip (Simple) or inspector toggle (Advanced), Simulate / Stop (F5) and the ⋯ menu (new file, save, check, split, export image / VCD / project, import, details, version control, shortcuts).
 *   **DesignTree** — Files; in Advanced also the design outline (entities with ports, signals, processes; the entity scope) and the resources the built top uses of the target FPGA.
 *   **EditorInspector** — What is selected: the simulation (`SimSettings`, `SavedConfigurations`), the stimuli (`PortsPanel` / `PortMomentInput`), step-by-step settings (`BreakpointsPanel`); a signal (`SignalSummary`); a problem (what, where, how to fix).
 *   **EditorTimeline** — Idle line, run progress with pause/resume, or the replay transport (`ReplayTransport` → `TransportBar`); waves (`WaveformViewer`); in Advanced also problems (`ProblemsList`), output (`OutputPanel`) and the saved-runs picker (`RunsPanel`).
 *   **CircuitView** — Schematic (`SchematicViewer`) or control flow (`FlowDiagramViewer`) of the current scope, in an `ErrorBoundary`.
+*   **EditorViewSwitch** (UI2-I7) — The Code | Blocks switch (icons only, `view-code` / `view-blocks`, the «HDL only» reason and the pending-sync badge), placed at the start of the tab row (`EditorTabStrip.Lead`) of the focused pane; Blocks has that tab row too, moved there rather than copied.
 *   **SignalCard** (Simple) — The signal tapped in the code or the waves, beside it (a bottom sheet on phones).
 *   **ProjectDetails**, **ShortcutsList** — Drawer bodies.
 
@@ -635,6 +636,7 @@ All sizes are fluid (rem / % / `clamp` / container queries; a guard, `Tests/ui/f
 *   **ProjectBundleImport** — Import a `.kmila` package (as a project or a sample), shared by Settings, Proyectos and the editor.
 *   **LearnCard**, **LearnContinue**, **ProgressMeter**, **LessonFrame**, **LessonIndex** (the lesson index in a `KDrawer`; I opens it), **LessonTryPanel**, **ReadingModeSwitch** — The Learn and lesson pieces.
 *   **WaveformViewer** — Inline-SVG waveforms (geometry in `WaveTraceGeometry`, shared with the exporter and `WavePreview`), Kmila or Classic style (`WaveStylePicker` / `WaveStyleState`), zoom, hover cursor, hidden rows, compare mode.
+*   **WavePreview** — A small strip of one or more signals over a window (`Signals`, `Window`), with an optional cursor line (`CursorFs`) and a click that returns the instant (`OnPick`, measured by `kmilaUi.fractionX`). Home uses it for the last run; since UI2-I5 the signal inspector (`SignalSummary`, `signal-wave`) shows the chosen signal over the whole run, and a click moves the cursor there and opens the waves.
 *   **BlockEditor**, **ExecutionPlayer**, **FsmAnimator**, **GateAnimator**, **QuizletPanel**, **SourcesList**, **KmilaTooltip**, **KmilaToastHost**, **KmilaThemeSwitcher**, **KmilaTextSizeSwitcher**, **LanguageChanger**, **SatisfactionPrompt** — Unchanged in role; the switchers are `KSegmented` / `KMenu` now.
 
 #### Components — Visual Runtime (`Components/VisualRun/`)
@@ -831,7 +833,8 @@ classDiagram
 *   **FsmAnimation.cs / GateAnimation.cs**: Animation models driving `FsmAnimator` / `GateAnimator`
 *   **EditorSession.cs / EditorPaneState.cs**: Persisted per-project editor session + split-pane layout (backing `EditorSessionStore`)
 *   **Schematic/GateDocumentation.cs**: Per-gate documentation metadata for the schematic viewer (glyphs in `Components/Schematic/GateGlyphs.cs`)
-*   **SchematicColourPalette.cs / SchematicExportRequest.cs / WaveformExportRequest.cs**: Schematic colour theming + the export-request DTOs for the schematic / waveform export modals
+*   **SchematicColourPalette.cs / SchematicExportRequest.cs / WaveformExportRequest.cs**: Schematic colour theming + the export-request DTOs for the schematic / waveform export modals. `SchematicColourPalette.Generate(netlist, random)` (UI2-I4) is the one palette of the viewer and the exporter; each cell's `Label` and `OnStroke` are picked by `ColorContrast`, and group tints come from `BlockSkins.GroupHues`.
+*   **ColorContrast.cs** (`Services/`, UI2-I4): WCAG 2 contrast — `Ratio`, `TextOn(colour)` (the slate pair `#0f172a`/`#f8fafc`, or `#000`/`#fff` when neither reaches `MinimumText` = 4.5), parsing hex, `rgb()` and `hsl()`; an unparseable colour is an `ArgumentException` that names it.
 *   **Practice/** — `PracticeModels.cs` (exercise · test case · verdict · modality enum), `PracticeDbEntities.cs` (persisted attempt rows), `PracticeSessionExportRequest.cs` (session-export DTO)
 ```mermaid
 graph TD
@@ -2621,3 +2624,5 @@ For questions, support, or feedback, please open an issue on our GitHub reposito
 
 ---
 *Last Updated: 2026-06-24 (practicas-hardening §6 follow-up: SimulatorBench 115→119/119 PASS, P3 register marker leak fixed, `*` + function-body rebind tripwires locked)*
+
+> **Note — UI2-I (December 2026).** Fixes from the user's review before v3.4.0: menus in the top layer (`KPopover`); Esc leaves every full screen (`data-kmila-fullscreen` / `data-kmila-fullscreen-toggle`, `kmilaUi.fullscreen.top()` / `exitTop()`, the same path as Android Back, after Monaco and any open modal had their say); closing a gate's panel keeps its trace filter (only a click on empty canvas clears it, and the click that ends a pan is dropped); diagram text by `ColorContrast`; one global `select` style (chevron in `currentColor`, `title` kept in sync by a delegate in `kmila-ui.js`); the signal's own wave in its inspector; Code and Blocks as one «Editor» view. Plan: `Documentacion/handoffs/planes/PLAN_2026-12-23_ui2i_revision_usuario.md`.
