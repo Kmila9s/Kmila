@@ -238,6 +238,18 @@ public sealed class VhdlFrontend : HdlFrontendBase
     protected override string? ElaborateCore(DesignLoad load, IReadOnlyList<string> files, string entry) =>
         SourceElaborator.ElaborateOrNull(Analysis(load), files, entry);
 
+    protected override int NoticeMark(DesignLoad load) => Analysis(load).Diagnostics.Entries.Count;
+
+    protected override IEnumerable<Diagnostic> NoticesSince(DesignLoad load, int mark)
+    {
+        var entries = Analysis(load).Diagnostics.Entries;
+        for (int i = mark; i < entries.Count; i++)
+        {
+            var notice = entries[i].ToDiagnostic();
+            yield return entries[i].File is { } file && File.Exists(file) ? notice.OnText(entries[i].Subject, File.ReadAllText(file)) : notice;
+        }
+    }
+
     /// <inheritdoc />
     public override ParsedUnit? SpecializeUnit(DesignLoad load, string source, string unit, IReadOnlyDictionary<string, string> generics,
         CancellationToken cancellationToken = default) =>

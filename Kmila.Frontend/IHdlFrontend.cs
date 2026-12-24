@@ -261,10 +261,11 @@ public sealed class DesignResult
     /// <summary>
     /// What the load itself did to the design, to show with every run and check (v3.3.2 E, D): an elaboration Kmila could
     /// not do (<c>ELAB-FALLBACK</c>), an instance it left without inlining (<c>ELAB-INSTANCE-LEFT</c>) and an instance whose
-    /// unit was not loaded (<c>GHDL-UNBOUND</c>, GHDL's <c>-Wbinding</c>): in each, something of the design does not run.
+    /// unit was not loaded (<c>GHDL-UNBOUND</c>, GHDL's <c>-Wbinding</c>), and a hierarchy that never ends (<c>ELAB-DEPTH</c>,
+    /// v3.3.3 N6): in each, something of the design does not run.
     /// </summary>
     public static bool IsElaborationNotice(Parser.Models.Diagnostic diagnostic) =>
-        diagnostic.Code is "ELAB-FALLBACK" or "ELAB-INSTANCE-LEFT" or "GHDL-UNBOUND";
+        diagnostic.Code is "ELAB-FALLBACK" or "ELAB-INSTANCE-LEFT" or "GHDL-UNBOUND" or "ELAB-DEPTH";
 
     public HdlLanguage Language { get; }
 

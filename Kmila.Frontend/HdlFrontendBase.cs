@@ -47,6 +47,15 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// </summary>
     protected virtual string? ElaborateCore(DesignLoad load, IReadOnlyList<string> files, string entry) => null;
 
+    /// <summary>How many notices <paramref name="load"/> holds: the mark <see cref="NoticesSince"/> reads from. None by default.</summary>
+    protected virtual int NoticeMark(DesignLoad load) => 0;
+
+    /// <summary>
+    /// The notices <paramref name="load"/> gained after <paramref name="mark"/> (what elaboration found: a hierarchy that never
+    /// ends, v3.3.3 N6), as diagnostics at the file and line they name. None by default.
+    /// </summary>
+    protected virtual IEnumerable<Parser.Models.Diagnostic> NoticesSince(DesignLoad load, int mark) => [];
+
     /// <summary>The entity <paramref name="entry"/> designates in <paramref name="files"/>, analysed in <paramref name="load"/>.</summary>
     protected virtual string? ResolveEntityNameCore(DesignLoad load, IReadOnlyList<string> files, string entry) => entry;
 
@@ -191,6 +200,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         string? text = null;
         bool elaborated = false;
         Exception? elaborationFailure = null;
+        int elaborationMark = NoticeMark(load);
         if (request.Elaborate && !string.IsNullOrEmpty(request.Entry))
         {
             try { (text, elaborated) = Elaborate(load, sources, request.Entry!, log); }
@@ -207,6 +217,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         }
 
         var unit = Parse(load, text ?? File.ReadAllText(target), elaborated ? [] : sources, cancellationToken);
+        var elaborationNotices = NoticesSince(load, elaborationMark).ToList();
         // An entry inferred from the file name that names no unit (v3.3.2 E): elaborate the top the parse picks, instead of
         // running it without its instances in silence. CheckEntry then warns which top was used.
         if (request.Elaborate && !elaborated && elaborationFailure is null && !request.EntryIsExplicit && !string.IsNullOrEmpty(request.Entry)
@@ -214,12 +225,15 @@ public abstract class HdlFrontendBase : IHdlFrontend
         {
             try
             {
+                int mark = NoticeMark(load);
                 (text, elaborated) = Elaborate(load, sources, inferred.Name, log);
+                elaborationNotices.AddRange(NoticesSince(load, mark));
                 if (elaborated) unit = Parse(load, text!, [], cancellationToken);
             }
             catch (Parser.Models.ParserException ex) { return new DesignResult(load, Language, sources, target, null, null, false, log, ex); }
             catch (Exception ex) when (ex is not OperationCanceledException) { elaborationFailure = ex; }
         }
+        unit.Diagnostics.AddRange(elaborationNotices);
         if (elaborationFailure is { } failure)
         {
             log.Add($"[elab] elaboration failed, falling back to original source: {failure.Message}");
