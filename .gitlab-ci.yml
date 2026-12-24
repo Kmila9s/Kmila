@@ -181,10 +181,12 @@ docker-build:
     extends: .kmila-dist
     stage: dist
     image: mcr.microsoft.com/dotnet/sdk:10.0
-    variables:
-        TMPDIR: "$CI_PROJECT_DIR/.tmp"
+    # No artifacts of earlier jobs (docker-build leaves its *.sha256 part for dist-sums).
+    # TMPDIR is exported here, not as a job variable: the runner also uses a job-level
+    # TMPDIR to download artifacts, before before_script has created the folder.
+    dependencies: []
     before_script:
-        - mkdir -p "$TMPDIR"
+        - export TMPDIR="$CI_PROJECT_DIR/.tmp"; mkdir -p "$TMPDIR"   # keep temp off the Pi's small /tmp tmpfs
         - apt-get update && apt-get install -y --no-install-recommends zip
         - !reference [.setup, before_script]
 

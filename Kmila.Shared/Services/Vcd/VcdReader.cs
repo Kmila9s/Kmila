@@ -123,8 +123,9 @@ public static class VcdReader
             {
                 i++; // string value: skip the identifier as well
             }
-            // The scalar states a dump may hold: std_logic's nine (GHDL's VCD writes them all); v3.3.3 N5 moves this to IrLogicSystem.
-            else if (Interpreter.Vhdl.Models.StdLogic.IsValue(c0))
+            // The scalar states a dump may hold: the IR's canonical ones, any case (v3.3.3 N5). A file does not say its language,
+            // so no IrLogicSystem narrows them: GHDL writes std_logic's nine, a Verilog dump a subset (0 1 x z).
+            else if (Interpreter.Ir.IrLogic.IsState(c0))
             {
                 if (byId.TryGetValue(tok[1..], out var sig))
                     sig.Transitions.Add(new VcdChange(now, c0.ToString()));
