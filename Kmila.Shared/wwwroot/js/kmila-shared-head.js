@@ -880,6 +880,9 @@
         } catch (e) { return false; }
     }
 
+    /** The visible Bootstrap modal, if any (Esc leaves it to Bootstrap; kmila-ui.js, UI2-I2). */
+    window.kmilaVisibleModal = _kmilaVisibleModal;
+
     window.kmilaHandleAndroidBack = function () {
         try {
             // 1) Modal (visible OVER fullscreen viewer or standalone).
@@ -890,20 +893,10 @@
             //      its own component so Blazor state stays in sync (kmila-ui.js).
             if (window.kmilaUi && window.kmilaUi.overlays && window.kmilaUi.overlays.closeTop("back")) return true;
 
-            // 1.5) Fullscreen SchematicViewer / FlowDiagramViewer (Z10).
-            //      Click the same toggle button the user's own toolbar
-            //      exposes so Blazor state stays in sync (a raw
-            //      classList.remove would leave `_isFullscreen == true`
-            //      and the next user toggle would misbehave).
-            var fs = document.querySelector(
-                ".schematic-viewer.is-fullscreen, .flow-diagram.is-fullscreen"
-            );
-            if (fs) {
-                var toggle = fs.querySelector("[data-kmila-fullscreen-toggle]");
-                if (toggle) { try { toggle.click(); return true; } catch (e) { /* fall through */ } }
-                fs.classList.remove("is-fullscreen");
-                return true;
-            }
+            // 1.5) A full screen (Visual, schematic, flow, a maximized panel): kmilaUi.fullscreen,
+            //      the same exit Esc uses (UI2-I2). It clicks the view's own exit button so the
+            //      Blazor state stays in sync.
+            if (window.kmilaUi && window.kmilaUi.fullscreen && window.kmilaUi.fullscreen.exitTop()) return true;
 
             // 2) Any open <details> popover still in use (file-menu burger,
             //    etc.); KPopover/KDrawer already closed in step 1.2.

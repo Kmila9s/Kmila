@@ -26,7 +26,7 @@
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Logging.ILogger<FlowDiagramViewer> Log
 
-<div class="flow-diagram @(_isFullscreen ? "is-fullscreen" : "")">
+<div class="flow-diagram @(_isFullscreen ? "is-fullscreen" : "")" data-kmila-fullscreen="@(_isFullscreen ? "on" : "off")">
     @if (string.IsNullOrEmpty(_mermaidSource))
     {
         <div class="flow-diagram__empty">

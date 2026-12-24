@@ -29,6 +29,7 @@
 *@
 
 <section class="vis @(EmbeddedMode ? "vis--embedded" : "") @(SidePanelsOutside ? "vis--outside" : "") @(_isFullscreen ? "is-fullscreen" : "")"
+         data-kmila-fullscreen="@(_isFullscreen ? "on" : "off")"
          data-testid="visual-panel" data-tick="@ShownTick" data-speed="@SpeedLabel"
          data-bps="@string.Join(",", _breakpoints)" data-scrub-pct="@ScrubPercent">
     @if (!EmbeddedMode)
@@ -149,6 +150,14 @@
             </button>
         }
 
+        @if (_isFullscreen)
+        {
+            @* In full screen its exit is in sight (touch has no Esc); Esc and Android Back click it (UI2-I2). *@
+            <button type="button" class="ed-icon-btn" @onclick="ToggleFullscreen" data-kmila-fullscreen-toggle data-testid="visual-fullscreen-exit"
+                    aria-label="@Traductor.T("SCHEMATIC_FULLSCREEN_EXIT")" title="@Traductor.T("SCHEMATIC_FULLSCREEN_EXIT")">
+                <Icon Name="IconName.FullscreenExit" />
+            </button>
+        }
         <KMenu Label="@Traductor.T("VISUAL_MORE")" Placement="bottom-end" Class="vis-more">
             <Trigger Context="pop">
                 <button type="button" class="ed-icon-btn" @onclick="pop.Toggle" data-testid="visual-more-toggle"

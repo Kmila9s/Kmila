@@ -21,7 +21,7 @@
 @inject UiModeState Mode
 @inject Microsoft.Extensions.Logging.ILogger<Workbench> Logger
 
-<div class="wb @Class @(Wide ? "wb--wide" : "wb--compact") @(Wb.Maximized is not null && Wide ? "is-maximized" : "")" style="@(Wide ? WorkbenchGeometry.ZoneSizes(Wb.Layout) : null)" @ref="_root" data-testid="workbench">
+<div class="wb @Class @(Wide ? "wb--wide" : "wb--compact") @(Wb.Maximized is not null && Wide ? "is-maximized" : "")" data-kmila-fullscreen="@(Wb.Maximized is not null && Wide ? "on" : "off")" style="@(Wide ? WorkbenchGeometry.ZoneSizes(Wb.Layout) : null)" @ref="_root" data-testid="workbench">
     <div class="wb-canvas @(Wide ? "wb-canvas--placed" : null) @(Places.Beside is not null ? "wb-canvas--two" : null)" hidden="@(Wide && Wb.Maximized is not null && _frame?.Stacks.Count == 1 && _frame.Stacks[0].Panels[0] == Wb.Maximized)">
         @Canvas(Places)
     </div>

@@ -130,6 +130,48 @@
     }, true);
 
     // ------------------------------------------------------------------
+    // 1b) Pantallas completas (UI2-I2)
+    // ------------------------------------------------------------------
+    /**
+     * Una vista en pantalla completa lleva data-kmila-fullscreen="on" ("off" fuera de ella) y, dentro,
+     * su botón de salida con data-kmila-fullscreen-toggle. Se sale haciendo clic en ese botón, así el
+     * estado de C# no se duplica. La de más arriba es la más interna (Visual dentro de un panel
+     * maximizado sale primero). Esc y el Atrás de Android usan esta misma función.
+     */
+    ui.fullscreen = {
+        top: function () {
+            var on = document.querySelectorAll('[data-kmila-fullscreen="on"]');
+            for (var i = on.length - 1; i >= 0; i--) {
+                if (!on[i].querySelector('[data-kmila-fullscreen="on"]')) return on[i];
+            }
+            return null;
+        },
+        exitTop: function () {
+            var owner = ui.fullscreen.top();
+            if (!owner) return false;
+            var toggles = owner.querySelectorAll("[data-kmila-fullscreen-toggle]");
+            for (var i = 0; i < toggles.length; i++) {
+                if (toggles[i].closest("[data-kmila-fullscreen]") !== owner) continue; // de una vista interna
+                toggles[i].click();
+                return true;
+            }
+            warn("salir de la pantalla completa", (owner.getAttribute("data-testid") || owner.className) +
+                " no tiene su botón [data-kmila-fullscreen-toggle]; usa el botón de salir de la vista");
+            return false;
+        }
+    };
+
+    // Esc en burbuja: Monaco y los demás controles ven la tecla antes; si la usaron (sugerencias,
+    // buscar) llega con defaultPrevented o no llega. Las capas ya se cerraron en captura (arriba), y
+    // un modal de Bootstrap se cierra solo con Esc: entonces la pantalla completa de abajo se queda.
+    document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+        if (topLayer()) return;
+        if (window.kmilaVisibleModal && window.kmilaVisibleModal()) return;
+        if (ui.fullscreen.exitTop()) e.preventDefault();
+    });
+
+    // ------------------------------------------------------------------
     // 2) Colocación
     // ------------------------------------------------------------------
     function rem(n) {

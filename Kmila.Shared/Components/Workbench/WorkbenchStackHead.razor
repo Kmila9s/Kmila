@@ -33,6 +33,7 @@
     @if (!Box.Folded)
     {
         <button type="button" class="ed-icon-btn" @onclick="ToggleMax" data-testid="@($"wb-max-{Box.Active}")"
+                data-kmila-fullscreen-toggle="@(Maximized ? "restore" : null)"
                 aria-pressed="@(Maximized ? "true" : "false")"
                 aria-label="@Traductor.T(Maximized ? "WB_RESTORE" : "WB_MAXIMIZE")" title="@Traductor.T(Maximized ? "WB_RESTORE" : "WB_MAXIMIZE")">
             <Icon Name="@(Maximized ? IconName.FullscreenExit : IconName.Fullscreen)" />
