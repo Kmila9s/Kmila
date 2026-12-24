@@ -120,6 +120,12 @@ public static class BlockSkins
         }
     }
 
+    /// <summary>The «r,g,b» tints of the Grouped/statement containers, cycled per group, drawn at ≈ 9 %
+    /// over the canvas (screen and export alike). Their titles use the theme's strong text; ColorContrastTests
+    /// checks the pair at that alpha on both canvases.</summary>
+    public static readonly IReadOnlyList<string> GroupHues =
+        ["60,130,246", "245,158,11", "16,185,129", "168,85,247", "239,68,68", "6,182,212", "236,72,153"];
+
     // Title geometry for the Grouped container: font size, left/right inset of
     // the title from the box edges, and an estimated advance per character at
     // that size for the display/sans title font (weight 600). Kept slightly
