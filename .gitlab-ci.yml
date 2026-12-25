@@ -99,6 +99,9 @@ docker-build:
           REL="${CI_COMMIT_TAG:-}"
           if [ -z "$REL" ] && [ "${KMILA_DIST_DRY_RUN:-}" = 1 ] && [ "$CI_COMMIT_BRANCH" = main ]; then REL="${KMILA_DIST_TAG:-}"; fi
           echo "export REL=\"$REL\"" > "$CI_PROJECT_DIR/.rel.env"
+        # Every build takes --pull: the base images (dotnet/sdk:10.0, dotnet/aspnet:10.0, nginx:alpine) are floating tags,
+        # and a host's cached copy can be a servicing release behind (GHSA-rqwp-67g9-2w53 was fixed in 10.0.16 while the
+        # homelab's cached sdk:10.0-noble and aspnet:10.0 were still 10.0.15), so what ships always carries the current runtime.
         # Other pipelines: a local arm64 build only (validates the Dockerfiles).
         # A release: a buildx builder, so the multi-arch build below reuses the build
         # stages (they run on $BUILDPLATFORM, identical for both targets); qemu only
@@ -108,9 +111,9 @@ docker-build:
           if [ -n "$REL" ]; then
             docker run --privileged --rm tonistiigi/binfmt --install amd64 > /dev/null
             docker buildx create --name kmila --driver docker-container --use > /dev/null
-            build="docker buildx build --load --build-arg VERSION=${REL#v}"
+            build="docker buildx build --pull --load --build-arg VERSION=${REL#v}"
           else
-            build="docker build"
+            build="docker build --pull"
           fi
           $build -f "$CTX/App/Kmila/deploy/Dockerfile"            -t "kmila:$TAG"      "$CTX"
           $build -f "$CTX/App/Kmila/Kmila.Wasm/deploy/Dockerfile" -t "kmila-wasm:$TAG" "$CTX"
@@ -137,7 +140,7 @@ docker-build:
           specs="kmila=App/Kmila/deploy/Dockerfile kmila-wasm=App/Kmila/Kmila.Wasm/deploy/Dockerfile"
           if [ -z "${CI_COMMIT_TAG:-}" ]; then
             for spec in $specs; do
-              docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION="$ver" -f "$CTX/${spec#*=}" "$CTX"
+              docker buildx build --pull --platform linux/amd64,linux/arm64 --build-arg VERSION="$ver" -f "$CTX/${spec#*=}" "$CTX"
               echo "dry run: ${spec%%=*} built for linux/amd64 and linux/arm64, not pushed"
             done
             ls -l dist/; cat dist/docker-build.sha256
@@ -155,7 +158,7 @@ docker-build:
           for spec in $specs; do
             img="${spec%%=*}"; tags=""
             for r in $regs; do tags="$tags -t $r/$img:$ver -t $r/$img:latest"; done
-            docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION="$ver" -f "$CTX/${spec#*=}" $tags --push "$CTX"
+            docker buildx build --pull --platform linux/amd64,linux/arm64 --build-arg VERSION="$ver" -f "$CTX/${spec#*=}" $tags --push "$CTX"
             for r in $regs; do
               case "$r" in
                 ghcr.io/*) page="https://github.com/orgs/$ghcr/packages/container/package/$img" ;;

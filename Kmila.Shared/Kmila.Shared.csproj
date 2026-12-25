@@ -69,10 +69,37 @@
          correctly. See LessonView.razor for the rendering path. -->
     <PackageReference Include="Markdig" Version="0.38.0" />
     <PackageReference Include="sqlite-net-pcl" Version="1.9.172" />
+    <!-- The shared UI compiles against Components.Web (see _Imports.razor), the browser flavor too.
+         It goes on EVERY target, not just net10.0: on the MAUI heads it otherwise
+         arrives through Microsoft.AspNetCore.Components.WebView.Maui at 10.0.0, and so does
+         Microsoft.Extensions.Validation, which GHSA-rqwp-67g9-2w53 (CVE-2026-136568, denial of service) fixes in
+         10.0.16. Keep it at the runtime's servicing level. -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
     <ProjectReference Include="../../../Debugger/Debugger.csproj" />
     <ProjectReference Include="../Kmila.Frontend/Kmila.Frontend.csproj" />
     <ProjectReference Include="../../../Interpreter/Interpreter.csproj" />
     <ProjectReference Include="../../../LibraryCompiler/LibraryCompiler.csproj" />
+  </ItemGroup>
+
+  <!--
+    SQLite native library. sqlite-net-pcl 1.9.172 pulls SQLitePCLRaw.bundle_green 2.1.2, whose e_sqlite3 is a SQLite older
+    than 3.50.2: GHSA-2m69-gcr7-jv3q (CVE-2025-6965, memory corruption) covers SQLitePCLRaw.lib.e_sqlite3[.android] <= 2.1.11.
+    2.1.12+ is the 2.1 line rebuilt on SQLite 3.53.x with the same API, so sqlite-net-pcl keeps working unchanged (1.11 would
+    move to SQLitePCLRaw 3 and another native packaging, the browser one included). The one place that lifts it: the MAUI
+    head, Kmila.Web, the CLI, Mcp, Board and the Wasm head (whose browser-wasm e_sqlite3.a, relinked by WasmBuildNative, must
+    match .NET's Emscripten: 2.1.2's did not and every file op trapped as "disk I/O error") get it through this project.
+    iOS is left alone: bundle_green uses the system SQLite there. Tests/Unit/Kmila.Shared.Tests/SqliteNativeTests.cs
+    checks the version that loads.
+  -->
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'ios'">
+    <!-- bundle_green has no 2.1.12+: its newest is the batteries the Wasm head already ran with. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
+    <PackageReference Include="SQLitePCLRaw.core" Version="2.1.14" />
+    <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3" Version="2.1.14" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3.android" Version="2.1.14" />
   </ItemGroup>
 
   <!-- Web-specific settings (net9.0 only). KMILA_HAS_ASPNETCORE is the
@@ -83,13 +110,6 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0' and '$(KmilaWasm)' != 'true'">
     <DefineConstants>$(DefineConstants);ASPNETCORE;KMILA_HAS_ASPNETCORE</DefineConstants>
   </PropertyGroup>
-
-  <!-- Components.Web is a managed package that works in the browser too, and
-       the shared UI compiles against it (see _Imports.razor), so keep it for
-       every net9.0 flavor including wasm. -->
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.14" />
-  </ItemGroup>
 
   <!-- The full ASP.NET Core shared framework (Kestrel/MVC/SignalR server) only
        exists for server runtimes — never link it into the browser flavor. -->

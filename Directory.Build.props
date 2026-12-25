@@ -14,4 +14,19 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <!--
+    NuGet audit: every package, direct and transitive, is checked against the GitHub advisories on restore.
+    Locally a vulnerable package is a warning (NU1903 high, NU1904 critical) so a dev build still runs; in CI
+    (GitLab sets CI=true) it fails the restore, so nothing with a known high or critical advisory reaches main or a
+    release. When it fails, the message names the package, its version and the advisory: raise that package (or the
+    direct reference that pulls it in, see the SQLite comment in Kmila.Shared.csproj) to the fixed version.
+  -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(CI)' == 'true'">
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+
 </Project>
