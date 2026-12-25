@@ -59,9 +59,15 @@ public interface IHdlFrontend
     /// <summary>Reads and parses one file in <paramref name="load"/>; an I/O failure is reported as the unit's error.</summary>
     ParsedUnit ParseFile(DesignLoad load, string path, CancellationToken cancellationToken = default);
 
-    /// <summary>The entry unit when it has a body, else the first unit that has one
+    /// <summary>The entry unit when it has a body, else the first of <see cref="Roots"/>, else the first unit that has one
     /// (identifiers compared with this language's case rule).</summary>
     DesignUnit? PickTop(IEnumerable<DesignUnit> units, string? entry);
+
+    /// <summary>
+    /// The units of <paramref name="units"/> with a body that no other of them instantiates, in source order (the first of a
+    /// name): the tops GHDL's <c>--find-top</c> looks for (v3.3.3 N6).
+    /// </summary>
+    IReadOnlyList<DesignUnit> Roots(IEnumerable<DesignUnit> units);
 
     /// <summary>VHDL view of <see cref="PickTop(IEnumerable{DesignUnit}, string?)"/>: kept for the UI until it moves to
     /// <see cref="DesignUnit"/> (UI queue P17; v3.3.0 B).</summary>
@@ -136,6 +142,13 @@ public interface IHdlFrontend
         IReadOnlyList<string> files, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// A source a host carries (v3.3.3 N6, M16): <paramref name="FileName"/> (its language's extension), its
+/// <paramref name="Text"/>, and where it comes from (<paramref name="Origin"/>, e.g. «kmila_hw integrada, KmilaHardware 0.9.0»),
+/// which the file a load analyses it from is named with, so every message about it says so.
+/// </summary>
+public sealed record ImplicitSource(string FileName, string Text, string Origin);
+
 /// <summary>What to load.</summary>
 public sealed record DesignRequest
 {
@@ -173,6 +186,12 @@ public sealed record DesignRequest
 
     /// <summary>The folder the design's relative <c>std.textio</c> file names open from (its project); null: the current directory.</summary>
     public string? TextioDirectory { get; init; }
+
+    /// <summary>
+    /// Sources a host carries for its designs (the board's <c>kmila_hw</c>, M16): each is analysed in <c>work</c> before the
+    /// project's files when a project file names one of its units and none declares any of them (the project's own wins).
+    /// </summary>
+    public IReadOnlyList<ImplicitSource> ImplicitSources { get; init; } = [];
 
     /// <summary>Where the load reports its progress and is cancelled (the host's, subscribed to); null: nobody listens.</summary>
     public Interpreter.Engine.ProgressReporter? Progress { get; init; }
@@ -261,10 +280,11 @@ public sealed class DesignResult
     /// <summary>
     /// What the load itself did to the design, to show with every run and check (v3.3.2 E, D): an elaboration Kmila could
     /// not do (<c>ELAB-FALLBACK</c>), an instance it left without inlining (<c>ELAB-INSTANCE-LEFT</c>) and an instance whose
-    /// unit was not loaded (<c>GHDL-UNBOUND</c>, GHDL's <c>-Wbinding</c>): in each, something of the design does not run.
+    /// unit was not loaded (<c>GHDL-UNBOUND</c>, GHDL's <c>-Wbinding</c>), and a hierarchy that never ends (<c>ELAB-DEPTH</c>,
+    /// v3.3.3 N6): in each, something of the design does not run.
     /// </summary>
     public static bool IsElaborationNotice(Parser.Models.Diagnostic diagnostic) =>
-        diagnostic.Code is "ELAB-FALLBACK" or "ELAB-INSTANCE-LEFT" or "GHDL-UNBOUND";
+        diagnostic.Code is "ELAB-FALLBACK" or "ELAB-INSTANCE-LEFT" or "GHDL-UNBOUND" or "ELAB-DEPTH";
 
     public HdlLanguage Language { get; }
 
