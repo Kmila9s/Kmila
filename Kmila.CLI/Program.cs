@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace Kmila.CLI;
 
 /// <summary>
@@ -7,8 +9,14 @@ namespace Kmila.CLI;
 /// </summary>
 public static class Program
 {
-    /// <summary>Program version, surfaced by <c>kmila version</c> and the TUI title.</summary>
-    public const string Version = "0.1.0";
+    /// <summary>
+    /// Program version, surfaced by <c>kmila version</c>, the help text and the TUI title: the assembly's informational
+    /// version without its commit suffix. A release build gets it from the tag (<c>ci/dist.sh</c> passes
+    /// <c>-p:Version=X.Y.Z</c>); a local build shows the project default.
+    /// </summary>
+    public static readonly string Version =
+        (typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0-dev")
+            .Split('+')[0];
 
     /// <summary>
     /// Parses the sub-command and routes to its handler. Unknown commands and
