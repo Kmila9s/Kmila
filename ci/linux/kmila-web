@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# kmila-web — opens Kmila (the local web app) in the browser, starting it first when nothing answers.
+# Installed as /usr/bin/kmila-web by the kmila-web package and run by the AppImages (their AppRun sets KMILA_WEB_DIR
+# and KMILA_WEB_FOREGROUND). Plans PLAN_2026-12-12_distribucion_paquetes_y_windows.md §4 and
+# PLAN_2026-12-25_v333_R3_canales_gratis.md (R3.b). Every error says what, where, why and what to do (rule 25).
+#
+#   KMILA_PORT            port on 127.0.0.1 (default 5297)
+#   KMILA_WEB_DIR         folder with the Kmila.Web binary (default /usr/lib/kmila/web)
+#   KMILA_WEB_FOREGROUND  1: stay attached to the server (an AppImage's files vanish when its first process exits)
+#   KMILA_NO_BROWSER      1: only print the address
+set -u
+PORT="${KMILA_PORT:-5297}"
+URL="http://127.0.0.1:$PORT"
+WEB_DIR="${KMILA_WEB_DIR:-/usr/lib/kmila/web}"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kmila"
+LOG="$STATE/web.log"
+
+# 0: Kmila answers on the port; 1: nothing listens; 2: another program listens.
+probe() {
+  local body
+  { exec 3<>"/dev/tcp/127.0.0.1/$PORT"; } 2>/dev/null || return 1
+  printf 'GET / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&3
+  body=$(timeout 5 cat <&3 2>/dev/null)
+  exec 3<&- 3>&-
+  # Kmila's pages load the static files of its shared library (_content/Kmila.Shared/): a stable mark of the app.
+  case "$body" in *"_content/Kmila.Shared/"*) return 0 ;; *) return 2 ;; esac
+}
+
+who_listens() {
+  if command -v ss >/dev/null 2>&1; then ss -ltnpH "sport = :$PORT" 2>/dev/null
+  elif command -v lsof >/dev/null 2>&1; then lsof -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null
+  else echo "  (neither ss nor lsof is installed to say which program it is)"
+  fi
+}
+
+open_browser() {
+  echo "Kmila: $URL"
+  [ -n "${KMILA_NO_BROWSER:-}" ] && return 0
+  if command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$URL" >/dev/null 2>&1 && return 0
+    echo "kmila-web: xdg-open could not open a browser for $URL; open that address by hand." >&2
+  else
+    echo "kmila-web: xdg-open is not installed (package xdg-utils), so no browser was opened; open $URL by hand." >&2
+  fi
+}
+
+probe
+case $? in
+  0) open_browser; exit 0 ;;
+  2) echo "kmila-web: port $PORT on 127.0.0.1 is taken by another program, not Kmila:" >&2
+     who_listens >&2
+     echo "Stop that program, or start Kmila on another port: KMILA_PORT=5298 kmila-web" >&2
+     exit 1 ;;
+esac
+
+if [ ! -x "$WEB_DIR/Kmila.Web" ]; then
+  echo "kmila-web: $WEB_DIR/Kmila.Web is missing or not executable; reinstall the kmila-web package (or set KMILA_WEB_DIR)." >&2
+  exit 1
+fi
+mkdir -p "$STATE" || { echo "kmila-web: cannot create $STATE for the server log." >&2; exit 1; }
+# Kmila keeps its data under the user's ApplicationData folder (~/.config/KmilaData); .NET returns no such folder when
+# ~/.config does not exist yet, and the data would land next to the program (as deploy/kmila.service also guards).
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+mkdir -p "$CONFIG" || { echo "kmila-web: cannot create $CONFIG, where Kmila keeps its data (KmilaData)." >&2; exit 1; }
+
+# Kmila.Web reads its static files from the current directory (ASP.NET content root).
+(cd "$WEB_DIR" && exec ./Kmila.Web --urls "$URL") >>"$LOG" 2>&1 &
+pid=$!
+for _ in $(seq 1 60); do
+  sleep 0.5
+  if probe; then
+    open_browser
+    if [ -n "${KMILA_WEB_FOREGROUND:-}" ]; then
+      echo "Kmila keeps running while this window is open (Ctrl+C stops it). Log: $LOG"
+      trap 'kill "$pid" 2>/dev/null' INT TERM
+      wait "$pid"
+    fi
+    exit 0
+  fi
+  if ! kill -0 "$pid" 2>/dev/null; then
+    wait "$pid"; code=$?
+    echo "kmila-web: Kmila.Web stopped while starting (exit code $code). Last lines of $LOG:" >&2
+    tail -n 20 "$LOG" >&2
+    exit 1
+  fi
+done
+echo "kmila-web: Kmila.Web (pid $pid) did not answer at $URL within 30 s; it is still running. Its log: $LOG" >&2
+exit 1

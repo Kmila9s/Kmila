@@ -193,14 +193,26 @@ docker-build:
 dist-cli:
     extends: .dist-pi
     script:
-        - ci/dist.sh cli linux-x64 linux-arm64 win-x64 win-arm64
+        - ci/dist.sh cli win-x64 win-arm64
         - ci/dist.sh nupkg
         - !reference [.kmila-dist-publish, script]
 
 dist-web:
     extends: .dist-pi
     script:
-        - ci/dist.sh web linux-x64 linux-arm64 win-x64 win-arm64
+        - ci/dist.sh web win-x64 win-arm64
+        - !reference [.kmila-dist-publish, script]
+
+# Linux in one job: the tar.gz of the CLI and the Web, then their deb/rpm (kmila-cli, kmila-web, metapackage kmila)
+# and the AppImages (Web + CLI, Web, CLI), repackaged from the same folders without rebuilding (R3.b).
+# `file`: appimagetool needs it.
+dist-linux:
+    extends: .dist-pi
+    script:
+        - apt-get install -y --no-install-recommends file
+        - ci/dist.sh cli linux-x64 linux-arm64
+        - ci/dist.sh web linux-x64 linux-arm64
+        - ci/dist.sh linux-pkg
         - !reference [.kmila-dist-publish, script]
 
 .dist-mac:
@@ -238,7 +250,7 @@ dist-sums:
     extends: .kmila-dist
     stage: dist
     tags: [macos]
-    needs: [docker-build, dist-cli, dist-web, dist-android, dist-macos]
+    needs: [docker-build, dist-cli, dist-web, dist-linux, dist-android, dist-macos]
     script:
         - ci/dist.sh sums
         - !reference [.kmila-dist-publish, script]
