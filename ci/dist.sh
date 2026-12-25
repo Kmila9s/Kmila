@@ -6,6 +6,7 @@
 # GitLab release (and sync_metadata.py then copies to the GitHub release).
 #
 #   ci/dist.sh cli <rid>...   CLI, self-contained single file per RID
+#   ci/dist.sh nupkg          CLI as the nuget.org .NET tool `kmila` (published from GitHub, release-nuget.yml)
 #   ci/dist.sh web <rid>...   Kmila.Web (local web app), self-contained per RID
 #   ci/dist.sh android        APK arm64, release-signed (see android() for where the key comes from)
 #   ci/dist.sh macos          Mac Catalyst app, universal (macOS only)
@@ -37,7 +38,7 @@ sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasu
 # MAUI/analyzer warnings run to thousands of lines; past 4 MB GitLab truncates
 # the job log and hides the upload/link lines, so only errors are printed.
 Q=(-nologo -clp:ErrorsOnly)
-NET=(-c Release -p:TargetFrameworks=net10.0 -p:ErrorOnDuplicatePublishOutputFiles=false
+NET=(-c Release -p:TargetFrameworks=net10.0 -p:ErrorOnDuplicatePublishOutputFiles=false "-p:Version=$VER"
      -p:DebugType=none -p:PublishDocumentationFiles=false -p:PublishReferencesDocumentationFiles=false)
 
 # One restore for every RID, plus this machine's (the Exe references infer it
@@ -79,6 +80,13 @@ cli() {
     strip_exe_leftovers "$d" kmila
     archive "$d" "kmila-cli-$TAG-$rid" "$rid"
   done
+}
+
+# nuget.org package `kmila` (a .NET tool: `dotnet tool install -g kmila`), framework-dependent, so it runs
+# wherever the .NET 10 runtime does. Its own restore without RIDs comes after cli()'s, which needs them (NETSDK1047).
+# UseAppHost=false: a tool runs through the dotnet shim, and the engine Exe projects need no apphost inside it.
+nupkg() {
+  dotnet pack Kmila.CLI/Kmila.CLI.csproj "${Q[@]}" "${NET[@]}" -p:UseAppHost=false -o "$OUT"
 }
 
 web_readme() {
@@ -202,10 +210,10 @@ write_part() {  # head before-list
   (cd "$OUT" && sha "${new[@]}") > "$OUT/$1-$$.sha256"
 }
 
-head=${1:?usage: ci/dist.sh cli|web <rid>... | android | macos | sums}; shift
+head=${1:?usage: ci/dist.sh cli|web <rid>... | nupkg | android | macos | sums}; shift
 before=$(ls "$OUT")
 case "$head" in
-  cli|web|android|macos) "$head" "$@"; write_part "$head" "$before" ;;
+  cli|web|nupkg|android|macos) "$head" "$@"; write_part "$head" "$before" ;;
   sums) sums ;;
   *) echo "unknown head: $head" >&2; exit 2 ;;
 esac

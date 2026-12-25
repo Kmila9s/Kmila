@@ -30,7 +30,22 @@
          consulted by `dotnet pack`; harmless for build/run. -->
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>kmila</ToolCommandName>
-    <PackageId>Kmila.CLI</PackageId>
+    <!-- nuget.org package `kmila` (`dotnet tool install -g kmila`), plan PLAN_2026-12-25_v333_R3_canales_gratis.md:
+         packed on the release tag by `ci/dist.sh nupkg` (Version = the tag) and published from GitHub with
+         Trusted Publishing (.github/workflows/release-nuget.yml). -->
+    <PackageId>kmila</PackageId>
+    <!-- Local builds; a release passes the tag's version (-p:Version=X.Y.Z). -->
+    <Version>0.0.0-dev</Version>
+    <Authors>Ulrich Tamayo Daniel</Authors>
+    <Company>Kmila9s</Company>
+    <Description>Kmila from the terminal: simulate, check and synthesize VHDL designs and write their waveforms (VCD, text, CSV, JSON, SVG), or open a full-screen terminal UI. The same engine as the Kmila app; no FPGA needed.</Description>
+    <PackageTags>vhdl;hdl;simulator;fpga;waveform;vcd;education;cli</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://kmila.com.mx</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Kmila9s/Kmila</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
 
     <!-- Same analyzer-suppression set the other heads carry (see each head's
          csproj). Keeps the CA migration noise out of this new project. -->
@@ -88,6 +103,14 @@
     <Content Include="..\Kmila.Shared\wwwroot\Practice\**\statement.en.md" Link="Practice\%(RecursiveDir)statement.en.md">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+  </ItemGroup>
+
+  <!-- Only `dotnet pack` reads these: the package's README and icon. The content files above already travel inside
+       the tool (tools/net10.0/any/, from the publish output); `Pack="false"` keeps a second copy out of content/. -->
+  <ItemGroup>
+    <Content Update="@(Content)" Pack="false" />
+    <None Include="README.nuget.md" Pack="true" PackagePath="README.md" />
+    <None Include="../docs/assets/icon.png" Pack="true" PackagePath="icon.png" Visible="false" />
   </ItemGroup>
 
 </Project>
