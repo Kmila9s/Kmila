@@ -269,6 +269,10 @@ public abstract class HdlFrontendBase : IHdlFrontend
     private void ReportInstancesNotElaborated(DesignLoad load, IReadOnlyList<string> sources, DesignUnit top, ParsedUnit unit, List<string> log,
         bool cut)
     {
+        // The sources by full path (two files of the same name in different folders are two files), each read at most once.
+        var byFullPath = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var source in sources) byFullPath.TryAdd(Path.GetFullPath(source), source);
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (label, unitName, line) in InstancesNotElaborated(top))
         {
             bool bound = ResolveEntityNameCore(load, sources, unitName) is not null;
@@ -288,10 +292,8 @@ public abstract class HdlFrontendBase : IHdlFrontend
             };
             // At the file and line the user wrote, the column on the instance's label.
             var placed = unit.LineMap?.Relocate(diagnostic) ?? diagnostic;
-            // By its full path: two files of the same name in different folders are two files.
-            string? path = placed.File is { } written
-                ? sources.FirstOrDefault(f => Path.GetFullPath(f).Equals(Path.GetFullPath(written), StringComparison.Ordinal)) : null;
-            unit.Diagnostics.Add(path is null ? placed : placed.OnText(label, File.ReadAllText(path)));
+            string? path = placed.File is { } written && byFullPath.TryGetValue(Path.GetFullPath(written), out var found) ? found : null;
+            unit.Diagnostics.Add(path is null ? placed : placed.OnText(label, texts.TryGetValue(path, out var text) ? text : texts[path] = File.ReadAllText(path)));
         }
     }
 

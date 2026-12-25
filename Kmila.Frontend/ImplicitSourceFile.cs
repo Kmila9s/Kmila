@@ -10,6 +10,8 @@ namespace Kmila.Frontend;
 /// </summary>
 internal static class ImplicitSourceFile
 {
+    private static readonly char[] InvalidNameChars = Path.GetInvalidFileNameChars();
+
     /// <summary>The path of <paramref name="source"/>'s file, written when it is not there yet.</summary>
     /// <exception cref="IOException">It could not be written: the message names the source, its origin and the folder.</exception>
     public static string Write(ImplicitSource source)
@@ -17,7 +19,7 @@ internal static class ImplicitSourceFile
         string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source.Origin + "\n" + source.Text)))[..16];
         string folder = Path.Combine(Path.GetTempPath(), "kmila-implicit", hash);
         string name = $"{Path.GetFileNameWithoutExtension(source.FileName)} [{source.Origin}]{Path.GetExtension(source.FileName)}";
-        name = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        foreach (char bad in InvalidNameChars) name = name.Replace(bad, '_');
         string path = Path.Combine(folder, name);
         if (File.Exists(path)) return path;
         try
