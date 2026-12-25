@@ -67,6 +67,13 @@
                 inline.addEventListener("change", onWide);
             }
             stack.push(layer);
+            if (el && !(el instanceof Element)) {
+                // A Blazor ElementReference that was never rendered arrives as {__internalId: null}: the layer still
+                // closes by Esc and Back, but there is nothing to focus or to test a click against.
+                warn("la capa " + id + " se abrió sin su elemento en la página (¿se abrió antes de renderizarse?)", JSON.stringify(el));
+                layer.el = null;
+                return true;
+            }
             if (opts.focusFirst && el) {
                 requestAnimationFrame(function () {
                     var f = el.querySelector("[data-autofocus]") || el.querySelector(FOCUSABLE);

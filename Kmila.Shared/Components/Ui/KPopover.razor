@@ -13,6 +13,7 @@
 
 <CascadingValue Value="this" IsFixed="true">
     <span class="k-anchor" @ref="_anchor">@Trigger?.Invoke(this)</span>
+    @{ _panelRendered = IsOpen; }
     @if (IsOpen)
     {
         @* popover="manual": kmilaUi shows it in the browser's top layer, above every container
@@ -35,6 +36,11 @@
     private ElementReference _panel;
     private DotNetObjectReference<KPopover>? _self;
     private bool _placePending;
+    // Whether the last render put the panel in the tree. Open/OpenAt set IsOpen and ask for a render, but
+    // the after-render of a render built before that (with the panel closed) can run first: its _panel is
+    // not captured yet and would reach kmilaUi as {__internalId: null}. The placement waits for the render
+    // that has the panel.
+    private bool _panelRendered;
     private (double X, double Y)? _point;
 
     /// <summary>The trigger; call <see cref="Toggle"/> from it and bind <c>aria-expanded</c> to <see cref="IsOpen"/>.</summary>
@@ -108,7 +114,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_placePending || !IsOpen) return;
+        if (!_placePending || !IsOpen || !_panelRendered) return;
         _placePending = false;
         _self ??= DotNetObjectReference.Create(this);
         await Js.TryInvokeVoidAsync("kmilaUi.overlays.open", Id, _panel, _anchor, _self,
