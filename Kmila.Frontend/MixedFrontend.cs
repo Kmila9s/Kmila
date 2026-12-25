@@ -94,6 +94,9 @@ internal sealed class MixedFrontend : IHdlFrontend
     /// <inheritdoc/>
     public DesignUnit? PickTop(IEnumerable<DesignUnit> units, string? entry) => Primary.PickTop(units, entry);
 
+    /// <inheritdoc />
+    public IReadOnlyList<DesignUnit> Roots(IEnumerable<DesignUnit> units) => Primary.Roots(units);
+
     /// <inheritdoc/>
     public Interpreter.Vhdl.Analysis.Entity? PickTop(IEnumerable<Interpreter.Vhdl.Analysis.Entity> entities, string? entry) => Primary.PickTop(entities, entry);
 

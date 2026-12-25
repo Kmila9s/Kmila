@@ -47,14 +47,24 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// </summary>
     protected virtual string? ElaborateCore(DesignLoad load, IReadOnlyList<string> files, string entry) => null;
 
+    /// <summary>How many notices <paramref name="load"/> holds: the mark <see cref="NoticesSince"/> reads from. None by default.</summary>
+    protected virtual int NoticeMark(DesignLoad load) => 0;
+
+    /// <summary>
+    /// The notices <paramref name="load"/> gained after <paramref name="mark"/> (what elaboration found: a hierarchy that never
+    /// ends, v3.3.3 N6), as diagnostics at the file and line they name. None by default.
+    /// </summary>
+    protected virtual IEnumerable<Parser.Models.Diagnostic> NoticesSince(DesignLoad load, int mark) => [];
+
     /// <summary>The entity <paramref name="entry"/> designates in <paramref name="files"/>, analysed in <paramref name="load"/>.</summary>
     protected virtual string? ResolveEntityNameCore(DesignLoad load, IReadOnlyList<string> files, string entry) => entry;
 
     /// <summary>
-    /// The instances <paramref name="top"/>'s body still has after the load was elaborated (label, unit, line of the parsed
-    /// text): what elaboration did not inline, so nothing of it runs (v3.3.2 D, H5). None by default.
+    /// The instances <paramref name="top"/>'s body still has after the load was elaborated (label, unit without its library,
+    /// line of the parsed text): what elaboration did not inline, so nothing of it runs (v3.3.2 D, H5; from the IR since v3.3.3 N6).
     /// </summary>
-    protected virtual IEnumerable<(string Label, string Unit, int Line)> InstancesNotElaborated(DesignUnit top) => [];
+    private static IEnumerable<(string Label, string Unit, int Line)> InstancesNotElaborated(DesignUnit top) =>
+        top.Design.Instances.Select(i => (i.Label, i.Unit, i.SourceLine));
 
     /// <inheritdoc/>
     /// <remarks>
@@ -174,16 +184,19 @@ public abstract class HdlFrontendBase : IHdlFrontend
         });
         if (request.Libraries is { Count: > 0 } libraries) SeedLibraries(load, libraries);
 
-        var sources = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
+        var project = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
                       ?? (request.Root != null ? DiscoverSources(request.Root, request.Recursive) : []);
+        List<string> sources;
+        try { sources = [.. ImplicitFiles(project, request.ImplicitSources, log), .. project]; }
+        catch (IOException ex) { return new DesignResult(load, Language, project, null, null, null, false, log, ex); }
 
         var scanLog = new List<string>();
         ScanCore(load, sources, line => { log.Add(line); scanLog.Add(line); });
 
         var target = request.ParseTarget
-                     ?? sources.FirstOrDefault(f => !string.IsNullOrEmpty(request.Entry) &&
+                     ?? project.FirstOrDefault(f => !string.IsNullOrEmpty(request.Entry) &&
                             string.Equals(Path.GetFileNameWithoutExtension(f), request.Entry, IdentifierComparison))
-                     ?? sources.FirstOrDefault();
+                     ?? project.FirstOrDefault();
         if (target == null)
             return new DesignResult(load, Language, sources, null, null, null, false, log,
                 new InvalidOperationException($"No {Language.DisplayName} source ({string.Join("/", Language.Extensions)}) found."));
@@ -191,9 +204,10 @@ public abstract class HdlFrontendBase : IHdlFrontend
         string? text = null;
         bool elaborated = false;
         Exception? elaborationFailure = null;
+        var elaborationNotices = new List<Parser.Models.Diagnostic>();
         if (request.Elaborate && !string.IsNullOrEmpty(request.Entry))
         {
-            try { (text, elaborated) = Elaborate(load, sources, request.Entry!, log); }
+            try { (text, elaborated) = Elaborate(load, sources, request.Entry!, log, elaborationNotices); }
             catch (Parser.Models.ParserException ex)
             {
                 // An unresolvable unit or binding is the design's error, as in GHDL.
@@ -207,6 +221,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         }
 
         var unit = Parse(load, text ?? File.ReadAllText(target), elaborated ? [] : sources, cancellationToken);
+        var written = unit.Units;   // the units as written, before an inferred top replaces the parse with its hierarchy
         // An entry inferred from the file name that names no unit (v3.3.2 E): elaborate the top the parse picks, instead of
         // running it without its instances in silence. CheckEntry then warns which top was used.
         if (request.Elaborate && !elaborated && elaborationFailure is null && !request.EntryIsExplicit && !string.IsNullOrEmpty(request.Entry)
@@ -214,12 +229,13 @@ public abstract class HdlFrontendBase : IHdlFrontend
         {
             try
             {
-                (text, elaborated) = Elaborate(load, sources, inferred.Name, log);
+                (text, elaborated) = Elaborate(load, sources, inferred.Name, log, elaborationNotices);
                 if (elaborated) unit = Parse(load, text!, [], cancellationToken);
             }
             catch (Parser.Models.ParserException ex) { return new DesignResult(load, Language, sources, target, null, null, false, log, ex); }
             catch (Exception ex) when (ex is not OperationCanceledException) { elaborationFailure = ex; }
         }
+        unit.Diagnostics.AddRange(elaborationNotices);
         if (elaborationFailure is { } failure)
         {
             log.Add($"[elab] elaboration failed, falling back to original source: {failure.Message}");
@@ -237,9 +253,11 @@ public abstract class HdlFrontendBase : IHdlFrontend
         }
         string? topName = string.IsNullOrEmpty(request.Entry) ? null : ResolveEntityNameCore(load, sources, request.Entry!) ?? request.Entry;
         var top = PickTop(unit.Units, topName);
-        var entryError = CheckEntry(request, topName, top, unit, log);
+        var entryError = CheckEntry(request, topName, top, unit, written, log);
         // ELAB-FALLBACK already says the whole hierarchy runs without its instances.
-        if (request.Elaborate && elaborationFailure is null && top is not null && unit.Error is null) ReportInstancesNotElaborated(load, sources, top, unit, log);
+        // A hierarchy cut where it never ends (ELAB-DEPTH) already says its instances stay unresolved.
+        if (request.Elaborate && elaborationFailure is null && top is not null && unit.Error is null)
+            ReportInstancesNotElaborated(load, sources, top, unit, log, cut: elaborationNotices.Any(n => n.Code == "ELAB-DEPTH"));
         return new DesignResult(load, Language, sources, target, unit, top, elaborated, log, entryError) { ScanLog = scanLog };
     }
 
@@ -248,11 +266,17 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// what was inlined); a warning at its line says so, instead of a run that drops it in silence. A unit the load does
     /// not have is the design's (GHDL: «not bound», a warning too); one it has is Kmila's failure.
     /// </summary>
-    private void ReportInstancesNotElaborated(DesignLoad load, IReadOnlyList<string> sources, DesignUnit top, ParsedUnit unit, List<string> log)
+    private void ReportInstancesNotElaborated(DesignLoad load, IReadOnlyList<string> sources, DesignUnit top, ParsedUnit unit, List<string> log,
+        bool cut)
     {
+        // The sources by full path (two files of the same name in different folders are two files), each read at most once.
+        var byFullPath = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var source in sources) byFullPath.TryAdd(Path.GetFullPath(source), source);
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (label, unitName, line) in InstancesNotElaborated(top))
         {
             bool bound = ResolveEntityNameCore(load, sources, unitName) is not null;
+            if (bound && cut) continue;
             string message = bound
                 ? $"the instance \"{label}\" of \"{unitName}\" was not elaborated: Kmila did not inline it, so its processes do not run " +
                   "and what it drives keeps its initial value. This is a Kmila failure, not an error of the design: please report it with the design"
@@ -268,16 +292,63 @@ public abstract class HdlFrontendBase : IHdlFrontend
             };
             // At the file and line the user wrote, the column on the instance's label.
             var placed = unit.LineMap?.Relocate(diagnostic) ?? diagnostic;
-            string? path = placed.File is { } written
-                ? sources.FirstOrDefault(f => Path.GetFileName(f).Equals(Path.GetFileName(written), StringComparison.Ordinal)) : null;
-            unit.Diagnostics.Add(path is null ? placed : placed.OnText(label, File.ReadAllText(path)));
+            string? path = placed.File is { } written && byFullPath.TryGetValue(Path.GetFullPath(written), out var found) ? found : null;
+            unit.Diagnostics.Add(path is null ? placed : placed.OnText(label, texts.TryGetValue(path, out var text) ? text : texts[path] = File.ReadAllText(path)));
         }
     }
 
-    /// <summary>The flattened text of <paramref name="entry"/>'s hierarchy, and whether there was one to inline.</summary>
-    private (string? Text, bool Elaborated) Elaborate(DesignLoad load, IReadOnlyList<string> sources, string entry, List<string> log)
+    /// <summary>
+    /// The files <paramref name="implicitSources"/> of this language are analysed from (M16): one whose units a project file
+    /// names and none declares, written once to a folder of its own named by its content. A project that declares one of its
+    /// units keeps its own (it copied the files, or declares the components itself).
+    /// </summary>
+    /// <exception cref="IOException">The file could not be written: the message names the source, its origin and the folder.</exception>
+    private List<string> ImplicitFiles(IReadOnlyList<string> project, IReadOnlyList<ImplicitSource> implicitSources, List<string> log)
     {
-        string? text = ElaborateCore(load, sources, entry);
+        var own = implicitSources.Where(s => Language.Owns(s.FileName)).ToList();
+        if (own.Count == 0) return [];
+        var names = StringComparer.FromComparison(IdentifierComparison);
+        var declared = new HashSet<string>(names);
+        var named = new HashSet<string>(names);
+        foreach (var file in project)
+        {
+            string text = File.ReadAllText(file);
+            declared.UnionWith(UnitNames(text));
+            named.UnionWith(Words(text));
+        }
+        var files = new List<string>();
+        foreach (var source in own)
+        {
+            var units = UnitNames(source.Text);
+            if (units.FirstOrDefault(declared.Contains) is { } mine)
+            {
+                log.Add($"[implicit] the project declares \"{mine}\": its own is used, not the one of {source.Origin}");
+                continue;
+            }
+            if (!units.Any(named.Contains)) continue;
+            files.Add(ImplicitSourceFile.Write(source));
+            log.Add($"[implicit] {source.FileName} of {source.Origin}: analysed in work");
+        }
+        return files;
+    }
+
+    /// <summary>The names of the design units <paramref name="text"/> declares (M16). None by default.</summary>
+    protected virtual IReadOnlyList<string> UnitNames(string text) => [];
+
+    /// <summary>The identifiers <paramref name="text"/> writes outside its comments (M16). None by default.</summary>
+    protected virtual IEnumerable<string> Words(string text) => [];
+
+    /// <summary>
+    /// The flattened text of <paramref name="entry"/>'s hierarchy, and whether there was one to inline; what elaboration
+    /// noticed goes to <paramref name="notices"/> (taken before the parse adds its own to the load).
+    /// </summary>
+    private (string? Text, bool Elaborated) Elaborate(DesignLoad load, IReadOnlyList<string> sources, string entry, List<string> log,
+        List<Parser.Models.Diagnostic> notices)
+    {
+        int mark = NoticeMark(load);
+        string? text;
+        try { text = ElaborateCore(load, sources, entry); }
+        finally { notices.AddRange(NoticesSince(load, mark)); }
         if (text != null) log.Add($"[elab] inlined components for {entry}");
         return (text, text != null);
     }
@@ -288,14 +359,20 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// <c>cannot find entity or configuration</c> — and a warning when it was
     /// inferred, in which case the first entity with an architecture is used.
     /// </summary>
-    private Exception? CheckEntry(DesignRequest request, string? topName, DesignUnit? top, ParsedUnit unit, List<string> log)
+    private Exception? CheckEntry(DesignRequest request, string? topName, DesignUnit? top, ParsedUnit unit, IReadOnlyList<DesignUnit> written,
+        List<string> log)
     {
         if (topName == null || unit.Error != null || (top != null && top.Name.Equals(topName, IdentifierComparison)))
             return null;
         bool declared = unit.Units.Any(u => u.Name.Equals(topName, IdentifierComparison));
         string message = declared ? TopWithoutBodyMessage(topName) : MissingTopMessage(request.Entry!);
         if (request.EntryIsExplicit) return new InvalidOperationException(message);
-        string fallback = top == null ? "" : $"; using \"{top.Name}\"";
+        var roots = Roots(written);
+        string fallback = top == null ? ""
+            : roots.Count > 1
+                ? $"; using \"{top.Name}\", the first of the {roots.Count} units no other instantiates ({string.Join(", ", roots.Select(r => r.Name))}), " +
+                  "where GHDL finds no top (ghdl --find-top): name the one to run"
+                : $"; using \"{top.Name}\"";
         log.Add($"[top] {message}{fallback}");
         unit.Diagnostics.Add(new Parser.Models.Diagnostic
         {
@@ -320,17 +397,43 @@ public abstract class HdlFrontendBase : IHdlFrontend
     }
 
     /// <inheritdoc />
-    public DesignUnit? PickTop(IEnumerable<DesignUnit> units, string? entry) => PickTop(units, u => u.Name, u => u.HasBody, entry);
+    public DesignUnit? PickTop(IEnumerable<DesignUnit> units, string? entry) =>
+        PickTop(units, u => u.Name, u => u.HasBody, Instantiates, entry);
 
     /// <inheritdoc />
-    public Entity? PickTop(IEnumerable<Entity> entities, string? entry) => PickTop(entities, e => e.Name, e => e.Architecture != null, entry);
+    public Entity? PickTop(IEnumerable<Entity> entities, string? entry) =>
+        PickTop(entities, e => e.Name, e => e.Architecture != null, Instantiates, entry);
 
-    /// <summary>The one top rule: <paramref name="entry"/> when it has a body, else the first unit that has one.</summary>
-    private T? PickTop<T>(IEnumerable<T> units, Func<T, string> name, Func<T, bool> hasBody, string? entry) where T : class =>
-        (!string.IsNullOrEmpty(entry)
-            ? units.FirstOrDefault(u => string.Equals(name(u), entry, IdentifierComparison) && hasBody(u))
-            : null)
-        ?? units.FirstOrDefault(hasBody);
+    /// <inheritdoc />
+    public IReadOnlyList<DesignUnit> Roots(IEnumerable<DesignUnit> units) => Roots(units.ToList(), u => u.Name, u => u.HasBody, Instantiates);
+
+    // The units a body instantiates, by name: from the IR (read only when the entry does not settle the top).
+    private static IEnumerable<string> Instantiates(DesignUnit unit) => unit.Design.Instances.Select(i => i.Unit);
+
+    private static IEnumerable<string> Instantiates(Entity entity) =>
+        entity.Architecture?.Instances.Select(i => i.EntityName[(i.EntityName.LastIndexOf('.') + 1)..]) ?? [];
+
+    /// <summary>
+    /// The one top rule: <paramref name="entry"/> when it has a body, else the first unit no other instantiates (as GHDL's
+    /// <c>--find-top</c>; before v3.3.3 N6 a leaf written before its top was taken), else the first unit that has a body.
+    /// </summary>
+    private T? PickTop<T>(IEnumerable<T> units, Func<T, string> name, Func<T, bool> hasBody, Func<T, IEnumerable<string>> instantiates,
+        string? entry) where T : class
+    {
+        var list = units.ToList();
+        return (!string.IsNullOrEmpty(entry)
+                   ? list.FirstOrDefault(u => string.Equals(name(u), entry, IdentifierComparison) && hasBody(u))
+                   : null)
+               ?? Roots(list, name, hasBody, instantiates).FirstOrDefault()
+               ?? list.FirstOrDefault(hasBody);
+    }
+
+    private List<T> Roots<T>(List<T> units, Func<T, string> name, Func<T, bool> hasBody, Func<T, IEnumerable<string>> instantiates)
+    {
+        var bodies = units.Where(hasBody).ToList();
+        var instantiated = bodies.SelectMany(instantiates).ToHashSet(Language.Names.Comparer);
+        return [.. bodies.Where(u => !instantiated.Contains(name(u))).DistinctBy(name, Language.Names.Comparer)];
+    }
 
     /// <summary>How identifiers (entity names, entry points) compare in this language.</summary>
     protected StringComparison IdentifierComparison => Language.Names.Comparison;

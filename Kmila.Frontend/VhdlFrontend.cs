@@ -232,11 +232,23 @@ public sealed class VhdlFrontend : HdlFrontendBase
         return unit.Entities;
     }
 
-    protected override IEnumerable<(string Label, string Unit, int Line)> InstancesNotElaborated(DesignUnit top) =>
-        top.Entity.Architecture?.Instances.Select(i => (i.InstanceName, i.EntityName, i.SourceLine)) ?? [];
-
     protected override string? ElaborateCore(DesignLoad load, IReadOnlyList<string> files, string entry) =>
         SourceElaborator.ElaborateOrNull(Analysis(load), files, entry);
+
+    protected override int NoticeMark(DesignLoad load) => Analysis(load).Diagnostics.Entries.Count;
+
+    protected override IEnumerable<Diagnostic> NoticesSince(DesignLoad load, int mark)
+    {
+        var entries = Analysis(load).Diagnostics.Entries;
+        var texts = new Dictionary<string, string?>(StringComparer.Ordinal);   // each file read once
+        for (int i = mark; i < entries.Count; i++)
+        {
+            var notice = entries[i].ToDiagnostic();
+            string? text = entries[i].File is not { } file ? null
+                : texts.TryGetValue(file, out var known) ? known : texts[file] = File.Exists(file) ? File.ReadAllText(file) : null;
+            yield return text is null ? notice : notice.OnText(entries[i].Subject, text);
+        }
+    }
 
     /// <inheritdoc />
     public override ParsedUnit? SpecializeUnit(DesignLoad load, string source, string unit, IReadOnlyDictionary<string, string> generics,
@@ -257,6 +269,19 @@ public sealed class VhdlFrontend : HdlFrontendBase
 
     private static readonly Regex PackageDeclRe =
         new(@"(?im)^\s*package\s+([a-z_][a-z0-9_]*)\s+is\b", RegexOptions.Compiled);
+
+    private static readonly Regex UnitDeclRe =
+        new(@"(?im)^\s*(?:entity|package|configuration|context)\s+(?!body\b)([a-z][a-z0-9_]*)\s+(?:is|of)\b", RegexOptions.Compiled);
+
+    private static readonly Regex WordRe = new(@"(?i)\b[a-z][a-z0-9_]*\b", RegexOptions.Compiled);
+
+    /// <inheritdoc />
+    protected override IReadOnlyList<string> UnitNames(string text) =>
+        [.. UnitDeclRe.Matches(Parser.Models.VhdlText.StripLineComments(text)).Select(m => m.Groups[1].Value)];
+
+    /// <inheritdoc />
+    protected override IEnumerable<string> Words(string text) =>
+        WordRe.Matches(Parser.Models.VhdlText.StripLineComments(text)).Select(m => m.Value);
 
     /// <summary>Every <c>package X is</c> name; <c>package body X is</c> is skipped.</summary>
     public override IReadOnlyList<string> DeclaredLibraryUnits(string source) =>

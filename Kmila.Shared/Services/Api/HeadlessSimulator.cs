@@ -144,6 +144,7 @@ public sealed class HeadlessSimulator
             // entry point is named: child architectures are not executed at
             // run time, so a modular design would otherwise produce no output.
             Elaborate = !string.IsNullOrEmpty(options.EntryPoint),
+            ImplicitSources = options.ImplicitSources,
         }, ct);
         log.AddRange(design.Log);
         Phase("load-end");
@@ -247,6 +248,8 @@ public sealed class HeadlessRunOptions
     public int? WallTimeoutMs { get; init; }
     /// <summary>Run with GHDL's run-time checks (rule 26; <see cref="Interpreter.Engine.Models.SimulationConfig.Strict"/>).</summary>
     public bool Strict { get; init; }
+    /// <summary>Sources the host carries (the board's <c>kmila_hw</c>, M16), analysed when the project uses them and does not declare them.</summary>
+    public IReadOnlyList<Kmila.Frontend.ImplicitSource> ImplicitSources { get; init; } = [];
 }
 
 /// <summary>Output of <see cref="HeadlessSimulator.RunProjectAsync"/>.</summary>
