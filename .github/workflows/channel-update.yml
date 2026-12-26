@@ -1,0 +1,252 @@
+# Reusable workflow: writes the Homebrew formula or the Scoop manifest of the kmila CLI for one release and, once it
+# installs and runs on every platform it covers, commits it to the calling repository (Kmila9s/homebrew-tap or
+# Kmila9s/scoop-bucket). Their update.yml calls it on the kmila-release-assets dispatch that sync_metadata.py
+# (ci-templates) sends when the release is complete on GitHub, once a day as a fallback, or by hand.
+#
+# No secret is involved: the files come from the public release, their checksums from SHA256SUMS checked against the
+# release GPG key (ci/kmila-release-gpg.pub.asc, primary fingerprint pinned in KEY_FPR), and the commit is made with
+# the caller's GITHUB_TOKEN. Plan: Documentacion/handoffs/planes/PLAN_2026-12-25_v333_R3_canales_gratis.md (R3.d).
+name: channel-update
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: "homebrew or scoop"
+        type: string
+        required: true
+      tag:
+        description: "Release tag vX.Y.Z; empty = the latest release, skipped while it lacks SHA256SUMS or is already in the channel"
+        type: string
+        default: ""
+      dry_run:
+        description: "Render and test, commit nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  KEY_FPR: B0CEC9EDDD9E4533BE6C8084ACF88C8DA047CCA6
+  KMILA_REPO: Kmila9s/Kmila
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+      go: ${{ steps.pick.outputs.go }}
+    steps:
+      - name: Check out the channel repository
+        uses: actions/checkout@v4
+        with:
+          path: channel
+      - name: Check out Kmila's channel scripts and release key
+        uses: actions/checkout@v4
+        with:
+          repository: Kmila9s/Kmila
+          ref: main
+          path: kmila
+          sparse-checkout: ci
+      - name: Pick the release
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANT: ${{ inputs.tag }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          case "$CHANNEL" in
+            homebrew) file=channel/Formula/kmila.rb ;;
+            scoop)    file=channel/bucket/kmila.json ;;
+            *) echo "::error::channel must be 'homebrew' or 'scoop', not '$CHANNEL' (input of channel-update.yml)"; exit 1 ;;
+          esac
+          explicit=1
+          if [ -z "$WANT" ]; then
+            explicit=0
+            WANT=$(gh release view --repo "$KMILA_REPO" --json tagName -q .tagName) \
+              || { echo "::error::could not read the latest release of $KMILA_REPO (gh release view failed; output above)"; exit 1; }
+          fi
+          if ! [[ "$WANT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$WANT' is not a release tag vX.Y.Z"; exit 1
+          fi
+          have=""                                    # no file yet: the channel has never been published
+          if [ -f "$file" ]; then
+            case "$CHANNEL" in
+              homebrew) have=$(sed -n 's/^  version "\(.*\)"$/\1/p' "$file") ;;
+              scoop)    have=$(jq -r .version "$file") ;;
+            esac
+          fi
+          want=${WANT#v}
+          echo "tag=$WANT" >> "$GITHUB_OUTPUT"
+          if [ -n "$have" ] && [ "$have" != "$want" ] && [ "$(printf '%s\n%s\n' "$have" "$want" | sort -V | tail -1)" = "$have" ]; then
+            echo "::notice::the channel already has kmila $have, newer than $WANT; nothing to do"
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$have" = "$want" ] && [ "$explicit" = 0 ]; then
+            echo "kmila $have is already in the channel; nothing to do."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          mkdir rel
+          if ! gh release download "$WANT" --repo "$KMILA_REPO" -p SHA256SUMS -p SHA256SUMS.asc -D rel 2> rel.err; then
+            if [ "$explicit" = 0 ]; then
+              echo "::notice::$WANT has no SHA256SUMS on GitHub yet ($(tr '\n' ' ' < rel.err)); the release dispatch or the next daily run publishes it"
+              echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::error::$WANT: could not download SHA256SUMS and SHA256SUMS.asc from https://github.com/$KMILA_REPO/releases/tag/$WANT: $(tr '\n' ' ' < rel.err). Are all its files copied to GitHub (sync_metadata.py releases in ci-templates)?"
+            exit 1
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+      - name: Verify the signature of SHA256SUMS
+        if: steps.pick.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          gpg --batch --quiet --import kmila/ci/kmila-release-gpg.pub.asc
+          if ! gpg --batch --status-fd 3 --verify rel/SHA256SUMS.asc rel/SHA256SUMS 3> gpg.status 2> gpg.err; then
+            echo "::error::SHA256SUMS of ${{ steps.pick.outputs.tag }} does not verify against the release key $KEY_FPR: $(tr '\n' ' ' < gpg.err)"
+            exit 1
+          fi
+          signer=$(awk '$2 == "VALIDSIG" { print $NF }' gpg.status)
+          if [ "$signer" != "$KEY_FPR" ]; then
+            echo "::error::SHA256SUMS of ${{ steps.pick.outputs.tag }} is signed by '$signer', not by the release key $KEY_FPR"
+            exit 1
+          fi
+          echo "SHA256SUMS signed by $signer"
+      - name: Write the channel files
+        if: steps.pick.outputs.go == 'true'
+        run: python3 kmila/ci/channels/render.py --tag "${{ steps.pick.outputs.tag }}" --sums rel/SHA256SUMS --out out
+      - name: Keep the channel files for the tests and the commit
+        if: steps.pick.outputs.go == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: channel
+          path: ${{ inputs.channel == 'homebrew' && 'out/homebrew-tap/' || 'out/scoop-bucket/' }}
+          if-no-files-found: error
+          retention-days: 7
+
+  homebrew:
+    needs: render
+    if: inputs.channel == 'homebrew' && needs.render.outputs.go == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: channel
+          path: out
+      - name: Find or install Homebrew
+        run: |
+          set -euo pipefail
+          if ! command -v brew > /dev/null; then
+            if [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+              NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+            fi
+            printf '%s\n' /home/linuxbrew/.linuxbrew/bin /home/linuxbrew/.linuxbrew/sbin >> "$GITHUB_PATH"
+          fi
+      - name: Install, test and audit the formula
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_ANALYTICS: "1"
+          TAG: ${{ needs.render.outputs.tag }}
+        run: |
+          set -euo pipefail
+          brew tap-new --no-git kmila9s/check > /dev/null
+          cp out/Formula/kmila.rb "$(brew --repository)/Library/Taps/kmila9s/homebrew-check/Formula/kmila.rb"
+          brew install --formula kmila9s/check/kmila
+          got=$(kmila --version)
+          if [ "$got" != "kmila ${TAG#v}" ]; then
+            echo "::error::${{ matrix.os }}: kmila --version printed '$got', expected 'kmila ${TAG#v}'"; exit 1
+          fi
+          brew test kmila9s/check/kmila
+          brew audit --strict kmila9s/check/kmila
+          brew uninstall --formula kmila9s/check/kmila
+
+  scoop:
+    needs: render
+    if: inputs.channel == 'scoop' && needs.render.outputs.go == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: 64bit
+          - os: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: channel
+          path: out
+      - name: Install Scoop
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-Expression "& {$(Invoke-RestMethod https://get.scoop.sh)} -RunAsAdmin"
+          Join-Path $HOME 'scoop\shims' | Out-File -Append -Encoding utf8 $Env:GITHUB_PATH
+      - name: Install, check and uninstall the manifest
+        env:
+          TAG: ${{ needs.render.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $want = $Env:TAG.Substring(1)
+          scoop install .\out\bucket\kmila.json
+          if ($LASTEXITCODE -ne 0) { throw "${{ matrix.os }}: scoop install of out\bucket\kmila.json failed (exit $LASTEXITCODE; output above)" }
+          $arch = (Get-Content "$HOME\scoop\apps\kmila\current\install.json" | ConvertFrom-Json).architecture
+          if ($arch -ne '${{ matrix.arch }}') { throw "${{ matrix.os }}: Scoop installed the '$arch' build, expected '${{ matrix.arch }}'" }
+          $got = (kmila --version | Out-String).Trim()
+          if ($got -ne "kmila $want") { throw "${{ matrix.os }}: kmila --version printed '$got', expected 'kmila $want'" }
+          @(
+            'library ieee; use ieee.std_logic_1164.all;'
+            'entity and2 is port (a, b : in std_logic; y : out std_logic); end entity;'
+            'architecture rtl of and2 is begin y <= a and b; end architecture;'
+          ) | Set-Content and2.vhd
+          kmila check and2.vhd
+          if ($LASTEXITCODE -ne 0) { throw "${{ matrix.os }}: kmila check of a two-input AND failed (exit $LASTEXITCODE; output above)" }
+          scoop uninstall kmila
+          if ($LASTEXITCODE -ne 0) { throw "${{ matrix.os }}: scoop uninstall kmila failed (exit $LASTEXITCODE)" }
+
+  publish:
+    needs: [render, homebrew, scoop]
+    if: >-
+      !cancelled() && !inputs.dry_run && needs.render.outputs.go == 'true' &&
+      ((inputs.channel == 'homebrew' && needs.homebrew.result == 'success') ||
+       (inputs.channel == 'scoop' && needs.scoop.result == 'success'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: channel
+          path: out
+      - name: Commit the new version
+        env:
+          TAG: ${{ needs.render.outputs.tag }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          case "$CHANNEL" in
+            homebrew) file=Formula/kmila.rb;  checked="macOS arm64 and x64, Linux x64 and arm64 (brew install, test and audit --strict)" ;;
+            scoop)    file=bucket/kmila.json; checked="Windows x64 and arm64 (scoop install, kmila --version, kmila check)" ;;
+          esac
+          mkdir -p "$(dirname "$file")"
+          cp "out/$file" "$file"
+          git add "$file"
+          if git diff --cached --quiet; then
+            echo "The channel already has this exact $file for $TAG; nothing to commit."; exit 0
+          fi
+          git -c user.name=NakanoMiku13 -c user.email=daniel.ulrich@kmila.com.mx commit -q \
+            -m "kmila ${TAG#v}" \
+            -m "Release https://github.com/$KMILA_REPO/releases/tag/$TAG; checksums from its GPG-signed SHA256SUMS. Installed and run on $checked."
+          git push origin HEAD
+          echo "Published kmila ${TAG#v} to $GITHUB_REPOSITORY." >> "$GITHUB_STEP_SUMMARY"
