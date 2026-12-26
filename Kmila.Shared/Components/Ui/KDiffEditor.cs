@@ -15,8 +15,17 @@ public sealed class KDiffEditor : StandaloneDiffEditor
 
     [Inject] private ILogger<KDiffEditor> Log { get; set; } = default!;
 
-    protected override Task OnAfterRenderAsync(bool firstRender) =>
-        MonacoFirstRender.RunAsync(() => base.OnAfterRenderAsync(firstRender), () => _disposed, Log, Id);
+    /// <summary>
+    /// Whether the browser created this editor: until then there is nothing to dispose there (Monaco answers «couldn't find
+    /// the editor»), as when the drawer moves to another change before Monaco created this one.
+    /// </summary>
+    public bool Created { get; private set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (await MonacoFirstRender.RunAsync(() => base.OnAfterRenderAsync(firstRender), () => _disposed, Log, Id) && firstRender)
+            Created = true;
+    }
 
     public override void Dispose()
     {

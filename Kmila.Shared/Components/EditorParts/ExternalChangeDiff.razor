@@ -56,7 +56,7 @@
     {
         // The models outlive the editor in Monaco: dispose them, or every diff opened leaks two. The editor goes
         // first: Monaco refuses a model disposed while a diff editor still shows it.
-        if (_editor is not null)
+        if (_editor is { Created: true })
             await SafeJs.TryAsync("ExternalChangeDiff: dispose the diff editor", () => _editor.DisposeEditor());
         foreach (var model in new[] { _left, _right })
             if (model is not null)
