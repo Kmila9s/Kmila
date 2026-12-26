@@ -43,9 +43,11 @@ public static class CheckService
     {
         var existing = files.Where(File.Exists).ToList();
         var frontend = Frontends.ForSources(files);
-        var analyzed = frontend.AnalyzeEach(existing);
+        // The board's library counts as declared in the analysis as in the elaboration (P26, M19).
+        var implicitSources = board?.ImplicitSources() ?? [];
+        var analyzed = frontend.AnalyzeEach(existing, implicitSources);
         var unitByFile = analyzed.ToDictionary(a => a.File, a => a.Unit);
-        var elaboration = ElaborationDiagnostics(frontend, existing, analyzed, board?.ImplicitSources() ?? []);
+        var elaboration = ElaborationDiagnostics(frontend, existing, analyzed, implicitSources);
 
         var checks = new List<FileCheck>();
         foreach (var file in files)

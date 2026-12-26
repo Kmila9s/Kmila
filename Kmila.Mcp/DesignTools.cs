@@ -43,7 +43,7 @@ public sealed class DesignTools
                 throw ToolErrors.Usage($"folder not found: '{root}'");
             var files = HdlFilesUnder(root).ToList();
             if (files.Count == 0) return [];
-            var analyzed = Frontends.ForSources(files).AnalyzeEach(files);
+            var analyzed = Frontends.ForSources(files).AnalyzeEach(files, McpBoard.Host?.ImplicitSources() ?? []); // the board's library counts as declared (M19)
             return [.. analyzed.Select(a => new DesignFile(
                 Path.GetRelativePath(root, a.File).Replace('\\', '/'),
                 [.. a.Unit.Units.Select(u => new UnitInfo(u.Name, u.HasBody, u.PortCount))],
