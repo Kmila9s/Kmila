@@ -594,11 +594,21 @@
         _verdict = null;
         StateHasChanged();
         var code = string.Empty;
+        // A submission may never end (a process without wait): grading stops after the same limit as a lesson's «Try it».
+        using var limit = new CancellationTokenSource(LessonTryRunner.WallTimeoutMs);
         try
         {
             code = await _monaco.GetValue() ?? string.Empty;
-            _verdict = await Evaluator.GradeAsync(_exercise, _exercise.DefaultLanguage, code);
+            _verdict = await Evaluator.GradeAsync(_exercise, _exercise.DefaultLanguage, code, limit.Token);
             _solved = _verdict.Kind == PracticeVerdictKind.Solved;
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested)
+        {
+            Logger.LogWarning("[Practice] Grading exercise '{Exercise}' was stopped after {Seconds} s", _exercise.Id, LessonTryRunner.WallTimeoutMs / 1000);
+            _verdict = new PracticeAttemptVerdict(
+                PracticeVerdictKind.Timeout, _exercise.Id, DateTime.UtcNow,
+                0, LessonTryRunner.WallTimeoutMs, string.Format(Traductor.T("PRACTICE_GRADER_TIMEOUT"), LessonTryRunner.WallTimeoutMs / 1000), null,
+                new List<PracticeTestResult>());
         }
         catch (Exception ex)
         {

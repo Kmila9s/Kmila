@@ -75,7 +75,8 @@ public class PracticeEvaluator
             {
                 expected = await GetExpectedAsync(exercise, language, test, ct);
             }
-            catch (Exception ex)
+            // A cancelled grading (the page's time limit) is not a failed expected waveform: it reaches the caller.
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogError(ex, "[Practice] Expected generation failed for {Ex}/{Tc}", exercise.Id, test.Id);
                 results.Add(new PracticeTestResult(
@@ -177,6 +178,25 @@ public class PracticeEvaluator
     /// <see cref="BuildPhaseException"/> if the parse/build phase fails so
     /// callers can distinguish those from runtime simulation errors.
     /// </summary>
+    /// <summary>
+    /// Awaits <paramref name="run"/>; when <paramref name="ct"/> fires (the page's time limit), stops the runner and waits for
+    /// it to end before throwing, so a design that never ends does not keep a server core busy after the verdict. The runner
+    /// forgets a stop asked before it started, so the stop is asked again until the run has ended.
+    /// </summary>
+    private static async Task StopOnCancelAsync(ProgramBuilder builder, Task run, CancellationToken ct)
+    {
+        while (!run.IsCompleted)
+        {
+            try { await run.WaitAsync(ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                builder.StopTimer();
+                await Task.WhenAny(run, Task.Delay(100, CancellationToken.None));
+            }
+        }
+        ct.ThrowIfCancellationRequested();
+    }
+
     private async Task<WaveformData?> SimulateAsync(string source, HdlLanguage language, PracticeTestCase test, CancellationToken ct,
         ISet<string>? notices = null)
     {
@@ -275,7 +295,7 @@ public class PracticeEvaluator
 
                 // Wait for the runner to finish. ProgramBuilder's events fire
                 // synchronously inside the runner before this await returns.
-                await runTask;
+                await StopOnCancelAsync(builder, runTask, ct);
 
                 // No history was produced → report as null so the caller
                 // surfaces a runtime/empty-output verdict instead of hanging.
