@@ -43,32 +43,45 @@ internal static class VhdlLibraryPreparer
                 yield return (m.Groups[1].Value, Position(code, m.Groups[1].Index).Line);
     }
 
+    // VHDL's rule for names (G45): library and unit names compare without case.
+    private static Interpreter.Ir.IrNames Names => HdlLanguages.Vhdl.Names;
+
     // The units of the ieee library as GHDL 6.0.0 has them (one list, shared with the IR lowering).
     private static IReadOnlySet<string> IeeeUnits => Interpreter.Vhdl.Analysis.StandardLibraries.IeeeUnits;
 
     /// <summary>
-    /// The <c>use ieee.x…</c> clauses of <paramref name="source"/> whose unit the <c>ieee</c> library does not have
-    /// (<see cref="IeeeUnits"/>): GHDL rejects them; a run goes on without the unit (rule 26), <c>kmila check</c> gives
-    /// the error. Returns the unit as written, its 1-based line and column, and why (<see cref="UnknownIeeeUnit"/>).
+    /// The <c>use</c> clauses of <paramref name="source"/> whose unit is not in its library: an <c>ieee</c> unit GHDL does not
+    /// have (<see cref="IeeeUnits"/>), or a <c>work</c> unit none of <paramref name="workUnits"/> is (M18: the units the load's
+    /// sources declare; null when the project is unknown, so <c>work</c> is not checked). GHDL rejects them; a run goes on
+    /// without the unit (rule 26), <c>kmila check</c> gives the error. Returns the unit as written, its 1-based line and
+    /// column, and why (<see cref="UnknownUnit"/>).
     /// </summary>
-    public static IEnumerable<(string Unit, int Line, int Column, string Reason)> UnknownIeeeUnits(string source)
+    public static IEnumerable<(string Unit, int Line, int Column, string Reason)> UnknownUnits(string source, IReadOnlySet<string>? workUnits)
     {
         string code = VhdlText.BlankLineComments(source);
         foreach (Match m in UseClauseRe.Matches(code))
-            if (string.Equals(m.Groups[1].Value, "IEEE", StringComparison.OrdinalIgnoreCase) && !IeeeUnits.Contains(m.Groups[2].Value))
-            {
-                var (line, column) = Position(code, m.Groups[2].Index);
-                yield return (m.Groups[2].Value, line, column, UnknownIeeeUnit(m.Groups[1].Value, m.Groups[2].Value));
-            }
+        {
+            string library = m.Groups[1].Value, unit = m.Groups[2].Value;
+            IReadOnlySet<string>? units =
+                Names.Same(library, "IEEE") ? IeeeUnits
+                : Names.Same(library, "WORK") && !Names.Same(unit, "ALL") ? workUnits
+                : null;   // another library: PrepareAsync resolves it, or the load stops at its clause
+            if (units is null || units.Contains(unit)) continue;
+            var (line, column) = Position(code, m.Groups[2].Index);
+            yield return (unit, line, column, UnknownUnit(library, unit, units));
+        }
     }
 
     /// <summary>
     /// Why <c>use <paramref name="library"/>.<paramref name="unit"/></c> finds nothing, worded as GHDL's, and what to do:
-    /// the nearest unit of the library when the name looks misspelled.
+    /// the nearest unit of the library when the name looks misspelled, else for <c>work</c> the file that declares it.
     /// </summary>
-    private static string UnknownIeeeUnit(string library, string unit) =>
+    private static string UnknownUnit(string library, string unit, IReadOnlySet<string> units) =>
         $"unit \"{unit.ToLowerInvariant()}\" not found in library \"{library.ToLowerInvariant()}\"" +
-        (Constants.Closest(unit, IeeeUnits, maxDistance: 3) is { } near ? $"; did you mean `use {library}.{near}`?" : "; check the spelling of the `use` clause");
+        (Constants.Closest(unit, units, maxDistance: 3) is { } near ? $"; did you mean `use {library}.{near}`?"
+         : Names.Same(library, "WORK")
+             ? "; add the file that declares it to the project, or check the spelling of the `use` clause"
+             : "; check the spelling of the `use` clause");
 
     /// <summary>
     /// Compiles every library the sources import. Returns null when no library
@@ -143,7 +156,7 @@ internal static class VhdlLibraryPreparer
             ? IeeeUnits.Contains(Package)
                 ? $"Kmila has no copy of the IEEE package \"{Package.ToLowerInvariant()}\" to compile; " +
                   $"import it under Settings → Libraries, or remove the `use {Library}.{Package}` clause"
-                : UnknownIeeeUnit(Library, Package)
+                : UnknownUnit(Library, Package, IeeeUnits)
             : $"cannot find resource library \"{Library.ToLowerInvariant()}\"; " +
               $"import it under Settings → Libraries before building, or remove the `use {Library}.…` clause",
             File, At.Line, At.Column);

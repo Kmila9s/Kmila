@@ -145,6 +145,7 @@ public sealed class HeadlessSimulator
             // run time, so a modular design would otherwise produce no output.
             Elaborate = !string.IsNullOrEmpty(options.EntryPoint),
             ImplicitSources = options.ImplicitSources,
+            UnitHints = options.UnitHints,
         }, ct);
         log.AddRange(design.Log);
         Phase("load-end");
@@ -250,6 +251,8 @@ public sealed class HeadlessRunOptions
     public bool Strict { get; init; }
     /// <summary>Sources the host carries (the board's <c>kmila_hw</c>, M16), analysed when the project uses them and does not declare them.</summary>
     public IReadOnlyList<Kmila.Frontend.ImplicitSource> ImplicitSources { get; init; } = [];
+    /// <summary>The host's advice about units the design may name and the load does not have (M18, <see cref="Kmila.Frontend.UnitHints"/>).</summary>
+    public IReadOnlyDictionary<string, string> UnitHints { get; init; } = new Dictionary<string, string>();
 }
 
 /// <summary>Output of <see cref="HeadlessSimulator.RunProjectAsync"/>.</summary>

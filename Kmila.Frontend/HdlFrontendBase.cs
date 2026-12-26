@@ -187,8 +187,10 @@ public abstract class HdlFrontendBase : IHdlFrontend
         var project = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
                       ?? (request.Root != null ? DiscoverSources(request.Root, request.Recursive) : []);
         List<string> sources;
-        try { sources = [.. ImplicitFiles(project, request.ImplicitSources, log), .. project]; }
+        var declared = UnitsDeclaredBy(project, log);
+        try { sources = [.. ImplicitFiles(project, declared, request.ImplicitSources, log), .. project]; }
         catch (IOException ex) { return new DesignResult(load, Language, project, null, null, null, false, log, ex); }
+        load.DeclaredUnits = declared;
 
         var scanLog = new List<string>();
         ScanCore(load, sources, line => { log.Add(line); scanLog.Add(line); });
@@ -258,6 +260,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         // A hierarchy cut where it never ends (ELAB-DEPTH) already says its instances stay unresolved.
         if (request.Elaborate && elaborationFailure is null && top is not null && unit.Error is null)
             ReportInstancesNotElaborated(load, sources, top, unit, log, cut: elaborationNotices.Any(n => n.Code == "ELAB-DEPTH"));
+        UnitHints.Apply(unit.Diagnostics, request.UnitHints, Language.Names);
         return new DesignResult(load, Language, sources, target, unit, top, elaborated, log, entryError) { ScanLog = scanLog };
     }
 
@@ -289,6 +292,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
                 Code = bound ? "ELAB-INSTANCE-LEFT" : "GHDL-UNBOUND",
                 Line = line,
                 Message = message,
+                Subject = bound ? null : unitName,   // a host may know what to do about a unit it carries (UnitHints, M18)
             };
             // At the file and line the user wrote, the column on the instance's label.
             var placed = unit.LineMap?.Relocate(diagnostic) ?? diagnostic;
@@ -298,25 +302,40 @@ public abstract class HdlFrontendBase : IHdlFrontend
     }
 
     /// <summary>
+    /// The names of the design units <paramref name="files"/> declare (<see cref="UnitNames"/>), compared as the language
+    /// compares identifiers: what a <c>use work.x</c> may name (M18) and what keeps an implicit source out (M16). A file that
+    /// cannot be read is left out and logged; the scan reports it too.
+    /// </summary>
+    private HashSet<string> UnitsDeclaredBy(IEnumerable<string> files, List<string> log)
+    {
+        var declared = new HashSet<string>(StringComparer.FromComparison(IdentifierComparison));
+        foreach (var file in files)
+        {
+            try { declared.UnionWith(UnitNames(File.ReadAllText(file))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                log.Add($"[units] {Path.GetFileName(file)}: {ex.Message}; a `use` clause cannot name its units");
+            }
+        }
+        return declared;
+    }
+
+    /// <summary>
     /// The files <paramref name="implicitSources"/> of this language are analysed from (M16): one whose units a project file
-    /// names and none declares, written once to a folder of its own named by its content. A project that declares one of its
-    /// units keeps its own (it copied the files, or declares the components itself).
+    /// names and none of <paramref name="declared"/> (the project's units) is, written once to a folder of its own named by its
+    /// content. A project that declares one of its units keeps its own (it copied the files, or declares the components
+    /// itself). The units of each one analysed are added to <paramref name="declared"/>, so the project's clauses may name them.
     /// </summary>
     /// <exception cref="IOException">The file could not be written: the message names the source, its origin and the folder.</exception>
-    private List<string> ImplicitFiles(IReadOnlyList<string> project, IReadOnlyList<ImplicitSource> implicitSources, List<string> log)
+    private List<string> ImplicitFiles(IReadOnlyList<string> project, HashSet<string> declared, IReadOnlyList<ImplicitSource> implicitSources,
+        List<string> log)
     {
         var own = implicitSources.Where(s => Language.Owns(s.FileName)).ToList();
         if (own.Count == 0) return [];
-        var names = StringComparer.FromComparison(IdentifierComparison);
-        var declared = new HashSet<string>(names);
-        var named = new HashSet<string>(names);
-        foreach (var file in project)
-        {
-            string text = File.ReadAllText(file);
-            declared.UnionWith(UnitNames(text));
-            named.UnionWith(Words(text));
-        }
+        var named = new HashSet<string>(StringComparer.FromComparison(IdentifierComparison));
+        foreach (var file in project) named.UnionWith(Words(File.ReadAllText(file)));
         var files = new List<string>();
+        var analysed = new List<string>();   // added after the loop: one source's units never keep another out
         foreach (var source in own)
         {
             var units = UnitNames(source.Text);
@@ -327,8 +346,10 @@ public abstract class HdlFrontendBase : IHdlFrontend
             }
             if (!units.Any(named.Contains)) continue;
             files.Add(ImplicitSourceFile.Write(source));
+            analysed.AddRange(units);
             log.Add($"[implicit] {source.FileName} of {source.Origin}: analysed in work");
         }
+        declared.UnionWith(analysed);
         return files;
     }
 
@@ -391,6 +412,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         var load = new DesignLoad();   // the files are analysed together, in one load of their own
         var existing = files.Where(File.Exists).ToList();
         var scanLog = new List<string>();
+        load.DeclaredUnits = UnitsDeclaredBy(existing, scanLog);
         ScanCore(load, existing, scanLog.Add);
         // The scan is shared: a declaration it could not register may read as undeclared in any of the files.
         return existing.Select(f => (f, WithScanWarnings(Parse(load, File.ReadAllText(f), existing, cancellationToken), scanLog, "the files analysed together"))).ToList();
