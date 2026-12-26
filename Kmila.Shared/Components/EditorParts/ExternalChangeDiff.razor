@@ -13,8 +13,8 @@
         <span>@Traductor.T("EXT_SIDE_KMILA")</span>
         <span>@Traductor.T("EXT_SIDE_DISK")</span>
     </div>
-    <StandaloneDiffEditor @ref="_editor" Id="@_id" CssClass="ext-diff__editor"
-                          ConstructionOptions="Options" OnDidInit="OnInitAsync" />
+    <KDiffEditor @ref="_editor" Id="@_id" CssClass="ext-diff__editor"
+                 ConstructionOptions="Options" OnDidInit="OnInitAsync" />
 </div>
 
 @code {
@@ -26,7 +26,7 @@
     [Parameter] public string Language { get; set; } = "plaintext";
 
     private readonly string _id = $"ext-diff-{Guid.NewGuid():N}";
-    private StandaloneDiffEditor? _editor;
+    private KDiffEditor? _editor;
     private TextModel? _left, _right;
 
     private StandaloneDiffEditorConstructionOptions Options(StandaloneDiffEditor editor) => new()
