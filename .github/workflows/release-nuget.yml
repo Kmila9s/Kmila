@@ -1,0 +1,76 @@
+# Publishes the CLI as the nuget.org .NET tool `kmila` (dotnet tool install -g kmila).
+# Plan: Documentacion/handoffs/planes/PLAN_2026-12-25_v333_R3_canales_gratis.md (R3.a).
+#
+# Nothing is built here: GitLab packs kmila.X.Y.Z.nupkg on the release tag (ci/dist.sh nupkg) and the
+# release mirror copies it, with SHA256SUMS, to this repository's GitHub release. Once every file of the
+# release is on GitHub, ci-templates' sync_metadata.py sends the `kmila-release-assets` repository
+# dispatch with the tag, and this workflow pushes that exact file (checked against SHA256SUMS).
+# Trusted Publishing: nuget.org trusts this workflow file in the `release` environment (policy of the
+# package `kmila`, owner NakanoMiku13); no API key is stored anywhere.
+#
+# Dry run (nothing is published): Actions → release-nuget → Run workflow, dry_run = true. It checks the
+# release file if it exists and logs in to nuget.org, which proves the Trusted Publishing policy.
+name: release-nuget
+
+on:
+  repository_dispatch:
+    types: [kmila-release-assets]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag vX.Y.Z"
+        required: true
+      dry_run:
+        description: "Only check the file and the nuget.org login; publish nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write          # nuget.org Trusted Publishing (OIDC)
+    env:
+      TAG: ${{ github.event.client_payload.tag || inputs.tag }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::\"$TAG\" is not a release tag vX.Y.Z (client_payload.tag or the tag input)"; exit 1; }
+          echo "VER=${TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Download the package from the release
+        run: |
+          mkdir pkg && cd pkg
+          if ! gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "kmila.$VER.nupkg" -p SHA256SUMS; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::warning::release $TAG has no kmila.$VER.nupkg yet; the dry run only checks the nuget.org login"
+              exit 0
+            fi
+            echo "::error::release $TAG of $GITHUB_REPOSITORY has no kmila.$VER.nupkg or SHA256SUMS: did dist-cli run (ci/dist.sh nupkg) and the release mirror copy it?"
+            exit 1
+          fi
+          grep -E "  kmila\.$VER\.nupkg$" SHA256SUMS > nupkg.sum || { echo "::error::SHA256SUMS of $TAG has no line for kmila.$VER.nupkg"; exit 1; }
+          sha256sum -c nupkg.sum || { echo "::error::kmila.$VER.nupkg does not match its SHA256SUMS line (expected $(cut -d' ' -f1 nupkg.sum))"; exit 1; }
+
+      - name: Log in to nuget.org (Trusted Publishing)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: NakanoMiku13
+
+      - name: Push to nuget.org
+        if: env.DRY_RUN != 'true'
+        run: |
+          dotnet nuget push "pkg/kmila.$VER.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Dry run summary
+        if: env.DRY_RUN == 'true'
+        run: |
+          echo "Dry run for $TAG: file check and nuget.org login passed; nothing was published." >> "$GITHUB_STEP_SUMMARY"
