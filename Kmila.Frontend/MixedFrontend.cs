@@ -129,9 +129,15 @@ internal sealed class MixedFrontend : IHdlFrontend
         _registry.For(design.Language).Flatten(design, top, cancellationToken);
 
     /// <inheritdoc/>
-    public IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(IReadOnlyList<string> files, CancellationToken cancellationToken = default)
+    public IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(IReadOnlyList<string> files, CancellationToken cancellationToken = default) =>
+        AnalyzeEach(files, [], cancellationToken);
+
+    /// <inheritdoc/>
+    /// <remarks>Each language's part gets its own files and the implicit sources (each keeps those of its language).</remarks>
+    public IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(IReadOnlyList<string> files, IReadOnlyList<ImplicitSource> implicitSources,
+        CancellationToken cancellationToken = default)
     {
-        var byFile = _parts.SelectMany(p => p.AnalyzeEach(FilesOf(p, files), cancellationToken)).ToDictionary(a => a.File, a => a.Unit);
+        var byFile = _parts.SelectMany(p => p.AnalyzeEach(FilesOf(p, files), implicitSources, cancellationToken)).ToDictionary(a => a.File, a => a.Unit);
         return files.Where(byFile.ContainsKey).Select(f => (f, byFile[f])).ToList();
     }
 }

@@ -39,11 +39,11 @@ jobs:
       go: ${{ steps.pick.outputs.go }}
     steps:
       - name: Check out the channel repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           path: channel
       - name: Check out Kmila's channel scripts and release key
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: Kmila9s/Kmila
           ref: main
@@ -224,7 +224,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           name: channel

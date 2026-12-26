@@ -140,6 +140,15 @@ public interface IHdlFrontend
     /// </summary>
     IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(
         IReadOnlyList<string> files, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// <see cref="AnalyzeEach(IReadOnlyList{string}, CancellationToken)"/> with the sources the host carries (M16, M19): those the
+    /// files use and do not declare are analysed with them, so a <c>use</c> of one of their units is not «not found». Only
+    /// <paramref name="files"/> are returned. A front-end without implicit sources analyses the files alone.
+    /// </summary>
+    IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(
+        IReadOnlyList<string> files, IReadOnlyList<ImplicitSource> implicitSources, CancellationToken cancellationToken = default) =>
+        AnalyzeEach(files, cancellationToken);
 }
 
 /// <summary>

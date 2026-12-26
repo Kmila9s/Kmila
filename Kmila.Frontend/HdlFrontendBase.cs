@@ -407,15 +407,30 @@ public abstract class HdlFrontendBase : IHdlFrontend
     }
 
     public IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(
-        IReadOnlyList<string> files, CancellationToken cancellationToken = default)
+        IReadOnlyList<string> files, CancellationToken cancellationToken = default) => AnalyzeEach(files, [], cancellationToken);
+
+    /// <inheritdoc />
+    public IReadOnlyList<(string File, ParsedUnit Unit)> AnalyzeEach(
+        IReadOnlyList<string> files, IReadOnlyList<ImplicitSource> implicitSources, CancellationToken cancellationToken = default)
     {
         var load = new DesignLoad();   // the files are analysed together, in one load of their own
         var existing = files.Where(File.Exists).ToList();
         var scanLog = new List<string>();
-        load.DeclaredUnits = UnitsDeclaredBy(existing, scanLog);
-        ScanCore(load, existing, scanLog.Add);
+        var declared = UnitsDeclaredBy(existing, scanLog);
+        List<string> sources;
+        // Which implicit source is analysed is information, not a scan failure: each scanLog line becomes a SCAN-INCOMPLETE warning.
+        var implicitLog = new List<string>();
+        try { sources = [.. ImplicitFiles(existing, declared, implicitSources, implicitLog), .. existing]; }
+        catch (IOException ex)
+        {
+            // The files are still analysed; a use of the implicit units then reads as «not found», and this says why.
+            scanLog.Add($"[implicit] the sources the host carries could not be prepared ({ex.Message}); the files are analysed without them");
+            sources = existing;
+        }
+        load.DeclaredUnits = declared;
+        ScanCore(load, sources, scanLog.Add);
         // The scan is shared: a declaration it could not register may read as undeclared in any of the files.
-        return existing.Select(f => (f, WithScanWarnings(Parse(load, File.ReadAllText(f), existing, cancellationToken), scanLog, "the files analysed together"))).ToList();
+        return existing.Select(f => (f, WithScanWarnings(Parse(load, File.ReadAllText(f), sources, cancellationToken), scanLog, "the files analysed together"))).ToList();
     }
 
     /// <inheritdoc />
