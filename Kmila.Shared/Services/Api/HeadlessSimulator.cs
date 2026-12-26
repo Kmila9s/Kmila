@@ -183,9 +183,10 @@ public sealed class HeadlessSimulator
         runner.OnError += msg => log.Add($"[engine] {msg}");
         runner.OnReport += msg => log.Add($"[report] {msg}");
         if (onProgress != null) runner.OnProgressChanged += p => onProgress(p);
+        // The token, not only a Stop: a limit that ran out during the load (before the runner made its source) still stops the run.
         using var cancelReg = ct.Register(runner.Stop);
         Phase("runner-begin");
-        await runner.RunAsync(config);
+        await runner.RunAsync(config, ct);
         Phase("runner-end");
         // The message says what, where and when; the stack is for diagnosing Kmila (verbose log).
         if (runner.Failure is { } failure) log.Add($"[engine-trace] {failure}");
