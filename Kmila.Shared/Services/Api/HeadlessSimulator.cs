@@ -18,10 +18,17 @@ namespace Kmila.Shared.Services.Api;
 public sealed class HeadlessSimulator
 {
     private readonly SandboxProjectStore _store;
+    private readonly IReadOnlyList<Kmila.Frontend.ImplicitSource> _implicitSources;
 
     /// <summary>Creates the headless simulator over the given sandbox project store.</summary>
     /// <param name="store">Store that resolves sandbox projects by id.</param>
-    public HeadlessSimulator(SandboxProjectStore store) { _store = store; }
+    /// <param name="board">The board, where the host registers one (Kmila.Web with KmilaHardware): its blocks library goes
+    /// with every request's load as implicit sources (P26).</param>
+    public HeadlessSimulator(SandboxProjectStore store, Board.IBoardHost? board = null)
+    {
+        _store = store;
+        _implicitSources = board?.ImplicitSources() ?? [];
+    }
 
     /// <summary>Parses, elaborates, and simulates the requested sandbox project, returning the VCD result.</summary>
     /// <param name="request">The simulation request (project id, files, entry point, stimulus, and timing).</param>
@@ -84,6 +91,7 @@ public sealed class HeadlessSimulator
             WallTimeoutMs  = wallMs,
             Stimulus       = StimulusOptionsOf(request),
             Strict         = request.Strict,
+            ImplicitSources = _implicitSources,
         });
     }
 

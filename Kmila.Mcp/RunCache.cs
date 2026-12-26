@@ -53,7 +53,7 @@ internal static class RunCache
         try
         {
             result = testbench is not null
-                ? await TestbenchRunner.RunAsync(top, extras, testbench, totalNs, clock).ConfigureAwait(false)
+                ? await TestbenchRunner.RunAsync(top, extras, testbench, totalNs, clock, McpBoard.Host).ConfigureAwait(false)
                 : await new KmilaSimulationService().RunAsync(new SimRunRequest
                 {
                     TopFilePath = top,
@@ -64,6 +64,7 @@ internal static class RunCache
                     Fpga = options.Fpga,
                     PortMoments = moments,
                     Stimulus = StimulusOptions.Declared(InitialValuePolicy.Lrm, clocks, null),
+                    Board = McpBoard.Host,
                 }).ConfigureAwait(false);
         }
         catch (Exception ex) { throw ToolErrors.From(ex, top); }

@@ -176,6 +176,9 @@ public class ProgramBuilder : IDisposable
     // Long-run safety net (null = no watchdog, e.g. test harnesses using new()).
     private readonly RunWatchdog? _watchdog;
 
+    // The board's blocks library as sources the engine analyses on its own (M16, P26); empty where no board is registered.
+    private readonly IReadOnlyList<Kmila.Frontend.ImplicitSource> _implicitSources;
+
     /// <summary>
     /// Why the most recent run was stopped by the <see cref="RunWatchdog"/>;
     /// <see cref="RunStopReason.None"/> when it ended normally or by the user.
@@ -206,13 +209,19 @@ public class ProgramBuilder : IDisposable
     /// Long-run safety net (optional). When present, every run is watched and stopped
     /// gracefully before it exhausts trace storage or memory.
     /// </param>
+    /// <param name="board">
+    /// The board (optional; desktop hosts with KmilaHardware register it). When present its blocks library goes with every
+    /// load as implicit sources (P26), so a design with <c>use work.kmila_hw.all</c> runs without copying the files.
+    /// </param>
     public ProgramBuilder(HdlLibraries? libraries = null,
                           Services.Trace.TraceStorage? traceStorage = null,
-                          RunWatchdog? watchdog = null)
+                          RunWatchdog? watchdog = null,
+                          Board.IBoardHost? board = null)
     {
         _hdlLibraries = libraries;
         _traceStorage = traceStorage;
         _watchdog = watchdog;
+        _implicitSources = board?.ImplicitSources() ?? [];
 
         // Subscribe to this builder's ProgressReporter: its loads report through it (DesignRequest.Progress, v3.2.7 C2)
         _progress.ProgressChanged += OnInterpreterProgressChanged;
@@ -316,6 +325,7 @@ public class ProgramBuilder : IDisposable
                 ParseTarget = filePath,
                 Libraries = compiled, // seeded into the load's own registries (v3.2.7 C1)
                 Progress = _progress,
+                ImplicitSources = _implicitSources,
             });
             Design.ThrowIfFailed();
 
@@ -623,7 +633,7 @@ public class ProgramBuilder : IDisposable
 
         // Clean state, scan every project source, parse the chosen testbench to
         // discover its entity name (so we don't rely on the file name).
-        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress });
+        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress, ImplicitSources = _implicitSources });
         // A failure of the testbench's load is a failed compilation, not a failure of the run (UI queue M2).
         DesignLoadException LoadFailed(Exception failure) => DesignLoadException.Of(tbPath, probe.SourceText, probe.Diagnostics, failure);
         void ThrowIfLoadFailed(Action check)

@@ -57,6 +57,9 @@ public sealed class SimRunRequest
     public int? WallTimeoutMs { get; init; }
     /// <summary>Clocks, port initial values and initial-value policy; null proposes the clock by name under LRM.</summary>
     public StimulusOptions? Stimulus { get; init; }
+
+    /// <summary>The board, where the host has one (kmila-mcp): its blocks library goes with the load as implicit sources (P26).</summary>
+    public Kmila.Shared.Services.Board.IBoardHost? Board { get; init; }
 }
 
 /// <summary>
@@ -125,6 +128,7 @@ public sealed class KmilaSimulationService
             PortMoments    = request.PortMoments,
             WallTimeoutMs  = request.WallTimeoutMs,
             Stimulus       = request.Stimulus,
+            ImplicitSources = request.Board?.ImplicitSources() ?? [],
         }, OnProgress);
 
         if (!string.IsNullOrEmpty(request.Fpga))

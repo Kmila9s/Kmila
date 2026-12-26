@@ -14,8 +14,7 @@ namespace Kmila.Mcp;
 [McpServerToolType]
 public sealed class HardwareTools
 {
-    // One board connection for the whole server, as a board takes one session at a time.
-    private static readonly IBoardHost Board = new Kmila.Board.BoardService();
+    private static IBoardHost Board => McpBoard.Host!;
 
     [McpServerTool(Name = "kmila_board_list", ReadOnly = true, Idempotent = true)]
     [Description("Lists the boards Kmila knows (its catalog): id, name, microcontroller, voltage, whether it was verified on a real board, and its pins (name, GPIO number, capabilities, why reserved).")]
@@ -34,7 +33,7 @@ public sealed class HardwareTools
         {
             var files = ToolErrors.ExistingFiles([map, top, .. extras ?? []]);
             // The unit as written: flattening would dissolve the instances, the blocks among them.
-            using var loaded = DesignLoader.Load(files[1], [.. files.Skip(2)], entity, elaborate: false);
+            using var loaded = DesignLoader.Load(files[1], [.. files.Skip(2)], entity, elaborate: false, board: Board);
             return Board.CheckMap(files[0], BoardDesign.Of(loaded.Top.Name, loaded.Top.Design));
         }, cancellationToken);
 

@@ -11,6 +11,7 @@
 @inject Kmila.Shared.Services.SimulationParameters Sim
 @inject Kmila.Shared.Services.VisualRun.VisualRunRegistry Registry
 @inject UiModeState Mode
+@inject IServiceProvider Services
 
 @*
     VisualPanel (UI1-E): the Visual editor, a canvas of widgets (buttons, LEDs, displays…) wired
@@ -734,6 +735,8 @@
             {
                 Root = _project.BasePath,
                 ParseTarget = filePath,
+                // The board's blocks library, where the host registers a board (P26): as the editor's build loads it.
+                ImplicitSources = (Services.GetService(typeof(Kmila.Shared.Services.Board.IBoardHost)) as Kmila.Shared.Services.Board.IBoardHost)?.ImplicitSources() ?? [],
             });
             design.ThrowIfFailed();
             _unit = design.TopUnit;

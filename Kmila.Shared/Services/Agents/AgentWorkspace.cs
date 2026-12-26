@@ -17,7 +17,8 @@ public sealed class AgentToolException(string message, Exception? inner = null) 
 /// «Changes outside Kmila» marked «Agent», and the user decides whether it stays (F1); a file with a change still
 /// waiting for that decision is not written over. Runs are headless, on the files on disk.
 /// </summary>
-public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentBridge bridge, AgentRunCache runs)
+public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentBridge bridge, AgentRunCache runs,
+    Board.IBoardHost? board = null)
 {
     /// <summary>A project of the user.</summary>
     public sealed record ProjectInfo(int Id, string Name, string Folder, bool OpenInEditor);
@@ -139,6 +140,7 @@ public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentB
             Stimulus = StimulusOptions.Declared(InitialValuePolicy.Lrm,
                 [.. (clocks ?? []).Select(c => new ClockSpec(c.Port, c.PeriodNs))], null),
             WallTimeoutMs = 120_000,
+            ImplicitSources = board?.ImplicitSources() ?? [], // the board's blocks library, where the host has one (P26)
         };
         HeadlessRunResult result;
         try { result = await HeadlessSimulator.RunProjectAsync(project.BasePath, options).WaitAsync(cancellationToken); }

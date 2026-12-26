@@ -32,14 +32,17 @@ public sealed record CheckReport(IReadOnlyList<FileCheck> Files)
 public static class CheckService
 {
     /// <summary>Checks <paramref name="files"/> (full paths).</summary>
+    /// <param name="files">The files to check.</param>
+    /// <param name="board">The board, where the host has one (kmila-mcp): its blocks library goes with each elaboration as
+    /// implicit sources (P26).</param>
     /// <exception cref="NotSupportedException">The files are of no supported language, or of several.</exception>
-    public static CheckReport Check(IReadOnlyList<string> files)
+    public static CheckReport Check(IReadOnlyList<string> files, Kmila.Shared.Services.Board.IBoardHost? board = null)
     {
         var existing = files.Where(File.Exists).ToList();
         var frontend = Frontends.ForSources(files);
         var analyzed = frontend.AnalyzeEach(existing);
         var unitByFile = analyzed.ToDictionary(a => a.File, a => a.Unit);
-        var elaboration = ElaborationDiagnostics(frontend, existing, analyzed);
+        var elaboration = ElaborationDiagnostics(frontend, existing, analyzed, board?.ImplicitSources() ?? []);
 
         var checks = new List<FileCheck>();
         foreach (var file in files)
@@ -67,7 +70,8 @@ public static class CheckService
     /// parse are left out: their parse error is the one to fix first.
     /// </summary>
     private static Dictionary<string, List<Diagnostic>> ElaborationDiagnostics(
-        IHdlFrontend frontend, IReadOnlyList<string> files, IReadOnlyList<(string File, ParsedUnit Unit)> analyzed)
+        IHdlFrontend frontend, IReadOnlyList<string> files, IReadOnlyList<(string File, ParsedUnit Unit)> analyzed,
+        IReadOnlyList<ImplicitSource> implicitSources)
     {
         var found = new Dictionary<string, List<Diagnostic>>(StringComparer.Ordinal);
         if (analyzed.Any(a => a.Unit.Error is not null)) return found;
@@ -76,7 +80,7 @@ public static class CheckService
         foreach (var root in frontend.Roots(units.Select(u => u.Unit)).Where(r => r.Design.Instances.Count > 0))
         {
             string file = units.First(u => ReferenceEquals(u.Unit, root)).File;
-            var design = frontend.LoadDesign(new DesignRequest { Files = files, Entry = root.Name, EntryIsExplicit = true, Elaborate = true });
+            var design = frontend.LoadDesign(new DesignRequest { Files = files, Entry = root.Name, EntryIsExplicit = true, Elaborate = true, ImplicitSources = implicitSources });
             var diags = new List<Diagnostic>();
             if (design.Error is { } error)
                 diags.Add(Diagnostic.FromAnyException(error, null, "ELAB-ERROR") is var d && d.File is null ? d with { File = file } : d);

@@ -57,6 +57,14 @@ public interface IBoardHost
     /// <summary>The board's blocks library, to add to a project: the VHDL package and its simulation models.</summary>
     IReadOnlyList<BoardLibraryFile> Library();
 
+    /// <summary>
+    /// The same library as sources the engine analyses on its own (M16, P26): when a design names one of their units
+    /// (<c>use work.kmila_hw.all</c>, a block's entity) and the project declares none, the load reads them from here, so a
+    /// board design simulates without copying them; a project that copied them keeps its own. Each one's origin names the
+    /// KmilaHardware version they come from, so a message about them says where it is.
+    /// </summary>
+    IReadOnlyList<Kmila.Frontend.ImplicitSource> ImplicitSources();
+
     /// <summary>The board's block types (<c>kmila_uart</c>, <c>kmila_pwm</c>…) and the pins each takes in a map.</summary>
     IReadOnlyList<BoardBlockType> BlockTypes();
 }

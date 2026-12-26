@@ -39,9 +39,10 @@ else
         else
         {
             <p class="ed-hint">@Traductor.T("BOARD_LIBRARY_HINT")</p>
-            <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--accent" disabled="@_busy"
+            @* Optional since P26: this App passes the library to every load; copying is for taking the project elsewhere. *@
+            <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--ghost" disabled="@_busy"
                     @onclick="AddLibraryAsync" data-testid="board-library-add">
-                <Icon Name="IconName.PlusLg" /> @Traductor.T("BOARD_LIBRARY_ADD")
+                <Icon Name="IconName.Files" /> @Traductor.T("BOARD_LIBRARY_ADD")
             </button>
         }
     </section>

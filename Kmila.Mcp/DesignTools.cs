@@ -62,7 +62,7 @@ public sealed class DesignTools
             if (paths.Count == 0) throw ToolErrors.Usage("give at least one HDL file");
             // The core of `kmila check` (v3.3.2 E): each file analysed, then each root elaborated.
             Kmila.CLI.Services.CheckReport report;
-            try { report = Kmila.CLI.Services.CheckService.Check(paths); }
+            try { report = Kmila.CLI.Services.CheckService.Check(paths, McpBoard.Host); }
             catch (Exception ex) { throw ToolErrors.From(ex, paths[0]); }
             var found = report.Files.SelectMany(f => f.Diagnostics.Select(d =>
                 new DiagnosticInfo(f.File, d.Line, d.StartColumn, d.Severity.ToString(), d.Code, d.Message, d.Format(Path.GetFileName(f.File))))).ToList();
@@ -95,7 +95,7 @@ public sealed class DesignTools
 
             // The core of `kmila fit` (v3.3.2 E).
             Kmila.CLI.Services.FitReport report;
-            try { report = Kmila.CLI.Services.FitService.Estimate(top, extras, entity, fabric, device); }
+            try { report = Kmila.CLI.Services.FitService.Estimate(top, extras, entity, fabric, device, McpBoard.Host); }
             catch (Exception ex) { throw ToolErrors.From(ex, top); }
             if (report.Failure is { } failure) throw ToolErrors.Usage(failure.Message);
             var rows = report.Rows;
