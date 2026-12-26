@@ -17,6 +17,14 @@ public sealed class DesignLoad
 
     /// <summary>The VHDL registries of this load (the VHDL front-end's and the hierarchy's).</summary>
     internal DesignContext Context { get; }
+
+    /// <summary>
+    /// The design units the load's sources declare (M18: a <c>use work.x</c> that names none of them is GHDL's «unit not
+    /// found»), set by <see cref="HdlFrontendBase.LoadDesign"/> and <see cref="HdlFrontendBase.AnalyzeEach"/>, which know every
+    /// file of the project; null otherwise (a text parsed on its own, a load scanned part by part), where <c>work</c> is not
+    /// checked.
+    /// </summary>
+    internal IReadOnlySet<string>? DeclaredUnits { get; set; }
 }
 
 /// <summary>

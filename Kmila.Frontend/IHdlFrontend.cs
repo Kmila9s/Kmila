@@ -193,6 +193,13 @@ public sealed record DesignRequest
     /// </summary>
     public IReadOnlyList<ImplicitSource> ImplicitSources { get; init; } = [];
 
+    /// <summary>
+    /// What the host advises when the design names a unit the load does not have (M18), by unit name: added to the message
+    /// of a <c>use</c> clause or an instance that names it (<see cref="UnitHints"/>). E.g. the board's <c>kmila_hw</c> in a
+    /// head without the board. Empty: the messages say only what GHDL and Kmila know.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> UnitHints { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Where the load reports its progress and is cancelled (the host's, subscribed to); null: nobody listens.</summary>
     public Interpreter.Engine.ProgressReporter? Progress { get; init; }
 }

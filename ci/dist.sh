@@ -73,7 +73,9 @@ icu() {  # rid -> publish flag
 archive() {  # dir name rid -> dist/name.zip (Windows) | dist/name.tar.gz
   case "$3" in
     win-*) (cd "$1" && zip -qr "$OUT/$2.zip" .) ;;
-    *)     tar -C "$1" -czf "$OUT/$2.tar.gz" . ;;
+    # No xattrs and no AppleDouble ._ files: macOS tar would add one per file (com.apple.provenance), which GNU tar
+    # extracts as junk files on Linux and which Homebrew would install beside kmila.
+    *)     COPYFILE_DISABLE=1 tar --no-xattrs -C "$1" -czf "$OUT/$2.tar.gz" . ;;
   esac
 }
 

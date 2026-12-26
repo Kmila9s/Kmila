@@ -31,9 +31,12 @@ public sealed record CheckReport(IReadOnlyList<FileCheck> Files)
 /// </summary>
 public static class CheckService
 {
-    /// <summary>Checks <paramref name="files"/> (full paths).</summary>
+    /// <summary>
+    /// Checks <paramref name="files"/> (full paths). <paramref name="unitHints"/>: the host's advice about units the files may
+    /// name and not declare (<see cref="UnitHints"/>, M18).
+    /// </summary>
     /// <exception cref="NotSupportedException">The files are of no supported language, or of several.</exception>
-    public static CheckReport Check(IReadOnlyList<string> files)
+    public static CheckReport Check(IReadOnlyList<string> files, IReadOnlyDictionary<string, string>? unitHints = null)
     {
         var existing = files.Where(File.Exists).ToList();
         var frontend = Frontends.ForSources(files);
@@ -56,6 +59,7 @@ public static class CheckService
             else if (unit.Units.Count == 0)
                 diags.Add(new Diagnostic { Severity = DiagnosticSeverity.Warning, Line = 1, Code = "NO-ENTITY", Message = "no entity was parsed from this file" });
             if (elaboration.TryGetValue(file, out var elaborated)) diags.AddRange(elaborated);
+            UnitHints.Apply(diags, unitHints, frontend.Language.Names);
             checks.Add(new FileCheck(file, true, [.. diags.Select(d => d.AsValidated()).OrderBy(d => d.Line).ThenBy(d => d.StartColumn)]));
         }
         return new CheckReport(checks);
