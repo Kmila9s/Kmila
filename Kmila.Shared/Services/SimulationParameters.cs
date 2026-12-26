@@ -67,6 +67,19 @@ public enum StimulusSource
 /// </remarks>
 public class SimulationParameters
 {
+    /// <summary>
+    /// The clock the run timing reads (elapsed, ETA, pauses, last-run recovery). The hosts register the parameterless
+    /// constructor, which uses the system clock; a test passes its own so the ETA does not depend on how fast the
+    /// machine is at that moment.
+    /// </summary>
+    private readonly TimeProvider _clock;
+
+    public SimulationParameters() : this(TimeProvider.System) { }
+
+    public SimulationParameters(TimeProvider clock) => _clock = clock;
+
+    private DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
+
     /// <summary>Simulation duration — just the numeric magnitude. Scaled by <see cref="Scale"/>.</summary>
     public int Time { get; private set; } = 1000;
 
@@ -133,8 +146,8 @@ public class SimulationParameters
         {
             if (_runStartUtc is not { } start || State is not (SimState.Running or SimState.Paused))
                 return null;
-            var paused = _pausedTotal + (_pauseStartUtc is { } ps ? DateTime.UtcNow - ps : TimeSpan.Zero);
-            return Math.Max(0, (DateTime.UtcNow - start - paused).TotalSeconds);
+            var paused = _pausedTotal + (_pauseStartUtc is { } ps ? UtcNow - ps : TimeSpan.Zero);
+            return Math.Max(0, (UtcNow - start - paused).TotalSeconds);
         }
     }
 
@@ -215,7 +228,7 @@ public class SimulationParameters
         RunningProjectId = projectId;
         RunningMode = mode;
         // Start the ETA clock fresh.
-        _runStartUtc = DateTime.UtcNow;
+        _runStartUtc = UtcNow;
         _pauseStartUtc = null;
         _pausedTotal = TimeSpan.Zero;
         RemainingSeconds = null;
@@ -259,7 +272,7 @@ public class SimulationParameters
     public void StampCompleted(int projectId, WaveformData? wave)
     {
         LastCompletedProjectId = projectId;
-        LastCompletedAt        = DateTime.UtcNow;
+        LastCompletedAt        = UtcNow;
         LastWaveform           = wave;
         OnChange?.Invoke();
     }
@@ -275,7 +288,7 @@ public class SimulationParameters
     {
         wave = null;
         if (LastCompletedProjectId == null || LastCompletedAt == null) return false;
-        if (DateTime.UtcNow - LastCompletedAt.Value > LastRunRecoveryWindow)
+        if (UtcNow - LastCompletedAt.Value > LastRunRecoveryWindow)
         {
             LastCompletedProjectId = null;
             LastCompletedAt        = null;
@@ -417,10 +430,10 @@ public class SimulationParameters
         // Pause accounting for the ETA: freeze the clock while paused so the
         // pause gap doesn't deflate the observed progress rate on resume.
         if (state == SimState.Paused && State == SimState.Running)
-            _pauseStartUtc = DateTime.UtcNow;
+            _pauseStartUtc = UtcNow;
         else if (state == SimState.Running && State == SimState.Paused && _pauseStartUtc is { } ps)
         {
-            _pausedTotal += DateTime.UtcNow - ps;
+            _pausedTotal += UtcNow - ps;
             _pauseStartUtc = null;
         }
         State = state;
@@ -451,7 +464,7 @@ public class SimulationParameters
             return; // keep prior value; Begin/End reset it
         if (Progress >= 100) { RemainingSeconds = 0; return; }
 
-        double activeElapsed = (DateTime.UtcNow - start - _pausedTotal).TotalSeconds;
+        double activeElapsed = (UtcNow - start - _pausedTotal).TotalSeconds;
         if (Progress < 1.0 || activeElapsed < 0.3)
         {
             RemainingSeconds = null; // not estimable yet — UI shows "calculating…"
