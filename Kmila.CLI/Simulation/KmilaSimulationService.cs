@@ -129,6 +129,7 @@ public sealed class KmilaSimulationService
             WallTimeoutMs  = request.WallTimeoutMs,
             Stimulus       = request.Stimulus,
             ImplicitSources = request.Board?.ImplicitSources() ?? [],
+            UnitHints = Kmila.Shared.Services.Board.BoardUnitHints.For(request.Board),
         }, OnProgress);
 
         if (!string.IsNullOrEmpty(request.Fpga))

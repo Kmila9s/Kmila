@@ -731,12 +731,15 @@
             var frontend = Kmila.Frontend.Frontends.ForPath(filePath);
 
             // Clean engine state, scan every project source, parse the design.
+            var board = Services.GetService(typeof(Kmila.Shared.Services.Board.IBoardHost)) as Kmila.Shared.Services.Board.IBoardHost;
             var design = frontend.LoadDesign(new Kmila.Frontend.DesignRequest
             {
                 Root = _project.BasePath,
                 ParseTarget = filePath,
-                // The board's blocks library, where the host registers a board (P26): as the editor's build loads it.
-                ImplicitSources = (Services.GetService(typeof(Kmila.Shared.Services.Board.IBoardHost)) as Kmila.Shared.Services.Board.IBoardHost)?.ImplicitSources() ?? [],
+                // The board's blocks library, where the host registers a board (P26), or how to get it (M18): as the
+                // editor's build loads it.
+                ImplicitSources = board?.ImplicitSources() ?? [],
+                UnitHints = Kmila.Shared.Services.Board.BoardUnitHints.For(board),
             });
             design.ThrowIfFailed();
             _unit = design.TopUnit;

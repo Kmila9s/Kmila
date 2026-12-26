@@ -179,6 +179,9 @@ public class ProgramBuilder : IDisposable
     // The board's blocks library as sources the engine analyses on its own (M16, P26); empty where no board is registered.
     private readonly IReadOnlyList<Kmila.Frontend.ImplicitSource> _implicitSources;
 
+    // Where no board is registered, how to get the board's library a design names (M18, Board.BoardUnitHints).
+    private readonly IReadOnlyDictionary<string, string> _unitHints;
+
     /// <summary>
     /// Why the most recent run was stopped by the <see cref="RunWatchdog"/>;
     /// <see cref="RunStopReason.None"/> when it ended normally or by the user.
@@ -222,6 +225,7 @@ public class ProgramBuilder : IDisposable
         _traceStorage = traceStorage;
         _watchdog = watchdog;
         _implicitSources = board?.ImplicitSources() ?? [];
+        _unitHints = Board.BoardUnitHints.For(board);
 
         // Subscribe to this builder's ProgressReporter: its loads report through it (DesignRequest.Progress, v3.2.7 C2)
         _progress.ProgressChanged += OnInterpreterProgressChanged;
@@ -326,6 +330,7 @@ public class ProgramBuilder : IDisposable
                 Libraries = compiled, // seeded into the load's own registries (v3.2.7 C1)
                 Progress = _progress,
                 ImplicitSources = _implicitSources,
+                UnitHints = _unitHints,
             });
             Design.ThrowIfFailed();
 
@@ -633,7 +638,7 @@ public class ProgramBuilder : IDisposable
 
         // Clean state, scan every project source, parse the chosen testbench to
         // discover its entity name (so we don't rely on the file name).
-        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress, ImplicitSources = _implicitSources });
+        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress, ImplicitSources = _implicitSources, UnitHints = _unitHints });
         // A failure of the testbench's load is a failed compilation, not a failure of the run (UI queue M2).
         DesignLoadException LoadFailed(Exception failure) => DesignLoadException.Of(tbPath, probe.SourceText, probe.Diagnostics, failure);
         void ThrowIfLoadFailed(Action check)

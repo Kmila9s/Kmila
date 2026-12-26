@@ -141,6 +141,7 @@ public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentB
                 [.. (clocks ?? []).Select(c => new ClockSpec(c.Port, c.PeriodNs))], null),
             WallTimeoutMs = 120_000,
             ImplicitSources = board?.ImplicitSources() ?? [], // the board's blocks library, where the host has one (P26)
+            UnitHints = Board.BoardUnitHints.For(board),       // or how to get it, where it has none (M18)
         };
         HeadlessRunResult result;
         try { result = await HeadlessSimulator.RunProjectAsync(project.BasePath, options).WaitAsync(cancellationToken); }

@@ -71,6 +71,7 @@ public static class DesignLoader
                 EntryIsExplicit = staged.EntryIsExplicit,
                 Elaborate = elaborate,
                 ImplicitSources = board?.ImplicitSources() ?? [],
+                UnitHints = Kmila.Shared.Services.Board.BoardUnitHints.For(board),
             });
             design.ThrowIfFailed();
             if (design.Units.Count == 0)
