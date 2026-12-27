@@ -8,6 +8,9 @@ namespace Kmila.Shared.Services.Ui;
 /// </summary>
 public sealed record Problem(Diagnostic Diagnostic, string File, string Text)
 {
+    /// <summary>The problem of <paramref name="d"/>, in its own file or else in <paramref name="file"/> (the file that was built).</summary>
+    public static Problem Of(Diagnostic d, string file) => new(d, d.File ?? file, d.Format(file));
+
     /// <summary>The problem stops the build (an error, or a construct GHDL rejects).</summary>
     public bool IsError => Diagnostic.Severity == DiagnosticSeverity.Error;
 
@@ -49,9 +52,24 @@ public sealed class ProblemsList(ProgramBuilder builder)
     public void Refresh()
     {
         var design = builder.Design;
-        var file = design?.SourcePath ?? string.Empty;
-        _items = (design?.Diagnostics ?? [])
-            .Select(d => new Problem(d, d.File ?? file, d.Format(file)))
+        Show(design?.Diagnostics ?? [], design?.SourcePath ?? string.Empty);
+    }
+
+    /// <summary>
+    /// Shows only <paramref name="failure"/>: a build that failed before it could load a design
+    /// (an unknown library), so the builder still holds the previous design, whose problems are
+    /// not this build's (UI2-B2). <paramref name="file"/> is the file that was being built.
+    /// </summary>
+    public void ShowFailure(Diagnostic failure, string file) => Show([failure], file);
+
+    /// <summary>
+    /// Shows <paramref name="diagnostics"/>, errors first, by file and line; one without a file is in
+    /// <paramref name="file"/> (also a load that failed before anything ran: <c>DesignLoadException</c>, P7).
+    /// </summary>
+    public void Show(IEnumerable<Diagnostic> diagnostics, string file)
+    {
+        _items = diagnostics
+            .Select(d => Problem.Of(d, file))
             .OrderBy(p => p.IsError ? 0 : 1)
             .ThenBy(p => p.File, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Line)

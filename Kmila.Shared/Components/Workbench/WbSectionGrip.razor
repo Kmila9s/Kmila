@@ -1,0 +1,40 @@
+@*
+    WbSectionGrip (UI2-A5): the handle of a section drawn inside its home panel, where the
+    workbench lays out zones. Dragged (mouse; a long press on touch) it takes the section out to
+    wherever it is dropped; pressed (or Enter), the section becomes a panel of its own under its
+    home. On its own panel, or where the workbench is fixed, it is not drawn.
+*@
+@implements IDisposable
+@inject WorkbenchState Wb
+
+@if (Wb.Zoned && Panel != Id && Wb.Registry.Find(Id) is { Home: { } home } section)
+{
+    <button type="button" class="wb-grip" data-wb-drag="@Id" data-testid="@($"wb-grip-{Id}")" @onclick="() => TakeOut(home)"
+            aria-label="@Traductor.T("WB_TAKE_OUT_FMT", Traductor.T(section.TitleKey))" title="@Traductor.T("WB_TAKE_OUT_FMT", Traductor.T(section.TitleKey))">
+        <Icon Name="IconName.GripVertical" />
+    </button>
+}
+
+@code {
+    /// <summary>The name of the cascading value with the id of the workbench panel whose body this is.</summary>
+    public const string PanelCascade = "WbPanel";
+
+    /// <summary>The section this handle moves.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    /// <summary>The panel whose body holds this handle (the section's own panel, or its home).</summary>
+    [CascadingParameter(Name = PanelCascade)] public string? Panel { get; set; }
+
+    // Out to a panel of its own, under its home (the keyboard's way to do what dragging does).
+    private void TakeOut(string home)
+    {
+        Wb.Apply(l => WorkbenchOps.Move(l, Id, new WbDropPanel(home, WbEdge.Bottom), Wb.Registry));
+        Wb.Reveal(Id);
+    }
+
+    protected override void OnInitialized() => Wb.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Wb.Changed -= OnChanged;
+}

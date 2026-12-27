@@ -49,6 +49,12 @@ public static class WaveTraceGeometry
     /// <summary>Narrowest Kmila-style bus plateau, in SVG units, that gets its value written.</summary>
     private const double MinKmilaLabelWidth = 24;
 
+    /// <summary>
+    /// The width a monospace label needs, in SVG units: about 0.62 em per character plus a margin.
+    /// A label wider than its plateau is not written, so it never runs into its neighbours.
+    /// </summary>
+    private static double LabelWidth(string text, double charWidth, double margin) => text.Length * charWidth + margin;
+
     /// <summary>Classic style: widest chamfer of a bus hexagon, in SVG units.</summary>
     private const double MaxChamfer = 4;
 
@@ -65,7 +71,8 @@ public static class WaveTraceGeometry
     public static string ColorFor(WaveformSignal signal, WaveStyle style)
     {
         if (ClockPortPolicy.IsClockPortName(signal.Name)) return "#10b981";
-        if (style == WaveStyle.Kmila && signal.BitWidth > 1) return "#a855f7";
+        // Buses and enumerations (both drawn as labelled lanes) share the bus colour.
+        if (style == WaveStyle.Kmila && (signal.BitWidth > 1 || signal.IsEnum)) return "#a855f7";
         return signal.PortType switch
         {
             "IN" => "#3c82f6",
@@ -94,21 +101,21 @@ public static class WaveTraceGeometry
     }
 
     /// <summary>
-    /// The part of <paramref name="signal"/> a trace of [<paramref name="viewStartNs"/>,
-    /// <paramref name="viewEndNs"/>] draws: the level it enters with (the last change at or before the
+    /// The part of <paramref name="signal"/> a trace of [<paramref name="viewStartFs"/>,
+    /// <paramref name="viewEndFs"/>] draws: the level it enters with (the last change at or before the
     /// start, so a clipped signal starts at its real value) and the changes inside. A long run whose
     /// window starts before the in-memory changes reads that page from its on-disk archive. Null when
     /// the signal never changes. Shared by the exported image and the Inicio preview.
     /// </summary>
-    public static TraceWindow? Slice(WaveformSignal signal, long viewStartNs, long viewEndNs)
+    public static TraceWindow? SliceFs(WaveformSignal signal, long viewStartFs, long viewEndFs)
     {
         IReadOnlyList<WaveformTransition> trs = signal.Transitions;
         if (signal.Archive != null &&
-            (signal.Transitions.Count == 0 || viewStartNs < signal.Transitions[0].TimeNs))
+            (signal.Transitions.Count == 0 || viewStartFs < signal.Transitions[0].TimeFs))
         {
             var page = new List<WaveformTransition>();
-            if (signal.TransitionAtOrBefore(viewStartNs) is { } pageEntry) page.Add(pageEntry);
-            page.AddRange(signal.Archive.ReadRange(viewStartNs + 1, viewEndNs));
+            if (signal.TransitionAtOrBeforeFs(viewStartFs) is { } pageEntry) page.Add(pageEntry);
+            page.AddRange(signal.Archive.ReadRangeFs(viewStartFs + 1, viewEndFs));
             trs = page;
         }
         if (trs.Count == 0) return null;
@@ -118,8 +125,8 @@ public static class WaveTraceGeometry
         var inside = new List<WaveformTransition>();
         foreach (var t in trs)
         {
-            if (t.TimeNs <= viewStartNs) { entry = t; haveEntry = true; continue; }
-            if (t.TimeNs > viewEndNs) break;
+            if (t.TimeFs <= viewStartFs) { entry = t; haveEntry = true; continue; }
+            if (t.TimeFs > viewEndFs) break;
             inside.Add(t);
         }
         return new TraceWindow(entry, haveEntry, inside);
@@ -128,17 +135,17 @@ public static class WaveTraceGeometry
     /// <summary>
     /// Writes the trace of <paramref name="signal"/> in <paramref name="box"/>.
     /// </summary>
-    /// <param name="entry">The level at the left edge (the last change at or before <paramref name="viewStartNs"/>, or the first change when there is none).</param>
+    /// <param name="entry">The level at the left edge (the last change at or before <paramref name="viewStartFs"/>, or the first change when there is none).</param>
     /// <param name="haveEntry">True when <paramref name="entry"/> really is the level at the left edge; a bus writes that value only then.</param>
     /// <param name="points">The changes inside the window, time ascending.</param>
     /// <param name="label">The text of a bus value in the chosen base, or null for none.</param>
-    public static void AppendTrace(StringBuilder sb, WaveStyle style, WaveformSignal signal,
+    public static void AppendTraceFs(StringBuilder sb, WaveStyle style, WaveformSignal signal,
         WaveformTransition entry, bool haveEntry, IReadOnlyList<WaveformTransition> points,
-        long viewStartNs, long viewEndNs, TraceBox box, TracePaint paint,
+        long viewStartFs, long viewEndFs, TraceBox box, TracePaint paint,
         Func<WaveformTransition, string?> label)
     {
-        long spanNs = Math.Max(1, viewEndNs - viewStartNs);
-        double X(long ns) => box.X + (double)(ns - viewStartNs) / spanNs * box.Width;
+        long spanFs = Math.Max(1, viewEndFs - viewStartFs);
+        double X(long fs) => box.X + (double)(fs - viewStartFs) / spanFs * box.Width;
         bool isBit = signal.DataType == "std_logic";
 
         if (style == WaveStyle.Kmila)
@@ -150,7 +157,8 @@ public static class WaveTraceGeometry
 
         var segments = Segments(entry, haveEntry, points, X, box, label);
         if (isBit) AppendClassicBit(sb, segments, box, paint, ClockPortPolicy.IsClockPortName(signal.Name));
-        else AppendClassicBus(sb, segments, box, paint);
+        // An enumeration has no number: its value is known when it has a literal.
+        else AppendClassicBus(sb, segments, box, paint, knownByText: signal.IsEnum);
     }
 
     // ─── Kmila style ────────────────────────────────────────────────────
@@ -182,7 +190,7 @@ public static class WaveTraceGeometry
             double nextY = LevelY(t.Value);
             if (nextDashed == onDashed && nextY.Equals(curY)) continue; // same level: nothing to draw yet
 
-            double tx = x(t.TimeNs);
+            double tx = x(t.TimeFs);
             target.Append(CultureInfo.InvariantCulture, $"L {F(tx)} {F(curY)} ");
             if (nextDashed != onDashed)
             {
@@ -222,7 +230,7 @@ public static class WaveTraceGeometry
         d.Append(CultureInfo.InvariantCulture, $"M {F(box.X)} {F(mid)} ");
         foreach (var t in points)
         {
-            double tx = x(t.TimeNs);
+            double tx = x(t.TimeFs);
             d.Append(CultureInfo.InvariantCulture, $"L {F(tx - 3)} {F(mid)} L {F(tx)} {F(hi)} L {F(tx + 3)} {F(mid)} ");
         }
         d.Append(CultureInfo.InvariantCulture, $"L {F(right)} {F(mid)}");
@@ -230,14 +238,15 @@ public static class WaveTraceGeometry
 
         void Text(double x0, double x1, string? text)
         {
-            if (string.IsNullOrEmpty(text) || x1 - x0 < MinKmilaLabelWidth) return;
+            // 0.62 em at 10 units (an enumeration's literal or a wide hex value can be long).
+            if (string.IsNullOrEmpty(text) || x1 - x0 < Math.Max(MinKmilaLabelWidth, LabelWidth(text, 6.2, 6))) return;
             sb.Append(CultureInfo.InvariantCulture,
                 $"<text x=\"{F((x0 + x1) / 2)}\" y=\"{F(mid + 4)}\" text-anchor=\"middle\" font-size=\"10\" font-family=\"{MonoFont}\" fill=\"{paint.Text}\">{WebUtility.HtmlEncode(text)}</text>");
         }
 
-        if (haveEntry) Text(box.X, points.Count > 0 ? x(points[0].TimeNs) : right, label(entry));
+        if (haveEntry) Text(box.X, points.Count > 0 ? x(points[0].TimeFs) : right, label(entry));
         for (int i = 0; i < points.Count; i++)
-            Text(x(points[i].TimeNs), i + 1 < points.Count ? x(points[i + 1].TimeNs) : right, label(points[i]));
+            Text(x(points[i].TimeFs), i + 1 < points.Count ? x(points[i + 1].TimeFs) : right, label(points[i]));
     }
 
     // ─── Classic style ──────────────────────────────────────────────────
@@ -277,9 +286,9 @@ public static class WaveTraceGeometry
             list.Add(new Segment(x0, x1, t.Value, text));
         }
 
-        if (haveEntry) Add(box.X, points.Count > 0 ? x(points[0].TimeNs) : right, entry);
+        if (haveEntry) Add(box.X, points.Count > 0 ? x(points[0].TimeFs) : right, entry);
         for (int i = 0; i < points.Count; i++)
-            Add(x(points[i].TimeNs), i + 1 < points.Count ? x(points[i + 1].TimeNs) : right, points[i]);
+            Add(x(points[i].TimeFs), i + 1 < points.Count ? x(points[i + 1].TimeFs) : right, points[i]);
         return list;
     }
 
@@ -324,7 +333,7 @@ public static class WaveTraceGeometry
     /// A bus: one hexagon per value with the value inside when it fits. Values too narrow to tell apart
     /// (a fast counter seen from afar) are merged into one filled block.
     /// </summary>
-    private static void AppendClassicBus(StringBuilder sb, List<Segment> segments, TraceBox box, TracePaint paint)
+    private static void AppendClassicBus(StringBuilder sb, List<Segment> segments, TraceBox box, TracePaint paint, bool knownByText)
     {
         double pad = ClassicPad(box);
         double top = box.Y + pad, bot = box.Y + box.Height - pad;
@@ -347,7 +356,8 @@ public static class WaveTraceGeometry
                 continue;
             }
             FlushDense();
-            AppendHexagon(sb, s, top, bot, paint, unknown: !s.Value.HasValue);
+            bool known = s.Value.HasValue || (knownByText && !string.IsNullOrEmpty(s.Text));
+            AppendHexagon(sb, s, top, bot, paint, unknown: !known);
         }
         FlushDense();
     }
@@ -364,8 +374,8 @@ public static class WaveTraceGeometry
         sb.Append(CultureInfo.InvariantCulture,
             $"<path d=\"M {F(s.X0)} {F(mid)} L {F(s.X0 + c)} {F(top)} L {F(s.X1 - c)} {F(top)} L {F(s.X1)} {F(mid)} L {F(s.X1 - c)} {F(bot)} L {F(s.X0 + c)} {F(bot)} Z\" {shape} />");
 
-        // About 0.62 em per monospace character at 11 units, plus the chamfers.
-        if (string.IsNullOrEmpty(s.Text) || w < s.Text.Length * 7 + 8) return;
+        // 0.62 em at 11 units, rounded up, plus the chamfers.
+        if (string.IsNullOrEmpty(s.Text) || w < LabelWidth(s.Text, 7, 8)) return;
         sb.Append(CultureInfo.InvariantCulture,
             $"<text x=\"{F((s.X0 + s.X1) / 2)}\" y=\"{F(mid + 4)}\" text-anchor=\"middle\" font-size=\"11\" font-family=\"{MonoFont}\" fill=\"{(unknown ? paint.Error : paint.Text)}\">{WebUtility.HtmlEncode(s.Text)}</text>");
     }

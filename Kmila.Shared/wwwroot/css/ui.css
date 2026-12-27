@@ -70,6 +70,10 @@
     animation: k-fade-in var(--dur) var(--ease) both;
 }
 .k-pop[data-placing] { visibility: hidden; }
+/* In the top layer (popover="manual", UI2-I1) the browser's own [popover] rules would centre the
+   panel (inset: 0 + margin: auto) and pad it; zero specificity, so every panel's own rule wins. */
+:where(.k-pop[popover]) { inset: auto; margin: 0; padding: 0; }
+.k-pop[popover]:not(:popover-open) { display: none; } /* above the variants' own display (grid…) */
 .k-pop--form { inline-size: min(17rem, calc(100vw - 1rem)); padding: 0.875rem; display: grid; gap: 0.625rem; }
 .k-pop--card { inline-size: min(18rem, calc(100vw - 1rem)); padding: 0.875rem 1rem; display: grid; gap: 0.5rem; }
 @keyframes k-fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -144,8 +148,25 @@
 .k-drawer--end { inset-block: 0; inset-inline-end: 0; inline-size: var(--drawer-w); border-inline-start: 1px solid var(--line-strong); transform: translateX(100%); }
 [dir="rtl"] .k-drawer--start { transform: translateX(100%); }
 [dir="rtl"] .k-drawer--end { transform: translateX(-100%); }
-.k-drawer--bottom { inset-inline: 0; inset-block-end: 0; max-block-size: 85dvh; border-block-start: 1px solid var(--line-strong); border-radius: var(--radius-pop) var(--radius-pop) 0 0; transform: translateY(100%); padding-block-end: env(safe-area-inset-bottom); }
+/* A bottom sheet; also the centered dialog's form on a phone (UI2-A7). */
+.k-drawer--bottom, .k-drawer--center { inset-inline: 0; inset-block-end: 0; max-block-size: 85dvh; border-block-start: 1px solid var(--line-strong); border-radius: var(--radius-pop) var(--radius-pop) 0 0; transform: translateY(100%); padding-block-end: env(safe-area-inset-bottom); }
 .k-drawer.is-open { transform: none; }
+/* Centered (UI2-A7): a short question that needs an answer («Guardar acomodo»). A bottom sheet on a
+   phone (with .k-drawer--bottom above), a card in the middle of the window from 40em; the same layer stack as every drawer. */
+@media (min-width: 40em) {
+    .k-drawer--center {
+        inset: 50% auto auto 50%;
+        inline-size: min(32rem, calc(100vw - 2rem));
+        max-block-size: calc(100dvh - 2rem);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--radius-pop);
+        padding-block-end: 0;
+        opacity: 0;
+        transform: translate(-50%, -46%);
+        transition: transform 220ms var(--ease), opacity 220ms var(--ease), visibility 0s linear 220ms;
+    }
+    .k-drawer--center.is-open { opacity: 1; transform: translate(-50%, -50%); transition: transform 220ms var(--ease), opacity 220ms var(--ease); }
+}
 /* A short, wide screen (a phone on its side): a bottom sheet would cover it, so it opens from the end
    and the work stays in sight. Before the InlineFrom rules, so a column still wins. */
 @media (max-height: 32.5em) and (min-width: 40em) {
@@ -220,6 +241,8 @@
 .k-seg__opt[aria-selected="true"],
 .k-seg__opt[aria-checked="true"] { background: var(--raised); color: var(--text); }
 .k-seg__opt:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: -0.125rem; }
+/* A choice that does not apply here (UI2-E2): on show, with its reason in the tooltip, not pickable. */
+.k-seg__opt[aria-disabled="true"], .k-seg__opt[aria-disabled="true"]:hover { opacity: 0.45; cursor: not-allowed; }
 .k-seg--underline { padding: 0; background: transparent; border: 0; border-radius: 0; gap: 0.125rem; block-size: 100%; }
 .k-seg--underline .k-seg__opt { border-radius: 0; padding: 0 0.6875rem; border-block-end: 0.125rem solid transparent; min-block-size: 2.25rem; }
 .k-seg--underline .k-seg__opt[aria-selected="true"] { background: transparent; border-block-end-color: var(--kmila-accent); }
@@ -308,6 +331,24 @@
 .k-empty__title { margin: 0; font-size: var(--fs-ui-md); font-weight: 600; color: var(--text); }
 .k-empty__body { margin: 0; max-inline-size: 48ch; font-size: var(--fs-ui); line-height: 1.55; color: var(--text-2); }
 .k-empty__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-block-start: 0.25rem; }
+
+/* ---------- k-confirm: a confirmation drawn in place of the row it asks about (no dialog over a popover
+   or a drawer: their stacking puts a modal's backdrop above it). The examples gallery and the saved runs. ---------- */
+.k-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    background: var(--danger-soft);
+    border: 1px solid color-mix(in oklab, var(--danger) 45%, transparent);
+    border-radius: var(--radius-pop);
+    font-size: var(--fs-ui-xs);
+}
+.k-confirm--edit { background: var(--raised); border-color: var(--line); }
+.k-confirm__actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.k-confirm__input { flex: 1 1 12rem; min-inline-size: 0; }
 
 /* ---------- KHint ---------- */
 .k-hint {
@@ -457,3 +498,30 @@
 @media (pointer: coarse), (max-width: 47.99em) {
     .k-pagebar__back { min-block-size: var(--tap); }
 }
+
+/* ---------- kmilaUi.pointerDrag: while a divider, a panel or a floating panel is dragged ----------
+   The cursor stays the resize one and nothing gets selected, even over SVG strokes or buttons. */
+.kmila-col-resizing,
+.kmila-col-resizing * {
+    cursor: ew-resize !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+}
+.kmila-row-resizing,
+.kmila-row-resizing * {
+    cursor: ns-resize !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+}
+.kmila-moving,
+.kmila-moving * {
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+}
+
+/* ---------- RunNotices: what ran anyway (rule 26), in the practice verdict and a lesson's «Try it» ---------- */
+.run-notices__title { display: flex; align-items: center; gap: 0.375rem; margin: 0; font-weight: 600; }
+.run-notices__title .bi { color: var(--warn); }
+.run-notices ul { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-4); }
+.run-notices code { font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }

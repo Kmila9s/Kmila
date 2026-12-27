@@ -18,7 +18,7 @@ namespace Kmila.Shared.Services;
 /// mirrors the viewer's windowed mode so a "10 µs to 30 µs" export looks the same as scrolling
 /// that window in the live UI: transitions outside the window are skipped, and each clipped
 /// signal enters at its real level (taken from the most recent transition at or before
-/// <c>viewStartNs</c>) instead of re-baselining to whatever its first stored sample happened to be.
+/// <c>viewStartFs</c>) instead of re-baselining to whatever its first stored sample happened to be.
 /// </summary>
 public static class WaveformExporter
 {
@@ -34,8 +34,8 @@ public static class WaveformExporter
     /// exports call this once per slice.
     /// </summary>
     /// <param name="data">Source waveform.</param>
-    /// <param name="viewStartNs">Inclusive window start, ns.</param>
-    /// <param name="viewEndNs">Exclusive window end, ns.</param>
+    /// <param name="viewStartFs">Inclusive window start, fs.</param>
+    /// <param name="viewEndFs">Exclusive window end, fs.</param>
     /// <param name="trackWidthPx">Pixel width of the trace column.</param>
     /// <param name="includeClock">When false, signals named clk/clock are
     /// skipped — matches the viewer's eye-toggle so exported pages reflect
@@ -43,10 +43,10 @@ public static class WaveformExporter
     /// <param name="title">Top-line title (project name + range).</param>
     /// <param name="style">How the traces are drawn (the viewer's choice; Kmila's style by default).</param>
     /// <param name="label">A bus value's text in the chosen base; by default the label stored with the transition.</param>
-    public static string BuildSvg(
+    public static string BuildSvgFs(
         WaveformData data,
-        long viewStartNs,
-        long viewEndNs,
+        long viewStartFs,
+        long viewEndFs,
         int trackWidthPx,
         bool includeClock,
         string title,
@@ -59,9 +59,6 @@ public static class WaveformExporter
         var signals = data.Signals
             .Where(s => includeClock || !IsClockName(s.Name))
             .ToList();
-
-        long spanNs = viewEndNs - viewStartNs;
-        if (spanNs <= 0) spanNs = 1; // safety: avoid divide-by-zero on degenerate ranges
 
         int totalWidth  = Pad * 2 + LabelWidth + trackWidthPx;
         int totalHeight = Pad * 2 + TitleHeight + rowHeight * signals.Count + RulerHeight;
@@ -96,12 +93,12 @@ public static class WaveformExporter
 
             DrawLabel(sb, sig, bodyX, rowY, rowHeight);
             DrawTrace(sb, sig, new TraceBox(bodyX + LabelWidth, rowY, trackWidthPx, rowHeight),
-                viewStartNs, viewEndNs, style, t => label(sig, t));
+                viewStartFs, viewEndFs, style, t => label(sig, t));
         }
 
         // Ruler row
         int rulerY = bodyY + signals.Count * rowHeight;
-        DrawRuler(sb, bodyX + LabelWidth, rulerY, trackWidthPx, viewStartNs, viewEndNs, spanNs);
+        DrawRuler(sb, bodyX + LabelWidth, rulerY, trackWidthPx, viewStartFs, viewEndFs);
 
         sb.Append("</svg>\n");
         return sb.ToString();
@@ -109,29 +106,29 @@ public static class WaveformExporter
 
     /// <summary>
     /// Generates the (start, end) windows for a multi-page split. When
-    /// <paramref name="pageSpanNs"/> is null or ≥ the full range, returns
-    /// a single window covering [<paramref name="rangeStartNs"/>,
-    /// <paramref name="rangeEndNs"/>]. Otherwise emits consecutive
-    /// non-overlapping pages of <paramref name="pageSpanNs"/> each, with
+    /// <paramref name="pageSpanFs"/> is null or ≥ the full range, returns
+    /// a single window covering [<paramref name="rangeStartFs"/>,
+    /// <paramref name="rangeEndFs"/>]. Otherwise emits consecutive
+    /// non-overlapping pages of <paramref name="pageSpanFs"/> each, with
     /// the last page possibly shorter so the export matches the user's
     /// requested range exactly.
     /// </summary>
-    public static IEnumerable<(long startNs, long endNs)> PaginateRange(
-        long rangeStartNs, long rangeEndNs, long? pageSpanNs)
+    public static IEnumerable<(long startFs, long endFs)> PaginateRange(
+        long rangeStartFs, long rangeEndFs, long? pageSpanFs)
     {
-        if (rangeEndNs <= rangeStartNs) yield break;
+        if (rangeEndFs <= rangeStartFs) yield break;
 
-        long span = rangeEndNs - rangeStartNs;
-        if (pageSpanNs == null || pageSpanNs.Value <= 0 || pageSpanNs.Value >= span)
+        long span = rangeEndFs - rangeStartFs;
+        if (pageSpanFs == null || pageSpanFs.Value <= 0 || pageSpanFs.Value >= span)
         {
-            yield return (rangeStartNs, rangeEndNs);
+            yield return (rangeStartFs, rangeEndFs);
             yield break;
         }
 
-        long page = pageSpanNs.Value;
-        for (long start = rangeStartNs; start < rangeEndNs; start += page)
+        long page = pageSpanFs.Value;
+        for (long start = rangeStartFs; start < rangeEndFs; start += page)
         {
-            long end = Math.Min(start + page, rangeEndNs);
+            long end = Math.Min(start + page, rangeEndFs);
             yield return (start, end);
         }
     }
@@ -163,7 +160,7 @@ public static class WaveformExporter
         sb.Append("</text>\n");
 
         // Bit-width hint for vectors (e.g. [8])
-        if (signal.BitWidth > 1)
+        if (signal.HasBits)
         {
             int widthX = nameX + EstimateTextWidth(signal.Name, 12) + 6;
             sb.Append(CultureInfo.InvariantCulture,
@@ -189,7 +186,7 @@ public static class WaveformExporter
     // ─── Trace column ──────────────────────────────────────────────────────
 
     private static void DrawTrace(StringBuilder sb, WaveformSignal signal, TraceBox box,
-        long viewStartNs, long viewEndNs, WaveStyle style, Func<WaveformTransition, string?> label)
+        long viewStartFs, long viewEndFs, WaveStyle style, Func<WaveformTransition, string?> label)
     {
         // Classic: the faint grid at the ruler's divisions. Kmila: a faint baseline so the row is
         // visible even if the signal has no transitions in this window.
@@ -199,10 +196,10 @@ public static class WaveformExporter
             sb.Append(CultureInfo.InvariantCulture,
                 $"<line x1=\"{box.X}\" y1=\"{box.Y + box.Height / 2}\" x2=\"{box.X + box.Width}\" y2=\"{box.Y + box.Height / 2}\" stroke=\"#e5e7eb\" stroke-dasharray=\"2 4\" />\n");
 
-        if (WaveTraceGeometry.Slice(signal, viewStartNs, viewEndNs) is not { } w) return;
+        if (WaveTraceGeometry.SliceFs(signal, viewStartFs, viewEndFs) is not { } w) return;
 
         var color = WaveTraceGeometry.ColorFor(signal, style);
-        WaveTraceGeometry.AppendTrace(sb, style, signal, w.Entry, w.HaveEntry, w.Points, viewStartNs, viewEndNs, box,
+        WaveTraceGeometry.AppendTraceFs(sb, style, signal, w.Entry, w.HaveEntry, w.Points, viewStartFs, viewEndFs, box,
             new TracePaint(Stroke: color, Text: "#1f2937", Unknown: "#f59e0b", Error: "#dc2626"), label);
         sb.Append('\n');
     }
@@ -213,7 +210,7 @@ public static class WaveformExporter
 
     private static void DrawRuler(StringBuilder sb,
         int trackX, int rulerY, int widthPx,
-        long viewStartNs, long viewEndNs, long spanNs)
+        long viewStartFs, long viewEndFs)
     {
         // The same divisions as the viewer's ruler and the classic grid.
         int labelCount = WaveTraceGeometry.TickCount(widthPx);
@@ -221,13 +218,12 @@ public static class WaveformExporter
         {
             double frac = (double)i / labelCount;
             double x = trackX + frac * widthPx;
-            long ns = viewStartNs + (long)(frac * spanNs);
             sb.Append(CultureInfo.InvariantCulture,
                 $"<line x1=\"{x:0.##}\" y1=\"{rulerY}\" x2=\"{x:0.##}\" y2=\"{rulerY + 5}\" stroke=\"#94a3b8\" />\n");
             var anchor = i == 0 ? "start" : (i == labelCount ? "end" : "middle");
             sb.Append(CultureInfo.InvariantCulture,
                 $"<text x=\"{x:0.##}\" y=\"{rulerY + 17}\" text-anchor=\"{anchor}\" font-size=\"10\" fill=\"#64748b\">");
-            sb.Append(WaveformData.FormatNs(ns));
+            sb.Append(WaveformData.RulerLabel(viewStartFs, viewEndFs, i, labelCount, widthPx));
             sb.Append("</text>\n");
         }
     }

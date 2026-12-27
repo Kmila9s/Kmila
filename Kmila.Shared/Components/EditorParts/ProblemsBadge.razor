@@ -1,0 +1,20 @@
+@*
+    ProblemsBadge (UI2-A; was inline in the timeline's tabs): the count of the last build's
+    problems on the Problems tab, red with errors, amber with warnings only. It follows the
+    problems list by itself, wherever the tab is.
+*@
+@implements IDisposable
+@inject ProblemsList Problems
+
+@if (Problems.Items.Count > 0)
+{
+    <span class="k-badge @(Problems.Errors > 0 ? "is-err" : "is-warn")">@Problems.Items.Count</span>
+}
+
+@code {
+    protected override void OnInitialized() => Problems.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Problems.Changed -= OnChanged;
+}

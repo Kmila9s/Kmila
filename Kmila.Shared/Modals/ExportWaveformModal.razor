@@ -122,10 +122,10 @@
         }
 
         <div class="col-12 d-flex justify-content-end gap-2">
-            <button type="button" class="kmila-btn kmila-btn--primary" @onclick="OnCancel">
+            <button type="button" class="kmila-btn kmila-btn--primary" @onclick="OnCancel" data-testid="wave-export-cancel">
                 @Traductor.T("COMMON_CANCEL")
             </button>
-            <button type="button" class="kmila-btn kmila-btn--accent" @onclick="OnExportClicked">
+            <button type="button" class="kmila-btn kmila-btn--accent" @onclick="OnExportClicked" data-testid="wave-export-submit">
                 <i class="bi bi-download me-1"></i>
                 @Traductor.T("EXPORT_BUTTON")
             </button>
@@ -134,9 +134,14 @@
 </div>
 
 @code {
-    /// <summary>Total simulation duration in ns — used to default the
+    /// <summary>Total simulation duration in fs — used to default the
     /// "Custom range" inputs and validate user-supplied ranges.</summary>
-    [Parameter] public long TotalNs { get; set; }
+    [Parameter] public long TotalFs { get; set; }
+
+    /// <summary>Where the run ends (<see cref="TotalFs"/> is the view's end, a margin past it): a range must start before it.</summary>
+    [Parameter] public long RunEndFs { get; set; }
+
+    private long RunEnd => RunEndFs > 0 ? RunEndFs : TotalFs;
 
     /// <summary>Hands the structured request to the caller. Cancel is
     /// signalled by closing the modal without calling this.</summary>
@@ -170,8 +175,10 @@
         // µs since most sims sit in that order of magnitude. The user can
         // change the scale dropdown without re-typing if their sim is much
         // shorter or longer.
-        long us = Math.Max(1, TotalNs / 1_000);
-        _to = (int)Math.Min(int.MaxValue, us);
+        // The range starts in the unit that fits the run (a 200 ns run in ns, not 0–1 µs).
+        _fromScale = _toScale = _pageScale = FittingScale(TotalFs);
+        long units = Math.Max(1, (TotalFs + _toScale.FsPerUnit() - 1) / _toScale.FsPerUnit());
+        _to = (int)Math.Min(int.MaxValue, units);
     }
 
     private void OnSplitToggled(ChangeEventArgs e)
@@ -182,33 +189,40 @@
 
     /// <summary>
     /// Validates the form and bubbles a <see cref="WaveformExportRequest"/>
-    /// to the parent. All time inputs are normalised to ns here so the
+    /// to the parent. All time inputs are normalised to fs here so the
     /// renderer never has to think about scale conversions.
     /// </summary>
     private async Task OnExportClicked()
     {
         _validation = null;
 
-        long fromNs = 0;
-        long toNs   = TotalNs;
+        long fromFs = 0;
+        long toFs   = TotalFs;
         if (!_rangeFull)
         {
-            fromNs = ToNs(_from, _fromScale);
-            toNs   = ToNs(_to,   _toScale);
-            if (fromNs < 0 || toNs <= fromNs)
+            fromFs = ToFs(_from, _fromScale);
+            toFs   = ToFs(_to,   _toScale);
+            if (fromFs < 0 || toFs <= fromFs)
             {
                 _validation = Traductor.T("EXPORT_VALIDATION_RANGE");
                 return;
             }
-            if (toNs > TotalNs && TotalNs > 0)
+            if (RunEnd > 0 && fromFs >= RunEnd)
+            {
+                // Clamping the end to the run would leave nothing to draw: say where the run ends instead.
+                _validation = Traductor.T("EXPORT_VALIDATION_RANGE_PAST_END_FMT",
+                    WaveformData.FormatTime(fromFs), WaveformData.FormatTime(RunEnd));
+                return;
+            }
+            if (toFs > TotalFs && TotalFs > 0)
             {
                 // Soft-cap the upper bound — clipping past the end is just
                 // empty trace, so let the user proceed instead of blocking.
-                toNs = TotalNs;
+                toFs = TotalFs;
             }
         }
 
-        long? pageSpanNs = null;
+        long? pageSpanFs = null;
         if (_splitOn)
         {
             if (_pageSpan <= 0)
@@ -216,20 +230,26 @@
                 _validation = Traductor.T("EXPORT_VALIDATION_PAGE");
                 return;
             }
-            pageSpanNs = ToNs(_pageSpan, _pageScale);
+            pageSpanFs = ToFs(_pageSpan, _pageScale);
         }
 
-        var req = new WaveformExportRequest(_format, _pngScale, fromNs, toNs, pageSpanNs);
+        var req = new WaveformExportRequest(_format, _pngScale, fromFs, toFs, pageSpanFs);
         if (OnSubmit.HasDelegate)
             await OnSubmit.InvokeAsync(req);
     }
 
-    /// <summary>Converts (value, scale) to nanoseconds. Caps at long.MaxValue
+    /// <summary>Converts (value, scale) to femtoseconds. Caps at long.MaxValue
     /// for the unrealistic-but-defensive "ms × 999999999" case.</summary>
-    private static long ToNs(int value, TimeScale scale)
+    /// <summary>The largest unit of the form (ns, µs, ms) in which the run lasts at least one whole unit.</summary>
+    private static TimeScale FittingScale(long totalFs) =>
+        totalFs >= TimeScale.MS.FsPerUnit() ? TimeScale.MS
+        : totalFs >= TimeScale.US.FsPerUnit() ? TimeScale.US
+        : TimeScale.NS;
+
+    private static long ToFs(int value, TimeScale scale)
     {
         if (value < 0) value = 0;
-        try { return checked((long)value * scale.NsPerUnit()); }
+        try { return checked((long)value * scale.FsPerUnit()); }
         catch (OverflowException) { /* a duration beyond the range of long is clamped */ return long.MaxValue; }
     }
 

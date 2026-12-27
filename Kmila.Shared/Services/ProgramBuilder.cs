@@ -176,6 +176,12 @@ public class ProgramBuilder : IDisposable
     // Long-run safety net (null = no watchdog, e.g. test harnesses using new()).
     private readonly RunWatchdog? _watchdog;
 
+    // The board's blocks library as sources the engine analyses on its own (M16, P26); empty where no board is registered.
+    private readonly IReadOnlyList<Kmila.Frontend.ImplicitSource> _implicitSources;
+
+    // Where no board is registered, how to get the board's library a design names (M18, Board.BoardUnitHints).
+    private readonly IReadOnlyDictionary<string, string> _unitHints;
+
     /// <summary>
     /// Why the most recent run was stopped by the <see cref="RunWatchdog"/>;
     /// <see cref="RunStopReason.None"/> when it ended normally or by the user.
@@ -206,13 +212,20 @@ public class ProgramBuilder : IDisposable
     /// Long-run safety net (optional). When present, every run is watched and stopped
     /// gracefully before it exhausts trace storage or memory.
     /// </param>
+    /// <param name="board">
+    /// The board (optional; desktop hosts with KmilaHardware register it). When present its blocks library goes with every
+    /// load as implicit sources (P26), so a design with <c>use work.kmila_hw.all</c> runs without copying the files.
+    /// </param>
     public ProgramBuilder(HdlLibraries? libraries = null,
                           Services.Trace.TraceStorage? traceStorage = null,
-                          RunWatchdog? watchdog = null)
+                          RunWatchdog? watchdog = null,
+                          Board.IBoardHost? board = null)
     {
         _hdlLibraries = libraries;
         _traceStorage = traceStorage;
         _watchdog = watchdog;
+        _implicitSources = board?.ImplicitSources() ?? [];
+        _unitHints = Board.BoardUnitHints.For(board);
 
         // Subscribe to this builder's ProgressReporter: its loads report through it (DesignRequest.Progress, v3.2.7 C2)
         _progress.ProgressChanged += OnInterpreterProgressChanged;
@@ -316,6 +329,8 @@ public class ProgramBuilder : IDisposable
                 ParseTarget = filePath,
                 Libraries = compiled, // seeded into the load's own registries (v3.2.7 C1)
                 Progress = _progress,
+                ImplicitSources = _implicitSources,
+                UnitHints = _unitHints,
             });
             Design.ThrowIfFailed();
 
@@ -358,12 +373,14 @@ public class ProgramBuilder : IDisposable
     /// </param>
     /// <param name="fastRun">When true, runs without per-tick throttling for maximum speed.</param>
     /// <param name="initialValues">Initial values of objects declared without <c>:=</c> (the app setting).</param>
+    /// <param name="cancellation">The caller's limit (e.g. a page's time limit): it stops the run even when it fires before the runner starts.</param>
     public async Task RunSimulationAsync(
         List<PortMomentConfiguration>? portMoments,
         long totalNs,
         int systemClockMhz = 50,
         bool fastRun = false,
-        InitialValuePolicy initialValues = InitialValuePolicy.Lrm)
+        InitialValuePolicy initialValues = InitialValuePolicy.Lrm,
+        CancellationToken cancellation = default)
     {
         // The top design unit (the first with a body unless an entry was named), with its instances inlined: a top that
         // instantiates units of other files runs with them, as the testbench run and the CLI do (UI queue M9).
@@ -407,7 +424,7 @@ public class ProgramBuilder : IDisposable
             Console.WriteLine($"[Sim.Diag] failed: {diagEx.Message}");
         }
 
-        await RunConfigAsync(config!, fastRun);
+        await RunConfigAsync(config!, fastRun, cancellation);
     }
 
     /// <summary>
@@ -419,7 +436,7 @@ public class ProgramBuilder : IDisposable
     /// emits perf diagnostics. Extracted verbatim so both entry points share
     /// identical execution + eventing — the simulation behaviour is unchanged.
     /// </summary>
-    private async Task RunConfigAsync(SimulationConfig config, bool fastRun)
+    private async Task RunConfigAsync(SimulationConfig config, bool fastRun, CancellationToken cancellation = default)
     {
         // Dispose previous runner if any. Both run modes use the same
         // event-driven runner; Fast mode only skips the live-waveform timer.
@@ -552,7 +569,7 @@ public class ProgramBuilder : IDisposable
         try
         {
             // Run on current async context (caller should be on background/UI thread)
-            await _simulationRunner.RunAsync(config);
+            await _simulationRunner.RunAsync(config, cancellation);
         }
         finally
         {
@@ -623,7 +640,7 @@ public class ProgramBuilder : IDisposable
 
         // Clean state, scan every project source, parse the chosen testbench to
         // discover its entity name (so we don't rely on the file name).
-        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress });
+        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress, ImplicitSources = _implicitSources, UnitHints = _unitHints });
         // A failure of the testbench's load is a failed compilation, not a failure of the run (UI queue M2).
         DesignLoadException LoadFailed(Exception failure) => DesignLoadException.Of(tbPath, probe.SourceText, probe.Diagnostics, failure);
         void ThrowIfLoadFailed(Action check)

@@ -52,6 +52,7 @@ public class AppDelegate : MauiUIApplicationDelegate
                     Key("Build",        new Selector("kmilaBuild:"), "b"),
                     Key("Run",          new Selector("kmilaRun:"),   "\r"),
                     Key("Split Editor", new Selector("kmilaSplit:"), "t"),
+                    Key("Save Layout…", new Selector("kmilaLayout:"), "s", UIKeyModifierFlags.Command | UIKeyModifierFlags.Shift),
                 });
             builder.InsertChildMenuAtStart(fileGroup, UIMenuIdentifier.File.GetConstant());
 
@@ -87,8 +88,8 @@ public class AppDelegate : MauiUIApplicationDelegate
     }
 
     /// <summary>Builds a ⌘-modified key command bound to <paramref name="action"/>.</summary>
-    private static UIKeyCommand Key(string title, Selector action, string input) =>
-        UIKeyCommand.Create(new NSString(title), null, action, new NSString(input), UIKeyModifierFlags.Command, null);
+    private static UIKeyCommand Key(string title, Selector action, string input, UIKeyModifierFlags modifiers = UIKeyModifierFlags.Command) =>
+        UIKeyCommand.Create(new NSString(title), null, action, new NSString(input), modifiers, null);
 
     /// <summary>
     /// Ctrl variants of the same commands (⌘ versions live in the menus above).
@@ -109,14 +110,15 @@ public class AppDelegate : MauiUIApplicationDelegate
         CtrlKey("b",  new Selector("kmilaBuild:")),
         CtrlKey("\r", new Selector("kmilaRun:")),
         CtrlKey("t",  new Selector("kmilaSplit:")),
+        CtrlKey("s",  new Selector("kmilaLayout:"), UIKeyModifierFlags.Shift),
         CtrlKey("x",  new Selector("kmilaCut:")),
         CtrlKey("c",  new Selector("kmilaCopy:")),
         CtrlKey("v",  new Selector("kmilaPaste:")),
     };
 
-    private static UIKeyCommand CtrlKey(string input, Selector action)
+    private static UIKeyCommand CtrlKey(string input, Selector action, UIKeyModifierFlags extra = 0)
     {
-        var cmd = UIKeyCommand.Create(new NSString(input), UIKeyModifierFlags.Control, action);
+        var cmd = UIKeyCommand.Create(new NSString(input), UIKeyModifierFlags.Control | extra, action);
         // Beat macOS's built-in Ctrl text bindings (emacs-style) for these keys.
         cmd.WantsPriorityOverSystemBehavior = true;
         return cmd;
@@ -132,6 +134,7 @@ public class AppDelegate : MauiUIApplicationDelegate
             case "kmilaBuild:":
             case "kmilaRun:":
             case "kmilaSplit:":
+            case "kmilaLayout:":
             case "kmilaCut:":
             case "kmilaCopy:":
             case "kmilaPaste:":
@@ -147,6 +150,7 @@ public class AppDelegate : MauiUIApplicationDelegate
     [Export("kmilaBuild:")]     public void KmilaBuild(UIKeyCommand command)     => KmilaMacSaveBridge.Run("build");
     [Export("kmilaRun:")]       public void KmilaRun(UIKeyCommand command)       => KmilaMacSaveBridge.Run("run");
     [Export("kmilaSplit:")]     public void KmilaSplit(UIKeyCommand command)     => KmilaMacSaveBridge.Run("split");
+    [Export("kmilaLayout:")]    public void KmilaLayout(UIKeyCommand command)    => KmilaMacSaveBridge.Run("layout");
     [Export("kmilaCut:")]       public void KmilaCut(UIKeyCommand command)       => KmilaMacSaveBridge.Cut();
     [Export("kmilaCopy:")]      public void KmilaCopy(UIKeyCommand command)      => KmilaMacSaveBridge.Copy();
     [Export("kmilaPaste:")]     public void KmilaPaste(UIKeyCommand command)     => KmilaMacSaveBridge.Paste();

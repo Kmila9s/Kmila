@@ -216,6 +216,11 @@
 @media (max-width: 47.99em) {
     .vis-bar { padding-inline: 0.375rem; }
 }
+/* In a workbench panel the palette and the inspector scroll as they did in their drawer. */
+.vis-pane { min-block-size: 0; overflow: auto; background: var(--panel); }
+/* The palette and the inspector are panels of the editor's workbench (UI2-A3): the canvas alone. */
+.vis--outside .vis-work { grid-template-columns: minmax(0, 1fr); }
+.vis--outside .vis-selbar { display: none; }
 /* A narrow panel's bar still fits: two fingers or ctrl+wheel zoom (the ± buttons go), the save
    state is its icon (the words stay for screen readers), and a run's transport takes the room of
    the zoom and the save state (a failed save keeps its Retry, and also shows a toast). */

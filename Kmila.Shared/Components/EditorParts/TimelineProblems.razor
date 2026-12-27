@@ -1,0 +1,52 @@
+@*
+    TimelineProblems (UI2-A; was the timeline's Problems tab): the problems of the last build,
+    each one a way to its line. A workbench panel (Advanced).
+*@
+@implements IDisposable
+@inject ProblemsList Problems
+@inject SimulationParameters Sim
+
+@if (Problems.Items.Count == 0)
+{
+    <KEmptyState Icon="IconName.CheckCircle">
+        <p>@Traductor.T(Sim.State == SimState.Idle ? "ED_NO_BUILD_YET" : "ED_NO_PROBLEMS")</p>
+    </KEmptyState>
+}
+else
+{
+    <ul class="ed-problems" data-testid="problems-list">
+        @foreach (var p in Problems.Items)
+        {
+            var problem = p;
+            <li>
+                <button type="button" class="ed-problems__item @(problem.IsError ? "is-error" : "")"
+                        @onclick="() => OnProblemPicked.InvokeAsync(problem)">
+                    <Icon Name="@(problem.IsError ? IconName.XOctagon : IconName.ExclamationTriangle)" />
+                    <span class="ed-problems__msg">@problem.Diagnostic.Message</span>
+                    <span class="ed-problems__where k-mono">@problem.Where</span>
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    /// <summary>A problem was chosen.</summary>
+    [Parameter] public EventCallback<Problem> OnProblemPicked { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Problems.Changed += OnStateChanged;
+        Sim.OnChange += OnStateChanged;
+        Traductor.StaticOnLangChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Problems.Changed -= OnStateChanged;
+        Sim.OnChange -= OnStateChanged;
+        Traductor.StaticOnLangChanged -= OnStateChanged;
+    }
+}

@@ -17,13 +17,20 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<WaveStyleState>();
         services.AddScoped<ReadingModeState>();
         services.AddScoped<ProblemsList>();
+        services.AddSingleton<EngineRunOwner>();
         services.AddScoped<SimulationControl>();
         services.AddScoped<EditorSelection>();
         services.AddScoped<EditorUiState>();
+        services.AddSingleton(Workbench.WorkbenchPanelRegistry.CreateDefault());
+        services.AddScoped<Workbench.ProjectLayoutStore>();
+        services.AddScoped<Workbench.WorkbenchNamedLayouts>();
+        services.AddScoped<Workbench.WorkbenchState>();
         services.AddScoped<SimulationConfigurations>();
         services.AddScoped<FpgaChoice>();
         services.AddScoped<LanguageChoice>();
         services.AddScoped<Export.ProjectBundleExport>();
+        // UI2-F3: one per process; the band, Settings and the editor meet the agents through it (only Kmila.Web serves them).
+        services.AddSingleton<Agents.AgentBridge>();
         return services;
     }
 }

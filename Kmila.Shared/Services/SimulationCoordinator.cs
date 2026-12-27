@@ -25,7 +25,27 @@ namespace Kmila.Shared.Services;
 /// </summary>
 public class SimulationCoordinator : IDisposable
 {
+    // ── The engine's events, only for the runs this session started (EngineRunOwner; user decision 2026-12-13).
+    // ProgramBuilder is one per process and its events carry no session: this coordinator is the session's one
+    // listener, and the Editor and SimulationControl listen here, never to ProgramBuilder directly.
+
+    /// <summary>This session's run produced its full history (after this coordinator stamped the run).</summary>
+    public event Action<Interpreter.Engine.SignalHistory>? RunCompleted;
+    /// <summary>A live frame of this session's run.</summary>
+    public event Action<Interpreter.Engine.SignalHistory>? RunProgressUpdate;
+    /// <summary>This session's run ended (true when it ran to the end); the run state is already stamped.</summary>
+    public event Action<bool>? RunEnded;
+    /// <summary>The engine aborted this session's run.</summary>
+    public event Action<string>? RunError;
+    /// <summary>A VHDL <c>report</c> of this session's run.</summary>
+    public event Action<string>? RunReport;
+    /// <summary>The run watchdog stopped this session's run.</summary>
+    public event Action<RunStopReason>? RunWatchdogStopped;
+    /// <summary>The engine of this session's run is ready.</summary>
+    public event Action<Interpreter.Engine.DeltaCycleEngine>? RunEngineReady;
+
     private readonly ProgramBuilder _builder;
+    private readonly Ui.EngineRunOwner _runOwner;
     private readonly SimulationParameters _sim;
     private readonly SimulationSnapshotStore _snapshots;
     private readonly KmilaToastService _toast;
@@ -54,6 +74,7 @@ public class SimulationCoordinator : IDisposable
     /// <param name="projects">Project repository.</param>
     /// <param name="traductor">Localization/translation service.</param>
     /// <param name="log">Logger.</param>
+    /// <param name="runOwner">Which session started the engine's run: this coordinator acts only on its own session's runs.</param>
     public SimulationCoordinator(
         ProgramBuilder builder,
         SimulationParameters sim,
@@ -63,9 +84,11 @@ public class SimulationCoordinator : IDisposable
         SelectedFPGA fpga,
         Kmila.Shared.Repositories.Projects projects,
         Traductor traductor,
-        ILogger<SimulationCoordinator> log)
+        ILogger<SimulationCoordinator> log,
+        Ui.EngineRunOwner runOwner)
     {
         _builder = builder;
+        _runOwner = runOwner;
         _sim = sim;
         _snapshots = snapshots;
         _toast = toast;
@@ -79,7 +102,17 @@ public class SimulationCoordinator : IDisposable
         _builder.OnSimulationEnded   += OnSimulationEnded;
         _builder.OnSimulationCompleted += OnSimulationCompleted;
         _builder.OnSimulationError   += OnSimulationError;
+        _builder.OnSimulationProgressUpdate += OnProgressUpdate;
+        _builder.OnReport            += OnReport;
+        _builder.OnRunWatchdogStopped += OnWatchdogStopped;
+        _builder.OnEngineReady       += OnEngineReady;
     }
+
+    private bool Mine => _runOwner.IsOwnedBy(_sim);
+    private void OnProgressUpdate(Interpreter.Engine.SignalHistory history) { if (Mine) RunProgressUpdate?.Invoke(history); }
+    private void OnReport(string message) { if (Mine) RunReport?.Invoke(message); }
+    private void OnWatchdogStopped(RunStopReason reason) { if (Mine) RunWatchdogStopped?.Invoke(reason); }
+    private void OnEngineReady(Interpreter.Engine.DeltaCycleEngine engine) { if (Mine) RunEngineReady?.Invoke(engine); }
 
     /// <summary>
     /// The engine aborted the run. Toasted here (not in the Editor) so the
@@ -87,6 +120,8 @@ public class SimulationCoordinator : IDisposable
     /// </summary>
     private void OnSimulationError(string message)
     {
+        if (!Mine) return;
+        RunError?.Invoke(message);
         try
         {
             _toast.Notify(Kmila.Shared.Models.ToastMessages.Message(
@@ -101,6 +136,7 @@ public class SimulationCoordinator : IDisposable
     /// <summary>Engine progress tick → mirror into Sim so every subscriber re-renders.</summary>
     private void OnProgressAdvanced(double progress)
     {
+        if (!Mine) return;
         _sim.SetProgress(progress);
     }
 
@@ -113,10 +149,12 @@ public class SimulationCoordinator : IDisposable
     /// </summary>
     private void OnSimulationEnded(bool ended)
     {
+        if (!Mine) return;
         _lastEndedProjectId = _sim.RunningProjectId ?? 0;
         _sim.SetState(SimState.Complete);
         _sim.SetProgress(ended ? 100 : 0);
         _sim.EndRun();
+        RunEnded?.Invoke(ended);
     }
 
     /// <summary>
@@ -127,6 +165,8 @@ public class SimulationCoordinator : IDisposable
     /// </summary>
     private async void OnSimulationCompleted(Interpreter.Engine.SignalHistory history)
     {
+        if (!Mine) return;
+        RunCompleted?.Invoke(history);
         try
         {
             int projectId = _lastEndedProjectId;
@@ -224,6 +264,10 @@ public class SimulationCoordinator : IDisposable
         _builder.OnSimulationEnded     -= OnSimulationEnded;
         _builder.OnSimulationCompleted -= OnSimulationCompleted;
         _builder.OnSimulationError     -= OnSimulationError;
+        _builder.OnSimulationProgressUpdate -= OnProgressUpdate;
+        _builder.OnReport              -= OnReport;
+        _builder.OnRunWatchdogStopped  -= OnWatchdogStopped;
+        _builder.OnEngineReady         -= OnEngineReady;
         GC.SuppressFinalize(this);
     }
 }

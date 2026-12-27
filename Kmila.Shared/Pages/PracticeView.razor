@@ -4,6 +4,7 @@
 @using Kmila.Shared.Services
 @using Kmila.Shared.Services.Practice
 @inject PracticeCatalog Catalog
+@inject ILogger<PracticeView> Logger
 @inject PracticeEvaluator Evaluator
 @inject PracticeAttemptStore Attempts
 @inject PracticeSessionExportService ExportService
@@ -170,7 +171,7 @@
                     <h3 class="practice-section-title">
                         <Icon Name="IconName.ListCheck" /> @Traductor.T("PRACTICE_RESULTS")
                     </h3>
-                    <div class="practice-verdict practice-verdict--@VerdictClass(_verdict.Kind)">
+                    <div class="practice-verdict practice-verdict--@VerdictClass(_verdict.Kind)" data-testid="practice-verdict" data-kind="@_verdict.Kind">
                         <div class="practice-verdict__head">
                             <Icon Name="@VerdictIcon(_verdict.Kind)" />
                             <strong>@VerdictLabel(_verdict.Kind)</strong>
@@ -180,7 +181,7 @@
                         </div>
                         @if (!string.IsNullOrEmpty(_verdict.BuildErrorMessage))
                         {
-                            <div class="practice-verdict__build-error">
+                            <div class="practice-verdict__build-error" data-testid="practice-build-error">
                                 <code>@_verdict.BuildErrorMessage</code>
                                 @if (!string.IsNullOrEmpty(_verdict.BuildErrorDetail))
                                 {
@@ -188,25 +189,15 @@
                                 }
                             </div>
                         }
-                        @if (_verdict.Notices is { Count: > 0 } notices)
-                        {
-                            @* Rule 26: forms GHDL rejects that ran anyway; the attempt is graded by behaviour. *@
-                            <div class="practice-verdict__notices">
-                                <strong>@Traductor.T("PRACTICE_GHDL_NOTICES")</strong>
-                                <ul>
-                                    @foreach (var notice in notices)
-                                    {
-                                        <li><code>@notice</code></li>
-                                    }
-                                </ul>
-                            </div>
-                        }
+                        @* Rule 26: forms GHDL rejects that ran anyway; the attempt is graded by behaviour. *@
+                        <RunNotices Notices="_verdict.Notices" Title="@Traductor.T("PRACTICE_GHDL_NOTICES")"
+                                    TestId="practice-notices" CssClass="practice-verdict__notices" />
                         <ul class="practice-verdict__tests">
                             @{ int idx = 0; }
                             @foreach (var r in _verdict.TestResults)
                             {
                                 idx++;
-                                <li class="@(r.Passed ? "ok" : "ko")">
+                                <li class="@(r.Passed ? "ok" : "ko")" data-testid="practice-test-result" data-passed="@(r.Passed ? "true" : "false")">
                                     <Icon Name="@(r.Passed ? IconName.CheckCircleFill : IconName.XCircleFill)" />
                                     <span class="t-name">
                                         @($"#{idx}")
@@ -245,7 +236,7 @@
                         <Icon Name="IconName.LightbulbFill" /> @Traductor.T("PRACTICE_HINTS_TITLE")
                         @if (_hintRevealed > 0)
                         {
-                            <span class="practice-hints__used">
+                            <span class="practice-hints__used" data-testid="practice-hint-used">
                                 <Icon Name="IconName.InfoCircle" /> @Traductor.T("PRACTICE_HINT_USED_NOTE")
                             </span>
                         }
@@ -254,7 +245,7 @@
                         @* Revealed levels — rendered open, newest escalation last. *@
                         @foreach (var h in hints.Where(x => x.Level <= _hintRevealed).OrderBy(x => x.Level))
                         {
-                            <details class="practice-hint practice-hint--l@(h.Level)" open>
+                            <details class="practice-hint practice-hint--l@(h.Level)" open data-testid="practice-hint" data-level="@h.Level">
                                 <summary>
                                     <span class="practice-hint__badge">@HintLevelLabel(h.Level)</span>
                                     <span class="practice-hint__count">
@@ -277,7 +268,7 @@
                                 {
                                     <button type="button"
                                             class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                            @onclick="() => RevealNextHintAsync(false)">
+                                            @onclick="() => RevealNextHintAsync(false)" data-testid="practice-hint-reveal">
                                         <Icon Name="IconName.Unlock" />
                                         <span>
                                             @(_hintRevealed == 0
@@ -288,14 +279,14 @@
                                 }
                                 else
                                 {
-                                    <p class="practice-hints__locked">
+                                    <p class="practice-hints__locked" data-testid="practice-hint-locked">
                                         <Icon Name="IconName.LockFill" />
                                         @string.Format(Traductor.T("PRACTICE_HINT_LOCKED_FMT"),
                                                        Math.Max(0, HintFailThreshold(nextLevel) - FailedRevisions))
                                     </p>
                                     <button type="button"
                                             class="kmila-btn kmila-btn--ghost kmila-btn--sm practice-hints__force"
-                                            @onclick="() => RevealNextHintAsync(true)">
+                                            @onclick="() => RevealNextHintAsync(true)" data-testid="practice-hint-stuck">
                                         <Icon Name="IconName.EmojiFrown" />
                                         <span>@Traductor.T("PRACTICE_HINT_STUCK")</span>
                                     </button>
@@ -311,7 +302,7 @@
                         <Icon Name="IconName.ClockHistory" />
                         @string.Format(Traductor.T("PRACTICE_PAST_ATTEMPTS_TITLE"), _pastAttempts.Count)
                     </h3>
-                    <details class="practice-history">
+                    <details class="practice-history" data-testid="practice-history">
                         <summary>@Traductor.T("PRACTICE_PAST_ATTEMPTS_TOGGLE")</summary>
                         <ul class="practice-history__list">
                             @foreach (var a in _pastAttempts)
@@ -325,7 +316,7 @@
                                     <span class="practice-history__time">@a.TotalDurationMs ms</span>
                                     <button type="button"
                                             class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm practice-history__load"
-                                            @onclick="() => LoadAttemptAsync(a)"
+                                            @onclick="() => LoadAttemptAsync(a)" data-testid="practice-history-load"
                                             disabled="@(_grading || !_monacoReady)">
                                         <Icon Name="IconName.BoxArrowUpRight" />
                                         <span>@Traductor.T("PRACTICE_LOAD_THIS_CODE")</span>
@@ -341,7 +332,7 @@
                     <h3 class="practice-section-title">
                         <Icon Name="IconName.UnlockFill" /> @Traductor.T("PRACTICE_ALL_TESTS_REVEAL")
                     </h3>
-                    <div class="practice-reveal">
+                    <div class="practice-reveal" data-testid="practice-reveal">
                         @foreach (var tc in _exercise.TestCases)
                         {
                             <details class="practice-test-reveal" open="@tc.Visible">
@@ -380,7 +371,7 @@
             @* ── Right column: editor + submit ─────────────────────────── *@
             <div class="practice-pane practice-pane--editor">
                 <div class="practice-editor-frame">
-                    <StandaloneCodeEditor @ref="_monaco"
+                    <KCodeEditor @ref="_monaco"
                                           CssClass="practice-monaco"
                                           ConstructionOptions="EditorOptions"
                                           OnDidInit="OnMonacoInitAsync"
@@ -391,7 +382,7 @@
     }
 </section>
 
-<Modal @ref="_exportModal" />
+<Modal @ref="_exportModal.Modal" OnShown="_exportModal.Shown" />
 
 @code {
     [Parameter] public string ExerciseId { get; set; } = string.Empty;
@@ -452,7 +443,7 @@
         _ => int.MaxValue
     };
 
-    private Modal _exportModal = new();
+    private readonly ModalGate _exportModal = new("practice session export");
 
     /// <summary>
     /// True once Monaco has reported <c>OnDidInit</c>. Until then any
@@ -603,19 +594,30 @@
         _verdict = null;
         StateHasChanged();
         var code = string.Empty;
+        // A submission may never end (a process without wait): grading stops after the same limit as a lesson's «Try it».
+        using var limit = new CancellationTokenSource(LessonTryRunner.WallTimeoutMs);
         try
         {
             code = await _monaco.GetValue() ?? string.Empty;
-            _verdict = await Evaluator.GradeAsync(_exercise, _exercise.DefaultLanguage, code);
+            _verdict = await Evaluator.GradeAsync(_exercise, _exercise.DefaultLanguage, code, limit.Token);
             _solved = _verdict.Kind == PracticeVerdictKind.Solved;
         }
-        catch (Exception)
+        catch (OperationCanceledException) when (limit.IsCancellationRequested)
         {
-            // Surface as a runtime-error verdict so the UI shows something
-            // — silent failure on Submit was the worst possible UX.
+            Logger.LogWarning("[Practice] Grading exercise '{Exercise}' was stopped after {Seconds} s", _exercise.Id, LessonTryRunner.WallTimeoutMs / 1000);
+            _verdict = new PracticeAttemptVerdict(
+                PracticeVerdictKind.Timeout, _exercise.Id, DateTime.UtcNow,
+                0, LessonTryRunner.WallTimeoutMs, string.Format(Traductor.T("PRACTICE_GRADER_TIMEOUT"), LessonTryRunner.WallTimeoutMs / 1000), null,
+                new List<PracticeTestResult>());
+        }
+        catch (Exception ex)
+        {
+            // Rule 25: the failure goes to the log with its trace, and the verdict shows what failed
+            // (the exception's type and message) instead of failing silently.
+            Logger.LogError(ex, "[Practice] Grading exercise '{Exercise}' threw", _exercise.Id);
             _verdict = new PracticeAttemptVerdict(
                 PracticeVerdictKind.RuntimeError, _exercise.Id, DateTime.UtcNow,
-                0, 0, Traductor.T("PRACTICE_GRADER_UNEXPECTED"), null,
+                0, 0, Traductor.T("PRACTICE_GRADER_UNEXPECTED"), $"{ex.GetType().Name}: {ex.Message}",
                 new List<PracticeTestResult>());
         }
         finally
@@ -793,10 +795,10 @@
         {
             { "AttemptCount", _pastAttempts.Count },
             { "OnSubmit", EventCallback.Factory.Create<PracticeSessionExportRequest>(this, HandleExportSubmitAsync) },
-            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync()) },
+            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync(Logger)) },
         };
         await _exportModal.ShowAsync<ExportPracticeSessionModal>(
-            Traductor.T("PRACTICE_EXPORT_TITLE"), null, parameters);
+            Traductor.T("PRACTICE_EXPORT_TITLE"), parameters);
     }
 
     /// <summary>
@@ -808,7 +810,7 @@
     private async Task HandleExportSubmitAsync(PracticeSessionExportRequest req)
     {
         if (_exercise == null) return;
-        await _exportModal.HideAsync();
+        await _exportModal.HideAsync(Logger);
         try
         {
             var payload = await ExportService.BuildAsync(_exercise, _lang, req);

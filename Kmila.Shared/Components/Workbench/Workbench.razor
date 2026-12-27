@@ -1,0 +1,386 @@
+@*
+    Workbench (UI2-A): the editor under its top bar. The canvas, and around it the panels.
+
+    Wide (Advanced from 64em): the user's arrangement (WorkbenchState). The canvas, every panel,
+    the stack headers and the dividers are children of one box, each placed by the frame that
+    WorkbenchGeometry computes; moving a panel or changing a size only changes where things go,
+    so nothing is mounted again (the code, the waves and the Visual keep their state).
+
+    Narrow (Simple, and Advanced below 64em): fixed, as UI1 drew it. Each panel goes to its
+    default zone: the start one a column from 48em and a drawer below, the end one a drawer,
+    the bottom one the timeline band. What each view hides stays hidden.
+
+    The canvas is always the first child, so switching between wide and narrow keeps it. Wide, it
+    covers the workbench and its views go to their boxes (WbCanvasPlaces): the view the top bar
+    picks, and the one the arrangement puts beside it (UI2-A6). Clicking or focusing one of two
+    views makes it the one the user works in (OnViewFocused).
+*@
+@implements IAsyncDisposable
+@inject WorkbenchState Wb
+@inject EditorUiState UiState
+@inject UiModeState Mode
+@inject Microsoft.Extensions.Logging.ILogger<Workbench> Logger
+
+<div class="wb @Class @(Wide ? "wb--wide" : "wb--compact") @(Wb.Maximized is not null && Wide ? "is-maximized" : "")" data-kmila-fullscreen="@(Wb.Maximized is not null && Wide ? "on" : "off")" style="@(Wide ? WorkbenchGeometry.ZoneSizes(Wb.Layout) : null)" @ref="_root" data-testid="workbench">
+    <div class="wb-canvas @(Wide ? "wb-canvas--placed" : null) @(Places.Beside is not null ? "wb-canvas--two" : null)" hidden="@(Wide && Wb.Maximized is not null && _frame?.Stacks.Count == 1 && _frame.Stacks[0].Panels[0] == Wb.Maximized)">
+        @Canvas(Places)
+    </div>
+
+    @if (!_ready)
+    {
+        @* Until the stored arrangement and the screen width are known, nothing but the canvas. *@
+    }
+    else if (Wide && _frame is not null)
+    {
+        @foreach (var cell in _frame.Cells)
+        {
+            <div @key="cell.Key" class="wb-cell" id="@($"wb-cell-{cell.Key}")" style="@cell.Value.Style" aria-hidden="true"></div>
+        }
+        @foreach (var id in Ordered)
+        {
+            var place = Place(id);
+            <section @key="id" class="wb-panel @Panels[id].Class @(place?.Floating == true ? "wb-panel--float" : "")" data-panel="@id"
+                     style="@(place is { } p ? p.Box.Body.Style : null)" hidden="@(place is null)"
+                     role="region" aria-label="@Title(id)">
+                <CascadingValue Value="id" Name="@WbSectionGrip.PanelCascade" IsFixed="true">@Panels[id].Body</CascadingValue>
+            </section>
+        }
+        @foreach (var stack in _frame.Stacks)
+        {
+            <WorkbenchStackHead @key="stack.Key" Box="stack" Panels="Panels" View="View"
+                                Fold="@(stack.Zone == WbZone.Bottom && stack == FirstBottom)" />
+            @if (stack.Floating)
+            {
+                @* The resize grip, over the floating panel's box (its content scrolls, the grip stays in the corner). *@
+                <div @key="@("grip:" + stack.Key)" class="wb-float-frame" style="@stack.Box.Style" data-panel="@stack.Active" aria-hidden="true">
+                    <span class="wb-float-grip" data-panel="@stack.Active"></span>
+                </div>
+            }
+        }
+        @foreach (var d in _frame.Dividers)
+        {
+            <div @key="@($"{d.Kind}:{d.Zone}:{string.Join(".", d.Path)}:{d.Index}")"
+                 class="wb-div wb-div--@(d.Axis == WbAxis.Row ? "row" : "column")" style="@d.Box.Style"
+                 role="separator" tabindex="0"
+                 aria-orientation="@(d.Axis == WbAxis.Row ? "vertical" : "horizontal")"
+                 aria-valuemin="@Math.Round(Limits(d).Min * 100)" aria-valuemax="@Math.Round(Limits(d).Max * 100)" aria-valuenow="@Math.Round(d.Value * 100)"
+                 aria-label="@DividerLabel(d)"
+                 data-kind="@d.Kind.ToString().ToLowerInvariant()" data-axis="@(d.Axis == WbAxis.Row ? "row" : "column")"
+                 data-zone="@(d.Zone?.ToString() ?? "")" data-path="@string.Join(".", d.Path)" data-index="@d.Index"
+                 data-a="@(d.Kind == WbDividerKind.Canvas ? WorkbenchFrame.CanvasMainCell : d.CellA)" data-b="@(d.Kind == WbDividerKind.Canvas ? WorkbenchFrame.CanvasBesideCell : d.CellB)"
+                 @onkeydown="e => OnDividerKey(e, d)"></div>
+        }
+    }
+    else
+    {
+        <KDrawer Open="UiState.TreeOpen" OpenChanged="UiState.SetTreeOpen" Side="start" InlineFrom="md"
+                 Title="@StartTitle" Label="@StartTitle" Class="ed-tree">
+            @Group(Compact(WbZone.Left))
+        </KDrawer>
+        @if (Compact(WbZone.Right) is { Count: > 0 } end)
+        {
+            <KDrawer Open="UiState.InspectorOpen" OpenChanged="UiState.SetInspectorOpen" Side="end"
+                     Title="@Title(end[0].Panel.Id)" Label="@Title(end[0].Panel.Id)" Class="ed-insp">
+                @Group(end)
+            </KDrawer>
+        }
+        <EditorTimeline Status="TimelineStatus" Panels="Compact(WbZone.Bottom)" />
+    }
+</div>
+
+@code {
+    /// <summary>The canvas (the editor's four views), given where each view on show goes.</summary>
+    [Parameter, EditorRequired] public RenderFragment<WbCanvasPlaces> Canvas { get; set; } = default!;
+
+    /// <summary>A click or the focus went into one of the two views on show (UI2-A6).</summary>
+    [Parameter] public EventCallback<EditorView> OnViewFocused { get; set; }
+
+    /// <summary>The panels the editor has to show now, by id (a panel missing here is not drawn).</summary>
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, WbPanelContent> Panels { get; set; } = default!;
+
+    /// <summary>The run's status for the narrow timeline's header.</summary>
+    [Parameter] public RenderFragment? TimelineStatus { get; set; }
+
+    /// <summary>More classes for the root (the editor keeps its main area's name, <c>ed-main</c>).</summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>The view on show.</summary>
+    [Parameter] public EditorView View { get; set; }
+
+    /// <summary>The width from which Advanced lays out zones instead of drawers (the same cut as the stylesheet).</summary>
+    public const string WideQuery = "(min-width: 64em)";
+
+    private ElementReference _root;
+    private DotNetObjectReference<Workbench>? _self;
+    private bool _ready, _wideScreen, _jsReady;
+    private int _watch;
+    private WorkbenchFrame? _frame;
+
+    private bool Wide => Mode.IsAdvanced && _wideScreen;
+
+    // A section at home is drawn by its home panel, not as a panel of its own (UI2-A5).
+    private WbCanvasPlaces Places => Wide && _frame is not null
+        ? new(View, _frame.Canvas.Style, _frame.Beside is null ? null : WorkbenchOps.BesideOf(Wb.Layout, View), _frame.Beside?.Style)
+        : new(View, null, null, null);
+
+    private IEnumerable<string> Ordered => Wb.Registry.All
+        .Where(p => Panels.ContainsKey(p.Id) && !WorkbenchOps.IsAtHome(Wb.Layout, p.Id, Wb.Registry))
+        .Select(p => p.Id);
+
+    private WbStackBox? FirstBottom => _frame?.Stacks.FirstOrDefault(s => s.Zone == WbZone.Bottom);
+
+    private string StartTitle => Mode.IsAdvanced ? Traductor.T("ED_TREE_DESIGN") : Traductor.T("EDITOR_FILES");
+
+    private string Title(string id) => Wb.Registry.Find(id) is { } p ? Traductor.T(p.TitleKey) : id;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Wb.Changed += OnChanged;
+        UiState.Changed += OnChanged;
+        Mode.Changed += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+        await Wb.InitializeAsync();
+        _wideScreen = await SafeJs.TryInvokeAsync<bool>("kmilaUi.matches", WideQuery);
+        _self = DotNetObjectReference.Create(this);
+        _watch = await SafeJs.TryInvokeAsync<int>("kmilaUi.watchMedia", WideQuery, _self, nameof(OnWideChanged));
+        _ready = true;
+        Wb.SetZoned(Wide);
+        TellLoadProblem();
+    }
+
+    // The saved arrangement that could not be used, told once (the global one at start, a project's on opening it).
+    private WorkbenchLoadIssue? _told;
+
+    private void TellLoadProblem()
+    {
+        if (Wb.LoadProblem is not { } issue || ReferenceEquals(issue, _told)) return;
+        _told = issue;
+        ToastService.Warning(WorkbenchTexts.LoadProblem(Traductor, issue), Traductor.T(issue.InProject ? "WB_LOAD_PROJECT_TITLE" : "WB_LOAD_PROBLEM_TITLE"), 12000);
+    }
+
+    protected override void OnParametersSet() => Recompute();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Wide && !_jsReady && _self is not null)
+            _jsReady = await SafeJs.TryInvokeVoidAsync("kmilaUi.workbench.init", _root, _self);
+    }
+
+    private void OnChanged() => InvokeAsync(() => { Recompute(); TellLoadProblem(); StateHasChanged(); });
+
+    private void Recompute()
+    {
+        if (_ready) Wb.SetZoned(Wide);
+        _frame = Wide
+            ? WorkbenchGeometry.Compute(Wb.Layout, View, Wb.Registry, Panels.ContainsKey, Wb.Active, UiState.Folded, Wb.Maximized)
+            : null;
+    }
+
+    /// <summary>The width crossed 64em: zones from there up, drawers below.</summary>
+    [JSInvokable]
+    public Task OnWideChanged(bool wide) => InvokeAsync(() =>
+    {
+        _wideScreen = wide;
+        _jsReady = false;
+        Recompute();
+        StateHasChanged();
+    });
+
+    /// <summary>A divider was dragged to <paramref name="value"/> (a zone's size or the first part's share of the pair).</summary>
+    [JSInvokable]
+    public Task OnDivider(string kind, string zone, string path, int index, double value) => InvokeAsync(() =>
+    {
+        try
+        {
+            ApplyDivider(kind, zone, path, index, value);
+        }
+        catch (ArgumentException ex)
+        {
+            // The layout changed under the drag (a panel moved or hid meanwhile): nothing to resize.
+            Logger.LogWarning(ex, "A workbench divider ({Kind}, zone {Zone}, path {Path}, part {Index}) was released at {Value}, but the arrangement no longer has it; nothing was resized.", kind, zone, path, index, value);
+        }
+    });
+
+    /// <summary>
+    /// A panel was dragged by its tab and released over a stack (<paramref name="kind"/> "panel":
+    /// a tab of <paramref name="target"/>'s stack, or a new stack on its <paramref name="edge"/>), the
+    /// canvas's edge ("zone": <paramref name="target"/> names it) or the canvas ("float": the box in
+    /// fractions of the workbench).
+    /// </summary>
+    [JSInvokable]
+    public Task OnPanelDrop(string panel, string kind, string target, string edge, double x, double y, double w, double h) => InvokeAsync(() =>
+    {
+        try
+        {
+            WbDrop drop = kind switch
+            {
+                "panel" => new WbDropPanel(target, Enum.Parse<WbEdge>(edge)),
+                "zone" => new WbDropZone(Enum.Parse<WbZone>(target), Enum.Parse<WbEdge>(edge)),
+                "float" => new WbDropFloat(x, y, w, h),
+                _ => throw new ArgumentException($"Unknown drop kind '{kind}'.", nameof(kind)),
+            };
+            if (Wb.Maximized is not null) Wb.SetMaximized(null);
+            Wb.Apply(l => WorkbenchOps.Move(l, panel, drop, Wb.Registry));
+            Wb.Reveal(panel);
+        }
+        catch (ArgumentException ex)
+        {
+            // The arrangement changed under the drag (the target hid or moved meanwhile): the panel stays where it was.
+            Logger.LogWarning(ex, "The panel '{Panel}' was dropped on {Kind} '{Target}' ({Edge}), but the arrangement no longer allows it; it stays where it was.", panel, kind, target, edge);
+            ToastService.Warning(Traductor.T("WB_DROP_FAILED_FMT", Title(panel)), Traductor.T("WB_PANELS"), 6000);
+        }
+    });
+
+    /// <summary>A click or the focus went into the canvas's view <paramref name="view"/> (one of two on show).</summary>
+    [JSInvokable]
+    public Task OnCanvasFocus(string view) => InvokeAsync(async () =>
+    {
+        if (Enum.TryParse<EditorView>(view, out var v)) await OnViewFocused.InvokeAsync(v);
+        else Logger.LogWarning("The canvas reported a focus in the view '{View}', which the editor does not have; the focus stays where it was.", view);
+    });
+
+    /// <summary>A floating panel was moved or resized to this box (fractions of the workbench).</summary>
+    [JSInvokable]
+    public Task OnFloatBox(string panel, double x, double y, double w, double h) => InvokeAsync(() =>
+    {
+        try
+        {
+            Wb.Apply(l => WorkbenchOps.SetFloat(l, panel, x, y, w, h, Wb.Registry));
+        }
+        catch (ArgumentException ex)
+        {
+            // It was docked or hidden while being dragged: nothing to move.
+            Logger.LogWarning(ex, "The floating panel '{Panel}' was released at ({X}, {Y}, {W} × {H}), but it no longer floats; nothing was moved.", panel, x, y, w, h);
+        }
+    });
+
+    private void ApplyDivider(string kind, string zone, string path, int index, double value)
+    {
+        var reg = Wb.Registry;
+        switch (kind)
+        {
+            case "zone":
+                Wb.Apply(l => WorkbenchOps.SetZoneSize(l, Enum.Parse<WbZone>(zone), value, reg));
+                break;
+            case "share":
+                var z = Enum.Parse<WbZone>(zone);
+                var steps = path.Length == 0 ? [] : path.Split('.').Select(int.Parse).ToArray();
+                Wb.Apply(l =>
+                {
+                    var node = l.Zones[z];
+                    foreach (var i in steps) node = ((WbSplit)node).Children[i];
+                    var shares = ((WbSplit)node).Sizes.ToList();
+                    var pair = shares[index] + shares[index + 1];
+                    shares[index] = pair * value;
+                    shares[index + 1] = pair * (1 - value);
+                    return WorkbenchOps.SetShares(l, z, steps, shares, reg);
+                });
+                break;
+            case "canvas":
+                Wb.Apply(l => WorkbenchOps.SetCanvasSplit(l, value, l.Canvas.Axis, reg));
+                break;
+            default:
+                throw new ArgumentException($"Unknown divider kind '{kind}'.", nameof(kind));
+        }
+    }
+
+    private void OnDividerKey(KeyboardEventArgs e, WbDivider d)
+    {
+        // Arrows move the line by 2 % of its range; towards the start/top shrinks what is before it.
+        var step = e.Key switch
+        {
+            "ArrowRight" or "ArrowDown" => 0.02,
+            "ArrowLeft" or "ArrowUp" => -0.02,
+            _ => 0.0,
+        };
+        if (step == 0) return;
+        if (d.Axis == WbAxis.Row != (e.Key is "ArrowLeft" or "ArrowRight")) return;
+        // A zone's size grows away from its own edge: the right column and the bottom grow towards the start/top.
+        // From the arrangement as it is now: key repeats can arrive before the frame is drawn again.
+        var now = Current(d);
+        var value = d.Kind == WbDividerKind.Zone && d.Zone is WbZone.Right or WbZone.Bottom ? now - step : now + step;
+        ApplyDivider(d.Kind.ToString().ToLowerInvariant(), d.Zone?.ToString() ?? "", string.Join(".", d.Path), d.Index, value);
+    }
+
+    /// <summary>A divider's value in the arrangement on show (its zone's size, or the first part's share of the pair).</summary>
+    private double Current(WbDivider d)
+    {
+        var l = Wb.Layout;
+        switch (d.Kind)
+        {
+            case WbDividerKind.Zone:
+                return l.Sizes[d.Zone!.Value];
+            case WbDividerKind.Canvas:
+                return l.Canvas.Split;
+            default:
+                var node = l.Zones.GetValueOrDefault(d.Zone!.Value);
+                foreach (var i in d.Path) node = (node as WbSplit)?.Children.ElementAtOrDefault(i);
+                return node is WbSplit sp && d.Index + 1 < sp.Sizes.Count
+                    ? sp.Sizes[d.Index] / (sp.Sizes[d.Index] + sp.Sizes[d.Index + 1])
+                    : d.Value;
+        }
+    }
+
+    /// <summary>The fractions a divider moves between (WorkbenchOps' limits), for its aria-valuemin/max (UI2-E3).</summary>
+    private static (double Min, double Max) Limits(WbDivider d) => d.Kind switch
+    {
+        WbDividerKind.Zone when d.Zone is { } zone => WorkbenchOps.ZoneLimits(zone),
+        _ => (WorkbenchOps.MinShare, 1 - WorkbenchOps.MinShare),
+    };
+
+    private string DividerLabel(WbDivider d) => d.Kind switch
+    {
+        WbDividerKind.Zone => Traductor.T("WB_RESIZE_ZONE_FMT", Traductor.T(d.Zone switch
+        {
+            WbZone.Left => "WB_ZONE_LEFT",
+            WbZone.Right => "WB_ZONE_RIGHT",
+            _ => "WB_ZONE_BOTTOM",
+        })),
+        WbDividerKind.Canvas => Traductor.T("WB_RESIZE_CANVAS"),
+        _ => Traductor.T("WB_RESIZE_SPLIT"),
+    };
+
+    /// <summary>Where a panel's body goes now: the stack that shows it as its open tab, or none.</summary>
+    private WbStackBox? Place(string id) => _frame?.Stacks.FirstOrDefault(s => s.Active == id && !s.Folded);
+
+    /// <summary>
+    /// The panels of a zone in the narrow layout: their default zone, with content, shown in this
+    /// view (Simple stays as it comes: it shows them all). Sections stay in their home.
+    /// </summary>
+    private IReadOnlyList<WbShownPanel> Compact(WbZone zone) =>
+        Wb.Registry.All
+            .Where(p => p.DefaultZone == zone && !p.IsSection && Panels.ContainsKey(p.Id)
+                        && (!Mode.IsAdvanced || WorkbenchOps.IsShown(Wb.Layout, View, p.Id, Wb.Registry)))
+            .Select(p => new WbShownPanel(p, Panels[p.Id]))
+            .ToList();
+
+    /// <summary>A drawer's panels: one shows alone; several get tabs.</summary>
+    private RenderFragment Group(IReadOnlyList<WbShownPanel> panels) => __builder =>
+    {
+        if (panels.Count == 0) return;
+        var ids = panels.Select(p => p.Panel.Id).ToList();
+        var active = Wb.Active(ids);
+        if (panels.Count > 1)
+        {
+            <KSegmented TValue="string" Variant="KSegVariant.Underline" Fill="true" Class="wb-drawer-tabs"
+                        Label="@Traductor.T("WB_PANELS")" Value="active" ValueChanged="Wb.Reveal"
+                        Options="@(panels.Select(p => new KOption<string>(p.Panel.Id, Title(p.Panel.Id), p.Panel.Icon, p.Content.TabTestId)).ToList())" />
+        }
+        foreach (var p in panels)
+        {
+            <div @key="p.Panel.Id" class="wb-drawer-panel" hidden="@(p.Panel.Id != active)" data-panel="@p.Panel.Id">
+                <CascadingValue Value="p.Panel.Id" Name="@WbSectionGrip.PanelCascade" IsFixed="true">@p.Content.Body</CascadingValue>
+            </div>
+        }
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        Wb.Changed -= OnChanged;
+        UiState.Changed -= OnChanged;
+        Mode.Changed -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+        if (_watch != 0) await SafeJs.TryInvokeVoidAsync("kmilaUi.unwatchMedia", _watch);
+        _self?.Dispose();
+    }
+}

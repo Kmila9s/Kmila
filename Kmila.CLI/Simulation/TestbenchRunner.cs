@@ -22,9 +22,10 @@ public static class TestbenchRunner
     /// <param name="testbenchFile">The <c>*_tb.vhd(l)</c> testbench (absolute path).</param>
     /// <param name="totalNs">Simulated duration in ns.</param>
     /// <param name="systemClockMhz">System clock in MHz (for the engine's clock math).</param>
+    /// <param name="board">The board, where the host has one (kmila-mcp): its blocks library as implicit sources (P26).</param>
     public static async Task<SimRunResult> RunAsync(
         string topFile, IReadOnlyList<string> extraFiles, string testbenchFile,
-        long totalNs, int systemClockMhz)
+        long totalNs, int systemClockMhz, Kmila.Shared.Services.Board.IBoardHost? board = null)
     {
         if (!File.Exists(testbenchFile))
             throw new FileNotFoundException($"testbench not found: {testbenchFile}");
@@ -52,7 +53,7 @@ public static class TestbenchRunner
             SignalHistory? history = null;
             string? buildError = null;
 
-            using var builder = new ProgramBuilder();
+            using var builder = new ProgramBuilder(board: board);
             builder.OnReport += msg => log.Add($"[report] {msg}");
             builder.OnBuildError += (msg, det) => buildError ??= string.IsNullOrEmpty(det) ? msg : $"{msg}: {det}";
             builder.OnSimulationError += msg => log.Add($"[engine] {msg}");

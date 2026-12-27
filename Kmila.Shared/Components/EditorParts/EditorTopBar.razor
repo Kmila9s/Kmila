@@ -2,7 +2,8 @@
     EditorTopBar (UI1; replaces the RunBar, the view tabs and the file bar): the editor's one bar.
     Start: the drawer button of the design tree (phones), Projects › project name and the saved
     state (a button that saves while there are changes). Middle: the canvas views (Circuit only
-    in Advanced). End: the simulation chip (Simple: FPGA · duration · clock, its settings in a
+    in Advanced). End: where the workbench lays out zones, the menu that opens a second view beside
+    the first (UI2-A6); the simulation chip (Simple: FPGA · duration · clock, its settings in a
     popover), the inspector's drawer button (Advanced, narrow screens), Simulate F5 (Stop while
     this project's run is active) and ⋯ with the rest of the actions (also the project: details,
     export and import of its .kmila package) and the mode switch.
@@ -12,6 +13,8 @@
 @inject UiModeState Mode
 @inject SimulationControl SimControl
 @inject SimulationParameters Sim
+@inject WorkbenchState Wb
+@inject IServiceProvider Services
 
 <header class="ed-top" data-testid="editor-topbar">
     <div class="ed-top__start">
@@ -37,10 +40,12 @@
         }
     </div>
 
+    @* Editor · Visual · Circuito · Placa (UI2-I7, order chosen by the user on 2026-12-23). «Editor» is Code
+       or Blocks: its own switch (EditorViewSwitch) sits at the start of the editor's tab row. *@
     <KSegmented TValue="EditorView" Class="ed-top__views" Label="@Traductor.T("EDITOR_VIEW_SWITCH")"
                 Options="ViewOptions" Value="UiState.View" ValueChanged="OnViewChanged" TestId="editor-views">
         <Badge Context="view">
-            @if (StaleView == view)
+            @if (StaleView is not null && view == EditorFace)
             {
                 <span class="ed-stale" title="@Traductor.T("EDITOR_SYNC_PENDING_HINT")" aria-label="@Traductor.T("EDITOR_SYNC_PENDING_HINT")"></span>
             }
@@ -48,6 +53,42 @@
     </KSegmented>
 
     <div class="ed-top__end">
+        @if (Wb.Zoned)
+        {
+            <KMenu Label="@Traductor.T("WB_BESIDE")" Placement="bottom-end" Class="ed-top__beside">
+                <Trigger Context="pop">
+                    <button type="button" class="ed-icon-btn" @onclick="pop.Toggle" data-testid="editor-beside"
+                            aria-haspopup="menu" aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id"
+                            aria-pressed="@(UiState.Beside is null ? "false" : "true")"
+                            aria-label="@Traductor.T("WB_BESIDE")" title="@Traductor.T("WB_BESIDE")">
+                        <Icon Name="@(Wb.Layout.Canvas.Axis == WbAxis.Column && UiState.Beside is not null ? IconName.ViewStacked : IconName.LayoutSplit)" />
+                    </button>
+                </Trigger>
+                <ChildContent>
+                    @foreach (var option in BesideOptions.Where(o => o.Value != UiState.View && !o.Disabled))
+                    {
+                        var view = option.Value;
+                        <KMenuItem Checked="@(UiState.Beside == view)" TestId="@($"editor-beside-{view.ToString().ToLowerInvariant()}")"
+                                   OnClick="() => SetBeside(view)">
+                            @Traductor.T("WB_BESIDE_VIEW_FMT", option.Label)
+                        </KMenuItem>
+                    }
+                    @if (UiState.Beside is not null)
+                    {
+                        var below = Wb.Layout.Canvas.Axis == WbAxis.Row;
+                        <KMenuSeparator />
+                        <KMenuItem Icon="@(below ? IconName.ViewStacked : IconName.LayoutSplit)" TestId="editor-beside-axis"
+                                   OnClick="() => SetAxis(below ? WbAxis.Column : WbAxis.Row)">
+                            @Traductor.T(below ? "WB_BESIDE_BELOW" : "WB_BESIDE_SIDE")
+                        </KMenuItem>
+                        <KMenuItem Icon="IconName.XLg" TestId="editor-beside-close" OnClick="() => SetBeside(null)">
+                            @Traductor.T("WB_BESIDE_CLOSE")
+                        </KMenuItem>
+                    }
+                </ChildContent>
+            </KMenu>
+        }
+
         @if (!Mode.IsAdvanced)
         {
             <KPopover Class="k-pop--form ed-simpop" Label="@Traductor.T("ED_SIM_SETTINGS")" Placement="bottom-end" Sheet="true" @ref="_simPop">
@@ -125,6 +166,10 @@
                 <KMenuItem Icon="IconName.BoxArrowUp" Detail=".kmila" OnClick="() => OnExportProject.InvokeAsync()" TestId="editor-more-export-project">@Traductor.T("ED_EXPORT_PROJECT")</KMenuItem>
                 <KMenuItem Icon="IconName.BoxArrowInDown" OnClick="() => OnImportProject.InvokeAsync()" TestId="editor-more-import-project">@Traductor.T("ED_IMPORT_PROJECT")</KMenuItem>
                 <KMenuSeparator />
+                @if (Mode.IsAdvanced)
+                {
+                    <KMenuItem Icon="IconName.LayoutThreeColumns" OnClick="() => OnWorkbenchView.InvokeAsync()" TestId="editor-more-view">@Traductor.T("WB_VIEW")</KMenuItem>
+                }
                 <KMenuItem Icon="IconName.Keyboard" OnClick="() => OnShortcuts.InvokeAsync()" TestId="editor-more-keys">@Traductor.T("SHORTCUTS_TITLE")</KMenuItem>
                 <KMenuSeparator />
                 <KSwitch Icon="IconName.Sliders" Label="@Traductor.T("ED_MODE_ADVANCED")" Title="@Traductor.T("ED_MODE_ADVANCED_TIP")"
@@ -153,6 +198,9 @@
     /// <summary>There is a waveform to export.</summary>
     [Parameter] public bool CanExportWaves { get; set; }
 
+    /// <summary>The focused file has a block editor (an HDL source whose language has a block codec, UI2-E2).</summary>
+    [Parameter] public bool BlocksAvailable { get; set; } = true;
+
     [Parameter] public EventCallback<EditorView> OnViewChanged { get; set; }
     [Parameter] public EventCallback OnRun { get; set; }
     [Parameter] public EventCallback OnCheck { get; set; }
@@ -163,6 +211,8 @@
     [Parameter] public EventCallback OnExportVcd { get; set; }
     [Parameter] public EventCallback OnExportImage { get; set; }
     [Parameter] public EventCallback OnShortcuts { get; set; }
+    /// <summary>⋯ › Vista: what the workbench shows (Advanced).</summary>
+    [Parameter] public EventCallback OnWorkbenchView { get; set; }
     /// <summary>⋯ › Project details: the drawer that renames the project.</summary>
     [Parameter] public EventCallback OnProjectDetails { get; set; }
     /// <summary>⋯ › Export project: the whole project as a .kmila package.</summary>
@@ -175,31 +225,62 @@
 
     // A Visual run shows Stop in the Visual view (its widgets run there); a signal run, in every view.
     private bool RunningHere => SimControl.IsActive && SimControl.RunningProjectId == ProjectId
-        && (!SimControl.IsVisualRun || UiState.View == EditorView.Visual);
+        && (!SimControl.IsVisualRun || UiState.Shows(EditorView.Visual));
 
     private string FpgaText => SimControl.NoFpga ? Traductor.T("RUNBAR_SELECT_FPGA_FIRST") : SelectedFPGA.FPGA.Model;
     private string Duration => $"{Sim.Time} {SimSettings.UnitLabel(Sim.Scale)}";
     private string ClockText => $"{Sim.GetEffectiveClockMhz(SelectedFPGA.FPGA?.Clocking?.GetDefaultSimClockMhz() ?? 50)} MHz";
     private string ChipLabel => Traductor.T("ED_SIM_CHIP_FMT", FpgaText, Duration, ClockText);
 
-    private IReadOnlyList<KOption<EditorView>> ViewOptions => Mode.IsAdvanced
-        ? [Code, Blocks, new(EditorView.Circuit, Traductor.T("ED_VIEW_CIRCUIT"), null, "view-circuit"), Visual]
-        : [Code, Blocks, Visual];
+    private IReadOnlyList<KOption<EditorView>> ViewOptions => [
+        new(EditorFace, Traductor.T("EDITOR_VIEW_EDITOR"), null, "view-editor"),
+        Visual,
+        .. Mode.IsAdvanced ? new[] { new KOption<EditorView>(EditorView.Circuit, Traductor.T("ED_VIEW_CIRCUIT"), null, "view-circuit") } : [],
+        // The board only where the host can reach one (UI2-G2, P21: desktop).
+        .. HasBoard ? new[] { new KOption<EditorView>(EditorView.Board, Traductor.T("EDITOR_VIEW_BOARD"), null, "view-board") } : []];
 
-    private KOption<EditorView> Code => new(EditorView.Code, Traductor.T("EDITOR_VIEW_CODE"), null, "view-code");
-    private KOption<EditorView> Blocks => new(EditorView.Blocks, Traductor.T("EDITOR_VIEW_BLOCKS"), null, "view-blocks");
+    private bool HasBoard => Services.GetService(typeof(Kmila.Shared.Services.Board.IBoardHost)) is not null;
+
+    // «Al lado» offers every view on its own, Code and Blocks too (Code beside Blocks, in Advanced).
+    private IReadOnlyList<KOption<EditorView>> BesideOptions => [
+        new(EditorView.Code, Traductor.T("EDITOR_VIEW_CODE"), null, "view-code"),
+        new(EditorView.Blocks, Traductor.T("EDITOR_VIEW_BLOCKS"), null, "view-blocks",
+            BlocksAvailable ? null : Traductor.T("EDITOR_BLOCKS_HDL_ONLY")),
+        .. ViewOptions.Where(o => o.Value is not (EditorView.Code or EditorView.Blocks))];
+
+    // The face «Editor» stands for: the one on show, else the last of Code and Blocks used (Code when the
+    // active file has no blocks editor). Choosing «Editor» from another view goes back to it.
+    private EditorView _lastFace = EditorView.Code;
+    private EditorView EditorFace =>
+        UiState.View is EditorView.Code or EditorView.Blocks ? UiState.View
+        : _lastFace == EditorView.Blocks && BlocksAvailable ? EditorView.Blocks : EditorView.Code;
+
+    protected override void OnParametersSet()
+    {
+        if (UiState.View is EditorView.Code or EditorView.Blocks) _lastFace = UiState.View;
+    }
     private KOption<EditorView> Visual => new(EditorView.Visual, Traductor.T("EDITOR_VIEW_VISUAL"), null, "view-visual");
 
     protected override void OnInitialized()
     {
         UiState.Changed += OnChanged;
+        Wb.Changed += OnChanged;
         Mode.Changed += OnChanged;
         Sim.OnChange += OnChanged;
         SelectedFPGA.OnFPGAChange += OnChanged;
         Traductor.StaticOnLangChanged += OnChanged;
     }
 
-    private void OnChanged() => InvokeAsync(StateHasChanged);
+    private void OnChanged() => InvokeAsync(() =>
+    {
+        if (UiState.View is EditorView.Code or EditorView.Blocks) _lastFace = UiState.View;
+        StateHasChanged();
+    });
+
+    // A second view beside the main one, or none (UI2-A6): part of the arrangement, a draft until saved.
+    private void SetBeside(EditorView? view) => Wb.Apply(l => WorkbenchOps.SetBeside(l, view, Wb.Registry));
+
+    private void SetAxis(WbAxis axis) => Wb.Apply(l => WorkbenchOps.SetCanvasSplit(l, l.Canvas.Split, axis, Wb.Registry));
 
     private Task SetAdvancedAsync(bool advanced) => Mode.SetAsync(advanced ? UiMode.Advanced : UiMode.Simple);
 
@@ -214,6 +295,7 @@
     public void Dispose()
     {
         UiState.Changed -= OnChanged;
+        Wb.Changed -= OnChanged;
         Mode.Changed -= OnChanged;
         Sim.OnChange -= OnChanged;
         SelectedFPGA.OnFPGAChange -= OnChanged;

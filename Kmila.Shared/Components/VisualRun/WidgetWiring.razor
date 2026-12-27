@@ -1,7 +1,6 @@
 @namespace Kmila.Shared.Components.VisualRun
 @using Kmila.Shared.Services.VisualRun
-@using Parser.Models
-@using static Parser.Models.Constants
+@using Interpreter.Ir
 
 @*
     WidgetWiring (UI1-E; was VisualWiringModal, a dialog over every widget at once): the pins of
@@ -11,7 +10,7 @@
     each connected pin shows the port's live value.
 *@
 
-@if (Entity is null)
+@if (Design is null)
 {
     <p class="vis-field__hint">@Traductor.T("VISUAL_WIRING_NOTHING")</p>
 }
@@ -54,7 +53,7 @@ else
     [Parameter, EditorRequired] public KvizComponent Component { get; set; } = default!;
 
     /// <summary>The design's top entity (its ports); null when the design did not load.</summary>
-    [Parameter] public Entity? Entity { get; set; }
+    [Parameter] public IrDesign? Design { get; set; }
 
     /// <summary>Advanced off: only the raw (effective) pins of the widget are listed.</summary>
     [Parameter] public bool Advanced { get; set; }
@@ -72,13 +71,13 @@ else
     }
 
     /// <summary>The ports a pin may connect to: a widget input reads a design output, and the reverse.</summary>
-    private IEnumerable<Variable> CompatiblePorts(PinDir dir)
+    private IEnumerable<IrSignal> CompatiblePorts(PinDir dir)
     {
-        foreach (var p in Entity!.Ports)
+        foreach (var p in Design!.Ports)
         {
             bool ok = dir == PinDir.In
-                ? p.PortType is PortType.OUT or PortType.BUFFER or PortType.INOUT
-                : p.PortType is PortType.IN or PortType.INOUT;
+                ? p.PortMode is IrPortMode.Out or IrPortMode.Buffer or IrPortMode.InOut
+                : p.PortMode is IrPortMode.In or IrPortMode.InOut;
             if (ok) yield return p;
         }
     }
@@ -95,8 +94,8 @@ else
         bool busPin = IsMultiBitPin(pin.Name);
         foreach (var p in CompatiblePorts(pin.Direction))
         {
-            int width = p.Size > 0 ? p.Size : 1;
-            yield return new BindOpt(p.Name, $"{p.Name} ({DirText(p.PortType)})");
+            int width = p.Width > 0 ? p.Width : 1;
+            yield return new BindOpt(p.Name, $"{p.Name} ({DirText(p.PortMode)})");
             if (width <= 1) continue;
             if (!busPin)
             {
@@ -135,12 +134,12 @@ else
         || (pinName.StartsWith("line", StringComparison.Ordinal) && pinName.Length > 4
             && int.TryParse(pinName.AsSpan(4), out var line) && line is >= 0 and < 8);
 
-    private static string DirText(PortType t) => t switch
+    private static string DirText(IrPortMode? m) => m switch
     {
-        PortType.IN => "in",
-        PortType.OUT => "out",
-        PortType.INOUT => "inout",
-        PortType.BUFFER => "buffer",
-        _ => t.ToString().ToLowerInvariant(),
+        IrPortMode.In => "in",
+        IrPortMode.Out => "out",
+        IrPortMode.InOut => "inout",
+        IrPortMode.Buffer => "buffer",
+        _ => m?.ToString().ToLowerInvariant() ?? "",
     };
 }

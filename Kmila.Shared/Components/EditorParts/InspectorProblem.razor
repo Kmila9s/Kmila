@@ -1,0 +1,54 @@
+@*
+    InspectorProblem (UI2-A5): the selected problem's section of the inspector: what, where, the
+    line, and the way to it. On a panel of its own with no problem selected, it says where to pick one.
+*@
+@implements IDisposable
+@inject EditorSelection Selection
+
+<InspectorSection Id="@WbPanelIds.Problem" TestId="inspector-problem" Actions="@(Selection.Current is ProblemSelection ? Clear : null)">
+    <ChildContent>
+        @if (Selection.Current is ProblemSelection { Problem: var problem })
+        {
+            <p class="ed-diag-what @(problem.IsError ? "is-error" : "")">
+                <Icon Name="@(problem.IsError ? IconName.XOctagon : IconName.ExclamationTriangle)" />
+                <span>@problem.Diagnostic.Message</span>
+            </p>
+            <p class="k-mono ed-diag-where">@problem.Where</p>
+            <p class="ed-diag-p k-mono">@problem.Text</p>
+            @if (problem.Diagnostic.PositionKnown)
+            {
+                <div class="ed-btn-row">
+                    <button type="button" class="kmila-btn kmila-btn--sm kmila-btn--accent"
+                            @onclick="() => OnGoToProblem.InvokeAsync(problem)">
+                        @Traductor.T("ED_GO_TO_LINE_FMT", problem.Line)
+                    </button>
+                </div>
+            }
+        }
+        else
+        {
+            <p class="ed-hint">@Traductor.T("ED_PROBLEM_NONE")</p>
+        }
+    </ChildContent>
+</InspectorSection>
+
+@code {
+    [Parameter] public EventCallback<Problem> OnGoToProblem { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Selection.Changed += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    // The way back to the inspector's overview, while one is selected.
+    private RenderFragment Clear => @<button type="button" class="ed-link" @onclick="Selection.Clear">@Traductor.T("ED_CLEAR_SELECTION")</button>;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Selection.Changed -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

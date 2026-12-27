@@ -14,6 +14,7 @@ Kmila is a local-first lab for hardware description languages. Write VHDL, simul
 
 - **Heads:** desktop and mobile (.NET MAUI: Windows, macOS, Android, iOS), web (Blazor Server, Docker), browser demo (WebAssembly) and terminal (`kmila sim`, `kmila ui`, `kmila check`, `kmila diff`).
 - **Checked against GHDL:** the accuracy bench simulates every case in both simulators and compares the waveforms strictly; every practice is validated the same way.
+- **Simple or Advanced:** Simple shows only writing, simulating and waves; Advanced turns the editor into a workbench you arrange like VS Code (show, resize, move, split, float panels, two views side by side), saved for every project or just one.
 - **No telemetry:** everything runs on your machine.
 
 <p align="center"><img src="docs/assets/screenshot.png" alt="" width="90%"></p>

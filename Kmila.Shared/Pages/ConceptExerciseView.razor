@@ -44,7 +44,7 @@
                 <span class="lesson-chip" dir="ltr"><Icon Name="IconName.ClockHistory" />~@_exercise.EstimatedMinutes @Traductor.T("CONCEPTS_MINUTES_SHORT")</span>
                 @if (_bestStars > 0)
                 {
-                    <span class="lesson-chip kmila-exercise-stars-chip" title="@Traductor.T("CONCEPTS_EXERCISE_BEST")">
+                    <span class="lesson-chip kmila-exercise-stars-chip" title="@Traductor.T("CONCEPTS_EXERCISE_BEST")" data-testid="exercise-best" data-stars="@_bestStars">
                         @for (var s = 1; s <= 3; s++)
                         {
                             <Icon Name="@(s <= _bestStars ? IconName.StarFill : IconName.Star)" />
@@ -116,13 +116,13 @@
                 <div class="kmila-exercise-actions">
                     <button type="button" class="kmila-btn kmila-btn--ghost"
                             @onclick="ResetAsync"
-                            disabled="@_running">
+                            disabled="@_running" data-testid="exercise-reset">
                         <Icon Name="IconName.ArrowCounterclockwise" />
                         <span>@Traductor.T("CONCEPTS_EXERCISE_RESET")</span>
                     </button>
                     <button type="button" class="kmila-btn kmila-btn--accent"
                             @onclick="RunAsync"
-                            disabled="@_running">
+                            disabled="@_running" data-testid="exercise-run">
                         @if (_running)
                         {
                             <Spinner Type="SpinnerType.Border" Size="SpinnerSize.Small" />
@@ -137,7 +137,8 @@
 
                 @if (_sim != null)
                 {
-                    <div class="kmila-exercise-match @(_sim.Ok ? "kmila-exercise-match--ok" : "kmila-exercise-match--miss")">
+                    <div class="kmila-exercise-match @(_sim.Ok ? "kmila-exercise-match--ok" : "kmila-exercise-match--miss")"
+                         data-testid="exercise-result" data-ok="@(_sim.Ok ? "true" : "false")">
                         <Icon Name="@(_sim.Ok ? IconName.CheckCircleFill : IconName.XCircle)" />
                         <div>
                             <strong>@Traductor.T(_sim.Ok ? "CONCEPTS_EXERCISE_GOAL_MET" : "CONCEPTS_EXERCISE_GOAL_MISSED")</strong>
@@ -145,7 +146,7 @@
                         </div>
                         @if (_sim.Ok)
                         {
-                            <span class="kmila-exercise-stars" aria-label="@_sim.Stars / 3">
+                            <span class="kmila-exercise-stars" aria-label="@_sim.Stars / 3" data-testid="exercise-stars" data-stars="@_sim.Stars">
                                 @for (var s = 1; s <= 3; s++)
                                 {
                                     <Icon Name="@(s <= _sim.Stars ? IconName.StarFill : IconName.Star)" />
@@ -155,7 +156,7 @@
                     </div>
                     @if (!_sim.Ok && CurrentHint is { } hint)
                     {
-                        <div class="kmila-exercise-hint">
+                        <div class="kmila-exercise-hint" data-testid="exercise-hint">
                             <Icon Name="IconName.Lightbulb" />
                             <div>
                                 <strong>@Traductor.T("CONCEPTS_EXERCISE_HINT") @Math.Min(_fails, HintCount)/@HintCount</strong>
@@ -317,8 +318,8 @@
         _code = string.Empty;
         _codeIsVhdl = _payload?.World is "logic" or "clocked" or "signals";
         _needCodeInit = true;
-        try { _bestStars = HasWorld ? await JS.InvokeAsync<int>("kmilaExecSim.stars", _exercise.Id) : 0; }
-        catch { _bestStars = 0; /* interpreter not loaded on this host yet */ }
+        // SafeJs logs why the interpreter could not answer (not loaded on this host yet); no stars shown then.
+        _bestStars = HasWorld ? await SafeJs.TryInvokeAsync<int?>("kmilaExecSim.stars", _exercise.Id) ?? 0 : 0;
 
         _loading = false;
     }

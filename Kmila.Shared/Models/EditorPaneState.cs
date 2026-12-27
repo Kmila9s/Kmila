@@ -86,8 +86,21 @@ public record TabMoveRequest(
 /// </summary>
 public class EditorPane
 {
-    /// <summary>BlazorMonaco's editor wrapper. Set by `@ref` once Monaco mounts.</summary>
-    public StandaloneCodeEditor Monaco { get; set; } = new();
+    /// <summary>
+    /// BlazorMonaco's editor wrapper. Set by `@ref` once Monaco mounts. A different instance has no browser
+    /// editor until its OnDidInit, so <see cref="Initialized"/> goes back to false until then.
+    /// </summary>
+    public StandaloneCodeEditor Monaco
+    {
+        get => _monaco;
+        set
+        {
+            if (!ReferenceEquals(_monaco, value)) Initialized = false;
+            _monaco = value;
+        }
+    }
+
+    private StandaloneCodeEditor _monaco = new();
 
     /// <summary>True after Monaco has emitted its OnDidInit callback.</summary>
     public bool Initialized { get; set; }

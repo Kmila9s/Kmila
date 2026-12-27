@@ -210,6 +210,19 @@
         catch (_) { return false; /* ref disposed mid-navigation — next render re-registers */ }
     };
 
+    // UI2-F: back in the window (or the tab shown again), the editor checks the project folder for changes
+    // made outside Kmila — another editor or an agent may have written while the user was away.
+    // Coming back fires both focus and visibilitychange: one check for the pair.
+    var diskCheckTimer = 0;
+    function diskCheckSoon() {
+        clearTimeout(diskCheckTimer);
+        diskCheckTimer = setTimeout(function () { window.kmilaRunEditorCommand("disk-check"); }, 150);
+    }
+    window.addEventListener("focus", diskCheckSoon);
+    document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") diskCheckSoon();
+    });
+
     // ── macOS clipboard bridge ────────────────────────────────────────────
     // Mac Catalyst's WKWebView does NOT deliver ⌘C/⌘X/⌘V/⌘A (nor the system
     // cut:/copy:/paste: edit actions) into the web content — a documented
@@ -327,7 +340,10 @@
         "KeyB":       "build",
         "KeyT":       "split",
         "Enter":      "run",
-        "NumpadEnter":"run"
+        "NumpadEnter":"run",
+        // With Shift as well (UI2-A7): «Guardar acomodo» asks whether the workbench's arrangement is
+        // for every project or only this one (Advanced; Simple answers that it stays as it comes).
+        "Shift+KeyS": "layout"
     };
     document.addEventListener(
         "keydown",
@@ -340,8 +356,8 @@
                 window.kmilaRunEditorCommand("run");
                 return;
             }
-            if ((!e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey) return;
-            var cmd = KMILA_EDITOR_KEYS[e.code];
+            if ((!e.ctrlKey && !e.metaKey) || e.altKey) return;
+            var cmd = KMILA_EDITOR_KEYS[(e.shiftKey ? "Shift+" : "") + e.code];
             if (!cmd) return;
             e.preventDefault();
             e.stopPropagation();
@@ -350,6 +366,20 @@
         { capture: true }
     );
 
+
+    // Monaco's cancellation (UI2-C3). When an editor or a model is disposed (splitting the editor,
+    // closing a tab, leaving the page) Monaco cancels its pending work by rejecting those promises
+    // with its CancellationError (name and message "Canceled"). That is how Monaco stops work on
+    // purpose, not a failure: Monaco's own error handler ignores it, and VS Code drops the same
+    // rejection. Unhandled, it reached the console as "Uncaught (in promise) Canceled". Only that
+    // error is handled here, and it is logged at debug level; every other rejection still shows.
+    window.addEventListener("unhandledrejection", function (e) {
+        var r = e.reason;
+        if (r && r.name === "Canceled" && r.message === "Canceled") {
+            e.preventDefault();
+            console.debug("[kmila] Monaco cancelled pending work of a disposed editor (expected):", r.stack || r);
+        }
+    });
 
     // -------------------------------------------------------------------------
     // 6) Push parser diagnostics into Monaco. Editor.razor calls this after
@@ -662,8 +692,28 @@
         _ktArrow = document.createElement("div");
         _ktArrow.className = "kmila-tip-arrow";
         _ktArrow.setAttribute("aria-hidden", "true");
+        // UI2-I1: menus live in the browser's top layer (HTML popover), above every z-index; the
+        // bubble joins that layer too, or a tooltip of a menu item would paint under its menu.
+        if (typeof _ktBubble.showPopover === "function") {
+            _ktArrow.setAttribute("popover", "manual");
+            _ktBubble.setAttribute("popover", "manual");
+        }
         document.body.appendChild(_ktBubble);
         document.body.appendChild(_ktArrow);
+    }
+
+    /** Raises the arrow, then the bubble, to the top of the top layer (above an open menu). */
+    function _ktRaise() {
+        if (!_ktBubble.hasAttribute("popover")) return;
+        [_ktArrow, _ktBubble].forEach(function (el) {
+            try {
+                if (el.matches(":popover-open")) el.hidePopover();
+                el.showPopover();
+            } catch (e) {
+                // Best effort: the tooltip still shows with its z-index, it may sit under an open menu.
+                console.warn("[kmila-tooltip] could not raise the tooltip to the top layer: " + (e && e.message ? e.message : e));
+            }
+        });
     }
 
     function _ktHide() {
@@ -734,6 +784,7 @@
         if (!text) return;
         _ktCurrent = tip;
         _ktBubble.textContent = text;
+        _ktRaise();
         _ktPlace(tip, r); // measurable: bubble is opacity:0, not display:none
         _ktBubble.classList.add("is-visible");
         _ktArrow.classList.add("is-visible");
@@ -829,6 +880,9 @@
         } catch (e) { return false; }
     }
 
+    /** The visible Bootstrap modal, if any (Esc leaves it to Bootstrap; kmila-ui.js, UI2-I2). */
+    window.kmilaVisibleModal = _kmilaVisibleModal;
+
     window.kmilaHandleAndroidBack = function () {
         try {
             // 1) Modal (visible OVER fullscreen viewer or standalone).
@@ -839,20 +893,10 @@
             //      its own component so Blazor state stays in sync (kmila-ui.js).
             if (window.kmilaUi && window.kmilaUi.overlays && window.kmilaUi.overlays.closeTop("back")) return true;
 
-            // 1.5) Fullscreen SchematicViewer / FlowDiagramViewer (Z10).
-            //      Click the same toggle button the user's own toolbar
-            //      exposes so Blazor state stays in sync (a raw
-            //      classList.remove would leave `_isFullscreen == true`
-            //      and the next user toggle would misbehave).
-            var fs = document.querySelector(
-                ".schematic-viewer.is-fullscreen, .flow-diagram.is-fullscreen"
-            );
-            if (fs) {
-                var toggle = fs.querySelector("[data-kmila-fullscreen-toggle]");
-                if (toggle) { try { toggle.click(); return true; } catch (e) { /* fall through */ } }
-                fs.classList.remove("is-fullscreen");
-                return true;
-            }
+            // 1.5) A full screen (Visual, schematic, flow, a maximized panel): kmilaUi.fullscreen,
+            //      the same exit Esc uses (UI2-I2). It clicks the view's own exit button so the
+            //      Blazor state stays in sync.
+            if (window.kmilaUi && window.kmilaUi.fullscreen && window.kmilaUi.fullscreen.exitTop()) return true;
 
             // 2) Any open <details> popover still in use (file-menu burger,
             //    etc.); KPopover/KDrawer already closed in step 1.2.

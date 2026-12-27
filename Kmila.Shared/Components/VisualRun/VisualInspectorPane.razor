@@ -1,0 +1,26 @@
+@namespace Kmila.Shared.Components.VisualRun
+@using Kmila.Shared.Services.VisualRun
+@inherits VisualSessionPane
+@inject UiModeState Mode
+
+@*
+    VisualInspectorPane (UI2-A3): the Visual's inspector, wherever it is drawn (the Visual panel's
+    own column or sheet, or the «Inspector» panel of the editor's workbench in the Visual view).
+    Every edit goes through the session's host, the Visual panel.
+*@
+
+@if (Session.Host is { } host)
+{
+    <VisualInspector Doc="host.Doc"
+                     Selected="host.Selected"
+                     Design="host.Design"
+                     Advanced="Mode.IsAdvanced"
+                     Running="host.Running"
+                     LiveValue="host.LiveValue"
+                     EmptyHint="@host.EmptyHint"
+                     OnChanged="host.Edited"
+                     OnDelete="host.RemoveSelected"
+                     OnDeselect="host.Deselect"
+                     OnPick="host.PickAsync"
+                     OnSwitchDefaultChanged="host.SwitchDefaultChanged" />
+}

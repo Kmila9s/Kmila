@@ -1,0 +1,159 @@
+@*
+    TimelineStatus (UI2-A; was the timeline's header): what the run is doing. An idle line, the
+    run's progress with pause and resume, or the step-by-step transport of the last run; in
+    Advanced also the saved-runs picker; in Simple a chip with the problems of the last check.
+    The narrow timeline shows it in its header; the wide workbench in the header of the stack
+    whose open tab is the waves.
+*@
+@implements IDisposable
+@inject UiModeState Mode
+@inject SimulationControl SimControl
+@inject SimulationParameters Sim
+@inject ProblemsList Problems
+@inject ReplayState Replay
+
+@if (Running)
+{
+    <div class="ed-tl__running" data-testid="timeline-progress">
+        <span class="ed-tl__bar" role="progressbar" aria-label="@Traductor.T("ED_SIMULATION")"
+              aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Pct">
+            <span style="--p:@((SimControl.Progress / 100).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))"></span>
+        </span>
+        <span class="k-mono">@Pct %</span>
+        <span class="ed-tl__eta k-muted">@Eta</span>
+    </div>
+    <button type="button" class="ed-icon-btn" data-testid="timeline-pause"
+            @onclick="TogglePause"
+            aria-label="@Traductor.T(SimControl.IsPaused ? "SIM_RESUME" : "SIM_PAUSE")" title="@Traductor.T(SimControl.IsPaused ? "SIM_RESUME" : "SIM_PAUSE")">
+        <Icon Name="@(SimControl.IsPaused ? IconName.PlayFill : IconName.PauseFill)" />
+    </button>
+    @if (Replay.IsLiveActive && Replay.IsLivePaused)
+    {
+        <button type="button" class="ed-icon-btn" @onclick="Replay.LiveStep"
+                aria-label="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")" title="@Traductor.T("CONCEPTS_PLAYER_STEP_FORWARD")">
+            <Icon Name="IconName.SkipEnd" />
+        </button>
+    }
+}
+else if (Replay.Current is { Steps.Count: > 0 })
+{
+    <ReplayTransport />
+}
+else if (!HasWaves)
+{
+    <p class="ed-tl__idle">@Traductor.T("ED_TIMELINE_IDLE")</p>
+}
+
+@if (Mode.IsAdvanced && ProjectId > 0)
+{
+    <KPopover @ref="_runsPop" Placement="top-start" Class="ed-runs" Label="@Traductor.T("EDITOR_TAB_RUNS")" Sheet="true">
+        <Trigger Context="pop">
+            <button type="button" class="ed-pick" @onclick="pop.Toggle" aria-haspopup="dialog"
+                    aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id" data-testid="timeline-runs"
+                    aria-label="@Traductor.T("EDITOR_TAB_RUNS")" title="@Traductor.T("EDITOR_TAB_RUNS")">
+                <Icon Name="IconName.ClockHistory" />
+                <span>@Traductor.T("EDITOR_TAB_RUNS")</span>
+                <Icon Name="IconName.ChevronDown" Class="ed-pick__caret" />
+            </button>
+        </Trigger>
+        <ChildContent>
+            <RunsPanel ProjectId="@ProjectId"
+                       OnLoadSnapshot="LoadSnapshotAsync"
+                       OnCompareSnapshots="CompareAsync" />
+        </ChildContent>
+    </KPopover>
+}
+
+@if (!Mode.IsAdvanced && Problems.Items.Count > 0)
+{
+    var first = Problems.Items[0];
+    <button type="button" class="ed-tl__warn @(Problems.Errors > 0 ? "is-error" : "")" data-testid="timeline-problems-chip"
+            @onclick="() => OnProblemPicked.InvokeAsync(first)">
+        <Icon Name="@(Problems.Errors > 0 ? IconName.XOctagon : IconName.ExclamationTriangle)" />
+        <span>@CountLabel</span>
+        <span class="k-mono ed-tl__warn-where">@first.Where</span>
+    </button>
+}
+
+@code {
+    /// <summary>There is a waveform to show (live, last run, a saved run or a comparison).</summary>
+    [Parameter] public bool HasWaves { get; set; }
+
+    /// <summary>The open project (its saved runs).</summary>
+    [Parameter] public int ProjectId { get; set; }
+
+    /// <summary>A saved run was opened from the picker.</summary>
+    [Parameter] public EventCallback<SimulationSnapshot> OnLoadSnapshot { get; set; }
+
+    /// <summary>Two or more saved runs were chosen to compare.</summary>
+    [Parameter] public EventCallback<List<SimulationSnapshot>> OnCompare { get; set; }
+
+    /// <summary>A problem was chosen (the Simple chip).</summary>
+    [Parameter] public EventCallback<Problem> OnProblemPicked { get; set; }
+
+    /// <summary>A signal run of this project is running or paused.</summary>
+    private bool Running => SimControl.IsActive && !SimControl.IsVisualRun && SimControl.RunningProjectId == ProjectId;
+
+    private string Pct => SimControl.Progress.ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
+
+    private string Eta => SimControl.IsPaused ? Traductor.T("RUNBAR_ETA_PAUSED")
+        : Sim.RemainingSeconds is { } rem ? $"{FormatDuration(rem)} {Traductor.T("RUNBAR_ETA_REMAINING")}"
+        : Traductor.T("RUNBAR_ETA_CALCULATING");
+
+    private string CountLabel => Problems.Errors > 0
+        ? (Problems.Errors == 1 ? Traductor.T("ED_ERR_ONE") : Traductor.T("ED_ERR_MANY_FMT", Problems.Errors))
+        : (Problems.Warnings == 1 ? Traductor.T("ED_WARN_ONE") : Traductor.T("ED_WARN_MANY_FMT", Problems.Warnings));
+
+    protected override void OnInitialized()
+    {
+        Mode.Changed += OnStateChanged;
+        Sim.OnChange += OnStateChanged;
+        Problems.Changed += OnStateChanged;
+        Replay.OnChange += OnStateChanged;
+        Replay.OnLiveChanged += OnStateChanged;
+        Traductor.StaticOnLangChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void TogglePause()
+    {
+        if (SimControl.IsPaused) SimControl.Resume();
+        else SimControl.Pause();
+    }
+
+    private KPopover? _runsPop;
+
+    // The picker closes once a run is opened or a comparison starts: the waves show it.
+    private async Task LoadSnapshotAsync(SimulationSnapshot s)
+    {
+        if (_runsPop is not null) await _runsPop.Close();
+        await OnLoadSnapshot.InvokeAsync(s);
+    }
+
+    private async Task CompareAsync(List<SimulationSnapshot> runs)
+    {
+        if (_runsPop is not null) await _runsPop.Close();
+        await OnCompare.InvokeAsync(runs);
+    }
+
+    /// <summary>A short human duration for the run's time left: "&lt;1s", "5s", "1m 20s", "1h 3m".</summary>
+    private static string FormatDuration(double seconds)
+    {
+        if (seconds < 1) return "<1s";
+        var ts = TimeSpan.FromSeconds(Math.Round(seconds));
+        if (ts.TotalHours >= 1) return $"{(int)ts.TotalHours}h {ts.Minutes}m";
+        if (ts.TotalMinutes >= 1) return $"{ts.Minutes}m {ts.Seconds}s";
+        return $"{ts.Seconds}s";
+    }
+
+    public void Dispose()
+    {
+        Mode.Changed -= OnStateChanged;
+        Sim.OnChange -= OnStateChanged;
+        Problems.Changed -= OnStateChanged;
+        Replay.OnChange -= OnStateChanged;
+        Replay.OnLiveChanged -= OnStateChanged;
+        Traductor.StaticOnLangChanged -= OnStateChanged;
+    }
+}

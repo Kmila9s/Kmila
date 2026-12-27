@@ -1,5 +1,6 @@
 @namespace Kmila.Shared.Components.VisualRun
 @implements IAsyncDisposable
+@implements IVisualSessionHost
 @using Kmila.Shared.Models
 @using Kmila.Shared.Repositories
 @using Kmila.Shared.Services.VisualRun
@@ -10,6 +11,7 @@
 @inject Kmila.Shared.Services.SimulationParameters Sim
 @inject Kmila.Shared.Services.VisualRun.VisualRunRegistry Registry
 @inject UiModeState Mode
+@inject IServiceProvider Services
 
 @*
     VisualPanel (UI1-E): the Visual editor, a canvas of widgets (buttons, LEDs, displays…) wired
@@ -27,7 +29,8 @@
     so the canvas survives view switches and the run pauses while hidden.
 *@
 
-<section class="vis @(EmbeddedMode ? "vis--embedded" : "") @(_isFullscreen ? "is-fullscreen" : "")"
+<section class="vis @(EmbeddedMode ? "vis--embedded" : "") @(SidePanelsOutside ? "vis--outside" : "") @(_isFullscreen ? "is-fullscreen" : "")"
+         data-kmila-fullscreen="@(_isFullscreen ? "on" : "off")"
          data-testid="visual-panel" data-tick="@ShownTick" data-speed="@SpeedLabel"
          data-bps="@string.Join(",", _breakpoints)" data-scrub-pct="@ScrubPercent">
     @if (!EmbeddedMode)
@@ -35,12 +38,12 @@
         <KPageBar Title="@(_project?.Name ?? Traductor.T("PAGE_TITLE_VISUAL"))" BackHref="@($"/editor/{_projectId}")"
                   BackLabel="@Traductor.T("VISUAL_BACK")" TestId="visual-pagebar">
             @* Inside @if, Razor reads <Meta> as the HTML void element: the design's entity goes in the actions slot. *@
-            <span class="vis-entity k-mono" title="@Traductor.T("VISUAL_ENTITY_TIP")">@(_entity?.Name ?? Traductor.T("VISUAL_NO_ENTITY"))</span>
+            <span class="vis-entity k-mono" title="@Traductor.T("VISUAL_ENTITY_TIP")">@(_unit?.Name ?? Traductor.T("VISUAL_NO_ENTITY"))</span>
         </KPageBar>
     }
 
     <div class="vis-bar @(Running ? "is-running" : null)" role="toolbar" aria-label="@Traductor.T("VISUAL_TOOLBAR")">
-        @if (!Running)
+        @if (!Running && !SidePanelsOutside)
         {
             <button type="button" class="ed-icon-btn vis-bar__pal" @onclick="() => _palOpen = true"
                     aria-label="@Traductor.T("VISUAL_PALETTE_TITLE")" title="@Traductor.T("VISUAL_PALETTE_TITLE")"
@@ -61,7 +64,7 @@
             }
             else
             {
-                <button type="button" class="ed-run" @onclick="StartRunAsync" disabled="@(_entity == null)" data-testid="visual-run"
+                <button type="button" class="ed-run" @onclick="StartRunAsync" disabled="@(_unit == null)" data-testid="visual-run"
                         title="@Traductor.T("VISUAL_RUN_TIP")">
                     <Icon Name="IconName.PlayFill" />
                     <span class="ed-run__label">@Traductor.T("VISUAL_RUN")</span>
@@ -139,12 +142,23 @@
             </button>
         </span>
 
-        <button type="button" class="ed-icon-btn vis-bar__insp" @onclick="() => _inspOpen = true"
-                aria-label="@Traductor.T("VISUAL_INSPECTOR")" title="@Traductor.T("VISUAL_INSPECTOR")"
-                aria-expanded="@(_inspOpen ? "true" : "false")" data-testid="visual-inspector-toggle">
-            <Icon Name="IconName.LayoutSidebarReverse" />
-        </button>
+        @if (!SidePanelsOutside)
+        {
+            <button type="button" class="ed-icon-btn vis-bar__insp" @onclick="() => _inspOpen = true"
+                    aria-label="@Traductor.T("VISUAL_INSPECTOR")" title="@Traductor.T("VISUAL_INSPECTOR")"
+                    aria-expanded="@(_inspOpen ? "true" : "false")" data-testid="visual-inspector-toggle">
+                <Icon Name="IconName.LayoutSidebarReverse" />
+            </button>
+        }
 
+        @if (_isFullscreen)
+        {
+            @* In full screen its exit is in sight (touch has no Esc); Esc and Android Back click it (UI2-I2). *@
+            <button type="button" class="ed-icon-btn" @onclick="ToggleFullscreen" data-kmila-fullscreen-toggle data-testid="visual-fullscreen-exit"
+                    aria-label="@Traductor.T("SCHEMATIC_FULLSCREEN_EXIT")" title="@Traductor.T("SCHEMATIC_FULLSCREEN_EXIT")">
+                <Icon Name="IconName.FullscreenExit" />
+            </button>
+        }
         <KMenu Label="@Traductor.T("VISUAL_MORE")" Placement="bottom-end" Class="vis-more">
             <Trigger Context="pop">
                 <button type="button" class="ed-icon-btn" @onclick="pop.Toggle" data-testid="visual-more-toggle"
@@ -162,7 +176,12 @@
                         @Traductor.T("VISUAL_SPEED") @(p == VisualSpeed.Free ? Traductor.T("VISUAL_SPEED_FREE") : p.DisplayLabel())
                     </KMenuItem>
                 }
-                <KMenuItem Icon="IconName.Sliders" Detail="@SpeedLabel" OnClick="() => _runOptsOpen = true" TestId="visual-run-options-open">
+                @* A delay none of the presets has: the user's own, set in the drawer's ms field (UI2-E5). *@
+                <KMenuItem Icon="IconName.Speedometer" Checked="@IsCustomSpeed" Detail="@(IsCustomSpeed ? SpeedLabel : null)"
+                           OnClick="OpenCustomSpeed" TestId="visual-speed-custom">
+                    @Traductor.T("VISUAL_SPEED") @Traductor.T("VISUAL_SPEED_CUSTOM")
+                </KMenuItem>
+                <KMenuItem Icon="IconName.Sliders" Detail="@SpeedLabel" OnClick="() => { _focusMs = false; _runOptsOpen = true; }" TestId="visual-run-options-open">
                     @Traductor.T("VISUAL_RUN_OPTIONS")
                 </KMenuItem>
                 <KMenuSeparator />
@@ -193,13 +212,15 @@
     }
 
     <div class="vis-work">
-        <KDrawer @bind-Open="_palOpen" Side="start" InlineFrom="xl" Title="@Traductor.T("VISUAL_PALETTE_TITLE")"
-                 Label="@Traductor.T("VISUAL_PALETTE_LABEL")" Class="vis-pal-col" TestId="visual-palette">
-            <WidgetPalette OnSelected="OnPaletteSelected"
-                           OnDragStart="OnPaletteDragStart"
-                           OnDragEnd="OnPaletteDragEnd"
-                           Disabled="Running" />
-        </KDrawer>
+        @* The palette and the inspector are the Visual's own drawers and columns, or panels of the
+           editor's workbench (SidePanelsOutside); both draw through the session (UI2-A3). *@
+        @if (!SidePanelsOutside)
+        {
+            <KDrawer @bind-Open="_palOpen" Side="start" InlineFrom="xl" Title="@Traductor.T("VISUAL_PALETTE_TITLE")"
+                     Label="@Traductor.T("VISUAL_PALETTE_LABEL")" Class="vis-pal-col" TestId="visual-palette">
+                <VisualPalettePane Session="Sess" />
+            </KDrawer>
+        }
 
         <div class="vis-main">
             @* The pan-zoom handle (kmilaAttachPanZoom) moves and scales everything in .vis-canvas
@@ -242,28 +263,20 @@
                 <div class="vis-selbar" data-testid="visual-selbar">
                     <Icon Name="@KvizWidgetKinds.IconOf(cur.Type)" />
                     <span class="vis-selbar__name">@KvizWidgetKinds.DisplayName(cur, Mode.IsAdvanced, Traductor.T)</span>
-                    <button type="button" class="kmila-btn vis-selbar__open" @onclick="() => _inspOpen = true" data-testid="visual-selbar-open">
+                    <button type="button" class="kmila-btn vis-selbar__open" @onclick="OpenInspector" data-testid="visual-selbar-open">
                         @Traductor.T("VISUAL_INSP_OPEN")
                     </button>
                 </div>
             }
         </div>
 
-        <KDrawer @bind-Open="_inspOpen" Side="bottom" InlineFrom="lg" Title="@Traductor.T("VISUAL_INSPECTOR")"
-                 Label="@Traductor.T("VISUAL_INSPECTOR")" Class="vis-insp-col" TestId="visual-inspector">
-            <VisualInspector Doc="_doc"
-                             Selected="Selected"
-                             Entity="_entity"
-                             Advanced="Mode.IsAdvanced"
-                             Running="Running"
-                             LiveValue="_liveValue"
-                             EmptyHint="@EmptyHintText"
-                             OnChanged="MarkDirty"
-                             OnDelete="RemoveSelected"
-                             OnDeselect="() => _selectedId = null"
-                             OnPick="PickWidgetAsync"
-                             OnSwitchDefaultChanged="id => _switchStates.Remove(id)" />
-        </KDrawer>
+        @if (!SidePanelsOutside)
+        {
+            <KDrawer @bind-Open="_inspOpen" Side="bottom" InlineFrom="lg" Title="@Traductor.T("VISUAL_INSPECTOR")"
+                     Label="@Traductor.T("VISUAL_INSPECTOR")" Class="vis-insp-col" TestId="visual-inspector">
+                <VisualInspectorPane Session="Sess" />
+            </KDrawer>
+        }
     </div>
 </section>
 
@@ -279,7 +292,12 @@
             <span class="vis-field__label">@Traductor.T("VISUAL_MS_PER_TICK")</span>
             <input type="number" min="0" max="@VisualSpeedScale.SlowestMs" step="1" class="vis-field__control"
                    placeholder="@Traductor.T("VISUAL_DELAY_AUTO")" value="@(_customDelayMs?.ToString() ?? "")"
-                   @onchange="OnCustomDelayChange" data-testid="visual-speed-ms" />
+                   @onchange="OnCustomDelayChange" data-autofocus="@(_focusMs ? "" : null)" data-testid="visual-speed-ms"
+                   aria-invalid="@(_delayError is null ? null : "true")" />
+            @if (_delayError is not null)
+            {
+                <span class="vis-field__hint is-error" role="alert" data-testid="visual-speed-ms-error">@_delayError</span>
+            }
             <span class="vis-field__hint">@Traductor.T("VISUAL_MS_PER_TICK_HINT")</span>
         </label>
 
@@ -293,7 +311,7 @@
         </div>
         @if (_bpError is not null)
         {
-            <p class="vis-field__hint is-error" role="alert">@_bpError</p>
+            <p class="vis-field__hint is-error" role="alert" data-testid="visual-bp-error">@_bpError</p>
         }
         <p class="vis-field__hint">@Traductor.T("VISUAL_PAUSE_AT_HINT")</p>
         @if (_breakpoints.Count > 0)
@@ -320,6 +338,19 @@
     /// <summary>Mounted inside the Editor (its top bar runs and stops it); false on /visual/{id}.</summary>
     [Parameter] public bool EmbeddedMode { get; set; }
 
+    /// <summary>
+    /// The link for side panels drawn elsewhere (the editor's workbench); without one the panel
+    /// keeps its own. The panel attaches itself as the session's host.
+    /// </summary>
+    [Parameter] public VisualSession? Session { get; set; }
+
+    /// <summary>The palette and the inspector are panels of the editor's workbench: no drawers or columns here.</summary>
+    [Parameter] public bool SidePanelsOutside { get; set; }
+
+    private readonly VisualSession _ownSession = new();
+    private VisualSession? _attached;
+    private VisualSession Sess => Session ?? _ownSession;
+
     // Editor.razor keeps the VisualPanel mounted (hidden) while another view shows, so the
     // canvas survives view switches; it drives this from its view. Going hidden pauses a running
     // design (and silences buzzers) and saves pending changes; coming back resumes it only when
@@ -332,8 +363,8 @@
     private Project? _project;
     private ProjectFile? _designFile;
     private ProjectFile? _kvizFile;
-    private Entity? _entity;
-    // What the run simulates: _entity in its neutral form (with the elaborated text's line map, G82).
+    private Kmila.Frontend.DesignUnit? _unit;
+    // What the run simulates: _unit in its neutral form (with the elaborated text's line map, G82).
     private Interpreter.Ir.IrDesign? _ir;
     private KvizDoc _doc = new();
     private VisualRunCoordinator? _coord;
@@ -376,7 +407,7 @@
 
     private string SpeedLabel => VisualSpeedScale.DelayLabel(_customDelayMs, Traductor.T("VISUAL_SPEED_FREE"));
 
-    private const string KvizExt = ".kviz";
+    private const string KvizExt = FileTypes.KvizExtension;
 
     private KvizComponent? Selected =>
         _selectedId is null ? null : _doc.Components.FirstOrDefault(c => c.Id == _selectedId);
@@ -403,7 +434,7 @@
     }
 
     private string EmptyHintText =>
-        _entity == null
+        _unit == null
             ? Traductor.T("VISUAL_EMPTY_NO_ENTITY")
             : Traductor.T("VISUAL_EMPTY_DEFAULT");
 
@@ -413,6 +444,8 @@
     {
         Traductor.StaticOnLangChanged += OnLanguageChanged;
         Mode.Changed += OnModeChanged;
+        Registry.PauseChanged += OnOutsidePauseChanged;
+        ProjectFilesRepo.VersionChosen += OnVersionChosen;
         // GetSettingAsync logs a read failure and returns null: the defaults stay.
         var raw = await DbContext.GetSettingAsync(AppSettings.KEY_VISUAL_RING_BUFFER);
         if (int.TryParse(raw, out var rb) && rb >= 256 && rb <= 16384)
@@ -427,8 +460,21 @@
     // (KvizWidgetCatalog.EffectiveMode). The bindings of both stay (Sanitize keeps them).
     private void OnModeChanged() => InvokeAsync(StateHasChanged);
 
+    // A pause or resume from the rail or a project card: no frame comes while paused, so redraw the transport here.
+    private void OnOutsidePauseChanged(int projectId)
+    {
+        if (projectId == _projectId) InvokeAsync(StateHasChanged);
+    }
+
     protected override async Task OnParametersSetAsync()
     {
+        if (!ReferenceEquals(_attached, Sess))
+        {
+            if (_attached is not null) _attached.Detach(this);
+            _attached = Sess;
+            _attached.Attach(this);
+        }
+
         // A view switch on the same project only flips IsActiveTab; it is handled before the
         // project check.
         if (IsActiveTab != _lastIsActiveTab)
@@ -466,6 +512,19 @@
         await LoadProjectAsync();
     }
 
+    // The user chose a version of the board in «Changes outside Kmila» (UI2-F): show that one; saving the copy in
+    // memory would undo the choice.
+    private void OnVersionChosen(int fileId)
+    {
+        if (fileId != _kvizFile?.Id) return;
+        _ = InvokeAsync(async () =>
+        {
+            _saveDelay?.Cancel();
+            await LoadProjectAsync();
+            StateHasChanged();
+        });
+    }
+
     // ── Speed and pauses ───────────────────────────────────────────────────
 
     private void OnSpeedSliderInput(ChangeEventArgs e)
@@ -477,9 +536,26 @@
     private void OnCustomDelayChange(ChangeEventArgs e)
     {
         var s = e.Value?.ToString();
-        // Blank = fastest (Free), as the slider's far end; a value out of range keeps the current one.
+        // Blank = fastest (Max), as the slider's far end; a value out of range keeps the current one and says so.
+        // SetSpeed clears the complaint.
         if (string.IsNullOrWhiteSpace(s)) SetSpeed(0);
         else if (int.TryParse(s, out var d) && d >= 0 && d <= VisualSpeedScale.SlowestMs) SetSpeed(d);
+        else _delayError = Traductor.T("VISUAL_MS_OUT_OF_RANGE", s.Trim(), VisualSpeedScale.SlowestMs, SpeedLabel);
+    }
+
+    // The ms field's complaint about the last value typed (rule 25); «Custom…» opens the drawer focused on the field
+    // (the drawer focuses its data-autofocus element, else its first control).
+    private string? _delayError;
+    private bool _focusMs;
+
+    /// <summary>The delay is none of the presets' (UI2-E5).</summary>
+    private bool IsCustomSpeed => !SpeedPresets.Any(p => _customDelayMs == p.TickDelayMs());
+
+    /// <summary>«Custom…»: the drawer with the ms per tick field, focused to type the delay.</summary>
+    private void OpenCustomSpeed()
+    {
+        _runOptsOpen = true;
+        _focusMs = true;
     }
 
     /// <summary>
@@ -488,6 +564,7 @@
     /// </summary>
     private void SetSpeed(int delayMs)
     {
+        _delayError = null;
         _customDelayMs = delayMs;
         _speedPos = VisualSpeedScale.SliderFromDelay(delayMs);
         if (_coord != null) _coord.CustomTickDelayMs = _customDelayMs;
@@ -654,15 +731,20 @@
             var frontend = Kmila.Frontend.Frontends.ForPath(filePath);
 
             // Clean engine state, scan every project source, parse the design.
+            var board = Services.GetService(typeof(Kmila.Shared.Services.Board.IBoardHost)) as Kmila.Shared.Services.Board.IBoardHost;
             var design = frontend.LoadDesign(new Kmila.Frontend.DesignRequest
             {
                 Root = _project.BasePath,
                 ParseTarget = filePath,
+                // The board's blocks library, where the host registers a board (P26), or how to get it (M18): as the
+                // editor's build loads it.
+                ImplicitSources = board?.ImplicitSources() ?? [],
+                UnitHints = Kmila.Shared.Services.Board.BoardUnitHints.For(board),
             });
             design.ThrowIfFailed();
-            _entity = design.Top;
+            _unit = design.TopUnit;
             _ir = design.Ir;
-            if (_entity == null)
+            if (_unit == null)
             {
                 _loadError = Traductor.T("VISUAL_NO_ENTITY_FOUND");
                 return;
@@ -675,15 +757,14 @@
             // stay dark). Single-file designs have nothing to inline.
             try
             {
-                var flat = frontend.ElaborateSource(frontend.DiscoverSources(_project.BasePath), _entity.Name);
-                if (!string.IsNullOrEmpty(flat))
+                // Flattened in the project's load, with its packages (P1); null: the top is already flat.
+                if (frontend.Flatten(design, _unit.Name) is { } unit)
                 {
-                    var unit = frontend.ParseSource(flat);
                     unit.ThrowIfFailed();
-                    if (frontend.PickTop(unit.Entities, _entity.Name) is { } flatTop)
+                    if (frontend.PickTop(unit.Units, _unit.Name) is { } flatTop)
                     {
-                        _entity = flatTop;
-                        _ir = unit.IrOf(flatTop);
+                        _unit = flatTop;
+                        _ir = flatTop.Design;
                     }
                 }
             }
@@ -692,16 +773,16 @@
                 // Fall back to the raw (un-inlined) top entity, but surface the
                 // failure: a structural design that can't elaborate here would
                 // otherwise silently drive nothing (every widget stays dark).
-                Console.Error.WriteLine($"[Visual] elaboration failed for '{_entity?.Name}': {elabEx.GetType().Name}: {elabEx.Message}");
+                Console.Error.WriteLine($"[Visual] elaboration failed for '{_unit?.Name}': {elabEx.GetType().Name}: {elabEx.Message}");
                 ToastService.Notify(Message(Traductor.T("SIM_LOG_ERROR"),
-                    string.Format(Traductor.T("VISUAL_ELAB_FAILED"), _entity?.Name, elabEx.Message),
+                    string.Format(Traductor.T("VISUAL_ELAB_FAILED"), _unit?.Name, elabEx.Message),
                     ToastType.Warning));
             }
         }
         catch (Exception ex)
         {
             _loadError = string.Format(Traductor.T("VISUAL_PARSE_FAILED"), ex.Message);
-            _entity = null;
+            _unit = null;
             _ir = null;
         }
     }
@@ -781,7 +862,7 @@
     public async Task StartRunAsync()
     {
         if (Running) return;
-        if (_entity == null)
+        if (_unit == null)
         {
             // Nothing to run: say why where the user looks (the canvas shows the same hint).
             ToastService.Show(KmilaToastLevel.Warning, _loadError ?? Traductor.T("VISUAL_EMPTY_NO_ENTITY"), Traductor.T("VISUAL_RUN"));
@@ -916,12 +997,20 @@
     /// drawer closes; below the inspector's column width the inspector opens on it, because
     /// connecting it is the next step.
     /// </summary>
-    private void OnPaletteSelected(string widgetType)
+    public void AddWidget(string widgetType)
     {
         if (Spawn(widgetType) is not { } added) return;
         _selectedId = added.Id;
         _palOpen = false;
-        _inspOpen = true;
+        OpenInspector();
+        StateHasChanged();
+    }
+
+    // The inspector comes into view: the Visual's own sheet, or the workbench's panel.
+    private void OpenInspector()
+    {
+        if (SidePanelsOutside) Sess.WantInspector();
+        else _inspOpen = true;
     }
 
     private KvizComponent? Spawn(string widgetType)
@@ -942,14 +1031,14 @@
     // Blazor's DataTransfer has no SetData/GetData, so the dragged type waits here for the drop.
     private string? _paletteDraggedType;
 
-    private void OnPaletteDragStart(string widgetType)
+    public void BeginWidgetDrag(string widgetType)
     {
         if (Running) return;
         _paletteDraggedType = widgetType;
     }
 
     // Cleared on every drag end, before or after the drop, so a stale type never spawns.
-    private void OnPaletteDragEnd() => _paletteDraggedType = null;
+    public void EndWidgetDrag() => _paletteDraggedType = null;
 
     private void OnCanvasDrop(Microsoft.AspNetCore.Components.Web.DragEventArgs e)
     {
@@ -1061,9 +1150,10 @@
     private void OnSelectedIdChanged(string? id) => _selectedId = id;
 
     // A widget picked in the inspector's list: selected and brought into view.
-    private async Task PickWidgetAsync(KvizComponent c)
+    public async Task PickAsync(KvizComponent c)
     {
         _selectedId = c.Id;
+        StateHasChanged();
         if (_panZoomId <= 0) return;
         // Only the position is known, not the widget's size: a generous box keeps it inside the view.
         const int approxW = 220;
@@ -1073,7 +1163,7 @@
                 new { padding = 60 });
     }
 
-    private void RemoveSelected()
+    public void RemoveSelected()
     {
         if (_selectedId == null || Running) return;
         _switchStates.Remove(_selectedId);
@@ -1081,7 +1171,35 @@
         _doc.Components.RemoveAll(c => c.Id == _selectedId);
         _selectedId = null;
         MarkDirty();
+        StateHasChanged();
     }
+
+    public void Deselect()
+    {
+        _selectedId = null;
+        StateHasChanged();
+    }
+
+    public void Edited()
+    {
+        MarkDirty();
+        StateHasChanged();
+    }
+
+    public void SwitchDefaultChanged(string widgetId)
+    {
+        _switchStates.Remove(widgetId);
+        StateHasChanged();
+    }
+
+    // ── The session's view of the canvas (IVisualSessionHost) ──────────────
+
+    KvizDoc IVisualSessionHost.Doc => _doc;
+    KvizComponent? IVisualSessionHost.Selected => Selected;
+    Interpreter.Ir.IrDesign? IVisualSessionHost.Design => _unit is null ? null : _ir;
+    bool IVisualSessionHost.Running => Running;
+    Func<string, string>? IVisualSessionHost.LiveValue => _liveValue;
+    string IVisualSessionHost.EmptyHint => EmptyHintText;
 
     // Every change ends here: the previous snapshot goes to undo, redo is cleared, the canvas
     // re-fits its widgets and the change is queued for saving.
@@ -1242,35 +1360,9 @@
     /// <summary>Writes <paramref name="json"/> to the project's .kviz (created on the first save); the reason when it fails.</summary>
     private async Task<string?> WriteKvizAsync(string json)
     {
-        var project = _project!;
-        try
-        {
-            if (_kvizFile == null)
-            {
-                var name = KvizFileName;
-                var newFile = new ProjectFile
-                {
-                    FileName = name,
-                    DirectoryPath = string.Empty,
-                    Content = json,
-                    ProjectId = project.Id,
-                    Project = project,
-                };
-                if (!await ProjectFilesRepo.CreateAsync(newFile)) return ProjectFilesRepo.LastError;
-                var refreshed = await ProjectFilesRepo.GetProjectFilesAsync(project);
-                _kvizFile = refreshed.FirstOrDefault(f => IsKviz(f) && f.FileName == name);
-                return _kvizFile is null ? string.Format(Traductor.T("VISUAL_AUTOSAVE_NOT_LISTED"), name) : null;
-            }
-            _kvizFile.Content = json;
-            _kvizFile.Project = project;
-            return await ProjectFilesRepo.UpdateAsync(_kvizFile) ? null : ProjectFilesRepo.LastError;
-        }
-        catch (Exception ex)
-        {
-            // The repositories report their own failures in LastError; anything else lands here.
-            Console.Error.WriteLine($"[Visual] saving «{KvizFileName}» of project {project.Id} failed: {ex}");
-            return ex.Message;
-        }
+        var (file, error) = await ProjectFilesRepo.WriteFileAsync(_project!, _kvizFile, KvizFileName, json);
+        if (file is not null) _kvizFile = file;
+        return error;
     }
 
     // ── Export and recording ───────────────────────────────────────────────
@@ -1394,6 +1486,8 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Side panels drawn elsewhere are not this panel's children: they draw again with it.
+        if (SidePanelsOutside) Sess.NotifyChanged();
         if (!_panZoomAttached)
         {
             _panZoomId = await SafeJs.TryInvokeAsync<int>("kmilaAttachPanZoom",
@@ -1447,8 +1541,11 @@
 
     public async ValueTask DisposeAsync()
     {
+        _attached?.Detach(this);
         Traductor.StaticOnLangChanged -= OnLanguageChanged;
         Mode.Changed -= OnModeChanged;
+        Registry.PauseChanged -= OnOutsidePauseChanged;
+        ProjectFilesRepo.VersionChosen -= OnVersionChosen;
         StopRepaintTicker();
         _recPoll?.Dispose();
         _saveDelay?.Cancel();

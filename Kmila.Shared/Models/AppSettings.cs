@@ -135,6 +135,18 @@ public class AppSettings
     public const string KEY_LOCAL_API_TOKEN = "KMILA_LOCAL_API_TOKEN";
 
     /// <summary>
+    /// UI2-F3: whether agents may use the open Kmila through <c>/mcp</c> (Kmila.Web), "true" or "false".
+    /// Default (missing) = off.
+    /// </summary>
+    public const string KEY_AGENTS_ENABLED = "KMILA_AGENTS_ENABLED";
+
+    /// <summary>
+    /// UI2-F3: the token an agent presents to <c>/mcp</c> (<c>Authorization: Bearer</c>). Generated when the user
+    /// turns agents on; agents are refused while it is missing.
+    /// </summary>
+    public const string KEY_AGENTS_TOKEN = "KMILA_AGENTS_TOKEN";
+
+    /// <summary>
     /// Visual-mode ring buffer size in ticks. The infinite-run coordinator
     /// keeps the last N frames so the user can scrub backward; older entries
     /// evict. Stored as an int string ("2000"); parse failures fall back to

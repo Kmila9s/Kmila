@@ -95,7 +95,7 @@
 /* Smart-hide the Monaco minimap on narrow desktops and mobile — it takes
    ~160px of horizontal width that matters more on small viewports, and it's
    not tappable anyway on touch so there's nothing lost by hiding it. */
-@media (max-width: 900px) {
+@media (max-width: 56.25em) {
     .monaco-editor .minimap { display: none !important; }
 }
 
@@ -106,7 +106,7 @@
 #editor {
     width: 100%;
     height: 60dvh;
-    min-height: 400px;
+    min-height: 25rem;
     /* F-078 (R9 2026-08-05, CDP-verified critical bug) — under `<html dir="rtl">`
        Monaco inherits `direction: rtl`, which cascades into `.view-line`
        elements. Monaco's internal viewport math assumes LTR and computes each
@@ -138,21 +138,21 @@
     direction: ltr;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 48em) {
     .editor-monaco,
     .monaco-editor-container,
     #editor {
         height: 55dvh;
-        min-height: 320px;
+        min-height: 20rem;
     }
 }
 
-@media (max-width: 768px) and (orientation: landscape) {
+@media (max-width: 48em) and (orientation: landscape) {
     .editor-monaco,
     .monaco-editor-container,
     #editor {
         height: 50dvh;
-        min-height: 240px;
+        min-height: 15rem;
     }
 }
 
@@ -162,7 +162,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     height: 60dvh;
-    min-height: 400px;
+    min-height: 25rem;
 }
 
 .editor-split__pane {
@@ -190,7 +190,7 @@
     text-transform: uppercase;
     color: var(--text-muted);
     font-family: var(--font-mono);
-    min-height: 36px;
+    min-height: 2.25rem;
     flex-shrink: 0;
 }
 
@@ -241,7 +241,7 @@
 }
 
 .editor-markdown blockquote {
-    border-left: 3px solid var(--kmila-accent);
+    border-left: 0.1875rem solid var(--kmila-accent);
     padding: var(--space-1) var(--space-4);
     margin: var(--space-3) 0;
     color: var(--text-muted);
@@ -269,7 +269,7 @@
 
 /* --- Bottom dock: waveforms / entities / files panels --- */
 
-@media (max-width: 768px) {
+@media (max-width: 48em) {
     .editor-split {
         grid-template-columns: 1fr;
         height: auto;
@@ -279,9 +279,15 @@
         border-left: none;
         border-top: 1px solid var(--border-subtle);
     }
-    .editor-split__pane .editor-monaco { min-height: 280px; }
-    .editor-markdown { min-height: 280px; max-height: 40dvh; }
+    .editor-split__pane .editor-monaco { min-height: 17.5rem; }
+    .editor-markdown { min-height: 17.5rem; max-height: 40dvh; }
 }
+
+/* Code only (no Markdown preview): the pane's one editor fills it, as it did when it sat
+   directly in the pane, at every size. */
+.editor-split--code { grid-template-columns: 1fr; }
+.editor-split--code > .editor-split__pane { background-color: transparent; }
+.editor-split--code .editor-split__pane .editor-monaco { min-height: 0; }
 
 @keyframes kmilaPulse {
     0%, 100% { transform: scale(1); opacity: 1; }
@@ -336,7 +342,7 @@
    single column on phones — without ever truncating a label. */
 .kmila-export-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr));
     gap: var(--space-3);
 }
 
@@ -348,7 +354,7 @@
 
 .kmila-export-field--inline {
     margin-top: var(--space-2);
-    max-width: 280px;
+    max-width: 17.5rem;
 }
 
 /* Compact selects + inputs that match the rest of the app. */
@@ -360,14 +366,14 @@
     color: var(--text-strong);
     font-size: var(--fs-sm);
     line-height: 1.3;
-    padding: 4px 28px 4px 10px;
+    padding: 0.25rem 1.75rem 0.25rem 0.625rem;
     height: auto;
 }
 
 .kmila-export-form .form-select:focus,
 .kmila-export-form .form-control:focus {
     border-color: var(--brand-accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--kmila-accent) 18%, transparent);
+    box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--kmila-accent) 18%, transparent);
 }
 
 /* Scope picker — single column, full width. Each card is one
@@ -404,11 +410,11 @@
 .kmila-export-scope__opt input[type="radio"] {
     appearance: none;
     -webkit-appearance: none;
-    width: 16px;
-    height: 16px;
-    border: 2px solid var(--border-strong, rgba(148, 163, 184, 0.6));
+    width: 1rem;
+    height: 1rem;
+    border: 0.125rem solid var(--border-strong, rgba(148, 163, 184, 0.6));
     border-radius: 50%;
-    margin: 3px 0 0 0;
+    margin: 0.1875rem 0 0 0;
     flex-shrink: 0;
     position: relative;
     cursor: inherit;
@@ -422,7 +428,7 @@
 .kmila-export-scope__opt input[type="radio"]:checked::after {
     content: "";
     position: absolute;
-    inset: 2px;
+    inset: 0.125rem;
     border-radius: 50%;
     background: var(--brand-accent);
 }
@@ -430,7 +436,7 @@
 .kmila-export-scope__opt:has(input:checked) {
     border-color: var(--brand-accent);
     background: color-mix(in srgb, var(--kmila-accent) 6%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--kmila-accent) 18%, transparent);
+    box-shadow: 0 0 0 0.125rem color-mix(in srgb, var(--kmila-accent) 18%, transparent);
 }
 
 .kmila-export-scope__opt.is-disabled {
@@ -441,7 +447,7 @@
 .kmila-export-scope__body {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.125rem;
     min-width: 0;
     flex: 1;
 }
@@ -478,7 +484,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    padding: 4px 10px;
+    padding: 0.25rem 0.625rem;
     border: none;
     background: transparent;
     color: var(--text-muted);
@@ -504,8 +510,8 @@
 }
 
 .kmila-export-pill__opt:focus-visible {
-    outline: 2px solid var(--brand-accent);
-    outline-offset: 2px;
+    outline: 0.125rem solid var(--brand-accent);
+    outline-offset: 0.125rem;
 }
 
 /* Schematic render-style dropdown. A Blazor-controlled button + backdrop +
@@ -522,7 +528,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    padding: 3px 6px 3px 9px;
+    padding: 0.1875rem 0.375rem 0.1875rem 0.5625rem;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     background: var(--surface-1);
@@ -532,13 +538,13 @@
                 color var(--duration-fast) var(--ease-standard);
 }
 .schematic-style-select__toggle:hover,
-.schematic-style-select.is-open .schematic-style-select__toggle {
+.schematic-style-select__toggle[aria-expanded="true"] {
     border-color: var(--brand-accent);
     color: var(--text-strong);
 }
 .schematic-style-select__toggle:focus-visible {
-    outline: 2px solid var(--brand-accent);
-    outline-offset: 2px;
+    outline: 0.125rem solid var(--brand-accent);
+    outline-offset: 0.125rem;
 }
 .schematic-style-select__value {
     color: var(--text-strong);
@@ -550,52 +556,11 @@
     font-size: 0.7em;
     transition: transform var(--duration-fast) var(--ease-standard);
 }
-.schematic-style-select.is-open .schematic-style-select__toggle > .bi:last-child {
+.schematic-style-select__toggle[aria-expanded="true"] > .bi:last-child {
     transform: rotate(180deg);
 }
 
-.schematic-style-select__backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-dropdown) - 1);
-    background: transparent;
-}
-.schematic-style-select__menu {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    right: auto;
-    z-index: var(--z-dropdown);
-    min-width: 160px;
-    padding: var(--space-1);
-    background-color: var(--surface-2);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-3);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    animation: kmilaPop var(--duration-fast) var(--ease-standard);
-}
-[dir="rtl"] .schematic-style-select__menu { left: auto; right: 0; }
-.schematic-style-select__item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-    background: none;
-    border: none;
-    border-radius: var(--radius-sm);
-    color: var(--text-default);
-    font-size: var(--fs-sm);
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--duration-fast) var(--ease-standard);
-}
-.schematic-style-select__item:hover { background-color: var(--surface-3); color: var(--text-strong); }
-.schematic-style-select__item.is-active { background-color: var(--surface-3); color: var(--text-strong); }
-.schematic-style-select__item .bi { color: var(--brand-accent); }
+/* The menu itself is a KMenu (UI2-I1): .k-pop / .k-menu in ui.css. */
 
 /* Checkbox cards — same visual idiom as the scope cards but with
    a checkbox instead of a radio. Inline children stack on mobile. */
@@ -626,14 +591,14 @@
 }
 
 .kmila-export-check input[type="checkbox"] {
-    margin: 3px 0 0 0;
+    margin: 0.1875rem 0 0 0;
     flex-shrink: 0;
 }
 
 .kmila-export-check__body {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.125rem;
     min-width: 0;
     flex: 1;
 }
@@ -662,7 +627,7 @@
 }
 
 .kmila-export-form .form-check-input:focus {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--kmila-accent) 18%, transparent);
+    box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--kmila-accent) 18%, transparent);
     border-color: var(--brand-accent);
 }
 
@@ -679,10 +644,10 @@
 .kmila-export-footer .btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
     .kmila-export-form {
         padding: var(--space-3);
         max-height: 75vh;
@@ -738,9 +703,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 22px;
-    height: 20px;
-    padding: 0 8px;
+    min-width: 1.375rem;
+    height: 1.25rem;
+    padding: 0 0.5rem;
     background-color: var(--surface-3);
     color: var(--text-muted);
     font-family: var(--font-mono);
@@ -755,7 +720,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.125rem;
 }
 
 /* Empty state */
@@ -773,8 +738,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 48px;
+    width: 3rem;
+    height: 3rem;
     background-color: var(--surface-3);
     color: var(--text-subtle);
     border-radius: var(--radius-pill);
@@ -822,9 +787,9 @@
 .file-row__indicator {
     position: absolute;
     left: 0;
-    top: 6px;
-    bottom: 6px;
-    width: 3px;
+    top: 0.375rem;
+    bottom: 0.375rem;
+    width: 0.1875rem;
     border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
     background-color: transparent;
     transition: background-color var(--duration-fast) var(--ease-standard);
@@ -861,10 +826,10 @@
    class and the kebab menu's "Set/Clear entry point" action. */
 .file-row__entry-marker {
     position: absolute;
-    top: -4px;
-    right: -4px;
-    width: 14px;
-    height: 14px;
+    top: -0.25rem;
+    right: -0.25rem;
+    width: 0.875rem;
+    height: 0.875rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -875,7 +840,7 @@
     /* Subtle ring so the badge reads as detached even on dark/coloured
        icon backgrounds. Surface-1 matches the row hover surface, keeping
        the badge legible in both states. */
-    box-shadow: 0 0 0 2px var(--surface-1);
+    box-shadow: 0 0 0 0.125rem var(--surface-1);
 }
 
 .file-row.is-entry .file-row__name {
@@ -915,7 +880,7 @@
 /* Rename input (replaces the name when editing) */
 .file-row__rename {
     width: 100%;
-    padding: 4px 8px;
+    padding: 0.25rem 0.5rem;
     font-family: var(--font-mono);
     font-size: var(--fs-sm);
     color: var(--text-strong);
@@ -934,7 +899,7 @@
 .file-row__menu-btn {
     flex-shrink: 0;
     cursor: pointer;
-    padding: 4px 6px;
+    padding: 0.25rem 0.375rem;
 }
 
 .file-row__menu-btn.is-open {
@@ -942,84 +907,10 @@
     color: var(--text-strong);
 }
 
-/* Backdrop — invisible click-catcher behind the open panel. Closes the menu
-   when the user clicks outside it. Sits below --z-popover so the panel above
-   keeps interactivity. */
-.file-row__menu-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-popover) - 1);
-    background: transparent;
-}
-
-.file-row__menu-panel {
-    /* Position is set inline via Blazor — top/left come from JS interop after
-       the user clicks a trigger. Fixed positioning lets the panel escape any
-       ancestor with overflow:hidden (dock card, scroll container, etc.).
-       max-height + overflow caps very long menus (rare, but a safety net for
-       when the C#-side flip-up calc estimates short and the panel actually
-       grows past the viewport). See [[project_file_menu_overflow]]. */
-    position: fixed;
-    z-index: var(--z-popover);
-    min-width: 180px;
-    max-width: calc(100vw - 16px);
-    max-height: 80vh;
-    overflow-y: auto;
-    padding: var(--space-1);
-    background-color: var(--surface-2);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-3);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    animation: kmilaPop var(--duration-fast) var(--ease-standard);
-}
-
-.file-row__menu-item {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    background: none;
-    border: none;
-    border-radius: var(--radius-sm);
-    color: var(--text-default);
-    font-size: var(--fs-sm);
-    text-align: left;
-    cursor: pointer;
-    /* Long translations (de/fr/ar "Move to: <long folder>" etc.) need to wrap
-       inside the capped panel width — `nowrap` clipped them off-screen. */
-    white-space: normal;
-    overflow-wrap: anywhere;
-    line-height: var(--lh-snug, 1.3);
-    transition: background-color var(--duration-fast) var(--ease-standard);
-}
-
-.file-row__menu-item > span {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.file-row__menu-item > .bi {
-    flex-shrink: 0;
-}
-
-[dir="rtl"] .file-row__menu-item { text-align: right; }
-
-.file-row__menu-item:hover {
-    background-color: var(--surface-3);
-    color: var(--text-strong);
-}
-
-.file-row__menu-item--danger {
-    color: var(--danger);
-}
-
-.file-row__menu-item--danger:hover {
-    background-color: var(--danger-soft);
-    color: var(--danger);
-}
+/* The row's menu is a KMenu (UI2-I1); the wrapper only keeps its clicks off the row. Long
+   translations ("Move to: <long folder>") wrap inside the menu instead of being clipped. */
+.file-row__menu { display: contents; }
+.file-row__menu-panel .k-menu__item > span:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
 
 /* ---- Tree extras (folders, drag-and-drop, toolbar) -------------------------- */
 
@@ -1045,8 +936,8 @@
 }
 
 .file-row--folder.is-drop {
-    outline: 2px dashed var(--kmila-accent);
-    outline-offset: -2px;
+    outline: 0.125rem dashed var(--kmila-accent);
+    outline-offset: -0.125rem;
     background: var(--kmila-accent-soft);
 }
 
@@ -1114,7 +1005,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .flow-diagram__count {
     background: var(--surface-3);
     border-radius: var(--radius-pill);
-    padding: 2px 8px;
+    padding: 0.125rem 0.5rem;
     font-size: var(--fs-sm);
     color: var(--text-muted);
 }
@@ -1223,7 +1114,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     /* When focused (clicked into), draw a 1-pixel accent line on the
        left edge so the user can tell where new files will land. Subtle
        enough to not compete with the actual editor content. */
-    border-left: 2px solid transparent;
+    border-left: 0.125rem solid transparent;
     transition: border-color var(--duration-fast) var(--ease-standard);
 }
 
@@ -1439,7 +1330,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .port-moment__type {
     display: inline-flex;
     align-items: center;
-    padding: 1px 8px;
+    padding: 1px 0.5rem;
     background-color: var(--surface-3);
     color: var(--text-muted);
     font-family: var(--font-mono);
@@ -1468,7 +1359,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     color: var(--kmila-accent);
     font-size: var(--fs-md);
     flex-shrink: 0;
-    margin-top: 2px;
+    margin-top: 0.125rem;
 }
 
 .port-moment__clock-note p { margin: 0; }
@@ -1483,7 +1374,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
 .port-moment__timeline-svg {
     width: 100%;
-    height: 36px;
+    height: 2.25rem;
     display: block;
     overflow: visible;
 }
@@ -1531,7 +1422,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .port-moment__grid {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.125rem;
 }
 
 .port-moment__grid-head,
@@ -1555,7 +1446,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 }
 
 .port-moment__row {
-    padding: 2px;
+    padding: 0.125rem;
     border-radius: var(--radius-sm);
 }
 
@@ -1590,7 +1481,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
 .port-moment__counter {
     position: absolute;
-    right: 6px;
+    right: 0.375rem;
     top: 50%;
     transform: translateY(-50%);
     font-family: var(--font-mono);
@@ -1598,7 +1489,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     font-weight: var(--fw-semibold);
     color: var(--text-muted);
     background-color: var(--surface-3);
-    padding: 1px 6px;
+    padding: 1px 0.375rem;
     border-radius: var(--radius-xs);
     pointer-events: none;
     letter-spacing: 0;
@@ -1606,7 +1497,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
 [dir="rtl"] .port-moment__counter {
     right: auto;
-    left: 6px;
+    left: 0.375rem;
 }
 
 [dir="rtl"] .port-moment__value-wrap .port-moment__value {
@@ -1675,7 +1566,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 
 /* --- Responsive — stack the grid into labeled rows on very narrow viewports --- */
 
-@media (max-width: 520px) {
+@media (max-width: 32.5em) {
     .port-moment__grid-head {
         display: none;
     }
@@ -1721,9 +1612,9 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 22px;
-    height: 20px;
-    padding: 0 8px;
+    min-width: 1.375rem;
+    height: 1.25rem;
+    padding: 0 0.5rem;
     background-color: var(--surface-3);
     color: var(--text-muted);
     font-family: var(--font-mono);
@@ -1812,11 +1703,11 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
        2026-07-05: bottom placement was obscured by the sticky RunBar /
        dock and easy to miss; top placement surfaces above every editor
        chrome layer. */
-    top: calc(var(--topbar-height, 56px) + env(safe-area-inset-top, 0px) + var(--space-2));
+    top: calc(var(--topbar-height, 3.5rem) + env(safe-area-inset-top, 0px) + var(--space-2));
     left: 50%;
     transform: translateX(-50%);
     z-index: var(--z-toast);
-    width: min(440px, calc(100vw - var(--space-4) * 2));
+    width: min(27.5rem, calc(100vw - var(--space-4) * 2));
     padding: var(--space-3);
     display: flex;
     flex-direction: column;
@@ -1824,10 +1715,10 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     pointer-events: none;       /* let clicks through gaps between toasts */
 }
 
-@media (max-width: 768px) {
+@media (max-width: 48em) {
     .kmila-toast-host {
         /* Tighter card on phone so it never spans the full viewport. */
-        width: min(360px, calc(100vw - var(--space-3) * 2));
+        width: min(22.5rem, calc(100vw - var(--space-3) * 2));
     }
 }
 .kmila-toast-host > * { pointer-events: auto; }
@@ -1839,20 +1730,20 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     gap: var(--space-3);
     padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
     background: color-mix(in srgb, var(--surface-2) 70%, transparent);
-    -webkit-backdrop-filter: blur(16px) saturate(1.6);
-    backdrop-filter: blur(16px) saturate(1.6);
+    -webkit-backdrop-filter: blur(1rem) saturate(1.6);
+    backdrop-filter: blur(1rem) saturate(1.6);
     border: 1px solid color-mix(in srgb, var(--t-accent) 35%, var(--border-subtle));
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-3),
                 inset 0 0 0 1px color-mix(in srgb, var(--t-accent) 8%, transparent),
-                0 0 30px -10px var(--t-accent);
+                0 0 1.875rem -0.625rem var(--t-accent);
     color: var(--text-strong);
     font-size: var(--fs-sm);
     animation: kmila-toast-in var(--duration-base) var(--ease-standard) both;
 }
 
 /* Fallback for browsers without backdrop-filter (covers older WebViews). */
-@supports not ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+@supports not ((backdrop-filter: blur(1rem)) or (-webkit-backdrop-filter: blur(1rem))) {
     .kmila-toast { background: var(--surface-2); }
 }
 
@@ -1862,11 +1753,11 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .kmila-toast--info    { --t-accent: var(--kmila-accent); }
 
 .kmila-toast__icon {
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
     flex-shrink: 0;
     color: var(--t-accent);
-    margin-top: 2px;
+    margin-top: 0.125rem;
 }
 
 .kmila-toast__text {
@@ -1900,8 +1791,8 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     padding: 0;
     cursor: pointer;
     flex-shrink: 0;
-    width: 28px;
-    height: 28px;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
     border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
@@ -1914,16 +1805,16 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     outline: none;
     box-shadow: var(--shadow-focus);
 }
-.kmila-toast__close svg { width: 16px; height: 16px; }
+.kmila-toast__close svg { width: 1rem; height: 1rem; }
 
 @keyframes kmila-toast-in {
-    from { opacity: 0; transform: translateY(-12px); }
+    from { opacity: 0; transform: translateY(-0.75rem); }
     to   { opacity: 1; transform: translateY(0); }
 }
 
 /* Phones: respect the iOS notch + cap width to fit narrow viewports. The
    modal block applies the same pattern; keep the values in sync. */
-@media (max-width: 640.98px) {
+@media (max-width: 40.0613em) {
     .kmila-toast-host {
         width: calc(100vw - var(--space-2));
         padding-top: calc(var(--space-3) + env(safe-area-inset-top, 0px));
@@ -1946,8 +1837,8 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 }
 
 .toast {
-    min-width: 300px;
-    max-width: 420px;
+    min-width: 18.75rem;
+    max-width: 26.25rem;
     background-color: var(--surface-1);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
@@ -1984,7 +1875,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
    safe-area padding the toast paints over the status bar on iPhone; without
    the max-width cap a toast at min-width 300px can equal the viewport on
    narrow screens (e.g. iPhone SE landscape rotation). */
-@media (max-width: 640.98px) {
+@media (max-width: 40.0613em) {
     .toast-container {
         padding-top: calc(var(--space-3) + env(safe-area-inset-top, 0px));
         padding-left: calc(var(--space-3) + env(safe-area-inset-left, 0px));
@@ -2003,15 +1894,15 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
    BlazorBootstrap stamps on based on ToastType. Matches the output-row colours
    in the editor dock so the visual language is consistent. */
 .toast.text-bg-success,
-.toast.bg-success { border-left: 3px solid var(--success); }
+.toast.bg-success { border-left: 0.1875rem solid var(--success); }
 .toast.text-bg-danger,
-.toast.bg-danger  { border-left: 3px solid var(--danger); }
+.toast.bg-danger  { border-left: 0.1875rem solid var(--danger); }
 .toast.text-bg-warning,
-.toast.bg-warning { border-left: 3px solid var(--warning); }
+.toast.bg-warning { border-left: 0.1875rem solid var(--warning); }
 .toast.text-bg-info,
 .toast.bg-info,
 .toast.text-bg-primary,
-.toast.bg-primary { border-left: 3px solid var(--kmila-accent); }
+.toast.bg-primary { border-left: 0.1875rem solid var(--kmila-accent); }
 
 /* Bootstrap sets text-bg-* with a coloured background; strip it so we keep
    our surface-1 tone and rely on the left accent + header icon for variant. */
@@ -2058,7 +1949,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 [dir="rtl"] .toast.text-bg-primary,
 [dir="rtl"] .toast.bg-primary {
     border-left: none;
-    border-right: 3px solid;
+    border-right: 0.1875rem solid;
     /* Same colours, just mirrored — re-apply per variant so the current hue
        still wins: */
 }
@@ -2135,7 +2026,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     padding: var(--space-2) var(--space-3);
     background-color: var(--surface-2);
     border-bottom: 1px solid var(--border-subtle);
-    min-height: 44px;
+    min-height: 2.75rem;
     /* The viewer is a fixed-height column (the editor's timeline): without this the
        toolbar shrank to its min-height and its wrapped second row covered the first
        signal rows on phones (UI1-D3). */
@@ -2203,7 +2094,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
        driven live (no Blazor round-trip) by the resize grip; the label cells,
        the sticky track offset and the JS hover/window helpers all read it.
        This default is the fallback before the inline style lands. */
-    --wf-label-w: 160px;
+    --wf-label-w: 10rem;
 }
 
 .waveform-signal-chip {
@@ -2243,8 +2134,8 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
    already define one. Uses the brand accent at 2px — visible against every
    surface token without being obnoxious. */
 :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 2px solid var(--kmila-accent);
-    outline-offset: 2px;
+    outline: 0.125rem solid var(--kmila-accent);
+    outline-offset: 0.125rem;
     border-radius: var(--radius-xs);
 }
 
@@ -2392,11 +2283,11 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 }
 .waveform-row:last-child { border-bottom: none; }
 
-.waveform-row--ruler { min-height: 26px; }
+.waveform-row--ruler { min-height: 1.625rem; }
 
 .waveform-row__label {
-    flex: 0 0 var(--wf-label-w, 160px);
-    min-width: var(--wf-label-w, 160px);
+    flex: 0 0 var(--wf-label-w, 10rem);
+    min-width: var(--wf-label-w, 10rem);
     padding: var(--space-1) var(--space-2);
     /* Positioning context for the absolutely-placed resize grip (below). The
        cell is already position: sticky — declared further down — which also
@@ -2458,7 +2349,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
    Width is updated by Blazor whenever JS reports a resize/scroll. */
 .waveform-row__track-view {
     position: sticky;
-    left: var(--wf-label-w, 160px);
+    left: var(--wf-label-w, 10rem);
     height: 100%;
     /* width set inline — equals body.clientWidth - 160 (approx).
        The SVG inside renders at this exact size; transitions outside
@@ -2466,7 +2357,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 }
 
 .waveform-svg          { display: block; height: var(--wave-row-h, 2.5rem); width: 100%; }
-.waveform-svg--ruler   { height: 22px; }
+.waveform-svg--ruler   { height: 1.375rem; }
 
 /* Click-to-hide affordance on signal labels: cursor changes, the small
    eye-slash icon to the right fades in on hover so the user has visible
@@ -2507,7 +2398,7 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
     font-family: ui-monospace, Menlo, monospace;
     font-size: var(--fs-xs);
     font-weight: 600;
-    max-width: 66px;
+    max-width: 4.125rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2515,11 +2406,11 @@ body > .mermaidTooltip { position: fixed !important; } /* mermaid sets it absolu
 .waveform-row__mode-toggle,
 .waveform-row__hide {
     flex: 0 0 auto;
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
     padding: 0;
     line-height: 1;
-    font-size: 12px;
+    font-size: 0.75rem;
     cursor: pointer;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
@@ -2558,7 +2449,7 @@ button.waveform-value-readout {
     border: none;
     background: transparent;
     margin: 0;
-    padding: 0 2px;
+    padding: 0 0.125rem;
     cursor: pointer;
     text-align: inherit;
     border-radius: var(--radius-xs);
@@ -2567,11 +2458,11 @@ button.waveform-signal-value:hover,
 button.waveform-value-readout:hover {
     background: var(--surface-2);
     text-decoration: underline dotted;
-    text-underline-offset: 2px;
+    text-underline-offset: 0.125rem;
 }
 button.waveform-signal-value:focus-visible,
 button.waveform-value-readout:focus-visible {
-    outline: 2px solid var(--kmila-accent);
+    outline: 0.125rem solid var(--kmila-accent);
     outline-offset: 1px;
 }
 .waveform-row__track-view--radix { cursor: pointer; }
@@ -2601,7 +2492,7 @@ button.waveform-value-readout:focus-visible {
     top: 0;
     bottom: 0;
     right: 0;
-    width: 7px;
+    width: 0.4375rem;
     cursor: ew-resize;
     touch-action: none;
     z-index: 3;
@@ -2611,8 +2502,8 @@ button.waveform-value-readout:focus-visible {
     position: absolute;
     top: 0;
     bottom: 0;
-    right: 2px;
-    width: 2px;
+    right: 0.125rem;
+    width: 0.125rem;
     border-radius: var(--radius-pill);
     background-color: var(--kmila-accent);
     opacity: 0;
@@ -2621,24 +2512,15 @@ button.waveform-value-readout:focus-visible {
 .waveform-resize-grip:hover::after,
 .kmila-col-resizing .waveform-resize-grip::after { opacity: 1; }
 
-/* While dragging, lock the cursor and kill text/selection flicker globally so
-   the pointer doesn't change as it crosses over SVG strokes or buttons. */
-.kmila-col-resizing,
-.kmila-col-resizing * {
-    cursor: ew-resize !important;
-    user-select: none !important;
-    -webkit-user-select: none !important;
-}
-
 /* Vector expand/collapse chevron (bus → per-bit waves). Sits as the first item
    in the label; a same-width spacer keeps non-vector rows' chips aligned. */
 .waveform-row__expand-toggle {
     flex: 0 0 auto;
-    width: 16px;
-    height: 16px;
+    width: 1rem;
+    height: 1rem;
     padding: 0;
     line-height: 1;
-    font-size: 10px;
+    font-size: 0.625rem;
     cursor: pointer;
     border: none;
     background: transparent;
@@ -2649,7 +2531,7 @@ button.waveform-value-readout:focus-visible {
     border-radius: var(--radius-sm);
 }
 .waveform-row__expand-toggle:hover { color: var(--text-strong); background: var(--surface-2); }
-.waveform-row__expand-spacer { flex: 0 0 16px; width: 16px; }
+.waveform-row__expand-spacer { flex: 0 0 1rem; width: 1rem; }
 
 /* Expanded bit rows: one std_logic wave per bit, indented + muted under their
    parent bus. A left inset rule signals the nesting; the label keeps the same
@@ -2660,7 +2542,7 @@ button.waveform-value-readout:focus-visible {
 
 .waveform-row--bit .waveform-row__label {
     padding-left: var(--space-4);
-    box-shadow: inset 2px 0 0 var(--border-default);
+    box-shadow: inset 0.125rem 0 0 var(--border-default);
     background-color: var(--surface-0);
 }
 .waveform-row--bit .waveform-row__bit-name {
@@ -2696,7 +2578,7 @@ button.waveform-value-readout:focus-visible {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    padding: 2px 8px;
+    padding: 0.125rem 0.5rem;
     background-color: var(--surface-0);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-pill);
@@ -2729,7 +2611,7 @@ button.waveform-value-readout:focus-visible {
 }
 .waveform-hover__chip {
     position: absolute;
-    padding: 2px 6px;
+    padding: 0.125rem 0.375rem;
     background-color: var(--surface-3, var(--surface-2));
     color: var(--text-strong);
     border: 1px solid var(--border-default);
@@ -2745,7 +2627,7 @@ button.waveform-value-readout:focus-visible {
 
 @keyframes kmilaRunPulse {
     0%   { box-shadow: 0 0 0 0   rgba(16, 185, 129, 0.6); }
-    70%  { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);   }
+    70%  { box-shadow: 0 0 0 0.5rem rgba(16, 185, 129, 0);   }
     100% { box-shadow: 0 0 0 0   rgba(16, 185, 129, 0);   }
 }
 
@@ -2766,7 +2648,7 @@ button.waveform-value-readout:focus-visible {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    padding: 2px var(--space-2);
+    padding: 0.125rem var(--space-2);
     background-color: var(--surface-1);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-pill);
@@ -2776,8 +2658,8 @@ button.waveform-value-readout:focus-visible {
 }
 
 .waveform-legend-swatch {
-    width: 10px;
-    height: 10px;
+    width: 0.625rem;
+    height: 0.625rem;
     border-radius: 50%;
 }
 
@@ -2826,7 +2708,7 @@ button.waveform-value-readout:focus-visible {
     border-color: var(--kmila-accent);
     background-color: color-mix(in srgb, var(--kmila-accent) 6%, transparent);
 }
-.runs-panel__item.is-pinned { border-left: 3px solid var(--warning); }
+.runs-panel__item.is-pinned { border-left: 0.1875rem solid var(--warning); }
 
 .runs-panel__select {
     margin: 0;
@@ -2883,7 +2765,7 @@ button.waveform-value-readout:focus-visible {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    padding: 2px var(--space-2);
+    padding: 0.125rem var(--space-2);
     border-radius: var(--radius-pill);
     background-color: color-mix(in srgb, var(--kmila-accent) 12%, transparent);
     color: var(--kmila-accent);
@@ -2902,6 +2784,24 @@ button.waveform-value-readout:focus-visible {
    hover, mirroring the VS Code "don't lose work to a stray click" pattern.
 */
 
+/* UI2-I7: the tab row with the Code | Blocks switch at its start. The tabs keep their own scroll. */
+.editor-tabs-row {
+    display: flex;
+    align-items: stretch;
+    min-inline-size: 0;
+    background-color: var(--surface-2);
+    border-bottom: 1px solid var(--border-subtle);
+}
+.editor-tabs-row__lead {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    padding-inline: var(--space-1);
+    border-inline-end: 1px solid var(--border-subtle);
+}
+.editor-tabs-row > .editor-tabs { flex: 1 1 auto; min-inline-size: 0; border-bottom: 0; }
+.k-seg--icons .k-seg__opt { padding-inline: 0.5rem; }
+
 .editor-tabs {
     display: flex;
     flex-wrap: nowrap;
@@ -2916,12 +2816,12 @@ button.waveform-value-readout:focus-visible {
        labels (e.g. JP "ステップリプレイ", AR "إعادة التشغيل خطوة بخطوة") push
        the third tab off-screen on phone widths. Mask works in both themes
        because it operates on alpha, not color. */
-    -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
-    mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
+    mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
 }
 [dir="rtl"] .editor-tabs {
-    -webkit-mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
-    mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
+    -webkit-mask-image: linear-gradient(to left, black calc(100% - 1.5rem), transparent);
+    mask-image: linear-gradient(to left, black calc(100% - 1.5rem), transparent);
 }
 
 .editor-tab {
@@ -2969,7 +2869,7 @@ button.waveform-value-readout:focus-visible {
     left: 0;
     right: 0;
     bottom: 0;
-    height: 2px;
+    height: 0.125rem;
     background-color: var(--et-accent);
 }
 
@@ -2977,7 +2877,7 @@ button.waveform-value-readout:focus-visible {
    ring keeps it visible without the busy "ghost insertion bar" some other
    editors use. */
 .editor-tab.is-drop-target {
-    box-shadow: inset 0 0 0 2px var(--kmila-accent);
+    box-shadow: inset 0 0 0 0.125rem var(--kmila-accent);
 }
 
 /* Variant tints — matching FilesCard's file-row variants by mapping the
@@ -3001,14 +2901,14 @@ button.waveform-value-readout:focus-visible {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 220px;
+    max-width: 13.75rem;
 }
 
 /* Dirty dot — replaces the close button until the user hovers. */
 .editor-tab__dirty-dot {
     display: inline-block;
-    width: 8px;
-    height: 8px;
+    width: 0.5rem;
+    height: 0.5rem;
     border-radius: 50%;
     background-color: var(--warning);
     flex-shrink: 0;
@@ -3020,16 +2920,16 @@ button.waveform-value-readout:focus-visible {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
 }
 
 .editor-tab__close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
     padding: 0;
     border: none;
     background: transparent;
@@ -3069,7 +2969,7 @@ button.waveform-value-readout:focus-visible {
 
 /* Waveform compare legend: wrap cleanly on narrow viewports instead of
    bleeding off the right edge. */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
     .waveform-viewer__legend { padding: var(--space-1) var(--space-2); }
     .waveform-legend-pill { font-size: var(--fs-2xs); }
 }
@@ -3099,14 +2999,14 @@ button.waveform-value-readout:focus-visible {
     position: absolute;
     inset: 0;
     background-color: rgba(15, 23, 42, 0.55);   /* slate-900 @ 55% */
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(0.25rem);
+    -webkit-backdrop-filter: blur(0.25rem);
     animation: kmila-reconnect-fade 220ms ease-out both;
 }
 
 .kmila-reconnect__card {
     position: relative;
-    max-width: 420px;
+    max-width: 26.25rem;
     width: 100%;
     background-color: var(--surface-2);
     color: var(--text-default);
@@ -3122,7 +3022,7 @@ button.waveform-value-readout:focus-visible {
     to   { opacity: 1; }
 }
 @keyframes kmila-reconnect-rise {
-    from { opacity: 0; transform: translateY(8px) scale(0.985); }
+    from { opacity: 0; transform: translateY(0.5rem) scale(0.985); }
     to   { opacity: 1; transform: none; }
 }
 
@@ -3139,8 +3039,8 @@ button.waveform-value-readout:focus-visible {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 2.25rem;
+    height: 2.25rem;
     border-radius: var(--radius-md);
     flex-shrink: 0;
     /* Default — actively reconnecting: warning tone */
@@ -3154,7 +3054,7 @@ button.waveform-value-readout:focus-visible {
 }
 
 .kmila-reconnect__head h2 {
-    margin: 0 0 2px;
+    margin: 0 0 0.125rem;
     font-size: var(--fs-md);
     font-weight: var(--fw-semibold);
     color: var(--text-strong);
@@ -3191,13 +3091,13 @@ button.waveform-value-readout:focus-visible {
 .kmila-reconnect__spinner {
     display: none;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     padding-top: var(--space-1);
 }
 .kmila-reconnect.components-reconnect-show .kmila-reconnect__spinner { display: flex; }
 .kmila-reconnect__spinner span {
-    width: 7px;
-    height: 7px;
+    width: 0.4375rem;
+    height: 0.4375rem;
     border-radius: 50%;
     background-color: var(--warning);
     opacity: 0.35;
@@ -3256,7 +3156,7 @@ button.waveform-value-readout:focus-visible {
 .kmila-reconnect.components-reconnect-show #components-reconnect-button { display: none; }
 
 /* Mobile: tighter padding, full-width buttons stacked. */
-@media (max-width: 480px) {
+@media (max-width: 30em) {
     .kmila-reconnect__actions { flex-direction: column-reverse; }
     .kmila-reconnect__btn     { width: 100%; }
 }
@@ -3296,8 +3196,8 @@ button.waveform-value-readout:focus-visible {
 
 /* Drop-target ring lives in JS via DOM class mutation; we declare it here. */
 .editor-tab.is-drop-target {
-    outline: 2px dashed var(--kmila-accent);
-    outline-offset: -2px;
+    outline: 0.125rem dashed var(--kmila-accent);
+    outline-offset: -0.125rem;
     background-color: var(--kmila-accent-soft);
 }
 
@@ -3309,8 +3209,8 @@ button.waveform-value-readout:focus-visible {
     /* On touch we want the strip to scroll horizontally, not the page. */
     touch-action: pan-x;
     /* Subtle gradient masks at the strip edges hint at off-screen tabs. */
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
-            mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 1rem, #000 calc(100% - 1rem), transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0, #000 1rem, #000 calc(100% - 1rem), transparent 100%);
 }
 .editor-tab {
     scroll-snap-align: start;
@@ -3319,14 +3219,14 @@ button.waveform-value-readout:focus-visible {
 }
 .editor-tab__close {
     /* Touch target ≥44px. Keep visual square smaller via the inner icon. */
-    min-width: 44px;
-    min-height: 32px;
+    min-width: 2.75rem;
+    min-height: 2rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
-@media (max-width: 768px) {
-    .editor-tab__close { min-height: 44px; }
+@media (max-width: 48em) {
+    .editor-tab__close { min-height: 2.75rem; }
 }
 
 /* ── Schematic / Flow: gesture cues + responsive info ────────────────────
@@ -3371,7 +3271,7 @@ button.waveform-value-readout:focus-visible {
 
 /* Info panel reflows to a bottom sheet style on phones so it doesn't fight
    the gesture surface for the upper-right corner. */
-@media (max-width: 640.98px) {
+@media (max-width: 40.0613em) {
     .schematic-info {
         position: absolute;
         top: auto !important;
@@ -3381,7 +3281,7 @@ button.waveform-value-readout:focus-visible {
         width: auto !important;
         max-height: 50dvh;
         border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-        box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.25);
+        box-shadow: 0 -0.375rem 1.125rem rgba(15, 23, 42, 0.25);
     }
     .schematic-basket {
         bottom: 56dvh;
@@ -3445,7 +3345,7 @@ button.waveform-value-readout:focus-visible {
 }
 
 /* ── PortMomentInput: card-stack layout on phones ─────────────────────────── */
-@media (max-width: 520px) {
+@media (max-width: 32.5em) {
     .port-moment__grid-head { display: none !important; }
     .port-moment__row {
         display: grid !important;
@@ -3465,19 +3365,19 @@ button.waveform-value-readout:focus-visible {
     .port-moment__remove {
         grid-area: remove;
         align-self: start;
-        min-width: 44px !important;
-        min-height: 44px !important;
+        min-width: 2.75rem !important;
+        min-height: 2.75rem !important;
     }
     .port-moment__moments { gap: var(--space-3); display: flex; flex-direction: column; }
 }
 
 /* ── Tap targets ≥44px globally on phones ─────────────────────────────────── */
-@media (max-width: 640.98px) {
+@media (max-width: 40.0613em) {
     .btn-sm,
     .btn-group-sm > .btn,
     .form-control-sm,
     .form-select-sm {
-        min-height: 40px;
+        min-height: 2.5rem;
         font-size: var(--fs-sm);
     }
     /* Custom radios/checkboxes used in export modals get a wrapping label
@@ -3488,8 +3388,8 @@ button.waveform-value-readout:focus-visible {
     }
     .kmila-export-scope__opt input[type="radio"],
     .kmila-export-check input[type="checkbox"] {
-        width: 22px;
-        height: 22px;
+        width: 1.375rem;
+        height: 1.375rem;
     }
 }
 
@@ -3512,7 +3412,7 @@ button.waveform-value-readout:focus-visible {
    `100vw - 1rem` below 576px (the .modal-dialog margin: 0.5rem rule with no
    max-width). Re-introduce a max-width per size class so a "small" modal
    reads as a small card even on a 360-px phone. */
-@media (max-width: 575.98px) {
+@media (max-width: 35.9988em) {
     .modal-dialog {
         --kmila-modal-margin: var(--space-4);
         margin: var(--kmila-modal-margin) auto !important;
@@ -3521,10 +3421,10 @@ button.waveform-value-readout:focus-visible {
     }
     .modal-dialog:not(.modal-sm):not(.modal-lg):not(.modal-xl):not(.modal-fullscreen) {
         /* Regular (default) — keep it compact on phones; medium forms fit easily. */
-        max-width: min(420px, calc(100vw - 2 * var(--kmila-modal-margin))) !important;
+        max-width: min(26.25rem, calc(100vw - 2 * var(--kmila-modal-margin))) !important;
     }
     .modal-dialog.modal-sm {
-        max-width: min(320px, calc(100vw - 2 * var(--kmila-modal-margin))) !important;
+        max-width: min(20rem, calc(100vw - 2 * var(--kmila-modal-margin))) !important;
     }
     .modal-dialog.modal-lg,
     .modal-dialog.modal-xl {
@@ -3537,7 +3437,7 @@ button.waveform-value-readout:focus-visible {
 .modal-content {
     border-radius: var(--radius-lg);
     border: 1px solid var(--border-default);
-    box-shadow: var(--shadow-elevated, 0 24px 64px rgba(15, 23, 42, 0.18));
+    box-shadow: var(--shadow-elevated, 0 1.5rem 4rem rgba(15, 23, 42, 0.18));
     overflow: hidden;
     display: flex !important;
     flex-direction: column !important;
@@ -3627,7 +3527,7 @@ button.waveform-value-readout:focus-visible {
 /* Phone-only footer stacking: ConfirmDialog wraps its CTAs in an inner
    `.d-grid` / `<div>:has(> .btn)`. Stack them so the primary CTA is at
    the BOTTOM of the column (closest to the thumb) and Cancel sits above. */
-@media (max-width: 575.98px) {
+@media (max-width: 35.9988em) {
     .modal-footer > .d-grid,
     .modal-footer > div:has(> .btn),
     .modal-footer > div:has(> button) {
@@ -3640,7 +3540,7 @@ button.waveform-value-readout:focus-visible {
     .modal-footer .btn,
     .modal-footer button {
         width: 100% !important;
-        min-height: 44px;
+        min-height: 2.75rem;
         margin: 0 !important;
     }
     /* The export modal already stacks; this just reinforces. */
@@ -3678,7 +3578,7 @@ button.waveform-value-readout:focus-visible {
     max-width: 100%;
     height: auto;
 }
-@media (max-width: 575.98px) {
+@media (max-width: 35.9988em) {
     .markdown-content pre {
         font-size: var(--fs-xs);
         padding: var(--space-3);
@@ -3699,7 +3599,7 @@ button.waveform-value-readout:focus-visible {
     padding-right: calc(var(--space-2) + env(safe-area-inset-right, 0px));
 }
 
-@media (max-width: 768px) {
+@media (max-width: 48em) {
     /* Bootstrap's default 0.5 backdrop leaves the page reading through the
        dialog — list items, dates and the footer link stay legible on phones.
        Push opacity higher and add a 2-px blur so the modal isolates cleanly
@@ -3707,8 +3607,8 @@ button.waveform-value-readout:focus-visible {
     .modal-backdrop.show {
         --bs-backdrop-opacity: 0.65;
         opacity: 0.65 !important;
-        backdrop-filter: blur(2px);
-        -webkit-backdrop-filter: blur(2px);
+        backdrop-filter: blur(0.125rem);
+        -webkit-backdrop-filter: blur(0.125rem);
     }
 }
 
@@ -3834,7 +3734,7 @@ button.waveform-value-readout:focus-visible {
     border: 1px solid transparent;
     color: var(--text-muted, #64748b);
     padding: .15rem .5rem;
-    border-radius: 6px;
+    border-radius: 0.375rem;
     font-size: var(--fs-sm);
     cursor: pointer;
 }
@@ -3961,17 +3861,17 @@ button.waveform-value-readout:focus-visible {
 /* The active wavefront: glow, full opacity, accent-coloured wires. */
 .schematic-cell.is-live-on {
     opacity: 1 !important;
-    filter: drop-shadow(0 0 6px var(--accent));
+    filter: drop-shadow(0 0 0.375rem var(--accent));
 }
 .schematic-port.is-live-on {
     opacity: 1 !important;
-    filter: drop-shadow(0 0 5px var(--accent));
+    filter: drop-shadow(0 0 0.3125rem var(--accent));
 }
 .schematic-wire.is-live-on {
     opacity: 1 !important;
     stroke: var(--accent) !important;
     stroke-width: 4 !important;
-    filter: drop-shadow(0 0 4px var(--accent));
+    filter: drop-shadow(0 0 0.25rem var(--accent));
 }
 
 .schematic-cell.is-hidden,
@@ -4029,7 +3929,7 @@ button.waveform-value-readout:focus-visible {
 }
 @keyframes kmila-schem-pulse {
     0%, 100% { filter: drop-shadow(0 0 0 transparent); }
-    50%      { filter: drop-shadow(0 0 4px var(--accent)); }
+    50%      { filter: drop-shadow(0 0 0.25rem var(--accent)); }
 }
 @keyframes kmila-schem-wire-pulse {
     0%, 100% { opacity: .65; }
@@ -4087,14 +3987,14 @@ button.waveform-value-readout:focus-visible {
 .schematic-replay-bar__field select {
     font-size: var(--fs-sm);
     padding: .1rem .3rem;
-    border-radius: var(--radius-sm, 6px);
+    border-radius: var(--radius-sm, 0.375rem);
     border: 1px solid var(--border-subtle);
     background: var(--surface-1, #fff);
     color: var(--text-1, inherit);
 }
 
 /* Phone: let the transport wrap cleanly and the scrubber take a full row. */
-@media (max-width: 640.98px) {
+@media (max-width: 40.0613em) {
     .schematic-replay-bar__scrub { flex-basis: 100%; order: 10; }
     .schematic-replay-bar__counter { order: 11; }
     .schematic-replay-bar .kmila-btn span,
@@ -4105,10 +4005,10 @@ button.waveform-value-readout:focus-visible {
     position: absolute;
     bottom: 1rem;
     inset-inline-end: 1rem;
-    min-width: 240px;
+    min-width: 15rem;
     background: var(--surface-2);
     border: 1px solid var(--border-subtle, rgba(0,0,0,.12));
-    border-radius: 8px;
+    border-radius: 0.5rem;
     box-shadow: var(--shadow-2);
     padding: .5rem;
     font-size: var(--fs-sm);
@@ -4179,10 +4079,10 @@ button.waveform-value-readout:focus-visible {
     position: absolute;
     top: 1rem;
     inset-inline-start: 1rem;
-    width: 280px;
+    width: 17.5rem;
     background: var(--surface-2);
     border: 1px solid var(--border-subtle, rgba(0,0,0,.12));
-    border-radius: 8px;
+    border-radius: 0.5rem;
     box-shadow: var(--shadow-2);
     padding: .6rem;
     z-index: 6;
@@ -4203,11 +4103,11 @@ button.waveform-value-readout:focus-visible {
     gap: .5rem;
 }
 .schematic-note-editor__color input[type="color"] {
-    width: 48px;
-    height: 28px;
+    width: 3rem;
+    height: 1.75rem;
     padding: 0;
     border: 1px solid var(--border-subtle, rgba(0,0,0,.2));
-    border-radius: 4px;
+    border-radius: 0.25rem;
     background: none;
     cursor: pointer;
 }
@@ -4248,13 +4148,13 @@ button.waveform-value-readout:focus-visible {
     position: absolute;
     top: 1rem;
     inset-inline-end: 1rem;
-    width: 320px;
+    width: 20rem;
     max-height: calc(100% - 2rem);
     overflow: auto;
     background: var(--surface-2);
     border: 1px solid var(--border-subtle, rgba(0,0,0,.12));
-    border-radius: 8px;
-    box-shadow: 0 6px 20px rgba(0,0,0,.08);
+    border-radius: 0.5rem;
+    box-shadow: 0 0.375rem 1.25rem rgba(0,0,0,.08);
     padding: .5rem;
     font-size: var(--fs-sm);
     z-index: 5;
@@ -4324,7 +4224,7 @@ button.waveform-value-readout:focus-visible {
 
 .schematic-info__truth th,
 .schematic-info__truth td {
-    padding: 1px 8px;
+    padding: 1px 0.5rem;
     border: 1px solid var(--border-subtle, rgba(0,0,0,.12));
     text-align: center;
 }
@@ -4339,7 +4239,7 @@ button.waveform-value-readout:focus-visible {
     font-size: var(--fs-xs);
     background: var(--bg-subtle, rgba(0,0,0,.04));
     padding: .35rem .5rem;
-    border-radius: 4px;
+    border-radius: 0.25rem;
     margin: .1rem 0 0 0;
     overflow-x: auto;
     white-space: pre;
@@ -4378,7 +4278,7 @@ button.waveform-value-readout:focus-visible {
 
 .kmila-exec-highlight {
     background-color: color-mix(in srgb, var(--kmila-accent, #4f8cff) 22%, transparent);
-    box-shadow: inset 3px 0 0 var(--kmila-accent, #4f8cff);
+    box-shadow: inset 0.1875rem 0 0 var(--kmila-accent, #4f8cff);
 }
 
 /* Live-step highlight on the main editor's Monaco — warmer hue + the
@@ -4388,7 +4288,7 @@ button.waveform-value-readout:focus-visible {
    to most users in our school-tested theme). */
 .kmila-editor-exec-line {
     background-color: color-mix(in srgb, var(--warning, #f59e0b) 22%, transparent);
-    box-shadow: inset 3px 0 0 var(--warning, #f59e0b);
+    box-shadow: inset 0.1875rem 0 0 var(--warning, #f59e0b);
 }
 
 /* ExecutionPlayer container. Two-column on desktop, stacks on narrow. */
@@ -4403,7 +4303,7 @@ button.waveform-value-readout:focus-visible {
     padding: var(--space-3);
 }
 
-@media (max-width: 880px) {
+@media (max-width: 55em) {
     .kmila-exec-player {
         grid-template-columns: 1fr;
     }
@@ -4417,7 +4317,7 @@ button.waveform-value-readout:focus-visible {
 }
 
 .kmila-exec-monaco {
-    height: 320px;
+    height: 20rem;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
     overflow: hidden;
@@ -4432,7 +4332,7 @@ button.waveform-value-readout:focus-visible {
 
 .kmila-exec-player__note {
     background-color: color-mix(in srgb, var(--kmila-accent, #4f8cff) 8%, var(--surface-2));
-    border-left: 3px solid var(--kmila-accent, #4f8cff);
+    border-left: 0.1875rem solid var(--kmila-accent, #4f8cff);
     border-radius: var(--radius-sm);
     padding: var(--space-2) var(--space-3);
     font-size: var(--fs-base);
@@ -4491,7 +4391,7 @@ button.waveform-value-readout:focus-visible {
    animation entirely so we don't violate the OS accessibility setting. */
 .kmila-exec-signals__value--changed {
     background-color: color-mix(in srgb, var(--success, #10b981) 22%, transparent);
-    border-radius: 3px;
+    border-radius: 0.1875rem;
     padding: 0 .25rem;
     animation: kmila-exec-pulse 700ms ease-out;
 }
@@ -4526,7 +4426,7 @@ button.waveform-value-readout:focus-visible {
 
 .kmila-exec-tape__progress-track {
     flex: 1;
-    height: 6px;
+    height: 0.375rem;
     background-color: var(--surface-3, var(--surface-2));
     border-radius: var(--radius-pill);
     overflow: hidden;
@@ -4555,6 +4455,10 @@ button.waveform-value-readout:focus-visible {
     padding: .15rem .4rem;
     font: inherit;
 }
+/* UI2-C11: the speed picker measured 27 px high on the phone; rule 27 asks 44×44 to the touch. */
+@media (pointer: coarse), (max-width: 47.99em) {
+    .kmila-exec-tape__speed select { min-block-size: var(--tap); min-inline-size: var(--tap); }
+}
 
 /* ── GateAnimator ──────────────────────────────────────────────────────────
    Schematic-style sibling of ExecutionPlayer. SVG circuit on the left, the
@@ -4577,7 +4481,7 @@ button.waveform-value-readout:focus-visible {
     padding: var(--space-3);
 }
 
-@media (max-width: 880px) {
+@media (max-width: 55em) {
     .kmila-gate-player { grid-template-columns: 1fr; }
 }
 
@@ -4645,7 +4549,7 @@ button.waveform-value-readout:focus-visible {
 .kmila-gate-node--active .kmila-gate-accent {
     stroke: var(--kmila-accent, #4f8cff);
     stroke-width: 2.4;
-    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--kmila-accent, #4f8cff) 60%, transparent));
+    filter: drop-shadow(0 0 0.1875rem color-mix(in srgb, var(--kmila-accent, #4f8cff) 60%, transparent));
     animation: kmila-gate-pulse 800ms ease-out;
 }
 
@@ -4673,7 +4577,7 @@ button.waveform-value-readout:focus-visible {
    latch / tristate primitives. Lighter than the gate label so they sit
    visibly inside the body without competing with the gate's identity. */
 .kmila-gate-pin-label {
-    font-size: 9.5px;
+    font-size: 0.5938rem;
     font-weight: 600;
     fill: var(--text-muted, #64748b);
     opacity: 0.7;
@@ -4705,9 +4609,9 @@ button.waveform-value-readout:focus-visible {
     overflow-x: auto;
 }
 .kmila-gate-timing__svg {
-    height: 36px;
+    height: 2.25rem;
     width: 100%;
-    min-width: 320px;
+    min-width: 20rem;
 }
 .kmila-gate-timing__label {
     font-size: var(--fs-2xs);
@@ -4738,7 +4642,7 @@ button.waveform-value-readout:focus-visible {
     font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
     white-space: nowrap;
 }
-@media (max-width: 720px) {
+@media (max-width: 45em) {
     .kmila-exec-tape__hint { display: none; }
 }
 
@@ -4902,8 +4806,8 @@ button.waveform-value-readout:focus-visible {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 10px;
-    height: 10px;
+    width: 0.625rem;
+    height: 0.625rem;
     border-radius: 50%;
     background: var(--danger, #ef4444);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger, #ef4444) 45%, transparent);
@@ -4918,10 +4822,10 @@ button.waveform-value-readout:focus-visible {
    kmilaSetMonacoBreakpoints) explains why. */
 .kmila-bp-glyph--untracked::after {
     background: transparent;
-    border: 1.5px dashed var(--text-3, #9ca3af);
+    border: 0.0938rem dashed var(--text-3, #9ca3af);
     box-shadow: none;
-    width: 9px;
-    height: 9px;
+    width: 0.5625rem;
+    height: 0.5625rem;
 }
 .kmila-bp-glyph--untracked:hover::after {
     background: color-mix(in srgb, var(--text-3, #9ca3af) 25%, transparent);
@@ -5007,14 +4911,14 @@ button.waveform-value-readout:focus-visible {
        eat ~25vh; what's left should be the workspace. Bumped 2026-05-28
        after Daniel noted the previous 760px cap still felt cramped. */
     height: 88vh;
-    min-height: 640px;
+    min-height: 40rem;
     width: 100%;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
     .kmila-block-editor__canvas {
         height: 78vh;
-        min-height: 480px;
+        min-height: 30rem;
     }
 }
 
@@ -5026,8 +4930,8 @@ button.waveform-value-readout:focus-visible {
 /* Phase I (2026-06-28): on narrow phone widths, force Reiniciar +
    Ejecutar to share one row of equal-width pills so the Run target is
    always thumb-reachable from either hand without horizontal scroll. */
-.kmila-exercise-actions > .kmila-btn { flex: 1 1 160px; min-width: 0; }
-@media (max-width: 480px) {
+.kmila-exercise-actions > .kmila-btn { flex: 1 1 10rem; min-width: 0; }
+@media (max-width: 30em) {
     .kmila-exercise-actions > .kmila-btn { flex: 1 1 calc(50% - var(--space-2)); }
 }
 
@@ -5040,7 +4944,7 @@ button.waveform-value-readout:focus-visible {
     align-items: flex-start;
     gap: var(--space-3);
     border: 1px solid var(--border-default);
-    border-inline-start-width: 4px;
+    border-inline-start-width: 0.25rem;
     border-radius: var(--radius-md);
     padding: var(--space-3) var(--space-4);
     background-color: var(--surface-2);
@@ -5048,11 +4952,11 @@ button.waveform-value-readout:focus-visible {
     animation: kmila-exercise-match-in 220ms ease-out;
 }
 
-.kmila-exercise-match > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kmila-exercise-match > div { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
 .kmila-exercise-match strong { display: block; line-height: 1.3; font-size: var(--fs-md); color: var(--text-strong); }
 .kmila-exercise-match span { color: var(--text-muted, #64748b); font-size: var(--fs-sm); }
 .kmila-exercise-match > .bi,
-.kmila-exercise-match > i[class^="bi-"] { font-size: 1.5rem; flex: 0 0 auto; line-height: 1; margin-top: 2px; }
+.kmila-exercise-match > i[class^="bi-"] { font-size: 1.5rem; flex: 0 0 auto; line-height: 1; margin-top: 0.125rem; }
 
 .kmila-exercise-match--ok {
     border-color: color-mix(in srgb, var(--success, #10b981) 35%, var(--border-default));
@@ -5073,7 +4977,7 @@ button.waveform-value-readout:focus-visible {
 .kmila-exercise-match--miss > i[class^="bi-"] { color: var(--warning, #f59e0b); }
 
 @keyframes kmila-exercise-match-in {
-    from { opacity: 0; transform: translateY(6px); }
+    from { opacity: 0; transform: translateY(0.375rem); }
     to   { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5083,7 +4987,7 @@ button.waveform-value-readout:focus-visible {
 /* Phase 4 (2026-11-15): interpreter verdict extras — stars, progressive
    hint card, live code panel (VHDL / program listing) and the restaurant
    figure that replays the student's schedule. Same Glass-Slab grammar. */
-.kmila-exercise-stars { margin-inline-start: auto; display: inline-flex; gap: 2px; color: var(--warning, #f59e0b); font-size: 1.15rem; flex: 0 0 auto; }
+.kmila-exercise-stars { margin-inline-start: auto; display: inline-flex; gap: 0.125rem; color: var(--warning, #f59e0b); font-size: 1.15rem; flex: 0 0 auto; }
 .kmila-exercise-stars .bi:not(.bi-star-fill) { color: var(--text-muted, #64748b); opacity: .55; }
 .kmila-exercise-stars-chip { color: var(--warning, #f59e0b); gap: 1px; }
 .kmila-exercise-stars-chip .bi:not(.bi-star-fill) { color: var(--text-muted, #64748b); opacity: .55; }
@@ -5094,8 +4998,8 @@ button.waveform-value-readout:focus-visible {
     background-color: color-mix(in srgb, var(--accent, #3c82f6) 5%, var(--surface-2));
     animation: kmila-exercise-match-in 220ms ease-out;
 }
-.kmila-exercise-hint > .bi { font-size: 1.3rem; color: var(--accent, #3c82f6); flex: 0 0 auto; margin-top: 2px; }
-.kmila-exercise-hint > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kmila-exercise-hint > .bi { font-size: 1.3rem; color: var(--accent, #3c82f6); flex: 0 0 auto; margin-top: 0.125rem; }
+.kmila-exercise-hint > div { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
 .kmila-exercise-hint strong { font-size: var(--fs-sm); color: var(--accent, #3c82f6); }
 .kmila-exercise-hint span { color: var(--text-default, inherit); font-size: var(--fs-sm); }
 .kmila-exercise-code {
@@ -5105,7 +5009,7 @@ button.waveform-value-readout:focus-visible {
 .kmila-exercise-code__title { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs, .75rem); letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted, #64748b); margin-bottom: var(--space-1); }
 .kmila-exercise-code .lesson-markdown { max-width: none; margin: 0; padding: 0; }
 .kmila-exercise-code .lesson-markdown pre { margin: 0; }
-.kmila-exercise-figure { margin: 0 auto; width: 100%; max-width: 760px; }
+.kmila-exercise-figure { margin: 0 auto; width: 100%; max-width: 47.5rem; }
 @media (prefers-reduced-motion: reduce) {
     .kmila-exercise-hint { animation: none; }
 }
@@ -5139,8 +5043,9 @@ button.waveform-value-readout:focus-visible {
 }
 
 .kmila-block-palette {
-    width: 168px;
-    flex: 0 0 168px;
+    /* UI2-H2: grows with the window so long block names are not cut (was a fixed 168px). */
+    width: clamp(9rem, 20vw, 13rem);
+    flex: 0 0 auto;
     background-color: var(--surface-2);
     border-right: 1px solid var(--border-subtle);
     padding: var(--space-3);
@@ -5170,14 +5075,14 @@ button.waveform-value-readout:focus-visible {
    screen, leaving 210 px usable canvas — narrower than a typical port
    row. With the strip pattern blocks can be thumbed through horizontally
    while the canvas stays writable. */
-@media (max-width: 640.98px) {
+@media (max-width: 40.0613em) {
     .kmila-block-root {
         flex-direction: column;
         /* On phone widths the parent (editor card body) sizes itself by
            content, which collapses .kmila-block-root to ~one-block height
            and pushes the bottom-sheet palette off-screen. Pin a minimum
            working height so the canvas + palette strip both fit. */
-        min-height: 360px;
+        min-height: 22.5rem;
     }
     .kmila-block-palette {
         width: 100%;
@@ -5185,13 +5090,13 @@ button.waveform-value-readout:focus-visible {
         flex-direction: column;
         border-right: 0;
         border-top: 1px solid var(--border-subtle);
-        padding: 6px var(--space-2) var(--space-2);
+        padding: 0.375rem var(--space-2) var(--space-2);
         overflow-x: hidden;
         overflow-y: hidden;
         gap: 0;
         align-items: stretch;
         order: 2;
-        box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06);
+        box-shadow: 0 -0.25rem 0.75rem rgba(15, 23, 42, 0.06);
         /* 2026-08-08 mobile round 11 — Fix 3: no more max-height clip.
            The palette now hosts a category-tab pill row + a single
            horizontally-scrolling chip strip. That fits in ~112 px of
@@ -5223,12 +5128,12 @@ button.waveform-value-readout:focus-visible {
         background-color: var(--surface-1);
         color: var(--text-default);
         border-radius: var(--radius-pill);
-        padding: 6px 14px;
+        padding: 0.375rem 0.875rem;
         font: 500 var(--fs-xs) inherit;
         white-space: nowrap;
         cursor: pointer;
         transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
-        min-height: 36px;
+        min-height: 2.25rem;
         scroll-snap-align: start;
     }
     .kmila-block-palette__tab[aria-selected="true"] {
@@ -5246,10 +5151,10 @@ button.waveform-value-readout:focus-visible {
         flex-direction: row;
         align-items: flex-start;
         flex: 1 1 auto;
-        gap: 10px;
+        gap: 0.625rem;
         overflow-x: auto;
         overflow-y: hidden;
-        padding: 2px 4px 6px;
+        padding: 0.125rem 0.25rem 0.375rem;
         min-height: 0;
         /* Fix 8: same soft snap the tab row uses — chips ease onto a
            natural stop. `scroll-padding-inline: 12px` keeps the first
@@ -5276,7 +5181,7 @@ button.waveform-value-readout:focus-visible {
        row (~38 px) + one row of chips (~68 px) + padding, and keeps
        the canvas the majority of the viewport. */
     .kmila-block-palette {
-        max-height: 140px;
+        max-height: 8.75rem;
     }
     /* Category headers rendered inline by _renderPaletteItem become
        redundant once the tab row exists — hide on phone. Separators too. */
@@ -5295,8 +5200,8 @@ button.waveform-value-readout:focus-visible {
         min-height: 0;        /* override desktop 100% so palette gets its row */
     }
 }
-@media (max-width: 720px) and (min-width: 640.99px) {
-    .kmila-block-palette { width: 140px; flex-basis: 140px; padding: var(--space-2); }
+@media (max-width: 45em) and (min-width: 40.062em) {
+    .kmila-block-palette { padding: var(--space-2); }
 }
 
 .kmila-block-palette__sep {
@@ -5307,11 +5212,11 @@ button.waveform-value-readout:focus-visible {
 }
 /* In bottom-sheet mode the separator becomes a vertical rule between
    category groups instead of a horizontal one. */
-@media (max-width: 640.98px) {
+@media (max-width: 40.0613em) {
     .kmila-block-palette__sep {
         width: 1px;
         height: auto;
-        min-height: 32px;
+        min-height: 2rem;
         margin: 0 var(--space-1);
     }
 }
@@ -5342,7 +5247,7 @@ button.waveform-value-readout:focus-visible {
 }
 /* Mobile bottom-sheet layout: headers become inline chips between
    horizontally-scrolling block groups. */
-@media (max-width: 640.98px) {
+@media (max-width: 40.0613em) {
     .kmila-toolbox-category {
         flex: 0 0 auto;
         width: auto;
@@ -5372,7 +5277,7 @@ button.waveform-value-readout:focus-visible {
     touch-action: pan-x pan-y;
     background-image:
         radial-gradient(circle, color-mix(in srgb, var(--border-subtle) 60%, transparent) 1px, transparent 1px);
-    background-size: 20px 20px;
+    background-size: 1.25rem 1.25rem;
     background-position: 0 0;
     min-height: 100%;
     /* Make scrollbar visible to hint at overflow when blocks extend past
@@ -5403,7 +5308,7 @@ button.waveform-value-readout:focus-visible {
     height: 1px;
     pointer-events: none;
 }
-.kmila-block-canvas::-webkit-scrollbar { height: 8px; width: 8px; }
+.kmila-block-canvas::-webkit-scrollbar { height: 0.5rem; width: 0.5rem; }
 .kmila-block-canvas::-webkit-scrollbar-thumb {
     background: var(--border-strong);
     border-radius: var(--radius-pill);
@@ -5417,7 +5322,7 @@ button.waveform-value-readout:focus-visible {
    earlier @media at ~line 12980 gets overwritten by the desktop rule
    at ~line 13051 (same specificity, later wins in cascade). Placing
    the mobile version here lets it actually beat the desktop values. */
-@media (max-width: 640.98px) {
+@media (max-width: 40.0613em) {
     .kmila-block-canvas {
         order: 1;
         flex: 1 1 0;
@@ -5433,8 +5338,8 @@ button.waveform-value-readout:focus-visible {
        dashed border inset; 56 px closes the gap to Material's 48 px min. */
     bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px));
     inset-inline-end: var(--space-3);
-    width:  56px;
-    height: 56px;
+    width:  3.5rem;
+    height: 3.5rem;
     background-color: var(--surface-2);
     border: 1px solid var(--border-default);
     border-radius: 50%;
@@ -5442,7 +5347,7 @@ button.waveform-value-readout:focus-visible {
     place-items: center;
     color: var(--text-muted);
     pointer-events: none;
-    z-index: 50;
+    z-index: calc(var(--z-canvas-tool) - 10);
     box-shadow: var(--shadow-2);
     transition: transform 120ms ease, color 120ms ease, border-color 120ms ease, background-color 120ms ease;
 }
@@ -5460,14 +5365,14 @@ button.waveform-value-readout:focus-visible {
     display: inline-flex;
     flex-direction: column;
     box-sizing: border-box;
-    gap: 6px;
+    gap: 0.375rem;
     border-radius: var(--radius-md);
     /* Extra inline-start padding leaves room for the accent strip ::before */
-    padding: 8px 12px 8px 18px;
+    padding: 0.5rem 0.75rem 0.5rem 1.125rem;
     /* Frosted glass body — surface-2 at 86 % over the canvas dot grid */
     background-color: color-mix(in srgb, var(--surface-2) 86%, transparent);
-    -webkit-backdrop-filter: blur(8px) saturate(140%);
-    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(0.5rem) saturate(140%);
+    backdrop-filter: blur(0.5rem) saturate(140%);
     border: 1px solid var(--border-default);
     color: var(--text-strong);
     font: 500 0.92rem/1.25 inherit;
@@ -5494,15 +5399,15 @@ button.waveform-value-readout:focus-visible {
 .kmila-block::before {
     content: "";
     position: absolute;
-    inset: 8px auto 8px 6px;
-    width: 3px;
+    inset: 0.5rem auto 0.5rem 0.375rem;
+    width: 0.1875rem;
     border-radius: var(--radius-pill);
     background: var(--kmila-block-tint);
 }
 
 .kmila-block:focus-visible {
-    outline: 2px solid var(--border-focus);
-    outline-offset: 2px;
+    outline: 0.125rem solid var(--border-focus);
+    outline-offset: 0.125rem;
 }
 
 .kmila-block:active,
@@ -5510,20 +5415,20 @@ button.waveform-value-readout:focus-visible {
     cursor: grabbing;
 }
 
-@media (max-width: 640.98px) {
-    .kmila-block { padding: 8px 10px 8px 16px; font-size: 0.86rem; gap: var(--space-1); max-width: 100%; }
-    .kmila-block__statement { margin-inline-start: 12px; padding: 4px 6px; }
+@media (max-width: 40.0613em) {
+    .kmila-block { padding: 0.5rem 0.625rem 0.5rem 1rem; font-size: 0.86rem; gap: var(--space-1); max-width: 100%; }
+    .kmila-block__statement { margin-inline-start: 0.75rem; padding: 0.25rem 0.375rem; }
     /* 2026-08-08 mobile round 11 — Fix 1: mobile inset numbers match the
        reduced .kmila-block padding of `8px 10px 8px 16px`, so chained
        peers still land flush with the head block's inline-start edge. */
-    .kmila-block__next-slot { margin-inline-start: -16px; margin-inline-end: -10px; }
+    .kmila-block__next-slot { margin-inline-start: -1rem; margin-inline-end: -0.625rem; }
     /* Fix 4: rows must actually wrap on narrow canvases. `flex-wrap:wrap`
        is inherited from the desktop rule; the problem is that inputs have
        `flex:1 1 6ch` which lets them shrink but not stack. Force each
        text/dropdown to claim its own line once we're under 641 px so
        long identifiers like `data_in : std_logic_vector` render fully
        instead of clipping. Labels stay inline (they hug the field). */
-    .kmila-block__row { row-gap: 6px; }
+    .kmila-block__row { row-gap: 0.375rem; }
     .kmila-block-canvas > .kmila-block .kmila-block__field--text,
     .kmila-block-canvas > .kmila-block .kmila-block__field--dropdown,
     .kmila-block__statement .kmila-block__field--text,
@@ -5554,16 +5459,16 @@ button.waveform-value-readout:focus-visible {
 .kmila-block--active {
     touch-action: none;
     cursor: grab;
-    outline: 2px solid var(--kmila-accent);
-    outline-offset: 2px;
+    outline: 0.125rem solid var(--kmila-accent);
+    outline-offset: 0.125rem;
     box-shadow:
         var(--shadow-3),
-        0 0 0 4px color-mix(in srgb, var(--kmila-accent) 22%, transparent);
+        0 0 0 0.25rem color-mix(in srgb, var(--kmila-accent) 22%, transparent);
     animation: kmila-block-active-pulse 1.4s ease-in-out infinite alternate;
 }
 @keyframes kmila-block-active-pulse {
-    from { box-shadow: var(--shadow-3), 0 0 0 4px color-mix(in srgb, var(--kmila-accent) 22%, transparent); }
-    to   { box-shadow: var(--shadow-3), 0 0 0 6px color-mix(in srgb, var(--kmila-accent) 12%, transparent); }
+    from { box-shadow: var(--shadow-3), 0 0 0 0.25rem color-mix(in srgb, var(--kmila-accent) 22%, transparent); }
+    to   { box-shadow: var(--shadow-3), 0 0 0 0.375rem color-mix(in srgb, var(--kmila-accent) 12%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
     .kmila-block--active { animation: none; }
@@ -5590,22 +5495,24 @@ button.waveform-value-readout:focus-visible {
    -chip class). */
 .kmila-block--palette-chip {
     align-self: flex-start;
-    max-width: 220px;
+    max-width: 13.75rem;
 }
 .kmila-block--palette-chip .kmila-block__statement,
 .kmila-block--palette-chip .kmila-block__statement-label,
 .kmila-block--palette-chip .kmila-block__next-slot {
     display: none;
 }
-/* Palette chips also don't need internal-child fill or long text inputs
-   to expand — cap the field width so a chip stays a chip. */
+/* Palette chips cap each field at 12ch so a chip stays a chip; when its first row
+   doesn't fit, the fields wrap to a second line instead of shrinking their text
+   away (UI2-I6: 8 of 19 dropdowns showed a few letters of «(default)», «downto»). */
 .kmila-block--palette-chip .kmila-block__row {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
 }
 .kmila-block--palette-chip .kmila-block__field--text,
 .kmila-block--palette-chip .kmila-block__field--dropdown {
     max-width: 12ch;
-    flex: 0 1 auto;
+    flex: 0 0 auto;
 }
 
 /* Family tints — strip + chip color only, no background fill */
@@ -5637,14 +5544,14 @@ button.waveform-value-readout:focus-visible {
 /* Simulator error decoration — keep red glow + 2-cycle pulse, swap the
    hard-coded rgba for design-system --danger. */
 .kmila-block--error {
-    outline: 2px solid var(--danger);
+    outline: 0.125rem solid var(--danger);
     outline-offset: 1px;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 25%, transparent);
+    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--danger) 25%, transparent);
     animation: kmila-block-error-pulse 1.2s ease-out 2;
 }
 @keyframes kmila-block-error-pulse {
     0%   { box-shadow: 0 0 0 0   color-mix(in srgb, var(--danger) 55%, transparent); }
-    100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 25%, transparent); }
+    100% { box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--danger) 25%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
     .kmila-block--error { animation: none; }
@@ -5654,7 +5561,7 @@ button.waveform-value-readout:focus-visible {
    border + soft tinted background so they still read as inline values. */
 .kmila-block--has-output {
     border-radius: var(--radius-pill);
-    padding: 6px 12px 6px 14px;
+    padding: 0.375rem 0.75rem 0.375rem 0.875rem;
     background-color: color-mix(in srgb, var(--kmila-block-tint) 12%, var(--surface-2));
     border-color: var(--kmila-block-tint);
     color: var(--kmila-block-tint);
@@ -5665,7 +5572,7 @@ button.waveform-value-readout:focus-visible {
 .kmila-block--has-output::before { display: none; }
 .kmila-block--has-output.kmila-block--gate {
     border-radius: var(--radius-md);
-    padding: 6px 10px;
+    padding: 0.375rem 0.625rem;
 }
 
 /* Phase A.5 fit fix: rows behave as full-width flex containers so inputs
@@ -5676,7 +5583,7 @@ button.waveform-value-readout:focus-visible {
     flex-wrap: wrap;
     width: 100%;
     min-width: 0;
-    gap: 6px 8px;
+    gap: 0.375rem 0.5rem;
     align-items: center;
 }
 /* Nested blocks fill their slot; top-level blocks fill the canvas. */
@@ -5702,39 +5609,31 @@ button.waveform-value-readout:focus-visible {
     color: var(--text-strong);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-xs);
-    padding: 4px 8px;
+    padding: 0.25rem 0.5rem;
     font: inherit;
     font-size: var(--fs-xs);
     min-width: 0;
     flex: 1 1 6ch;
     min-height: 2em;
 }
-.kmila-block__field--dropdown {
-    padding-right: 22px;
-    cursor: pointer;
-    background-image:
-        linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
-        linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
-    background-position:
-        calc(100% - 12px) calc(50% - 1px),
-        calc(100% - 7px)  calc(50% - 1px);
-    background-size: 5px 5px, 5px 5px;
-    background-repeat: no-repeat;
-}
+/* The chevron, its room and the «…» come from the global select rule (app.css, UI2-I6). A dropdown
+   keeps the width of its options: when the row runs out of room it wraps to the next line instead of
+   shrinking its text away; only an option wider than the whole block is cut (with its full text in title). */
+.kmila-block__field--dropdown { flex: 0 0 auto; }
 .kmila-block__field--dropdown option {
     color: var(--text-default);
     background-color: var(--surface-1);
 }
 .kmila-block__field--dropdown:focus-visible,
 .kmila-block__field--text:focus-visible {
-    outline: 2px solid var(--border-focus);
+    outline: 0.125rem solid var(--border-focus);
     outline-offset: 1px;
 }
 .kmila-block__field--text::placeholder { color: var(--text-subtle); }
 
-@media (max-width: 640.98px) {
-    .kmila-block__field--text { min-height: 2.4em; padding: 6px 10px; }
-    .kmila-block__field--dropdown { min-height: 2.4em; padding: 6px 22px 6px 8px; }
+@media (max-width: 40.0613em) {
+    .kmila-block__field--text { min-height: 2.4em; padding: 0.375rem 0.625rem; }
+    .kmila-block__field--dropdown { min-height: 2.4em; padding-block: 0.375rem; padding-inline-start: 0.5rem; }
 }
 
 /* Slot labels — promoted to first-class uppercase mono chips so "then" /
@@ -5748,7 +5647,7 @@ button.waveform-value-readout:focus-visible {
     letter-spacing: 0.06em;
     color: var(--text-muted);
     background-color: var(--surface-1);
-    padding: 2px 6px;
+    padding: 0.125rem 0.375rem;
     border-radius: var(--radius-xs);
     margin-bottom: var(--space-1);
 }
@@ -5763,8 +5662,8 @@ button.waveform-value-readout:focus-visible {
 .kmila-block__value {
     display: inline-flex;
     align-items: center;
-    min-width: 38px;
-    min-height: 22px;
+    min-width: 2.375rem;
+    min-height: 1.375rem;
     padding: 0;
     border-radius: var(--radius-pill);
     background-color: color-mix(in srgb, var(--surface-1) 90%, transparent);
@@ -5782,9 +5681,9 @@ button.waveform-value-readout:focus-visible {
 
 .kmila-block__statement {
     margin-top: var(--space-1);
-    margin-inline-start: 12px;
-    padding: 6px 8px;
-    min-height: 28px;
+    margin-inline-start: 0.75rem;
+    padding: 0.375rem 0.5rem;
+    min-height: 1.75rem;
     background-color: color-mix(in srgb, var(--surface-1) 92%, transparent);
     border-radius: var(--radius-sm);
     border: 1px dashed var(--border-default);
@@ -5802,14 +5701,14 @@ button.waveform-value-readout:focus-visible {
 .kmila-block__statement:not(:empty) {
     border-style: solid;
     border-color: var(--border-subtle);
-    padding: 6px;
+    padding: 0.375rem;
 }
 
 /* #6 notation 1 — on the (effectively infinite) desktop canvas, keep each
    block row on one line so a field/type doesn't wrap to a second row; the
    block widens to fit instead. Palette chips and the mobile layout keep their
    existing wrap behavior. */
-@media (min-width: 769px) {
+@media (min-width: 48.0625em) {
     .kmila-block-canvas .kmila-block__row { flex-wrap: nowrap; }
 }
 
@@ -5824,21 +5723,21 @@ button.waveform-value-readout:focus-visible {
        of cascading right one nesting level at a time. The parent's
        padding is `8px 12px 8px 18px` (see .kmila-block); mobile drops it
        to `8px 10px 8px 16px` inside the ≤640px media query. */
-    margin-inline-start: -18px;
-    margin-inline-end:   -12px;
+    margin-inline-start: -1.125rem;
+    margin-inline-end:   -0.75rem;
 }
 
 /* Chained peers fill the head block's full width (matches the same rule
    that already exists for .kmila-block__statement > .kmila-block and
    .kmila-block-canvas > .kmila-block at ~line 13279). */
-.kmila-block__next-slot > .kmila-block { margin-top: 6px; width: 100%; }
+.kmila-block__next-slot > .kmila-block { margin-top: 0.375rem; width: 100%; }
 .kmila-block__statement > .kmila-block { margin-top: 0; }
 .kmila-block__statement > .kmila-block + .kmila-block { margin-top: var(--space-1); }
 
 /* Snap preview — accent ring + brand-tinted fill. White-on-tint stopped
    making sense once block bodies are light frosted glass. */
 .kmila-slot--snap {
-    outline: 2px solid var(--kmila-accent) !important;
+    outline: 0.125rem solid var(--kmila-accent) !important;
     outline-offset: 0;
     background-color: color-mix(in srgb, var(--kmila-accent) 18%, var(--surface-1)) !important;
     animation: kmila-slot-pulse 600ms ease-in-out infinite alternate;
@@ -5846,7 +5745,7 @@ button.waveform-value-readout:focus-visible {
 
 @keyframes kmila-slot-pulse {
     from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--kmila-accent) 55%, transparent); }
-    to   { box-shadow: 0 0 0 6px color-mix(in srgb, var(--kmila-accent) 0%, transparent); }
+    to   { box-shadow: 0 0 0 0.375rem color-mix(in srgb, var(--kmila-accent) 0%, transparent); }
 }
 
 /* ── Dark-mode polish ──────────────────────────────────────────────────
@@ -5913,21 +5812,21 @@ button.waveform-value-readout:focus-visible {
     inset-inline-end: var(--space-3);
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 0.125rem;
     padding: var(--space-1);
     background-color: var(--surface-2);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-pill);
     box-shadow: var(--shadow-2);
-    z-index: 60;
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
+    z-index: var(--z-canvas-tool);
+    -webkit-backdrop-filter: blur(0.375rem);
+    backdrop-filter: blur(0.375rem);
 }
 .kmila-block-toolbar__btn {
     appearance: none; -webkit-appearance: none;
     background: transparent;
     border: 0;
-    width: 32px; height: 32px;
+    width: 2rem; height: 2rem;
     border-radius: var(--radius-pill);
     color: var(--text-default);
     cursor: pointer;
@@ -5939,8 +5838,8 @@ button.waveform-value-readout:focus-visible {
 .kmila-block-toolbar__btn:hover { background-color: var(--surface-3); }
 .kmila-block-toolbar__btn:active { transform: scale(0.92); }
 .kmila-block-toolbar__btn:focus-visible {
-    outline: 2px solid var(--border-focus);
-    outline-offset: 2px;
+    outline: 0.125rem solid var(--border-focus);
+    outline-offset: 0.125rem;
 }
 .kmila-block-toolbar__btn--danger { color: var(--danger); }
 .kmila-block-toolbar__btn--danger:hover {
@@ -5948,9 +5847,9 @@ button.waveform-value-readout:focus-visible {
 }
 .kmila-block-toolbar__sep {
     display: inline-block;
-    width: 1px; height: 20px;
+    width: 1px; height: 1.25rem;
     background-color: var(--border-subtle);
-    margin: 0 4px;
+    margin: 0 0.25rem;
 }
 /* #6 zoom %-readout between the +/- buttons */
 .kmila-block-toolbar__zoom {
@@ -5963,50 +5862,8 @@ button.waveform-value-readout:focus-visible {
     color: var(--text-muted);
     user-select: none;
 }
-/* #6 Phase C — export dropdown (native <details>) on the block toolbar */
-.kmila-block-export { position: relative; display: inline-flex; }
-.kmila-block-export > summary { list-style: none; cursor: pointer; }
-.kmila-block-export > summary::-webkit-details-marker { display: none; }
-/* Transparent full-viewport catcher: any click outside the menu closes it.
-   Sits just below the menu's z-index so the menu items stay clickable. */
-.kmila-block-export__backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-dropdown, 1040) - 1);
-    background: transparent;
-}
-.kmila-block-export__menu {
-    position: absolute;
-    top: calc(100% + 6px);
-    inset-inline-end: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: var(--space-1);
-    min-width: 7rem;
-    background-color: var(--surface-2);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-3);
-    z-index: var(--z-dropdown, 1040);
-}
-.kmila-block-export__menu button {
-    appearance: none;
-    border: none;
-    background: none;
-    color: var(--text-default);
-    font: inherit;
-    font-size: var(--fs-sm);
-    text-align: start;
-    padding: 6px 10px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-}
-.kmila-block-export__menu button:hover {
-    background-color: var(--surface-3);
-    color: var(--text-strong);
-}
-@media (max-width: 640.98px) {
+/* The export menu of the block toolbar is a KMenu (UI2-I1): .k-pop / .k-menu in ui.css. */
+@media (max-width: 40.0613em) {
     /* 2026-08-08 mobile round 11 — Fix 6: on phones the top-anchored
        toolbar sat directly on top of the first block, obscuring its
        right edge. Re-anchor to bottom-start so it lives above the
@@ -6014,7 +5871,7 @@ button.waveform-value-readout:focus-visible {
        distance = 140 px palette max-height + 8 px gap + safe-area. */
     .kmila-block-toolbar {
         top: auto;
-        bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(9.25rem + env(safe-area-inset-bottom, 0px));
         inset-inline-start: var(--space-2);
         inset-inline-end: auto;
         /* UI1-G: at 390 wide its buttons ran past the screen's edge; they wrap instead. */
@@ -6034,7 +5891,7 @@ button.waveform-value-readout:focus-visible {
     transform: scale(1.04);
     box-shadow:
         var(--shadow-3),
-        0 0 0 3px color-mix(in srgb, var(--kmila-accent) 35%, transparent);
+        0 0 0 0.1875rem color-mix(in srgb, var(--kmila-accent) 35%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
     .kmila-block--pressing { transform: none; box-shadow: var(--shadow-3); }
@@ -6132,7 +5989,7 @@ button.waveform-value-readout:focus-visible {
 }
 
 @keyframes kmila-props-in {
-    from { opacity: 0; transform: translateY(-2px) scale(0.98); }
+    from { opacity: 0; transform: translateY(-0.125rem) scale(0.98); }
     to   { opacity: 1; transform: translateY(0)    scale(1); }
 }
 
@@ -6154,7 +6011,7 @@ button.waveform-value-readout:focus-visible {
 .kviz-canvas--grid {
     background-image:
         radial-gradient(circle, var(--border-subtle) 1px, transparent 1px);
-    background-size: 24px 24px;
+    background-size: 1.5rem 1.5rem;
 }
 
 .kviz-canvas--edit { cursor: default; }
@@ -6177,14 +6034,14 @@ button.waveform-value-readout:focus-visible {
 }
 
 .kviz-widget--selected {
-    outline: 2px solid var(--accent);
-    outline-offset: 4px;
-    border-radius: 4px;
+    outline: 0.125rem solid var(--accent);
+    outline-offset: 0.25rem;
+    border-radius: 0.25rem;
 }
 
 /* LED */
 .kviz-led {
-    width: 64px;
+    width: 4rem;
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -6193,12 +6050,12 @@ button.waveform-value-readout:focus-visible {
 }
 
 .kviz-led-body {
-    width: 40px;
-    height: 40px;
+    width: 2.5rem;
+    height: 2.5rem;
     border-radius: 50%;
     background: radial-gradient(circle at 30% 30%, var(--kviz-housing-shadow, #1f2937) 0%, var(--kviz-housing-dark, #0b0f14) 80%);
-    border: 2px solid var(--kviz-housing-ring, #111);
-    box-shadow: inset 0 0 6px rgba(0,0,0,0.6);
+    border: 0.125rem solid var(--kviz-housing-ring, #111);
+    box-shadow: inset 0 0 0.375rem rgba(0,0,0,0.6);
     transition: background 50ms linear, box-shadow 50ms linear;
 }
 
@@ -6206,9 +6063,9 @@ button.waveform-value-readout:focus-visible {
     background: radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--kviz-led-color) 80%, white 20%) 0%,
                                                    var(--kviz-led-color) 70%);
     box-shadow:
-        0 0 12px var(--kviz-led-color),
-        0 0 24px color-mix(in srgb, var(--kviz-led-color) 60%, transparent),
-        inset 0 0 6px rgba(255,255,255,0.4);
+        0 0 0.75rem var(--kviz-led-color),
+        0 0 1.5rem color-mix(in srgb, var(--kviz-led-color) 60%, transparent),
+        inset 0 0 0.375rem rgba(255,255,255,0.4);
 }
 
 .kviz-led-label {
@@ -6219,7 +6076,7 @@ button.waveform-value-readout:focus-visible {
 
 /* Button */
 .kviz-button {
-    width: 80px;
+    width: 5rem;
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -6232,27 +6089,27 @@ button.waveform-value-readout:focus-visible {
 .kviz-button--edit { cursor: move; }
 
 .kviz-button-cap {
-    width: 56px;
-    height: 56px;
+    width: 3.5rem;
+    height: 3.5rem;
     border-radius: 50%;
     background: linear-gradient(180deg, var(--kviz-button-cap-top, #f8fafc) 0%, var(--kviz-button-cap-bottom, #cbd5e1) 100%);
-    border: 2px solid var(--kviz-button-cap-border, #475569);
+    border: 0.125rem solid var(--kviz-button-cap-border, #475569);
     display: grid;
     place-items: center;
     color: var(--kviz-button-label, #0f172a);
     font-weight: 700;
     font-size: var(--fs-sm);
     box-shadow:
-        0 3px 0 var(--kviz-button-bezel, #475569),
-        0 4px 8px rgba(0,0,0,0.25);
+        0 0.1875rem 0 var(--kviz-button-bezel, #475569),
+        0 0.25rem 0.5rem rgba(0,0,0,0.25);
     transition: transform 60ms ease, box-shadow 60ms ease;
 }
 
 .kviz-button--pressed .kviz-button-cap {
-    transform: translateY(3px);
+    transform: translateY(0.1875rem);
     box-shadow:
         0 0 0 var(--kviz-button-bezel, #475569),
-        0 1px 2px rgba(0,0,0,0.3);
+        0 1px 0.125rem rgba(0,0,0,0.3);
 }
 
 .kviz-button-port {
@@ -6263,7 +6120,7 @@ button.waveform-value-readout:focus-visible {
 
 .kviz-unknown {
     position: absolute;
-    padding: 4px 8px;
+    padding: 0.25rem 0.5rem;
     background: var(--surface-3, #f1f5f9);
     border: 1px dashed var(--text-muted);
     border-radius: var(--radius-sm);
@@ -6295,7 +6152,7 @@ button.waveform-value-readout:focus-visible {
 }
 .import-mode-option input { margin-top: 0.25rem; }
 .import-mode-option__icon { font-size: 1.4em; color: var(--accent); }
-.import-mode-option__text { display: flex; flex-direction: column; gap: 2px; }
+.import-mode-option__text { display: flex; flex-direction: column; gap: 0.125rem; }
 .import-mode-option__title { font-weight: 600; color: var(--text); }
 .import-mode-option__desc { font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.35; }
 .import-mode-form { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
@@ -6310,7 +6167,7 @@ button.waveform-value-readout:focus-visible {
     color: var(--text-muted);
 }
 .import-mode-form__preview .bi { font-size: 1.4em; color: var(--accent); }
-@media (max-width: 560px) { .import-mode-options { grid-template-columns: 1fr; } }
+@media (max-width: 35em) { .import-mode-options { grid-template-columns: 1fr; } }
 
 /* --- Stimulus-source selector (PortsPanel) --- */
 .ports-panel__stimulus {
@@ -6327,20 +6184,20 @@ button.waveform-value-readout:focus-visible {
 }
 .kmila-segmented {
     display: inline-flex;
-    padding: 2px;
+    padding: 0.125rem;
     background: var(--surface-2);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius);
-    gap: 2px;
+    gap: 0.125rem;
 }
 .kmila-segmented__btn {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1, 4px);
+    gap: var(--space-1, 0.25rem);
     padding: 0.3rem 0.7rem;
     background: transparent;
     border: 0;
-    border-radius: calc(var(--radius) - 2px);
+    border-radius: calc(var(--radius) - 0.125rem);
     color: var(--text-muted);
     font-size: var(--fs-sm);
     cursor: pointer;
@@ -6349,7 +6206,7 @@ button.waveform-value-readout:focus-visible {
 .kmila-segmented__btn--active {
     background: var(--surface-0, var(--surface));
     color: var(--text);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+    box-shadow: 0 1px 0.125rem rgba(0,0,0,0.12);
 }
 .kmila-segmented__btn:disabled { opacity: 0.5; cursor: default; }
 .ports-panel__testbench { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -6370,14 +6227,14 @@ button.waveform-value-readout:focus-visible {
     display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
     padding-bottom: var(--space-2); border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap;
 }
-.sc-header__repo { display: inline-flex; align-items: center; gap: var(--space-1, 4px); color: var(--text); text-decoration: none; font-weight: 600; }
+.sc-header__repo { display: inline-flex; align-items: center; gap: var(--space-1, 0.25rem); color: var(--text); text-decoration: none; font-weight: 600; }
 .sc-header__repo:hover { color: var(--accent); }
 .sc-header__branch {
-    margin-inline-start: var(--space-1, 4px); padding: 0 .4rem; border-radius: var(--radius-pill);
+    margin-inline-start: var(--space-1, 0.25rem); padding: 0 .4rem; border-radius: var(--radius-pill);
     background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-xs, .75rem); font-weight: 500;
 }
-.sc-header__auto { display: inline-flex; align-items: center; gap: var(--space-1, 4px); color: var(--text-muted); cursor: pointer; }
-.sc-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-1, 4px); }
+.sc-header__auto { display: inline-flex; align-items: center; gap: var(--space-1, 0.25rem); color: var(--text-muted); cursor: pointer; }
+.sc-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-1, 0.25rem); }
 .sc-toolbar .kmila-btn.is-active { border-color: var(--accent); color: var(--accent); }
 .sc-toolbar__unlink { margin-inline-start: auto; }
 .sc-busy { display: flex; align-items: center; gap: var(--space-2); color: var(--text-muted); padding: var(--space-2) 0; }
@@ -6388,10 +6245,10 @@ button.waveform-value-readout:focus-visible {
 .sc-form__row .form-control { flex: 1 1 8rem; }
 .sc-form__branch { max-width: 8rem; }
 .sc-form__actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
-.sc-form__check { display: inline-flex; align-items: center; gap: var(--space-1, 4px); }
+.sc-form__check { display: inline-flex; align-items: center; gap: var(--space-1, 0.25rem); }
 .sc-form__hint { margin: 0; font-size: var(--fs-xs, .75rem); color: var(--text-muted); }
 .sc-empty-line { padding: var(--space-2); }
-.sc-changes, .sc-history { display: flex; flex-direction: column; gap: 2px; }
+.sc-changes, .sc-history { display: flex; flex-direction: column; gap: 0.125rem; }
 .sc-change-row, .sc-commit-row {
     display: flex; align-items: center; gap: var(--space-2); width: 100%;
     padding: .3rem var(--space-2); background: transparent; border: 0; border-radius: var(--radius);
@@ -6402,7 +6259,7 @@ button.waveform-value-readout:focus-visible {
 .sc-change-row__path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-badge {
     flex: 0 0 auto; width: 1.2rem; height: 1.2rem; display: inline-flex; align-items: center; justify-content: center;
-    border-radius: 4px; font-weight: 700; font-size: var(--fs-xs, .75rem);
+    border-radius: 0.25rem; font-weight: 700; font-size: var(--fs-xs, .75rem);
 }
 .sc-badge--added    { background: color-mix(in srgb, var(--success) 22%, transparent); color: var(--success); }
 .sc-badge--modified { background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning); }
@@ -6425,8 +6282,8 @@ button.waveform-value-readout:focus-visible {
     position: fixed;
     inset-inline-end: var(--space-4, 1rem);
     inset-block-end: var(--space-4, 1rem);
-    z-index: 1080;
-    width: min(340px, calc(100vw - 2rem));
+    z-index: var(--z-toast);
+    width: min(21.25rem, calc(100vw - 2rem));
     padding: var(--space-4, 1rem);
     background: var(--surface-2);
     border: 1px solid var(--border-subtle);
@@ -6438,7 +6295,7 @@ button.waveform-value-readout:focus-visible {
     animation: satisfaction-in 180ms ease-out;
 }
 @keyframes satisfaction-in {
-    from { opacity: 0; transform: translateY(8px); }
+    from { opacity: 0; transform: translateY(0.5rem); }
     to   { opacity: 1; transform: translateY(0); }
 }
 .satisfaction-prompt__close {
@@ -6455,8 +6312,8 @@ button.waveform-value-readout:focus-visible {
 .satisfaction-prompt__icon { font-size: 1.6em; color: var(--kmila-accent); }
 .satisfaction-prompt__title { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text-strong); }
 .satisfaction-prompt__body { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.4; }
-.satisfaction-prompt__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1, 4px); }
-.satisfaction-prompt__minor { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-1, 4px); }
+.satisfaction-prompt__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1, 0.25rem); }
+.satisfaction-prompt__minor { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-1, 0.25rem); }
 .satisfaction-prompt__link {
     background: transparent;
     border: 0;
@@ -6470,18 +6327,18 @@ button.waveform-value-readout:focus-visible {
 
 /* --- WASM demo: simulation-busy overlay --- */
 .wasm-sim-overlay {
-    position: fixed; inset: 0; z-index: 1090;
+    position: fixed; inset: 0; z-index: calc(var(--z-toast) + 10);
     display: flex; align-items: center; justify-content: center;
     background: color-mix(in srgb, var(--surface, #111) 55%, transparent);
-    backdrop-filter: blur(2px);
+    backdrop-filter: blur(0.125rem);
 }
 .wasm-sim-overlay__card {
-    max-width: min(420px, calc(100vw - 2rem));
+    max-width: min(26.25rem, calc(100vw - 2rem));
     display: flex; flex-direction: column; align-items: center; gap: var(--space-3);
     padding: var(--space-4, 1.25rem);
     background: var(--surface, #fff); color: var(--text);
     border: 1px solid var(--border-subtle); border-radius: var(--radius);
-    box-shadow: 0 16px 44px rgba(0,0,0,0.3); text-align: center;
+    box-shadow: 0 1rem 2.75rem rgba(0,0,0,0.3); text-align: center;
 }
 .wasm-sim-overlay__title { margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .wasm-sim-overlay__body { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.5; }
@@ -6489,7 +6346,7 @@ button.waveform-value-readout:focus-visible {
    is blocked by the simulation loop — the whole point of this overlay. */
 .wasm-sim-overlay__spinner {
     width: 2.4rem; height: 2.4rem; border-radius: 50%;
-    border: 3px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    border: 0.1875rem solid color-mix(in srgb, var(--accent) 30%, transparent);
     border-top-color: var(--accent);
     animation: wasm-sim-spin 0.8s linear infinite;
 }
@@ -6497,7 +6354,7 @@ button.waveform-value-readout:focus-visible {
 
 /* ── Switch widget (Phase 1) ─────────────────────────────────────────── */
 .kviz-switch {
-    width: 80px;
+    width: 5rem;
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -6511,8 +6368,8 @@ button.waveform-value-readout:focus-visible {
 .kviz-switch--edit { cursor: move; }
 
 .kviz-switch-body {
-    width: 56px;
-    height: 30px;
+    width: 3.5rem;
+    height: 1.875rem;
     display: grid;
     place-items: center;
     padding: var(--space-1);
@@ -6526,12 +6383,12 @@ button.waveform-value-readout:focus-visible {
     border: 1px solid var(--kviz-switch-track-off-border, #94a3b8);
     position: relative;
     transition: background 120ms ease, border-color 120ms ease;
-    box-shadow: inset 0 1px 2px rgba(0,0,0,0.15);
+    box-shadow: inset 0 1px 0.125rem rgba(0,0,0,0.15);
 }
 
 .kviz-switch-knob {
-    width: 22px;
-    height: 22px;
+    width: 1.375rem;
+    height: 1.375rem;
     border-radius: 50%;
     background: linear-gradient(180deg, var(--kviz-switch-knob-light, #f8fafc) 0%, var(--kviz-switch-knob-dark, #e2e8f0) 100%);
     border: 1px solid var(--kviz-switch-knob-border, #475569);
@@ -6540,7 +6397,7 @@ button.waveform-value-readout:focus-visible {
     left: 1px;
     transform: translateY(-50%);
     transition: left 140ms cubic-bezier(.4,.0,.2,1);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.35);
+    box-shadow: 0 1px 0.125rem rgba(0,0,0,0.35);
 }
 
 .kviz-switch--on .kviz-switch-track {
@@ -6550,7 +6407,7 @@ button.waveform-value-readout:focus-visible {
 
 .kviz-switch--on .kviz-switch-knob {
     /* Track inner-width 48 minus knob 22 minus 1px gap each side = 24. */
-    left: calc(100% - 24px);
+    left: calc(100% - 1.5rem);
 }
 
 .kviz-switch-label {
@@ -6583,45 +6440,45 @@ button.waveform-value-readout:focus-visible {
     display: flex;
     flex-direction: row;
     gap: var(--space-1);
-    padding: 6px 8px;
+    padding: 0.375rem 0.5rem;
     background: var(--kviz-multi-switch-body, #f1f5f9);
     border: 1px solid var(--kviz-multi-switch-body-border, #94a3b8);
-    border-radius: 6px;
-    box-shadow: inset 0 1px 2px rgba(0,0,0,0.12);
+    border-radius: 0.375rem;
+    box-shadow: inset 0 1px 0.125rem rgba(0,0,0,0.12);
 }
 
 .kviz-multi-switch__cell {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    width: 28px;
+    gap: 0.125rem;
+    width: 1.75rem;
 }
 
 .kviz-multi-switch__lever {
-    width: 20px;
-    height: 32px;
-    border-radius: 4px;
+    width: 1.25rem;
+    height: 2rem;
+    border-radius: 0.25rem;
     background: var(--kviz-switch-track-off, #cbd5e1);
     border: 1px solid var(--kviz-switch-track-off-border, #94a3b8);
     position: relative;
     transition: background 120ms ease, border-color 120ms ease;
-    box-shadow: inset 0 1px 2px rgba(0,0,0,0.15);
+    box-shadow: inset 0 1px 0.125rem rgba(0,0,0,0.15);
     cursor: pointer;
 }
 
 .kviz-multi-switch__knob {
-    width: 16px;
-    height: 12px;
-    border-radius: 2px;
+    width: 1rem;
+    height: 0.75rem;
+    border-radius: 0.125rem;
     background: linear-gradient(180deg, var(--kviz-switch-knob-light, #f8fafc) 0%, var(--kviz-switch-knob-dark, #e2e8f0) 100%);
     border: 1px solid var(--kviz-switch-knob-border, #475569);
     position: absolute;
     left: 50%;
-    top: calc(100% - 14px);
+    top: calc(100% - 0.875rem);
     transform: translateX(-50%);
     transition: top 140ms cubic-bezier(.4,.0,.2,1);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.35);
+    box-shadow: 0 1px 0.125rem rgba(0,0,0,0.35);
 }
 
 .kviz-multi-switch__lever--on {
@@ -6630,7 +6487,7 @@ button.waveform-value-readout:focus-visible {
 }
 
 .kviz-multi-switch__lever--on .kviz-multi-switch__knob {
-    top: 2px;
+    top: 0.125rem;
 }
 
 .kviz-multi-switch__cell-label {
@@ -6638,7 +6495,7 @@ button.waveform-value-readout:focus-visible {
     font-weight: 600;
     color: var(--text-muted);
     white-space: nowrap;
-    max-width: 32px;
+    max-width: 2rem;
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -6662,11 +6519,11 @@ button.waveform-value-readout:focus-visible {
 .kviz-led-array__strip {
     display: flex;
     gap: var(--space-1);
-    padding: 6px;
+    padding: 0.375rem;
     background: var(--kviz-housing-dark, #0b0f14);
-    border-radius: 8px;
+    border-radius: 0.5rem;
     border: 1px solid var(--kviz-housing-border, #1f2937);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.6);
+    box-shadow: inset 0 1px 0.1875rem rgba(0,0,0,0.6);
 }
 
 .kviz-led-array--v .kviz-led-array__strip {
@@ -6674,8 +6531,8 @@ button.waveform-value-readout:focus-visible {
 }
 
 .kviz-led-array__cell {
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
     border-radius: 50%;
     background: radial-gradient(circle at 30% 30%, var(--kviz-housing-shadow, #1f2937) 0%, var(--kviz-housing-dark, #0b0f14) 80%);
     border: 1px solid var(--kviz-housing-ring, #111);
@@ -6687,9 +6544,9 @@ button.waveform-value-readout:focus-visible {
         color-mix(in srgb, var(--kviz-led-color) 80%, white 20%) 0%,
         var(--kviz-led-color) 70%);
     box-shadow:
-        0 0 6px var(--kviz-led-color),
-        0 0 12px color-mix(in srgb, var(--kviz-led-color) 60%, transparent),
-        inset 0 0 3px rgba(255,255,255,0.5);
+        0 0 0.375rem var(--kviz-led-color),
+        0 0 0.75rem color-mix(in srgb, var(--kviz-led-color) 60%, transparent),
+        inset 0 0 0.1875rem rgba(255,255,255,0.5);
 }
 
 .kviz-led-array__port {
@@ -6717,19 +6574,19 @@ button.waveform-value-readout:focus-visible {
 
 .kviz-matrix-3x3__grid {
     display: grid;
-    grid-template-columns: repeat(3, 20px);
-    grid-template-rows: repeat(3, 20px);
-    gap: 6px;
+    grid-template-columns: repeat(3, 1.25rem);
+    grid-template-rows: repeat(3, 1.25rem);
+    gap: 0.375rem;
     padding: var(--space-2);
     background: var(--kviz-housing-dark, #0b0f14);
-    border-radius: 8px;
+    border-radius: 0.5rem;
     border: 1px solid var(--kviz-housing-border, #1f2937);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.6);
+    box-shadow: inset 0 1px 0.1875rem rgba(0,0,0,0.6);
 }
 
 .kviz-matrix-3x3__cell {
-    width: 20px;
-    height: 20px;
+    width: 1.25rem;
+    height: 1.25rem;
     border-radius: 50%;
     background: radial-gradient(circle at 30% 30%, var(--kviz-housing-shadow, #1f2937) 0%, var(--kviz-housing-dark, #0b0f14) 80%);
     border: 1px solid var(--kviz-housing-ring, #111);
@@ -6741,9 +6598,9 @@ button.waveform-value-readout:focus-visible {
         color-mix(in srgb, var(--kviz-matrix-color) 80%, white 20%) 0%,
         var(--kviz-matrix-color) 70%);
     box-shadow:
-        0 0 6px var(--kviz-matrix-color),
-        0 0 12px color-mix(in srgb, var(--kviz-matrix-color) 60%, transparent),
-        inset 0 0 3px rgba(255,255,255,0.5);
+        0 0 0.375rem var(--kviz-matrix-color),
+        0 0 0.75rem color-mix(in srgb, var(--kviz-matrix-color) 60%, transparent),
+        inset 0 0 0.1875rem rgba(255,255,255,0.5);
     opacity: var(--kviz-matrix-on-opacity, 1);
 }
 
@@ -6770,18 +6627,18 @@ button.waveform-value-readout:focus-visible {
 
 .kviz-dot-matrix__grid {
     display: grid;
-    grid-auto-rows: 12px;
-    gap: 2px;
+    grid-auto-rows: 0.75rem;
+    gap: 0.125rem;
     padding: var(--space-2);
     background: var(--kviz-housing-dark, #0b0f14);
-    border-radius: 8px;
+    border-radius: 0.5rem;
     border: 1px solid var(--kviz-housing-border, #1f2937);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.6);
+    box-shadow: inset 0 1px 0.1875rem rgba(0,0,0,0.6);
 }
 
 .kviz-dot-matrix__cell {
-    width: 12px;
-    height: 12px;
+    width: 0.75rem;
+    height: 0.75rem;
     border-radius: 50%;
     background: radial-gradient(circle at 30% 30%, var(--kviz-housing-shadow, #1f2937) 0%, var(--kviz-housing-dark, #0b0f14) 80%);
     border: 1px solid var(--kviz-housing-ring, #111);
@@ -6793,9 +6650,9 @@ button.waveform-value-readout:focus-visible {
         color-mix(in srgb, var(--kviz-dm-color) 80%, white 20%) 0%,
         var(--kviz-dm-color) 70%);
     box-shadow:
-        0 0 5px var(--kviz-dm-color),
-        0 0 10px color-mix(in srgb, var(--kviz-dm-color) 60%, transparent),
-        inset 0 0 2px rgba(255,255,255,0.5);
+        0 0 0.3125rem var(--kviz-dm-color),
+        0 0 0.625rem color-mix(in srgb, var(--kviz-dm-color) 60%, transparent),
+        inset 0 0 0.125rem rgba(255,255,255,0.5);
     opacity: var(--kviz-dm-on-opacity, 1);
 }
 
@@ -6822,19 +6679,19 @@ button.waveform-value-readout:focus-visible {
 
 .kviz-matrix-3x3-rgb__grid {
     display: grid;
-    grid-template-columns: repeat(3, 20px);
-    grid-template-rows: repeat(3, 20px);
-    gap: 6px;
+    grid-template-columns: repeat(3, 1.25rem);
+    grid-template-rows: repeat(3, 1.25rem);
+    gap: 0.375rem;
     padding: var(--space-2);
     background: var(--kviz-housing-dark, #0b0f14);
-    border-radius: 8px;
+    border-radius: 0.5rem;
     border: 1px solid var(--kviz-housing-border, #1f2937);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.6);
+    box-shadow: inset 0 1px 0.1875rem rgba(0,0,0,0.6);
 }
 
 .kviz-matrix-3x3-rgb__cell {
-    width: 20px;
-    height: 20px;
+    width: 1.25rem;
+    height: 1.25rem;
     border-radius: 50%;
     background: radial-gradient(circle at 30% 30%, var(--kviz-housing-shadow, #1f2937) 0%, var(--kviz-housing-dark, #0b0f14) 80%);
     border: 1px solid var(--kviz-housing-ring, #111);
@@ -6846,9 +6703,9 @@ button.waveform-value-readout:focus-visible {
         color-mix(in srgb, var(--cell-color, #fff) 80%, white 20%) 0%,
         var(--cell-color, #fff) 70%);
     box-shadow:
-        0 0 6px var(--cell-color, #fff),
-        0 0 12px color-mix(in srgb, var(--cell-color, #fff) 60%, transparent),
-        inset 0 0 3px rgba(255,255,255,0.5);
+        0 0 0.375rem var(--cell-color, #fff),
+        0 0 0.75rem color-mix(in srgb, var(--cell-color, #fff) 60%, transparent),
+        inset 0 0 0.1875rem rgba(255,255,255,0.5);
     opacity: var(--kviz-matrix-on-opacity, 1);
 }
 
@@ -6877,8 +6734,8 @@ button.waveform-value-readout:focus-visible {
 
 .kviz-buzzer__body {
     position: relative;
-    width: 40px;
-    height: 40px;
+    width: 2.5rem;
+    height: 2.5rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -6889,8 +6746,8 @@ button.waveform-value-readout:focus-visible {
 }
 
 .kviz-buzzer__icon {
-    width: 22px;
-    height: 22px;
+    width: 1.375rem;
+    height: 1.375rem;
     z-index: 1;
 }
 
@@ -6898,11 +6755,11 @@ button.waveform-value-readout:focus-visible {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 40px;
-    height: 40px;
-    margin: -20px 0 0 -20px;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: -1.25rem 0 0 -1.25rem;
     border-radius: 50%;
-    border: 2px solid var(--kmila-brand-slate, #3b82f6);
+    border: 0.125rem solid var(--kmila-brand-slate, #3b82f6);
     opacity: 0;
     pointer-events: none;
 }
@@ -6916,8 +6773,8 @@ button.waveform-value-readout:focus-visible {
 }
 .kviz-buzzer--active .kviz-buzzer__body {
     box-shadow:
-        0 0 6px var(--kmila-brand-slate, #3b82f6),
-        0 0 12px color-mix(in srgb, var(--kmila-brand-slate, #3b82f6) 40%, transparent);
+        0 0 0.375rem var(--kmila-brand-slate, #3b82f6),
+        0 0 0.75rem color-mix(in srgb, var(--kmila-brand-slate, #3b82f6) 40%, transparent);
 }
 
 @keyframes kviz-buzzer-pulse {
@@ -6928,7 +6785,7 @@ button.waveform-value-readout:focus-visible {
 .kviz-buzzer__meta {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.125rem;
     font-family: var(--font-mono);
 }
 
@@ -6936,7 +6793,7 @@ button.waveform-value-readout:focus-visible {
     font-size: var(--fs-xs);
     color: var(--text-color, #111);
     font-weight: 600;
-    min-width: 60px;
+    min-width: 3.75rem;
 }
 
 .kviz-buzzer__port {
@@ -6963,13 +6820,13 @@ button.waveform-value-readout:focus-visible {
 .kviz-keypad__grid {
     display: grid;
     /* grid-template-columns supplied inline (repeat(Cols, 42px)) */
-    grid-auto-rows: 42px;
+    grid-auto-rows: 2.625rem;
     gap: var(--space-1);
-    padding: 6px;
+    padding: 0.375rem;
     background: var(--surface-card, #ffffff);
-    border-radius: 10px;
+    border-radius: 0.625rem;
     border: 1px solid var(--border-color, #d0d5dd);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.08);
+    box-shadow: inset 0 1px 0.1875rem rgba(0,0,0,0.08);
 }
 
 .kviz-keypad__key {
@@ -6978,10 +6835,10 @@ button.waveform-value-readout:focus-visible {
     justify-content: center;
     font-family: var(--font-mono);
     font-weight: 600;
-    font-size: calc(14px * var(--user-text-scale, 1));
+    font-size: calc(0.875rem * var(--user-text-scale, 1));
     background: var(--surface-input, #f8fafc);
     color: var(--text-color, #111);
-    border-radius: 8px;
+    border-radius: 0.5rem;
     border: 1px solid var(--border-color, #d0d5dd);
     box-shadow: 0 1px 0 rgba(0,0,0,0.05);
     transition: background 40ms linear, transform 40ms linear;
@@ -6992,7 +6849,7 @@ button.waveform-value-readout:focus-visible {
     background: var(--kmila-brand-slate, #3b82f6);
     color: var(--text-on-primary);
     transform: translateY(1px);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.25);
+    box-shadow: inset 0 1px 0.1875rem rgba(0,0,0,0.25);
 }
 
 .kviz-keypad__port {
@@ -7020,17 +6877,17 @@ button.waveform-value-readout:focus-visible {
 .kviz-lcd__screen {
     display: grid;
     /* grid-template-columns supplied inline (repeat(Cols, 14px)) */
-    grid-auto-rows: 18px;
+    grid-auto-rows: 1.125rem;
     gap: 1px;
-    padding: 6px 8px;
+    padding: 0.375rem 0.5rem;
     background: #163f2c;
-    border-radius: 4px;
-    border: 2px solid #0b2a1c;
-    box-shadow: inset 0 1px 2px rgba(0,0,0,0.6);
+    border-radius: 0.25rem;
+    border: 0.125rem solid #0b2a1c;
+    box-shadow: inset 0 1px 0.125rem rgba(0,0,0,0.6);
     color: #a7f3c4;
     font-family: var(--font-mono);
     font-weight: 600;
-    font-size: calc(14px * var(--user-text-scale, 1));
+    font-size: calc(0.875rem * var(--user-text-scale, 1));
     line-height: 1;
 }
 
@@ -7038,8 +6895,8 @@ button.waveform-value-readout:focus-visible {
     background: #14532d;
     color: #ecfccb;
     box-shadow:
-        inset 0 1px 2px rgba(0,0,0,0.4),
-        0 0 6px rgba(163, 230, 53, 0.4);
+        inset 0 1px 0.125rem rgba(0,0,0,0.4),
+        0 0 0.375rem rgba(163, 230, 53, 0.4);
 }
 
 .kviz-lcd--off .kviz-lcd__screen {
@@ -7062,35 +6919,35 @@ button.waveform-value-readout:focus-visible {
    (repeat(GlassCols, 10px)); lit pixels glow like the rest of the LCD. */
 .kviz-lcd__panel {
     display: grid;
-    grid-auto-rows: 10px;
-    gap: 2px;
-    padding: 6px 8px;
+    grid-auto-rows: 0.625rem;
+    gap: 0.125rem;
+    padding: 0.375rem 0.5rem;
     background: #163f2c;
-    border-radius: 4px;
-    border: 2px solid #0b2a1c;
-    box-shadow: inset 0 1px 2px rgba(0,0,0,0.6);
+    border-radius: 0.25rem;
+    border: 0.125rem solid #0b2a1c;
+    box-shadow: inset 0 1px 0.125rem rgba(0,0,0,0.6);
 }
 
 .kviz-lcd--on .kviz-lcd__panel {
     background: #14532d;
     box-shadow:
-        inset 0 1px 2px rgba(0,0,0,0.4),
-        0 0 6px rgba(163, 230, 53, 0.4);
+        inset 0 1px 0.125rem rgba(0,0,0,0.4),
+        0 0 0.375rem rgba(163, 230, 53, 0.4);
 }
 
 .kviz-lcd--off .kviz-lcd__panel { background: #1a2e24; }
 
 .kviz-lcd__dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 0.125rem;
     background: rgba(20, 40, 28, 0.55);
     transition: background 50ms linear, box-shadow 50ms linear;
 }
 
 .kviz-lcd__dot--on {
     background: #a7f3c4;
-    box-shadow: 0 0 3px rgba(163, 230, 53, 0.6);
+    box-shadow: 0 0 0.1875rem rgba(163, 230, 53, 0.6);
 }
 
 .kviz-lcd__port {
@@ -7104,7 +6961,7 @@ button.waveform-value-readout:focus-visible {
    middle horizontal bar, dp is a small dot at the lower-right. Each
    segment uses CSS polygon clip-path so the corners notch correctly. */
 .kviz-7seg {
-    width: 80px;
+    width: 5rem;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -7115,11 +6972,11 @@ button.waveform-value-readout:focus-visible {
 .kviz-7seg--edit { cursor: move; }
 .kviz-7seg__housing {
     position: relative;
-    width: 60px;
-    height: 100px;
+    width: 3.75rem;
+    height: 6.25rem;
     background: var(--surface-3, #1f2532);
-    border: 2px solid var(--border, #3a4053);
-    border-radius: 6px;
+    border: 0.125rem solid var(--border, #3a4053);
+    border-radius: 0.375rem;
 }
 .kviz-7seg__seg {
     position: absolute;
@@ -7129,41 +6986,41 @@ button.waveform-value-readout:focus-visible {
 .kviz-7seg__seg--on {
     background: var(--kviz-7seg-color, #ef4444);
     box-shadow:
-        0 0 4px var(--kviz-7seg-color, #ef4444),
-        0 0 8px color-mix(in srgb, var(--kviz-7seg-color, #ef4444) 60%, transparent);
+        0 0 0.25rem var(--kviz-7seg-color, #ef4444),
+        0 0 0.5rem color-mix(in srgb, var(--kviz-7seg-color, #ef4444) 60%, transparent);
 }
 /* Horizontal segments: 32×6 px bars with chamfered ends. */
 .kviz-7seg__seg--a,
 .kviz-7seg__seg--d,
 .kviz-7seg__seg--g {
-    left: 14px;
-    width: 32px;
-    height: 6px;
-    clip-path: polygon(3px 0, 29px 0, 32px 3px, 29px 6px, 3px 6px, 0 3px);
+    left: 0.875rem;
+    width: 2rem;
+    height: 0.375rem;
+    clip-path: polygon(0.1875rem 0, 1.8125rem 0, 2rem 0.1875rem, 1.8125rem 0.375rem, 0.1875rem 0.375rem, 0 0.1875rem);
 }
-.kviz-7seg__seg--a { top: 6px; }
-.kviz-7seg__seg--g { top: 47px; }
-.kviz-7seg__seg--d { top: 88px; }
+.kviz-7seg__seg--a { top: 0.375rem; }
+.kviz-7seg__seg--g { top: 2.9375rem; }
+.kviz-7seg__seg--d { top: 5.5rem; }
 /* Vertical segments: 6×38 px bars (split into two ~18-px halves by g). */
 .kviz-7seg__seg--b,
 .kviz-7seg__seg--c,
 .kviz-7seg__seg--e,
 .kviz-7seg__seg--f {
-    width: 6px;
-    height: 38px;
-    clip-path: polygon(0 3px, 3px 0, 6px 3px, 6px 35px, 3px 38px, 0 35px);
+    width: 0.375rem;
+    height: 2.375rem;
+    clip-path: polygon(0 0.1875rem, 0.1875rem 0, 0.375rem 0.1875rem, 0.375rem 2.1875rem, 0.1875rem 2.375rem, 0 2.1875rem);
 }
-.kviz-7seg__seg--f { left: 8px;  top: 8px; }
-.kviz-7seg__seg--b { left: 46px; top: 8px; }
-.kviz-7seg__seg--e { left: 8px;  top: 52px; }
-.kviz-7seg__seg--c { left: 46px; top: 52px; }
+.kviz-7seg__seg--f { left: 0.5rem;  top: 0.5rem; }
+.kviz-7seg__seg--b { left: 2.875rem; top: 0.5rem; }
+.kviz-7seg__seg--e { left: 0.5rem;  top: 3.25rem; }
+.kviz-7seg__seg--c { left: 2.875rem; top: 3.25rem; }
 /* Decimal point: a 6×6 dot at the lower-right corner. */
 .kviz-7seg__seg--dp {
-    width: 6px;
-    height: 6px;
+    width: 0.375rem;
+    height: 0.375rem;
     border-radius: 50%;
-    left: 50px;
-    top: 88px;
+    left: 3.125rem;
+    top: 5.5rem;
     clip-path: none;
 }
 .kviz-7seg__readout {
@@ -7190,19 +7047,19 @@ button.waveform-value-readout:focus-visible {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .kviz-7seg-bank__port {
     font-size: var(--fs-xs);
     font-family: var(--font-mono);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
-    padding-left: 2px;
+    padding-left: 0.125rem;
 }
 
 /* ───── Phase 2: Stepper widget ───── */
 .kviz-stepper {
-    width: 130px;
+    width: 8.125rem;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -7213,19 +7070,19 @@ button.waveform-value-readout:focus-visible {
 .kviz-stepper--edit { cursor: move; }
 .kviz-stepper-housing {
     position: relative;
-    width: 110px;
-    height: 110px;
+    width: 6.875rem;
+    height: 6.875rem;
     border-radius: 50%;
     background:
         radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--surface-3, #1f2532) 70%, #fff 5%), var(--surface-3, #1f2532) 70%);
-    border: 2px solid var(--border, #3a4053);
-    box-shadow: inset 0 0 12px rgba(0,0,0,0.45);
+    border: 0.125rem solid var(--border, #3a4053);
+    box-shadow: inset 0 0 0.75rem rgba(0,0,0,0.45);
     overflow: hidden;
 }
 /* Rotor disk pinned at center, transform: rotate(angle) makes it spin. */
 .kviz-stepper-rotor {
     position: absolute;
-    inset: 14px;
+    inset: 0.875rem;
     border-radius: 50%;
     background: linear-gradient(135deg, var(--kviz-stepper-rotor-light, #9ca3af), var(--kviz-stepper-rotor-dark, #4b5563));
     border: 1px solid rgba(0,0,0,0.4);
@@ -7236,21 +7093,21 @@ button.waveform-value-readout:focus-visible {
 .kviz-stepper-rotor__arm {
     position: absolute;
     left: 50%;
-    top: 4px;
-    width: 8px;
-    height: 22px;
+    top: 0.25rem;
+    width: 0.5rem;
+    height: 1.375rem;
     background: linear-gradient(180deg, var(--kviz-stepper-coil-light, #fde68a), var(--kviz-stepper-coil-dark, #f59e0b));
-    border-radius: 2px;
+    border-radius: 0.125rem;
     transform: translateX(-50%);
-    box-shadow: 0 0 6px rgba(250,204,21,0.6);
+    box-shadow: 0 0 0.375rem rgba(250,204,21,0.6);
 }
 /* Four coil pads around the housing. Compass-style positions. */
 .kviz-stepper-coil {
     position: absolute;
-    width: 18px;
-    height: 18px;
-    border-radius: 4px;
-    font-size: calc(10px * var(--user-text-scale, 1));
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 0.25rem;
+    font-size: calc(0.625rem * var(--user-text-scale, 1));
     font-family: var(--font-mono);
     display: flex; align-items: center; justify-content: center;
     background: var(--surface-2, #2a3142);
@@ -7258,14 +7115,14 @@ button.waveform-value-readout:focus-visible {
     border: 1px solid var(--border, #3a4053);
     transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
-.kviz-stepper-coil--n { top: -2px;    left: calc(50% - 9px); }
-.kviz-stepper-coil--e { right: -2px;  top:  calc(50% - 9px); }
-.kviz-stepper-coil--s { bottom: -2px; left: calc(50% - 9px); }
-.kviz-stepper-coil--w { left: -2px;   top:  calc(50% - 9px); }
+.kviz-stepper-coil--n { top: -0.125rem;    left: calc(50% - 0.5625rem); }
+.kviz-stepper-coil--e { right: -0.125rem;  top:  calc(50% - 0.5625rem); }
+.kviz-stepper-coil--s { bottom: -0.125rem; left: calc(50% - 0.5625rem); }
+.kviz-stepper-coil--w { left: -0.125rem;   top:  calc(50% - 0.5625rem); }
 .kviz-stepper-coil--lit {
     background: var(--accent);
     color: #1a1a1a;
-    box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 70%, transparent);
+    box-shadow: 0 0 0.5rem color-mix(in srgb, var(--accent) 70%, transparent);
 }
 .kviz-stepper-meta {
     display: flex;
@@ -7323,7 +7180,7 @@ button.waveform-value-readout:focus-visible {
 .kmila-tooltip::after,
 .kmila-tooltip::before {
     position: fixed;
-    z-index: 2147483000;   /* Guaranteed-win layer. */
+    z-index: var(--z-tooltip);   /* Guaranteed-win layer. */
     pointer-events: none;
     opacity: 0;
     transition: opacity 120ms ease;
@@ -7337,25 +7194,25 @@ button.waveform-value-readout:focus-visible {
 
 .kmila-tooltip::after {
     content: attr(data-kmila-tip);
-    padding: var(--space-1, 4px) var(--space-3, 10px);
+    padding: var(--space-1, 0.25rem) var(--space-3, 0.625rem);
     background-color: var(--surface-inverse, #0f172a);
     color: var(--text-inverse, #f8fafc);
-    font-size: var(--fs-xs, 12px);
+    font-size: var(--fs-xs, 0.75rem);
     font-weight: var(--fw-medium, 500);
     line-height: 1.35;
-    max-width: 260px;
+    max-width: 16.25rem;
     width: max-content;   /* size to content, capped at max-width */
     white-space: normal;
     text-align: center;
-    border-radius: var(--radius-sm, 6px);
-    box-shadow: var(--shadow-2, 0 4px 12px rgba(0,0,0,0.18));
+    border-radius: var(--radius-sm, 0.375rem);
+    box-shadow: var(--shadow-2, 0 0.25rem 0.75rem rgba(0,0,0,0.18));
 }
 
 .kmila-tooltip::before {
     content: "";
     width: 0;
     height: 0;
-    border: 5px solid transparent;
+    border: 0.3125rem solid transparent;
 }
 
 /* Reveal on hover + keyboard focus. `:has(:hover)` and `:has(:focus-within)`
@@ -7377,12 +7234,12 @@ button.waveform-value-readout:focus-visible {
 .kmila-tooltip--top::after {
     left: calc(var(--kt-l, 0px) + var(--kt-w, 0px) / 2);
     top: var(--kt-t, 0px);
-    transform: translate(-50%, calc(-100% - 8px));
+    transform: translate(-50%, calc(-100% - 0.5rem));
 }
 .kmila-tooltip--top::before {
     left: calc(var(--kt-l, 0px) + var(--kt-w, 0px) / 2);
     top: var(--kt-t, 0px);
-    transform: translate(-50%, calc(-100% - 3px));
+    transform: translate(-50%, calc(-100% - 0.1875rem));
     border-top-color: var(--surface-inverse, #0f172a);
     border-bottom-width: 0;
 }
@@ -7391,12 +7248,12 @@ button.waveform-value-readout:focus-visible {
 .kmila-tooltip--bottom::after {
     left: calc(var(--kt-l, 0px) + var(--kt-w, 0px) / 2);
     top: var(--kt-b, 0px);
-    transform: translate(-50%, 8px);
+    transform: translate(-50%, 0.5rem);
 }
 .kmila-tooltip--bottom::before {
     left: calc(var(--kt-l, 0px) + var(--kt-w, 0px) / 2);
     top: var(--kt-b, 0px);
-    transform: translate(-50%, 3px);
+    transform: translate(-50%, 0.1875rem);
     border-bottom-color: var(--surface-inverse, #0f172a);
     border-top-width: 0;
 }
@@ -7405,12 +7262,12 @@ button.waveform-value-readout:focus-visible {
 .kmila-tooltip--left::after {
     left: var(--kt-l, 0px);
     top: calc(var(--kt-t, 0px) + var(--kt-h, 0px) / 2);
-    transform: translate(calc(-100% - 8px), -50%);
+    transform: translate(calc(-100% - 0.5rem), -50%);
 }
 .kmila-tooltip--left::before {
     left: var(--kt-l, 0px);
     top: calc(var(--kt-t, 0px) + var(--kt-h, 0px) / 2);
-    transform: translate(calc(-100% - 3px), -50%);
+    transform: translate(calc(-100% - 0.1875rem), -50%);
     border-left-color: var(--surface-inverse, #0f172a);
     border-right-width: 0;
 }
@@ -7419,12 +7276,12 @@ button.waveform-value-readout:focus-visible {
 .kmila-tooltip--right::after {
     left: var(--kt-r, 0px);
     top: calc(var(--kt-t, 0px) + var(--kt-h, 0px) / 2);
-    transform: translate(8px, -50%);
+    transform: translate(0.5rem, -50%);
 }
 .kmila-tooltip--right::before {
     left: var(--kt-r, 0px);
     top: calc(var(--kt-t, 0px) + var(--kt-h, 0px) / 2);
-    transform: translate(3px, -50%);
+    transform: translate(0.1875rem, -50%);
     border-right-color: var(--surface-inverse, #0f172a);
     border-left-width: 0;
 }
@@ -7435,26 +7292,26 @@ button.waveform-value-readout:focus-visible {
    NavMenu's collapsed-sidebar tooltip. */
 [dir="rtl"] .kmila-tooltip--left::after {
     left: var(--kt-r, 0px);
-    transform: translate(8px, -50%);
+    transform: translate(0.5rem, -50%);
 }
 [dir="rtl"] .kmila-tooltip--left::before {
     left: var(--kt-r, 0px);
-    transform: translate(3px, -50%);
+    transform: translate(0.1875rem, -50%);
     border-left-color: transparent;
     border-right-color: var(--surface-inverse, #0f172a);
-    border-right-width: 5px;   /* restore — LTR --left::before zeroed this */
+    border-right-width: 0.3125rem;   /* restore — LTR --left::before zeroed this */
     border-left-width: 0;      /* sharpen the wedge tip */
 }
 [dir="rtl"] .kmila-tooltip--right::after {
     left: var(--kt-l, 0px);
-    transform: translate(calc(-100% - 8px), -50%);
+    transform: translate(calc(-100% - 0.5rem), -50%);
 }
 [dir="rtl"] .kmila-tooltip--right::before {
     left: var(--kt-l, 0px);
-    transform: translate(calc(-100% - 3px), -50%);
+    transform: translate(calc(-100% - 0.1875rem), -50%);
     border-right-color: transparent;
     border-left-color: var(--surface-inverse, #0f172a);
-    border-left-width: 5px;    /* restore — LTR --right::before zeroed this */
+    border-left-width: 0.3125rem;    /* restore — LTR --right::before zeroed this */
     border-right-width: 0;     /* sharpen the wedge tip */
 }
 
@@ -7493,32 +7350,36 @@ button.waveform-value-readout:focus-visible {
     position: fixed;
     left: 0;
     top: 0;
-    z-index: 2147483000;        /* guaranteed-win layer (body child) */
+    z-index: var(--z-tooltip);        /* guaranteed-win layer (body child) */
     pointer-events: none;
     opacity: 0;
     transition: opacity 120ms ease;
-    padding: var(--space-1, 4px) var(--space-3, 10px);
+    padding: var(--space-1, 0.25rem) var(--space-3, 0.625rem);
     background-color: var(--surface-inverse, #0f172a);
     color: var(--text-inverse, #f8fafc);
-    font-size: var(--fs-xs, 12px);
+    font-size: var(--fs-xs, 0.75rem);
     font-weight: var(--fw-medium, 500);
     line-height: 1.35;
-    max-width: 260px;
+    max-width: 16.25rem;
     width: max-content;
     white-space: normal;
     text-align: center;
-    border-radius: var(--radius-sm, 6px);
-    box-shadow: var(--shadow-2, 0 4px 12px rgba(0,0,0,0.18));
+    border-radius: var(--radius-sm, 0.375rem);
+    box-shadow: var(--shadow-2, 0 0.25rem 0.75rem rgba(0,0,0,0.18));
 }
 .kmila-tip-bubble.is-visible { opacity: 1; }
+/* In the top layer (popover="manual", UI2-I1): without the browser's [popover] box (inset 0 +
+   margin auto would centre it; border, padding and Canvas colours) — the rules above place it. */
+.kmila-tip-bubble[popover], .kmila-tip-arrow[popover] { inset: auto; margin: 0; border: 0; overflow: visible; }
+.kmila-tip-arrow[popover] { padding: 0; }
 
 .kmila-tip-arrow {
     position: fixed;
     left: 0;
     top: 0;
-    z-index: 2147482999;        /* just under the bubble so it hides the inner half */
-    width: 8px;
-    height: 8px;
+    z-index: calc(var(--z-tooltip) - 1); /* just under the bubble so it hides the inner half */
+    width: 0.5rem;
+    height: 0.5rem;
     background: var(--surface-inverse, #0f172a);
     transform: translate(-50%, -50%) rotate(45deg);
     pointer-events: none;
@@ -7554,7 +7415,7 @@ button.waveform-value-readout:focus-visible {
    floor from the earlier `(max-width: 768) and (orientation: landscape)`
    block at :2447. */
 
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 31.25em) {
 
     /* Waveform toolbar — pinned sticky, don't let it dominate a 375-tall
        viewport. `min-height: 44px` was set for tap-target purposes; keep
@@ -7618,17 +7479,14 @@ button.waveform-value-readout:focus-visible {
    controls under the keyboard, so shrink them into the visible band. The
    `min(...)` keeps the desktop / kbd-closed cap intact via fallback. */
 .modal-content {
-    max-height: min(85dvh, var(--kmila-viewport-h, 85dvh) - 16px);
-}
-.file-row__menu-panel {
-    max-height: min(80vh, var(--kmila-viewport-h, 80vh) - 16px);
+    max-height: min(85dvh, var(--kmila-viewport-h, 85dvh) - 1rem);
 }
 
 /* Bottom-sheet-styled schematic-info modal on phones (pages.css:10169)
    already caps at 50 dvh; when the keyboard is open, tighten to the
    visible band so its content stays scrollable rather than clipped. */
 html[data-kmila-kbd="open"] .schematic-info {
-    max-height: min(50dvh, var(--kmila-viewport-h, 50dvh) - 32px);
+    max-height: min(50dvh, var(--kmila-viewport-h, 50dvh) - 2rem);
 }
 
 /* Blazor error banner sits `position: fixed; bottom: 0` on
@@ -7646,3 +7504,9 @@ html[data-kmila-kbd="open"] #blazor-error-ui {
    project files · imported libraries) and a schematic entity picker. Mirrors
    the look of .schematic-style-select so the dock reads as one surface. */
 
+
+/* P20 (2): the waveform's signals under their scope (instance, generate copy, block), as Surfer shows a VCD. */
+.waveform-row__indent { flex: none; inline-size: calc(var(--wf-depth, 0) * 0.75rem); }
+.waveform-row--scope .waveform-row__label { font-weight: 600; color: var(--text-muted); }
+.waveform-row--scope .waveform-row__track { flex: 1 0 auto; }  /* a header has no wave: its band just fills the row */
+.waveform-scope-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }

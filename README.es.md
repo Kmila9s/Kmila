@@ -14,6 +14,7 @@ Kmila es un laboratorio local para lenguajes de descripción de hardware. Escrib
 
 - **Cabezas:** escritorio y móvil (.NET MAUI: Windows, macOS, Android, iOS), web (Blazor Server, Docker), demo en el navegador (WebAssembly) y terminal (`kmila sim`, `kmila ui`, `kmila check`, `kmila diff`).
 - **Comparado contra GHDL:** el banco de exactitud simula cada caso en ambos simuladores y compara las formas de onda de forma estricta; cada práctica se valida igual.
+- **Simple o Avanzado:** Simple muestra solo escribir, simular y ondas; Avanzado convierte el editor en una mesa de trabajo que acomodas como en VS Code (mostrar, redimensionar, mover, partir y hacer flotar paneles, dos vistas lado a lado), guardada para todos los proyectos o solo para uno.
 - **Sin telemetría:** todo corre en tu equipo.
 
 <p align="center"><img src="docs/assets/screenshot.png" alt="" width="90%"></p>

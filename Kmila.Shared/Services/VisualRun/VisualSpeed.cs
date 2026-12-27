@@ -7,7 +7,7 @@ public enum VisualSpeed
     Half,
     /// <summary>Normal speed (1x).</summary>
     Normal,
-    /// <summary>Fast speed (10x).</summary>
+    /// <summary>Fast speed (8x).</summary>
     Fast,
     /// <summary>Unthrottled — run as fast as the scheduler allows.</summary>
     Free,
@@ -31,14 +31,11 @@ public static class VisualSpeedExtensions
     /// <summary>Returns the short human-readable label (e.g. "1x") for the given speed preset.</summary>
     /// <param name="s">The speed preset.</param>
     /// <returns>The display label.</returns>
-    public static string DisplayLabel(this VisualSpeed s) => s switch
-    {
-        VisualSpeed.Half => "0.5x",
-        VisualSpeed.Normal => "1x",
-        VisualSpeed.Fast => "10x",
-        VisualSpeed.Free => "Free",
-        _ => "1x",
-    };
+    /// <remarks>The factor is <see cref="VisualSpeed.Normal"/>'s delay over this one's, so it follows <see cref="TickDelayMs"/>.</remarks>
+    public static string DisplayLabel(this VisualSpeed s) => s == VisualSpeed.Free
+        ? "Free"
+        : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{(double)VisualSpeed.Normal.TickDelayMs() / s.TickDelayMs():0.##}x");
 
 }
 

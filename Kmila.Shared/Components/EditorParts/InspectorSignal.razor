@@ -1,0 +1,49 @@
+@*
+    InspectorSignal (UI2-A5): the selected signal's section of the inspector: its summary, with
+    the way back to the inspector's overview. On a panel of its own with no signal selected, it
+    says how to pick one.
+*@
+@implements IDisposable
+@inject EditorSelection Selection
+
+<InspectorSection Id="@WbPanelIds.Selection" Actions="@(Selection.Current is SignalSelection ? Clear : null)">
+    <ChildContent>
+        @if (Selection.Current is SignalSelection s)
+        {
+            <SignalSummary Name="@s.Name" Design="Design" Waveform="Waveform"
+                           OnGoToLine="OnGoToLine" OnShowInWaves="OnShowInWaves" />
+        }
+        else
+        {
+            <p class="ed-hint">@Traductor.T("ED_SELECT_HINT")</p>
+        }
+    </ChildContent>
+</InspectorSection>
+
+@code {
+    /// <summary>The built design (types and readers of a signal).</summary>
+    [Parameter] public Interpreter.Ir.IrDesign? Design { get; set; }
+
+    /// <summary>The waveform on show (a signal's value).</summary>
+    [Parameter] public WaveformData? Waveform { get; set; }
+
+    [Parameter] public EventCallback<int> OnGoToLine { get; set; }
+    [Parameter] public EventCallback OnShowInWaves { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Selection.Changed += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    // The way back to the inspector's overview, while one is selected.
+    private RenderFragment Clear => @<button type="button" class="ed-link" @onclick="Selection.Clear">@Traductor.T("ED_CLEAR_SELECTION")</button>;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Selection.Changed -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

@@ -27,6 +27,7 @@
 *@
 
 @using Kmila.Shared.Models
+@using Interpreter.Vhdl.Models
 @inject Microsoft.Extensions.Logging.ILogger<Kmila.Shared.Components.WaveformViewer> Logger
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject Kmila.Shared.Services.ReplayState Replay
@@ -41,13 +42,13 @@
        coloured from the shared palette). Signals present in only some runs
        still get a row — missing traces just drop out, so the viewer never
        hides a signal the student wants to see. *@
-    // Hoisted so the body element can stamp data-view-end-ns for the JS hover.
+    // Hoisted so the body element can stamp data-view-end-fs for the JS hover.
     // Compare mode keeps the old "wide SVG" rendering — width derives from
-    // the same pxPerNs that single-mode uses, capped so the toolbar can't
+    // the same pxPerFs that single-mode uses, capped so the toolbar can't
     // overshoot the browser's max scroll width when several runs overlay.
-    var compareMaxNs = CurrentMaxNs();
+    var compareMaxFs = CurrentMaxFs();
     var compareTrackWidthPx = (int)Math.Clamp(
-        _pxPerNs * Math.Max(1L, compareMaxNs), 200, 200_000);
+        _pxPerFs * Math.Max(1L, compareMaxFs), 200, 200_000);
     <section class="waveform-viewer waveform-viewer--compare @StyleClass" aria-label="@Traductor.T("WAVEFORM_VIEWER")">
         <span class="waveform-viewer__probe" aria-hidden="true" @ref="_rowProbe"></span>
         <header class="waveform-viewer__toolbar">
@@ -91,7 +92,7 @@
                 {
                     var hiddenName = hidden;
                     <KmilaTooltip TextKey="WAVEFORM_RESTORE_SIGNAL">
-                        <button type="button" class="waveform-hidden-chip"
+                        <button type="button" class="waveform-hidden-chip" data-testid="wave-hidden-chip"
                                 @onclick="() => RestoreSignal(hiddenName)">
                             <span>@hidden</span>
                             <Icon Name="IconName.XLg" />
@@ -100,7 +101,7 @@
                 }
                 <KmilaTooltip TextKey="WAVEFORM_SHOW_ALL_TIP">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
-                            @onclick="RestoreAllSignals">
+                            @onclick="RestoreAllSignals" data-testid="wave-show-all">
                         @Traductor.T("WAVEFORM_SHOW_ALL")
                     </button>
                 </KmilaTooltip>
@@ -108,14 +109,14 @@
         }
 
         <div class="waveform-viewer__body"
-             data-view-start-ns="0"
-             data-view-end-ns="@compareMaxNs"
+             data-view-start-fs="0"
+             data-view-end-fs="@compareMaxFs"
              data-label-width="@LabelWidthPx"
              style="--wf-label-w:@(LabelWidthPx)px;">
             <div class="waveform-grid">
                 @{
                     var trackWidthPx = compareTrackWidthPx;
-                    var maxNs = compareMaxNs;
+                    var maxFs = compareMaxFs;
                     var signalNames = _compareTracks
                         .SelectMany(t => t.Data.Signals.Select(s => s.Name))
                         .Distinct(StringComparer.Ordinal)
@@ -133,12 +134,13 @@
                         .Where(x => x.Sig != null)
                         .ToList();
                     var first = per.First().Sig!;
-                    if (PortsOnly && IsInternal(first)) continue;
+                    if (!Shown(first)) continue;
                     var signalName = name;
-                    <div class="waveform-row">
+                    <div class="waveform-row" data-testid="wave-row" data-signal="@signalName" data-compare="true">
                         <div class="waveform-row__label waveform-row__label--clickable"
                              @onclick="() => ToggleHidden(signalName)"
                              role="button"
+                             data-testid="wave-label"
                              title="@Traductor.T("WAVEFORM_HIDE_SIGNAL")">
                             @* label-main wrapper mirrors single mode so the name
                                gets ellipsis containment + the chip divider. *@
@@ -148,7 +150,7 @@
                                           title="">@first.PortType</span>
                                 </KmilaTooltip>
                                 <span class="waveform-signal-name" title="@first.Name">@first.Name</span>
-                                @if (first.BitWidth > 1)
+                                @if (first.HasBits)
                                 {
                                     <span class="waveform-signal-width">[@first.BitWidth]</span>
                                 }
@@ -157,7 +159,7 @@
                             <span class="waveform-resize-grip" role="separator" aria-orientation="vertical" title="@Traductor.T("WAVEFORM_RESIZE_LABELS")"></span>
                         </div>
                         <div class="waveform-row__track" style="width: @(trackWidthPx)px;">
-                            @((MarkupString)CompareTraceSvgCached(name, per, trackWidthPx, maxNs))
+                            @((MarkupString)CompareTraceSvgCached(name, per, trackWidthPx, maxFs))
                         </div>
                     </div>
                 }
@@ -167,7 +169,7 @@
                         <span class="waveform-resize-grip" role="separator" aria-orientation="vertical" title="@Traductor.T("WAVEFORM_RESIZE_LABELS")"></span>
                     </div>
                     <div class="waveform-row__track" style="width: @(trackWidthPx)px;">
-                        @((MarkupString)BuildRulerSvg(trackWidthPx, maxNs))
+                        @((MarkupString)BuildRulerSvg(trackWidthPx, maxFs))
                     </div>
                 </div>
             </div>
@@ -178,17 +180,17 @@ else if (Data != null && Data.Signals.Count > 0)
 {
     // Virtualised render geometry (see GetViewBounds + OnWaveformWindow):
     //   contentWidthPx     — total width of the scrollable area
-    //                        (pxPerNs × totalNs). Sets the body's scroll
+    //                        (pxPerFs × totalFs). Sets the body's scroll
     //                        width so native horizontal scroll works.
     //   visibleTrackPx     — width of the SVG actually rendered per row.
     //                        Equals the body's clientWidth minus the
     //                        sticky label column. The path inside is
     //                        clipped to the current time window so it
     //                        stays small regardless of total sim length.
-    long maxNs = Data.TotalNs;
-    long contentWidthPx = ComputeContentWidthPx(maxNs);
+    long maxFs = Data.ViewEndFs;
+    long contentWidthPx = ComputeContentWidthPx(maxFs);
     int visibleTrackPx = ComputeVisibleTrackPx();
-    var (viewStartNs, viewEndNs) = GetViewBounds(maxNs, visibleTrackPx);
+    var (viewStartFs, viewEndFs) = GetViewBounds(maxFs, visibleTrackPx);
     <section class="waveform-viewer @StyleClass" aria-label="@Traductor.T("WAVEFORM_VIEWER")">
         <span class="waveform-viewer__probe" aria-hidden="true" @ref="_rowProbe"></span>
         <header class="waveform-viewer__toolbar">
@@ -196,6 +198,12 @@ else if (Data != null && Data.Signals.Count > 0)
                 <Icon Name="IconName.Activity" />
                 <strong>@Traductor.T("WAVEFORM_VIEWER")</strong>
                 <span class="waveform-viewer__chip">@ShownSignalCount @Traductor.T("WAVEFORM_SIGNALS")</span>
+                @if (SimpleWithoutPorts)
+                {
+                    <KmilaTooltip TextKey="WAVEFORM_SIMPLE_NO_PORTS_HINT">
+                        <span class="waveform-viewer__chip" data-testid="wave-simple-all">@Traductor.T("WAVEFORM_SIMPLE_NO_PORTS")</span>
+                    </KmilaTooltip>
+                }
             </div>
             @* slot/inline-toolbar — single family (Family-11 .kmila-btn) across the whole
                row so the baseline stays flat. Was: 3 circular Family-14 zoom buttons
@@ -211,28 +219,28 @@ else if (Data != null && Data.Signals.Count > 0)
                    (static) or the default 10 µs window (live). *@
                 <KmilaTooltip TextKey="WAVEFORM_ZOOM_IN">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="ZoomIn"
+                            @onclick="ZoomIn" data-testid="wave-zoom-in"
                             aria-label="@Traductor.T("WAVEFORM_ZOOM_IN")">
                         <Icon Name="IconName.ZoomIn" />
                     </button>
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="WAVEFORM_ZOOM_OUT">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="ZoomOut"
+                            @onclick="ZoomOut" data-testid="wave-zoom-out"
                             aria-label="@Traductor.T("WAVEFORM_ZOOM_OUT")">
                         <Icon Name="IconName.ZoomOut" />
                     </button>
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="WAVEFORM_ZOOM_RESET">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="ZoomReset"
+                            @onclick="ZoomReset" data-testid="wave-zoom-reset"
                             aria-label="@Traductor.T("WAVEFORM_ZOOM_RESET")">
                         <Icon Name="IconName.ArrowCounterclockwise" />
                     </button>
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="@(_showClock ? "WAVEFORM_HIDE_CLOCK" : "WAVEFORM_SHOW_CLOCK")">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm @(_showClock ? "" : "is-off")"
-                            @onclick="() => _showClock = !_showClock"
+                            @onclick="() => _showClock = !_showClock" data-testid="wave-clock"
                             aria-pressed="@_showClock">
                         <Icon Name="@(_showClock ? IconName.EyeFill : IconName.EyeSlash)" />
                     </button>
@@ -245,7 +253,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 {
                     <KmilaTooltip TextKey="WAVEFORM_TIME_BP_ADD">
                         <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                                @onclick="HandleAddTimeBreakpoint"
+                                @onclick="HandleAddTimeBreakpoint" data-testid="wave-time-bp"
                                 aria-label="@Traductor.T("WAVEFORM_TIME_BP_ADD")">
                             <Icon Name="IconName.RecordCircle" />
                         </button>
@@ -259,7 +267,7 @@ else if (Data != null && Data.Signals.Count > 0)
                    value override this. *@
                 <KmilaTooltip TextKey="WAVEFORM_RADIX_GLOBAL">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm waveform-radix-btn"
-                            @onclick="CycleGlobalRadix"
+                            @onclick="CycleGlobalRadix" data-testid="wave-radix"
                             aria-label="@Traductor.T("WAVEFORM_RADIX_GLOBAL")">
                         <span class="waveform-radix-btn__hash" aria-hidden="true">#</span>
                         <span>@GlobalRadixBadge</span>
@@ -277,18 +285,22 @@ else if (Data != null && Data.Signals.Count > 0)
 
                 <KmilaTooltip TextKey="WAVEFORM_EXPORT_IMAGE">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="OpenExportModalAsync" disabled="@IsLive">
+                            @onclick="OpenExportModalAsync" disabled="@IsLive" data-testid="wave-export-image">
                         <Icon Name="IconName.Image" />
                         <span>@Traductor.T("WAVEFORM_EXPORT_IMAGE_SHORT")</span>
                     </button>
                 </KmilaTooltip>
-                <KmilaTooltip TextKey="WAVEFORM_EXPORT_VCD">
-                    <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                            @onclick="HandleVcdExport" disabled="@IsLive">
-                        <Icon Name="IconName.Download" />
-                        <span>VCD</span>
-                    </button>
-                </KmilaTooltip>
+                @* Only where someone saves the VCD: the lesson's embedded viewer has no handler, so its button did nothing. *@
+                @if (OnExportVcd.HasDelegate)
+                {
+                    <KmilaTooltip TextKey="WAVEFORM_EXPORT_VCD">
+                        <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
+                                @onclick="HandleVcdExport" disabled="@IsLive" data-testid="wave-export-vcd">
+                            <Icon Name="IconName.Download" />
+                            <span>VCD</span>
+                        </button>
+                    </KmilaTooltip>
+                }
             </div>
         </header>
 
@@ -301,7 +313,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 {
                     var hiddenName = hidden;
                     <KmilaTooltip TextKey="WAVEFORM_RESTORE_SIGNAL">
-                        <button type="button" class="waveform-hidden-chip"
+                        <button type="button" class="waveform-hidden-chip" data-testid="wave-hidden-chip"
                                 @onclick="() => RestoreSignal(hiddenName)">
                             <span>@hidden</span>
                             <Icon Name="IconName.XLg" />
@@ -310,7 +322,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 }
                 <KmilaTooltip TextKey="WAVEFORM_SHOW_ALL_TIP">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
-                            @onclick="RestoreAllSignals">
+                            @onclick="RestoreAllSignals" data-testid="wave-show-all">
                         @Traductor.T("WAVEFORM_SHOW_ALL")
                     </button>
                 </KmilaTooltip>
@@ -318,14 +330,14 @@ else if (Data != null && Data.Signals.Count > 0)
         }
 
         <div class="waveform-viewer__body"
-             data-view-start-ns="@viewStartNs"
-             data-view-end-ns="@viewEndNs"
+             data-view-start-fs="@viewStartFs"
+             data-view-end-fs="@viewEndFs"
              data-label-width="@LabelWidthPx"
              style="--wf-label-w:@(LabelWidthPx)px;">
             <div class="waveform-grid">
-                @for (int i = 0; i < Data.Signals.Count; i++)
+                @{ string? openScope = null; }
+                @foreach (var signal in RowOrder(Data))
                 {
-                    var signal = Data.Signals[i];
                     // Honor the eye toggle: when off, clk / clock rows hide.
                     // The data remains in Data + the exported VCD.
                     if (!_showClock && IsClockName(signal.Name)) continue;
@@ -333,20 +345,50 @@ else if (Data != null && Data.Signals.Count > 0)
                     // the name to _hiddenSignals; restore via the toolbar
                     // chip-bar. VCD export honors the same set.
                     if (_hiddenSignals.Contains(signal.Name)) continue;
-                    // Simple mode shows the ports only (the student's inputs and outputs).
-                    if (PortsOnly && IsInternal(signal)) continue;
+                    // Simple mode shows the ports only (the student's inputs and outputs); see Shown.
+                    if (!Shown(signal)) continue;
+                    // P20 (2): the signals of an instance, a generate copy or a block go under its scope, as Surfer shows a VCD.
+                    if (signal.Scope != openScope)
+                    {
+                        foreach (var (scopePath, scopeName, scopeDepth) in ScopesOpening(openScope, signal.Scope))
+                        {
+                            var path = scopePath;
+                            var open = !_collapsedScopes.Contains(path);
+                            <div class="waveform-row waveform-row--scope" data-testid="wave-scope" data-scope="@path">
+                                <div class="waveform-row__label">
+                                    <span class="waveform-row__indent" style="--wf-depth:@(scopeDepth - 1)" aria-hidden="true"></span>
+                                    <button type="button" class="waveform-row__expand-toggle" data-testid="wave-scope-toggle"
+                                            @onclick="() => ToggleScope(path)" aria-expanded="@open"
+                                            title="@Traductor.T(open ? "WAVEFORM_SCOPE_COLLAPSE" : "WAVEFORM_SCOPE_EXPAND")">
+                                        @(open ? "▾" : "▸")
+                                    </button>
+                                    <span class="waveform-scope-name" title="@path">@scopeName</span>
+                                    <span class="waveform-resize-grip" role="separator" aria-orientation="vertical" title="@Traductor.T("WAVEFORM_RESIZE_LABELS")"></span>
+                                </div>
+                                <div class="waveform-row__track"></div>
+                            </div>
+                        }
+                        openScope = signal.Scope;
+                    }
+                    if (InCollapsedScope(signal.Scope)) continue;
+                    var depth = signal.ScopeDepth;
                     var color  = WaveTraceGeometry.ColorFor(signal, WaveStyles.Style);
                     var signalName = signal.Name;
                     var valueMode = IsValueMode(signal);
-                    var isVector = signal.BitWidth > 1;
+                    var isVector = signal.HasBits;
                     var expanded = isVector && _expandedVectors.Contains(signalName);
-                    <div class="waveform-row @(string.Equals(SelectedSignal, signalName, StringComparison.OrdinalIgnoreCase) ? "is-sel" : "")">
+                    <div class="waveform-row @(string.Equals(SelectedSignal, signalName, StringComparison.OrdinalIgnoreCase) ? "is-sel" : "")"
+                         data-testid="wave-row" data-signal="@signalName">
                         <div class="waveform-row__label">
+                            @if (depth > 0)
+                            {
+                                <span class="waveform-row__indent" style="--wf-depth:@depth" aria-hidden="true"></span>
+                            }
                             @if (isVector)
                             {
                                 @* Expand/collapse the bus into one std_logic wave
                                    per bit. stopPropagation so it doesn't also hide. *@
-                                <button type="button" class="waveform-row__expand-toggle"
+                                <button type="button" class="waveform-row__expand-toggle" data-testid="wave-expand"
                                         @onclick="() => ToggleExpand(signalName)"
                                         @onclick:stopPropagation="true"
                                         aria-expanded="@expanded"
@@ -364,7 +406,7 @@ else if (Data != null && Data.Signals.Count > 0)
                                   @onclick="e => OnLabelClick(signalName, e)"
                                   role="button"
                                   data-testid="wave-label"
-                                  title="@(OnSignalPicked.HasDelegate ? signalName : Traductor.T("WAVEFORM_HIDE_SIGNAL"))">
+                                  title="@(OnSignalPicked.HasDelegate ? signal.Path : Traductor.T("WAVEFORM_HIDE_SIGNAL"))">
                                 @* Styled tooltip (KmilaTooltip) explaining the port
                                    direction. title="" on the chip suppresses the
                                    parent label's native "hide signal" tooltip when
@@ -373,8 +415,8 @@ else if (Data != null && Data.Signals.Count > 0)
                                     <span class="waveform-signal-chip waveform-signal-chip--@signal.PortType.ToLowerInvariant()"
                                           title="">@PortTypeChip(signal.PortType)</span>
                                 </KmilaTooltip>
-                                <span class="waveform-signal-name" title="@signal.Name">@signal.Name</span>
-                                @if (signal.BitWidth > 1)
+                                <span class="waveform-signal-name" title="@signal.Path">@signal.Label</span>
+                                @if (signal.HasBits)
                                 {
                                     <span class="waveform-signal-width">[@signal.BitWidth]</span>
                                 }
@@ -382,18 +424,18 @@ else if (Data != null && Data.Signals.Count > 0)
                             @* Value-at-cursor readout (non-destructive column).
                                For bus/integer signals it's a button that cycles
                                the number base; std_logic has no base to cycle. *@
-                            @if (IsRadixCyclable(signal))
+                            @if (signal.HasRadix)
                             {
-                                <button type="button" class="waveform-signal-value waveform-signal-value--radix" style="color:@color"
+                                <button type="button" class="waveform-signal-value waveform-signal-value--radix" style="color:@color" data-testid="wave-value"
                                         @onclick="() => CycleSignalRadix(signalName)" @onclick:stopPropagation="true"
                                         title="@Traductor.T("WAVEFORM_RADIX_CYCLE")">@FormatCursorValue(signal)</button>
                             }
                             else
                             {
-                                <span class="waveform-signal-value" style="color:@color" title="@Traductor.T("WAVEFORM_VALUE_AT_CURSOR")">@FormatCursorValue(signal)</span>
+                                <span class="waveform-signal-value" style="color:@color" data-testid="wave-value" title="@Traductor.T("WAVEFORM_VALUE_AT_CURSOR")">@FormatCursorValue(signal)</span>
                             }
                             @* Per-signal waveform↔value toggle *@
-                            <button type="button" class="waveform-row__mode-toggle"
+                            <button type="button" class="waveform-row__mode-toggle" data-testid="wave-mode"
                                     @onclick="() => ToggleValueMode(signalName)"
                                     @onclick:stopPropagation="true"
                                     title="@Traductor.T(valueMode ? "WAVEFORM_SHOW_AS_WAVE" : "WAVEFORM_SHOW_AS_VALUE")">
@@ -401,7 +443,7 @@ else if (Data != null && Data.Signals.Count > 0)
                             </button>
                             @if (OnSignalPicked.HasDelegate)
                             {
-                                <button type="button" class="waveform-row__hide"
+                                <button type="button" class="waveform-row__hide" data-testid="wave-hide"
                                         @onclick="() => ToggleHidden(signalName)"
                                         @onclick:stopPropagation="true"
                                         aria-label="@($"{Traductor.T("ED_HIDE")} {signalName}")"
@@ -412,13 +454,13 @@ else if (Data != null && Data.Signals.Count > 0)
                             <span class="waveform-resize-grip" role="separator" aria-orientation="vertical" title="@Traductor.T("WAVEFORM_RESIZE_LABELS")"></span>
                         </div>
                         <div class="waveform-row__track" style="width: @(contentWidthPx)px;">
-                            <div class="waveform-row__track-view @(valueMode ? "waveform-row__value-track" : "") @(IsRadixCyclable(signal) ? "waveform-row__track-view--radix" : "")"
+                            <div class="waveform-row__track-view @(valueMode ? "waveform-row__value-track" : "") @(signal.HasRadix ? "waveform-row__track-view--radix" : "")"
                                  style="width: @(visibleTrackPx)px;"
                                  @onclick="() => CycleSignalRadix(signalName)"
-                                 title="@(IsRadixCyclable(signal) ? Traductor.T("WAVEFORM_RADIX_CYCLE") : null)">
+                                 title="@(signal.HasRadix ? Traductor.T("WAVEFORM_RADIX_CYCLE") : null)">
                                 @if (valueMode)
                                 {
-                                    @if (IsRadixCyclable(signal))
+                                    @if (signal.HasRadix)
                                     {
                                         <button type="button" class="waveform-value-readout waveform-value-readout--radix" style="color:@color"
                                                 @onclick="() => CycleSignalRadix(signalName)" @onclick:stopPropagation="true"
@@ -431,7 +473,7 @@ else if (Data != null && Data.Signals.Count > 0)
                                 }
                                 else
                                 {
-                                    @((MarkupString)TraceSvgCached(signal, visibleTrackPx, color, viewStartNs, viewEndNs))
+                                    @((MarkupString)TraceSvgCached(signal, visibleTrackPx, color, viewStartFs, viewEndFs))
                                 }
                             </div>
                         </div>
@@ -446,7 +488,7 @@ else if (Data != null && Data.Signals.Count > 0)
                         {
                             var bitSig = bits[b];
                             var bitLabel = $"{signalName}[{signal.BitWidth - 1 - b}]";
-                            <div class="waveform-row waveform-row--bit">
+                            <div class="waveform-row waveform-row--bit" data-testid="wave-bit-row">
                                 <div class="waveform-row__label">
                                     <span class="waveform-row__expand-spacer" aria-hidden="true"></span>
                                     <span class="waveform-row__bit-name" title="@bitLabel">@bitLabel</span>
@@ -455,7 +497,7 @@ else if (Data != null && Data.Signals.Count > 0)
                                 </div>
                                 <div class="waveform-row__track" style="width: @(contentWidthPx)px;">
                                     <div class="waveform-row__track-view" style="width: @(visibleTrackPx)px;">
-                                        @((MarkupString)BitTraceSvgCached(signal, b, visibleTrackPx, color, viewStartNs, viewEndNs))
+                                        @((MarkupString)BitTraceSvgCached(signal, b, visibleTrackPx, color, viewStartFs, viewEndFs))
                                     </div>
                                 </div>
                             </div>
@@ -472,9 +514,9 @@ else if (Data != null && Data.Signals.Count > 0)
                         <span class="waveform-resize-grip" role="separator" aria-orientation="vertical" title="@Traductor.T("WAVEFORM_RESIZE_LABELS")"></span>
                     </div>
                     <div class="waveform-row__track" style="width: @(contentWidthPx)px;">
-                        <div class="waveform-row__track-view" style="width: @(visibleTrackPx)px;"
-                             @onclick="@(e => OnRulerClick(e, visibleTrackPx, viewStartNs, viewEndNs))">
-                            @((MarkupString)BuildRulerSvg(visibleTrackPx, viewStartNs, viewEndNs))
+                        <div class="waveform-row__track-view" style="width: @(visibleTrackPx)px;" data-testid="wave-ruler"
+                             @onclick="@(e => OnRulerClick(e, visibleTrackPx, viewStartFs, viewEndFs))">
+                            @((MarkupString)BuildRulerSvg(visibleTrackPx, viewStartFs, viewEndFs))
                         </div>
                     </div>
                 </div>
@@ -486,7 +528,7 @@ else if (Data != null && Data.Signals.Count > 0)
 @* Export modal — shared between live and static modes (only opens in static
    mode; the toolbar button is disabled while IsLive). Mounted outside the
    conditional branches above so it survives every render. *@
-<Modal @ref="_exportModal" Title="@Traductor.T("EXPORT_MODAL_TITLE")" Size="ModalSize.Large" />
+<Modal @ref="_exportModal.Modal" OnShown="_exportModal.Shown" Title="@Traductor.T("EXPORT_MODAL_TITLE")" Size="ModalSize.Large" />
 
 @code {
     [Parameter] public WaveformData? Data { get; set; }
@@ -494,7 +536,7 @@ else if (Data != null && Data.Signals.Count > 0)
 
     /// <summary>
     /// When true, the viewer renders only a trailing time window of fixed
-    /// duration (<see cref="_liveWindowNs"/>) so that as new transitions
+    /// duration (<see cref="_liveWindowFs"/>) so that as new transitions
     /// arrive from a running simulation the X-axis stays at a constant
     /// scale and the trace appears to scroll right — instead of every
     /// existing transition shrinking to fit a growing total time. Once
@@ -510,9 +552,9 @@ else if (Data != null && Data.Signals.Count > 0)
     /// period is ~2.5 µs, and the enable pause window is 5 µs) without
     /// dropping frame rate when the bottom bits are toggling fast. The user
     /// can now zoom the trailing window while paused — see
-    /// <see cref="_liveWindowNs"/>.
+    /// <see cref="_liveWindowFs"/>.
     /// </summary>
-    private const long DefaultLiveWindowNs = 10_000;
+    private const long DefaultLiveWindowFs = 10_000 * PhysicalTime.FsPerNs;
 
     /// <summary>
     /// Min / max trailing-window length the user can zoom to. 200 ns covers
@@ -520,24 +562,31 @@ else if (Data != null && Data.Signals.Count > 0)
     /// the user a "show me the whole recent run" view without going so wide
     /// that the path-coalescing path falls apart.
     /// </summary>
-    private const long MinLiveWindowNs =       200;
-    private const long MaxLiveWindowNs = 1_000_000_000;
+    private const long MinLiveWindowFs =           200 * PhysicalTime.FsPerNs;
+    private const long MaxLiveWindowFs = 1_000_000_000 * PhysicalTime.FsPerNs;
+
+    /// <summary>
+    /// The deepest zoom: 10 px per picosecond, so instants a few picoseconds apart (an
+    /// <c>after 3 ps</c>) are pulled apart on screen. Before UI2-B4 the viewer stopped at 10 px/ns.
+    /// </summary>
+    private const double MaxPxPerFs = 10.0 / PhysicalTime.FsPerPs;
+
 
     /// <summary>
     /// Current trailing-window length, mutated by <see cref="ZoomBy"/> /
     /// <see cref="ZoomReset"/> while <see cref="IsLive"/> is true. Reset
-    /// back to <see cref="DefaultLiveWindowNs"/> when the sim ends and the
+    /// back to <see cref="DefaultLiveWindowFs"/> when the sim ends and the
     /// viewer flips back to static mode (so the next live run starts at
     /// the default).
     /// </summary>
-    private long _liveWindowNs = DefaultLiveWindowNs;
+    private long _liveWindowFs = DefaultLiveWindowFs;
 
     /// <summary>
     /// The trace length the current zoom was fitted to, and whether the user has zoomed since.
     /// The editor keeps the viewer mounted from a run's first frame, so a fit taken then covers
     /// a nanosecond; until the user zooms, the view refits as the trace grows.
     /// </summary>
-    private long _fittedMaxNs;
+    private long _fittedMaxFs;
     private bool _userZoomed;
 
     /// <summary>
@@ -573,13 +622,32 @@ else if (Data != null && Data.Signals.Count > 0)
     /// <summary>The selected signal, whose row is highlighted.</summary>
     [Parameter] public string? SelectedSignal { get; set; }
 
-    /// <summary>The signals this view lists: all of them, or only the ports with <see cref="PortsOnly"/>.</summary>
-    private int ShownSignalCount => Data is null ? 0 : PortsOnly ? Data.Signals.Count(s => !IsInternal(s)) : Data.Signals.Count;
+    /// <summary>The signals this view lists (see <see cref="Shown"/>).</summary>
+    private int ShownSignalCount => Data is null ? 0 : Data.Signals.Count(Shown);
+
+    /// <summary>
+    /// <see cref="PortsOnly"/> on a run without ports (a testbench: its top has none, UI2-E1): showing only ports
+    /// would leave no rows, so every signal is shown and the toolbar says why.
+    /// </summary>
+    private bool SimpleWithoutPorts => PortsOnly && Data is { Signals.Count: > 0 } d && !HasPorts(d);
+
+    private (WaveformData? Data, int Count, bool HasPorts) _hasPorts;
+
+    /// <summary>Whether <paramref name="d"/> has a port row, kept per data and signal count (a live run adds rows).</summary>
+    private bool HasPorts(WaveformData d)
+    {
+        if (!ReferenceEquals(_hasPorts.Data, d) || _hasPorts.Count != d.Signals.Count)
+            _hasPorts = (d, d.Signals.Count, d.Signals.Any(s => !IsInternal(s)));
+        return _hasPorts.HasPorts;
+    }
+
+    /// <summary>Whether a signal gets a row: every signal, or with <see cref="PortsOnly"/> only the ports (all of them on a run without ports).</summary>
+    private bool Shown(WaveformSignal s) => !PortsOnly || !IsInternal(s) || SimpleWithoutPorts;
 
     /// <summary>The names column of an embedded viewer <paramref name="viewerPx"/> wide (see <see cref="EmbeddedLabelMinPx"/>).</summary>
     private int EmbeddedLabelWidth(double viewerPx)
     {
-        var longest = Data?.Signals.Where(s => !PortsOnly || !IsInternal(s)).Select(s => s.Name.Length).DefaultIfEmpty(0).Max() ?? 0;
+        var longest = Data?.Signals.Where(Shown).Select(s => s.Name.Length).DefaultIfEmpty(0).Max() ?? 0;
         var cap = viewerPx > 0 ? Math.Max(EmbeddedLabelMinPx, (int)(viewerPx / 2)) : MaxLabelWidthPx;
         return Math.Clamp(EmbeddedLabelBasePx + EmbeddedLabelCharPx * longest, EmbeddedLabelMinPx, cap);
     }
@@ -649,18 +717,18 @@ else if (Data != null && Data.Signals.Count > 0)
     // RAM on long sims as the user zoomed in.
     //
     // The new model splits the two concerns:
-    //   _pxPerNs       — current zoom (px per nanosecond). Sets the OUTER
-    //                    .waveform-row__track width (pxPerNs × totalNs),
+    //   _pxPerFs       — current zoom (px per femtosecond). Sets the OUTER
+    //                    .waveform-row__track width (pxPerFs × totalFs),
     //                    which drives the body's native horizontal scroll.
     //   _scrollLeftPx  — pushed by JS via OnWaveformWindow. Combined with
-    //                    pxPerNs to compute the visible time window.
+    //                    pxPerFs to compute the visible time window.
     //   _viewportWidthPx — pushed by JS. The SVG inside each row is sized
     //                    to roughly clientWidth − labelWidth and lives in
     //                    a position:sticky inner div, so the actual
     //                    rendered path only ever covers the visible time
     //                    window. Re-renders on scroll are O(visible
     //                    transitions), not O(total).
-    private double _pxPerNs       = 0.0;
+    private double _pxPerFs       = 0.0;
     private double _scrollLeftPx  = 0.0;
     private double _viewportWidthPx = 0.0;
 
@@ -690,7 +758,7 @@ else if (Data != null && Data.Signals.Count > 0)
     private int LabelWidthPx = DefaultLabelWidthPx;
     private bool _labelWidthSaved;
 
-    // Watchdog so we recompute the initial pxPerNs whenever the WaveformData
+    // Watchdog so we recompute the initial pxPerFs whenever the WaveformData
     // instance changes (new sim run, snapshot loaded, etc.). Reference
     // equality is enough — the live-merge path mutates the same instance,
     // so it does NOT trip this guard and the user's zoom is preserved.
@@ -712,18 +780,18 @@ else if (Data != null && Data.Signals.Count > 0)
     // and the trace must then be rebuilt to include it.
     private readonly Dictionary<string, (long Start, long End, int Width, int Count, ITransitionArchive? Arch, string Color, WaveRadix Radix, string Svg)> _traceCache = new();
 
-    private string TraceSvgCached(WaveformSignal signal, int widthPx, string color, long viewStartNs, long viewEndNs)
+    private string TraceSvgCached(WaveformSignal signal, int widthPx, string color, long viewStartFs, long viewEndFs)
     {
         var radix = EffectiveRadix(signal);
         if (_traceCache.TryGetValue(signal.Name, out var e) &&
-            e.Start == viewStartNs && e.End == viewEndNs && e.Width == widthPx &&
+            e.Start == viewStartFs && e.End == viewEndFs && e.Width == widthPx &&
             e.Count == signal.Transitions.Count && ReferenceEquals(e.Arch, signal.Archive) &&
             e.Color == color && e.Radix == radix)
         {
             return e.Svg;
         }
-        var svg = BuildTraceSvg(signal, widthPx, color, viewStartNs, viewEndNs, radix);
-        _traceCache[signal.Name] = (viewStartNs, viewEndNs, widthPx, signal.Transitions.Count, signal.Archive, color, radix, svg);
+        var svg = BuildTraceSvg(signal, widthPx, color, viewStartFs, viewEndFs, radix);
+        _traceCache[signal.Name] = (viewStartFs, viewEndFs, widthPx, signal.Transitions.Count, signal.Archive, color, radix, svg);
         return svg;
     }
 
@@ -738,38 +806,38 @@ else if (Data != null && Data.Signals.Count > 0)
     /// is null in compare, so every zoom handler early-returned and the buttons
     /// (and the scroll range) were dead (issue #4).
     /// </summary>
-    private long CurrentMaxNs()
+    private long CurrentMaxFs()
     {
         if (IsCompare)
-            return _compareTracks!.Max(t => t.Data.TotalNs);
-        return Data?.TotalNs ?? 0;
+            return _compareTracks!.Max(t => t.Data.ViewEndFs);
+        return Data?.ViewEndFs ?? 0;
     }
 
     // ─── Compare-mode trace memoisation ──────────────────────────────────
     // Mirrors _traceCache for single mode. A compare row only changes when the
-    // width, the shared maxNs, or the set of tracks (ids/colours/transition
+    // width, the shared maxFs, or the set of tracks (ids/colours/transition
     // counts) changes. Cursor hover and unrelated StateHasChanged calls must
     // NOT rebuild every row's overlaid SVG or the compare view stalls on the
     // single-threaded Blazor circuit — that storm was the core of issue #4.
-    private readonly Dictionary<string, (int Width, long MaxNs, string Sig, string Svg)> _compareTraceCache = new();
+    private readonly Dictionary<string, (int Width, long MaxFs, string Sig, string Svg)> _compareTraceCache = new();
 
     private string CompareTraceSvgCached(
         string signalName,
         List<(CompareTrack Track, WaveformSignal? Sig)> picks,
         int widthPx,
-        long maxNs)
+        long maxFs)
     {
-        // Signature captures everything the output depends on besides width/maxNs:
+        // Signature captures everything the output depends on besides width/maxFs:
         // each track's id + colour + this signal's transition count.
         var sig = string.Join("|", picks.Select(p =>
             $"{p.Track.Id}:{p.Track.Colour}:{(p.Sig?.Transitions.Count ?? -1)}"));
         if (_compareTraceCache.TryGetValue(signalName, out var e) &&
-            e.Width == widthPx && e.MaxNs == maxNs && e.Sig == sig)
+            e.Width == widthPx && e.MaxFs == maxFs && e.Sig == sig)
         {
             return e.Svg;
         }
-        var svg = BuildCompareTraceSvg(signalName, picks, widthPx, maxNs);
-        _compareTraceCache[signalName] = (widthPx, maxNs, sig, svg);
+        var svg = BuildCompareTraceSvg(signalName, picks, widthPx, maxFs);
+        _compareTraceCache[signalName] = (widthPx, maxFs, sig, svg);
         return svg;
     }
 
@@ -819,7 +887,7 @@ else if (Data != null && Data.Signals.Count > 0)
                 // Keep only real changes so the step-function list stays compact.
                 if (!Equals(v, prev))
                 {
-                    trans.Add(new WaveformTransition(t.TimeNs, v, null));
+                    trans.Add(WaveformTransition.AtFs(t.TimeFs, v, null));
                     prev = v;
                 }
             }
@@ -842,19 +910,19 @@ else if (Data != null && Data.Signals.Count > 0)
     // collide in the cache with each other or with the parent bus trace.
     private readonly Dictionary<string, (long Start, long End, int Width, int Count, ITransitionArchive? Arch, string Color, string Svg)> _bitTraceCache = new();
 
-    private string BitTraceSvgCached(WaveformSignal parent, int pos, int widthPx, string color, long viewStartNs, long viewEndNs)
+    private string BitTraceSvgCached(WaveformSignal parent, int pos, int widthPx, string color, long viewStartFs, long viewEndFs)
     {
         var bitSig = BitSignalsFor(parent)[pos];
         string key = parent.Name + "#" + pos;
         if (_bitTraceCache.TryGetValue(key, out var e) &&
-            e.Start == viewStartNs && e.End == viewEndNs && e.Width == widthPx &&
+            e.Start == viewStartFs && e.End == viewEndFs && e.Width == widthPx &&
             e.Count == bitSig.Transitions.Count && ReferenceEquals(e.Arch, bitSig.Archive) && e.Color == color)
         {
             return e.Svg;
         }
         // Bit rows are single-bit (std_logic), so the radix is irrelevant.
-        var svg = BuildTraceSvg(bitSig, widthPx, color, viewStartNs, viewEndNs, WaveRadix.Hex);
-        _bitTraceCache[key] = (viewStartNs, viewEndNs, widthPx, bitSig.Transitions.Count, bitSig.Archive, color, svg);
+        var svg = BuildTraceSvg(bitSig, widthPx, color, viewStartFs, viewEndFs, WaveRadix.Hex);
+        _bitTraceCache[key] = (viewStartFs, viewEndFs, widthPx, bitSig.Transitions.Count, bitSig.Archive, color, svg);
         return svg;
     }
 
@@ -880,7 +948,8 @@ else if (Data != null && Data.Signals.Count > 0)
     private bool IsValueMode(WaveformSignal s)
         => _valueModeOverride.TryGetValue(s.Name, out var v)
             ? v
-            : WaveStyles.Style == WaveStyle.Kmila && s.DataType != "std_logic";
+            // A bit or an enumeration (its lane of literals, UI2-B3) is drawn as a trace by default.
+            : WaveStyles.Style == WaveStyle.Kmila && s.HasRadix;
 
     private void ToggleValueMode(string name)
     {
@@ -930,7 +999,7 @@ else if (Data != null && Data.Signals.Count > 0)
     private readonly Dictionary<string, WaveRadix> _radixOverride = new();
 
     private static WaveRadix DefaultRadix(WaveformSignal s)
-        => s.DataType == "integer" ? WaveRadix.SignedDec : WaveRadix.Hex;
+        => s.IsInteger ? WaveRadix.SignedDec : WaveRadix.Hex;
 
     private WaveRadix EffectiveRadix(WaveformSignal s)
         => _radixOverride.TryGetValue(s.Name, out var r) ? r
@@ -959,13 +1028,11 @@ else if (Data != null && Data.Signals.Count > 0)
 
     private string GlobalRadixBadge => _globalRadix is { } g ? RadixBadge(g) : "AUTO";
 
-    // A single-bit signal has no base to cycle.
-    private static bool IsRadixCyclable(WaveformSignal s) => s.DataType != "std_logic";
 
     private void CycleSignalRadix(string name)
     {
         var s = FindSignal(name);
-        if (s == null || !IsRadixCyclable(s)) return;
+        if (s == null || !s.HasRadix) return;
         _radixOverride[name] = NextRadix(EffectiveRadix(s));
         // Trace labels depend on the radix, so the memoised SVG must rebuild.
         _traceCache.Remove(name);
@@ -1008,9 +1075,9 @@ else if (Data != null && Data.Signals.Count > 0)
     private static string FormatRadix(WaveformTransition t, WaveformSignal s, WaveRadix radix)
     {
         if (s.DataType == "std_logic")
-            return Level(t);
+            return WaveBits.Level(t);
 
-        string? bits = ResolveBits(t, s);
+        string? bits = WaveBits.ResolveBits(t, s);
         // No numeric form but a label: an enumeration literal (`m_on`, `idle`).
         if (string.IsNullOrEmpty(bits)) return t.Label ?? "X";
 
@@ -1044,48 +1111,6 @@ else if (Data != null && Data.Signals.Count > 0)
         var sb = new System.Text.StringBuilder();
         while (v > 0) { sb.Insert(0, digits[(int)(v % b)]); v /= b; }
         return sb.ToString();
-    }
-
-    /// <summary>A std_logic transition as one character: 1/0, or the metavalue it holds.</summary>
-    private static string Level(WaveformTransition t) =>
-        t.Value.HasValue ? (t.Value.Value >= 0.5 ? "1" : "0") : MetaLevel(t);
-
-    /// <summary>The metavalue a std_logic transition holds (U, X, Z, W, L, H, -), or X.</summary>
-    private static string MetaLevel(WaveformTransition t)
-    {
-        string raw = t.Bits ?? t.Label ?? "";
-        return raw.Length == 1 && Interpreter.Vhdl.Models.StdLogic.IsValue(raw[0])
-            ? Interpreter.Vhdl.Models.StdLogic.Norm(raw[0]).ToString() : "X";
-    }
-
-    /// <summary>
-    /// Resolves the MSB-first bit string for a transition. Vectors use the raw
-    /// <see cref="WaveformTransition.Bits"/> (preserving X/U/Z), falling back to
-    /// the numeric value at the signal's width. Integers are treated as 32-bit
-    /// two's-complement so every base is well-defined.
-    /// </summary>
-    private static string? ResolveBits(WaveformTransition t, WaveformSignal s)
-    {
-        if (s.DataType == "std_logic_vector")
-        {
-            if (!string.IsNullOrEmpty(t.Bits)) return t.Bits;
-            if (t.Value.HasValue && t.Value.Value >= 0)
-            {
-                long lv = (long)t.Value.Value;
-                int w = Math.Max(1, s.BitWidth);
-                var bld = new System.Text.StringBuilder(w);
-                for (int i = w - 1; i >= 0; i--) bld.Append(((lv >> i) & 1) == 1 ? '1' : '0');
-                return bld.ToString();
-            }
-            return null;
-        }
-        if (s.DataType == "integer")
-        {
-            if (!t.Value.HasValue) return null;
-            uint uv = unchecked((uint)(int)t.Value.Value);
-            return Convert.ToString(uv, 2).PadLeft(32, '0');
-        }
-        return null;
     }
 
     protected override void OnInitialized()
@@ -1147,15 +1172,15 @@ else if (Data != null && Data.Signals.Count > 0)
     }
 
     /// <summary>
-    /// JS hover callback: the pointer is over the chart at <paramref name="ns"/>
-    /// nanoseconds. Publish that instant on the shared cursor bus so the value
+    /// JS hover callback: the pointer is over the chart at <paramref name="fs"/>
+    /// femtoseconds (already rounded to a whole one on the JS side). Publish that instant on the shared cursor bus so the value
     /// column (and the schematic) read every signal's value at it. Throttled on
     /// the JS side; a no-op when the instant is unchanged (SignalCursorBus.SetCursorFs dedups).
     /// </summary>
     [JSInvokable]
-    public Task OnCursorHover(double ns)
+    public Task OnCursorHover(long fs)
     {
-        Cursor.SetCursorFs(WaveformData.FsAt(ns));
+        Cursor.SetCursorFs((ulong)Math.Max(0, fs));
         // Re-render this viewer directly rather than relying only on the shared
         // Cursor.OnChange event: the hover originates here, so the value column
         // must refresh even if the bus's subscriber chain is disrupted. (Fixes
@@ -1334,10 +1359,10 @@ else if (Data != null && Data.Signals.Count > 0)
             _lastData = Data;
             if (nextLabels < prevLabels || nextLabels == 0)
             {
-                _pxPerNs = 0;        // recomputed on next render via EnsureInitialZoom
+                _pxPerFs = 0;        // recomputed on next render via EnsureInitialZoom
                 _userZoomed = false;
                 _scrollLeftPx = 0;
-                _liveWindowNs = DefaultLiveWindowNs;
+                _liveWindowFs = DefaultLiveWindowFs;
                 // No DOM scrollTo here — first render will set up fresh content
                 // width and the browser's scrollLeft snaps to 0 by itself.
             }
@@ -1385,6 +1410,47 @@ else if (Data != null && Data.Signals.Count > 0)
     /// </summary>
     private HashSet<string> _hiddenSignals = new(StringComparer.Ordinal);
 
+    // P20 (2): the scopes the user folded, by path (m0.g(0)); their signals and inner scopes are not drawn.
+    private readonly HashSet<string> _collapsedScopes = new(StringComparer.Ordinal);
+
+    private void ToggleScope(string path)
+    {
+        if (!_collapsedScopes.Remove(path)) _collapsedScopes.Add(path);
+        StateHasChanged();
+    }
+
+    /// <summary>The rows in the order drawn: the top's own as they come, then each scope's, scope by scope (a stable sort).</summary>
+    private static IEnumerable<WaveformSignal> RowOrder(WaveformData data) =>
+        data.Signals.Where(s => s.Scope is null).Concat(data.Signals.Where(s => s.Scope is not null).OrderBy(s => s.Scope, StringComparer.Ordinal));
+
+    /// <summary>
+    /// The scope headers to draw going from the rows of <paramref name="from"/> to those of <paramref name="to"/>: each scope of
+    /// <paramref name="to"/>'s path below what the two share (path, name, depth 1 for a scope of the top), except inside a folded one.
+    /// </summary>
+    private IEnumerable<(string Path, string Name, int Depth)> ScopesOpening(string? from, string? to)
+    {
+        if (to is null) yield break;
+        string[] before = from?.Split('.') ?? [], after = to.Split('.');
+        int shared = 0;
+        while (shared < before.Length && shared < after.Length && before[shared] == after[shared]) shared++;
+        for (int k = shared; k < after.Length; k++)
+        {
+            string path = string.Join('.', after[..(k + 1)]);
+            if (InCollapsedScope(k == 0 ? null : string.Join('.', after[..k]))) yield break;
+            yield return (path, after[k], k + 1);
+        }
+    }
+
+    /// <summary>True when <paramref name="scope"/> or a scope around it is folded.</summary>
+    private bool InCollapsedScope(string? scope)
+    {
+        if (scope is null || _collapsedScopes.Count == 0) return false;
+        // Folded itself, or below a folded scope (its path continues with a dot).
+        foreach (var folded in _collapsedScopes)
+            if (scope.StartsWith(folded, StringComparison.Ordinal) && (scope.Length == folded.Length || scope[folded.Length] == '.')) return true;
+        return false;
+    }
+
     private void ToggleHidden(string name)
     {
         if (!_hiddenSignals.Add(name)) _hiddenSignals.Remove(name);
@@ -1404,34 +1470,35 @@ else if (Data != null && Data.Signals.Count > 0)
 
     // ─── Zoom geometry ──────────────────────────────────────────────────
     //
-    // pxPerNs ranges are derived per-sim rather than hard-coded because
-    // a "reasonable" zoom level depends on totalNs:
+    // pxPerFs ranges are derived per-sim rather than hard-coded because
+    // a "reasonable" zoom level depends on totalFs:
     //
-    //   floor   = visibleTrackPx / totalNs   → the whole sim fits in the
+    //   floor   = visibleTrackPx / totalFs   → the whole sim fits in the
     //             viewport with no horizontal scroll. The Reset button
     //             targets this value.
-    //   ceiling = 256 × floor (or ≥ 10 px/ns, whichever is larger) →
-    //             ~8 doublings from Reset. At 100 MHz × 1 ms (1 µs / 10 ns
-    //             half-period) and a 1200 px viewport, floor is ~0.0012
-    //             px/ns and ceiling ~0.31 px/ns, putting each half-period
-    //             at ~3 px at max zoom (the SVG path now stays bounded
-    //             because we render only the visible window).
+    //   ceiling = 256 × floor or 10 px/ps, whichever is larger (~8
+    //             doublings from Reset, or down to the picoseconds), and
+    //             never wider than ContentScrollWidthCap so the end of a
+    //             long run stays reachable. At 100 MHz × 1 ms (10 ns
+    //             half-period) and a 1200 px viewport, floor is ~1.2e-9 px/fs
+    //             and 256 × floor puts each half-period at ~3 px (the SVG
+    //             path stays bounded because only the visible window renders).
     //
     // ZoomBy preserves the time-centre of the visible window so zoom-in
     // doesn't snap to scrollLeft=0 — the user keeps looking at the same
     // moment in time.
     private long ContentScrollWidthCap => 33_000_000;  // browser scroll-width safe cap
 
-    private long ComputeContentWidthPx(long maxNs)
+    private long ComputeContentWidthPx(long maxFs)
     {
-        if (maxNs <= 0) return Math.Max(1, ComputeVisibleTrackPx());
-        if (_pxPerNs <= 0) return Math.Max(1, ComputeVisibleTrackPx());
+        if (maxFs <= 0) return Math.Max(1, ComputeVisibleTrackPx());
+        if (_pxPerFs <= 0) return Math.Max(1, ComputeVisibleTrackPx());
         // Live mode disables horizontal scroll — the SVG renders only the
         // trailing window, so there's nothing to scroll past. Clamping the
         // content width to the visible width here keeps the body's
         // scrollLeft at 0.
         if (IsLive) return Math.Max(1, ComputeVisibleTrackPx());
-        double raw = _pxPerNs * maxNs;
+        double raw = _pxPerFs * maxFs;
         if (raw > ContentScrollWidthCap) raw = ContentScrollWidthCap;
         if (raw < ComputeVisibleTrackPx()) raw = ComputeVisibleTrackPx();
         return (long)Math.Ceiling(raw);
@@ -1449,32 +1516,32 @@ else if (Data != null && Data.Signals.Count > 0)
     /// Live mode: trailing slice of fixed duration ending at the latest
     /// observed time. Static mode: derived from the JS-reported
     /// <c>scrollLeft</c> and <c>clientWidth</c> + the current
-    /// <see cref="_pxPerNs"/> — only the visible time range gets path
+    /// <see cref="_pxPerFs"/> — only the visible time range gets path
     /// commands emitted, regardless of total sim length.
     /// </summary>
-    private (long startNs, long endNs) GetViewBounds(long maxNs, int visibleTrackPx)
+    private (long startFs, long endFs) GetViewBounds(long maxFs, int visibleTrackPx)
     {
         if (IsLive)
         {
-            long endNs = Math.Max(maxNs, _liveWindowNs);
-            long startNs = Math.Max(0, endNs - _liveWindowNs);
-            return (startNs, endNs);
+            long endFs = Math.Max(maxFs, _liveWindowFs);
+            long startFs = Math.Max(0, endFs - _liveWindowFs);
+            return (startFs, endFs);
         }
-        if (_pxPerNs <= 0 || maxNs <= 0)
-            return (0, Math.Max(1L, maxNs));
+        if (_pxPerFs <= 0 || maxFs <= 0)
+            return (0, Math.Max(1L, maxFs));
 
-        long visibleNs = (long)Math.Max(1, Math.Round(visibleTrackPx / _pxPerNs));
-        long startNsCalc = (long)Math.Round(_scrollLeftPx / _pxPerNs);
-        long maxStart = Math.Max(0, maxNs - visibleNs);
-        if (startNsCalc < 0) startNsCalc = 0;
-        if (startNsCalc > maxStart) startNsCalc = maxStart;
-        long endNsCalc = Math.Min(maxNs, startNsCalc + visibleNs);
-        if (endNsCalc <= startNsCalc) endNsCalc = startNsCalc + 1;
-        return (startNsCalc, endNsCalc);
+        long visibleFs = (long)Math.Max(1, Math.Round(visibleTrackPx / _pxPerFs));
+        long startFsCalc = (long)Math.Round(_scrollLeftPx / _pxPerFs);
+        long maxStart = Math.Max(0, maxFs - visibleFs);
+        if (startFsCalc < 0) startFsCalc = 0;
+        if (startFsCalc > maxStart) startFsCalc = maxStart;
+        long endFsCalc = Math.Min(maxFs, startFsCalc + visibleFs);
+        if (endFsCalc <= startFsCalc) endFsCalc = startFsCalc + 1;
+        return (startFsCalc, endFsCalc);
     }
 
     /// <summary>
-    /// Picks a pxPerNs that fits the entire sim in the viewport with no
+    /// Picks a pxPerFs that fits the entire sim in the viewport with no
     /// horizontal scroll — i.e. the "Reset" / "show everything" view.
     /// Called whenever Data changes (see OnParametersSet) so a freshly
     /// loaded run opens at a sensible default; the toolbar's Reset button
@@ -1482,12 +1549,12 @@ else if (Data != null && Data.Signals.Count > 0)
     /// </summary>
     private void EnsureInitialZoom()
     {
-        long maxNs = CurrentMaxNs();
-        if (_pxPerNs > 0 && (_userZoomed || IsLive || maxNs == _fittedMaxNs)) return;
-        if (maxNs <= 0) return;
+        long maxFs = CurrentMaxFs();
+        if (_pxPerFs > 0 && (_userZoomed || IsLive || maxFs == _fittedMaxFs)) return;
+        if (maxFs <= 0) return;
         int visiblePx = ComputeVisibleTrackPx();
-        _pxPerNs = (double)visiblePx / maxNs;
-        _fittedMaxNs = maxNs;
+        _pxPerFs = (double)visiblePx / maxFs;
+        _fittedMaxFs = maxFs;
         _scrollLeftPx = 0;
     }
 
@@ -1535,7 +1602,7 @@ else if (Data != null && Data.Signals.Count > 0)
     }
 
     /// <summary>
-    /// Multiplies <see cref="_pxPerNs"/> by <paramref name="factor"/> while
+    /// Multiplies <see cref="_pxPerFs"/> by <paramref name="factor"/> while
     /// keeping the visible time centre stable — without this the body's
     /// scrollLeft snaps to 0 after every zoom click and the user loses
     /// their place. Clamps to a per-sim floor (everything fits) and
@@ -1546,38 +1613,42 @@ else if (Data != null && Data.Signals.Count > 0)
         // Live mode: zoom adjusts the trailing-window duration directly.
         // factor > 1 → "zoom in" = smaller window = larger transitions on
         // screen. factor < 1 → "zoom out" = wider window so the user can
-        // see more recent history at once. _pxPerNs is irrelevant here
+        // see more recent history at once. _pxPerFs is irrelevant here
         // because ComputeContentWidthPx clamps to viewport width in live
         // mode (no horizontal scroll); the path simply rescales to fit.
         if (IsLive)
         {
             if (factor <= 0) return;
-            long target = (long)Math.Round(_liveWindowNs / factor);
-            target = Math.Clamp(target, MinLiveWindowNs, MaxLiveWindowNs);
-            if (target == _liveWindowNs) return;
-            _liveWindowNs = target;
+            long target = (long)Math.Round(_liveWindowFs / factor);
+            target = Math.Clamp(target, MinLiveWindowFs, MaxLiveWindowFs);
+            if (target == _liveWindowFs) return;
+            _liveWindowFs = target;
             StateHasChanged();
             return;
         }
 
-        long maxNs = CurrentMaxNs();
-        if (maxNs <= 0) return;
+        long maxFs = CurrentMaxFs();
+        if (maxFs <= 0) return;
         int visiblePx = ComputeVisibleTrackPx();
 
-        double centreNs = _pxPerNs > 0
-            ? (_scrollLeftPx + visiblePx / 2.0) / _pxPerNs
-            : maxNs / 2.0;
+        double centreFs = _pxPerFs > 0
+            ? (_scrollLeftPx + visiblePx / 2.0) / _pxPerFs
+            : maxFs / 2.0;
 
-        double floor   = (double)visiblePx / maxNs;        // entire sim fits
-        double ceiling = Math.Max(floor * 256.0, 10.0);    // arbitrary upper bound (10 px/ns ≈ insane)
-        double newPxPerNs = Math.Clamp(_pxPerNs * factor, floor, ceiling);
-        if (Math.Abs(newPxPerNs - _pxPerNs) < 1e-12) return;
-        _pxPerNs = newPxPerNs;
+        double floor   = (double)visiblePx / maxFs;        // entire sim fits
+        // 8 doublings, or down to the picoseconds; never wider than the browser can scroll
+        // (ContentScrollWidthCap), or the end of a long run could not be reached.
+        double wanted  = Math.Max(floor * 256.0, MaxPxPerFs);
+        double ceiling = Math.Clamp(wanted, floor, Math.Max(floor, (double)ContentScrollWidthCap / maxFs));
+        double newPxPerFs = Math.Clamp(_pxPerFs * factor, floor, ceiling);
+        // Exact: the clamp returns the bound itself, and px/fs is far below any absolute epsilon.
+        if (newPxPerFs == _pxPerFs) return;
+        _pxPerFs = newPxPerFs;
         _userZoomed = true;
 
         // Re-centre on the previously-visible time-centre.
-        double newScroll = centreNs * _pxPerNs - visiblePx / 2.0;
-        long newContent = ComputeContentWidthPx(maxNs);
+        double newScroll = centreFs * _pxPerFs - visiblePx / 2.0;
+        long newContent = ComputeContentWidthPx(maxFs);
         if (newScroll < 0) newScroll = 0;
         double maxScroll = Math.Max(0, newContent - visiblePx);
         if (newScroll > maxScroll) newScroll = maxScroll;
@@ -1591,7 +1662,7 @@ else if (Data != null && Data.Signals.Count > 0)
     /// <summary>
     /// "Show the whole sim, no scroll." Re-reads the viewport width in
     /// case the panel was resized since the last observer fire, then sets
-    /// <see cref="_pxPerNs"/> to the value that makes content width equal
+    /// <see cref="_pxPerFs"/> to the value that makes content width equal
     /// visible width. Replaces the old <c>BaseWidth = 1200</c> reset which
     /// ignored panel size.
     /// </summary>
@@ -1604,14 +1675,14 @@ else if (Data != null && Data.Signals.Count > 0)
         // Live mode: snap the trailing window back to its default.
         if (IsLive)
         {
-            if (_liveWindowNs == DefaultLiveWindowNs) return;
-            _liveWindowNs = DefaultLiveWindowNs;
+            if (_liveWindowFs == DefaultLiveWindowFs) return;
+            _liveWindowFs = DefaultLiveWindowFs;
             StateHasChanged();
             return;
         }
 
-        long maxNs = CurrentMaxNs();
-        if (maxNs <= 0) return;
+        long maxFs = CurrentMaxFs();
+        if (maxFs <= 0) return;
         try
         {
             var w = await JS.InvokeAsync<double>(
@@ -1621,8 +1692,8 @@ else if (Data != null && Data.Signals.Count > 0)
         catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaWaveformGetViewport")) { /* prerender / no JS — fall through with whatever we have */ }
 
         int visiblePx = ComputeVisibleTrackPx();
-        _pxPerNs = (double)visiblePx / Math.Max(1L, maxNs);
-        _fittedMaxNs = maxNs;
+        _pxPerFs = (double)visiblePx / Math.Max(1L, maxFs);
+        _fittedMaxFs = maxFs;
         _userZoomed = false;
         _scrollLeftPx = 0;
         StateHasChanged();
@@ -1632,13 +1703,13 @@ else if (Data != null && Data.Signals.Count > 0)
 
     /// <summary>
     /// The SVG of one signal's trace, clipped to the visible time window
-    /// [<paramref name="viewStartNs"/>, <paramref name="viewEndNs"/>] (in live mode
+    /// [<paramref name="viewStartFs"/>, <paramref name="viewEndFs"/>] (in live mode
     /// that window slides with the simulation; in static mode it spans the run).
     /// The geometry is <see cref="WaveTraceGeometry"/>, in the chosen style, at the
     /// measured row height. Returned as raw HTML so Blazor injects it without
     /// round-tripping through the component system.
     /// </summary>
-    private string BuildTraceSvg(WaveformSignal signal, int widthPx, string color, long viewStartNs, long viewEndNs, WaveRadix radix)
+    private string BuildTraceSvg(WaveformSignal signal, int widthPx, string color, long viewStartFs, long viewEndFs, WaveRadix radix)
     {
         int h = RowHeightPx;
         var style = WaveStyles.Style;
@@ -1648,7 +1719,7 @@ else if (Data != null && Data.Signals.Count > 0)
         if (style == WaveStyle.Classic)
             WaveTraceGeometry.AppendGrid(sb, box, "var(--wave-grid)");
 
-        if (viewEndNs - viewStartNs <= 0 || signal.Transitions.Count == 0)
+        if (viewEndFs - viewStartFs <= 0 || signal.Transitions.Count == 0)
         {
             // Nothing to draw — render the baseline only so the row still
             // aligns visually with siblings.
@@ -1662,9 +1733,9 @@ else if (Data != null && Data.Signals.Count > 0)
         // plus the entry level so a partially-clipped signal starts at its real value
         // (via the on-disk archive for long runs). Render cost follows the pixel width,
         // not the history length. Visual only — the transition data is untouched.
-        var window = signal.GetWindow(viewStartNs, viewEndNs, widthPx);
-        WaveTraceGeometry.AppendTrace(sb, style, signal, window.Entry, window.HaveEntry, window.Points,
-            viewStartNs, viewEndNs, box, ScreenPaint(color), t => TraceText(t, signal, radix));
+        var window = signal.GetWindowFs(viewStartFs, viewEndFs, widthPx);
+        WaveTraceGeometry.AppendTraceFs(sb, style, signal, window.Entry, window.HaveEntry, window.Points,
+            viewStartFs, viewEndFs, box, ScreenPaint(color), t => TraceText(t, signal, radix));
 
         sb.Append("</svg>");
         return sb.ToString();
@@ -1677,7 +1748,7 @@ else if (Data != null && Data.Signals.Count > 0)
     /// </summary>
     private static string? TraceText(WaveformTransition t, WaveformSignal signal, WaveRadix radix) =>
         signal.DataType == "std_logic"
-            ? (t.Value.HasValue ? null : MetaLevel(t))
+            ? (t.Value.HasValue ? null : WaveBits.MetaLevel(t))
             : (t.Label == null ? null : FormatRadix(t, signal, radix));
 
     /// <summary>On-screen trace colours: the theme's tokens around the signal's own colour.</summary>
@@ -1692,14 +1763,14 @@ else if (Data != null && Data.Signals.Count > 0)
     /// <summary>
     /// Compare-mode overload: draws each snapshot's trace for a single signal
     /// as an overlaid step function using the snapshot's palette colour.
-    /// Uses a shared <paramref name="maxNs"/> across all tracks so the X-axis
+    /// Uses a shared <paramref name="maxFs"/> across all tracks so the X-axis
     /// aligns even when snapshots had different durations.
     /// </summary>
     private string BuildCompareTraceSvg(
         string signalName,
         List<(CompareTrack Track, WaveformSignal? Sig)> picks,
         int widthPx,
-        long maxNs)
+        long maxFs)
     {
         int H = RowHeightPx;
         double ValMid = H / 2.0;
@@ -1708,14 +1779,14 @@ else if (Data != null && Data.Signals.Count > 0)
         var sb = new System.Text.StringBuilder();
         sb.Append($"<svg class=\"waveform-svg\" viewBox=\"0 0 {widthPx} {H}\" preserveAspectRatio=\"none\" width=\"{widthPx}\" height=\"{H}\">");
 
-        if (maxNs <= 0)
+        if (maxFs <= 0)
         {
             sb.Append($"<line x1=\"0\" y1=\"{ValMid}\" x2=\"{widthPx}\" y2=\"{ValMid}\" stroke=\"#475569\" stroke-dasharray=\"2 4\" />");
             sb.Append("</svg>");
             return sb.ToString();
         }
 
-        double X(long ns) => (double)ns / maxNs * widthPx;
+        double X(long fs) => (double)fs / maxFs * widthPx;
         double LevelY(double? v) => v.HasValue ? (v.Value >= 0.5 ? pad : H - pad) : ValMid;
 
         foreach (var (track, sig) in picks)
@@ -1730,7 +1801,7 @@ else if (Data != null && Data.Signals.Count > 0)
             // run used to emit thousands of segments per trace × N snapshots on
             // every render (issue #4). Visual-only: GetWindow preserves the
             // min/max per pixel column, so the step function looks identical.
-            var window = sig.GetWindow(0, maxNs, widthPx);
+            var window = sig.GetWindowFs(0, maxFs, widthPx);
             var pts = window.Points;
 
             var d = new System.Text.StringBuilder();
@@ -1741,7 +1812,7 @@ else if (Data != null && Data.Signals.Count > 0)
 
             foreach (var t in pts)
             {
-                double tx = X(t.TimeNs);
+                double tx = X(t.TimeFs);
                 double nextY = LevelY(t.Value);
                 d.Append($"L {tx:0.##} {curY:0.##} ");
                 if (!Equals(nextY, curY))
@@ -1760,24 +1831,24 @@ else if (Data != null && Data.Signals.Count > 0)
     }
 
     private string BuildRulerSvg(int widthPx) =>
-        BuildRulerSvg(widthPx, Data?.TotalNs ?? 0);
+        BuildRulerSvg(widthPx, Data?.ViewEndFs ?? 0);
 
     /// <summary>
     /// Compare-mode / legacy overload: ruler drawn from 0 to
-    /// <paramref name="maxNs"/>. The single-trace path uses the windowed
+    /// <paramref name="maxFs"/>. The single-trace path uses the windowed
     /// overload below so the ruler labels match the trailing-window view
     /// during a live run.
     /// </summary>
-    private string BuildRulerSvg(int widthPx, long maxNs)
-        => BuildRulerSvg(widthPx, 0, maxNs);
+    private string BuildRulerSvg(int widthPx, long maxFs)
+        => BuildRulerSvg(widthPx, 0, maxFs);
 
-    private string BuildRulerSvg(int widthPx, long viewStartNs, long viewEndNs)
+    private string BuildRulerSvg(int widthPx, long viewStartFs, long viewEndFs)
     {
         const int H = 22;
         var sb = new System.Text.StringBuilder();
         sb.Append($"<svg class=\"waveform-svg waveform-svg--ruler\" viewBox=\"0 0 {widthPx} {H}\" preserveAspectRatio=\"none\" width=\"{widthPx}\" height=\"{H}\">");
-        long spanNs = viewEndNs - viewStartNs;
-        if (spanNs <= 0) { sb.Append("</svg>"); return sb.ToString(); }
+        long spanFs = viewEndFs - viewStartFs;
+        if (spanFs <= 0) { sb.Append("</svg>"); return sb.ToString(); }
 
         // Density: aim for ~one label per 80 px so 10-char strings like
         // "1.23 µs" don't overlap on narrow mobile viewports. Clamp [2..12]
@@ -1787,10 +1858,9 @@ else if (Data != null && Data.Signals.Count > 0)
         {
             double frac = (double)i / labelCount;
             double x = frac * widthPx;
-            long ns = viewStartNs + (long)(frac * spanNs);
             sb.Append($"<line x1=\"{x:0.##}\" y1=\"0\" x2=\"{x:0.##}\" y2=\"5\" stroke=\"var(--text-muted)\" />");
             var anchor = i == 0 ? "start" : (i == labelCount ? "end" : "middle");
-            sb.Append($"<text x=\"{x:0.##}\" y=\"17\" text-anchor=\"{anchor}\" font-size=\"10\" font-family=\"ui-monospace, Menlo, monospace\" fill=\"var(--text-muted)\">{WaveformData.FormatNs(ns)}</text>");
+            sb.Append($"<text x=\"{x:0.##}\" y=\"17\" text-anchor=\"{anchor}\" font-size=\"10\" font-family=\"ui-monospace, Menlo, monospace\" fill=\"var(--text-muted)\">{WaveformData.RulerLabel(viewStartFs, viewEndFs, i, labelCount, widthPx)}</text>");
         }
         sb.Append("</svg>");
         return sb.ToString();
@@ -1800,9 +1870,8 @@ else if (Data != null && Data.Signals.Count > 0)
     /// <summary>Exports the shown signals as VCD (the toolbar's button and the editor's ⋯ menu).</summary>
     public async Task HandleVcdExport()
     {
-        // Minimal IEEE-1364 VCD emitter built from the transition list. No
-        // Interpreter-side helper exists yet, so we synthesise the same data
-        // the SVG renders from.
+        // The engine's own VCD when the run's history is at hand, else the one written from the transitions drawn
+        // (WaveformVcdWriter.Export, UI queue P20).
         // Guard against exporting with no data (mirrors OpenExportModalAsync):
         // BuildVcd would otherwise emit an empty string that the download helper
         // still "saves", leaving the user with an empty .vcd and a success toast.
@@ -1830,20 +1899,20 @@ else if (Data != null && Data.Signals.Count > 0)
     /// using the visible window bounds.
     /// </summary>
     private void OnRulerClick(Microsoft.AspNetCore.Components.Web.MouseEventArgs e,
-                              int widthPx, long viewStartNs, long viewEndNs)
+                              int widthPx, long viewStartFs, long viewEndFs)
     {
         if (Embedded) return; // no editor run to pause from here
         try
         {
-            long spanNs = viewEndNs - viewStartNs;
-            if (spanNs <= 0 || widthPx <= 0) return;
+            long spanFs = viewEndFs - viewStartFs;
+            if (spanFs <= 0 || widthPx <= 0) return;
             double frac = Math.Clamp(e.OffsetX / widthPx, 0.0, 1.0);
-            long ns = viewStartNs + (long)(frac * spanNs);
-            Replay.ToggleTimeBreakpoint(ns);
-            var added = Replay.TimeBreakpoints.Contains(ns);
+            long fs = viewStartFs + (long)Math.Round(frac * spanFs);
+            Replay.ToggleTimeBreakpoint(fs);
+            var added = Replay.TimeBreakpoints.Contains(fs);
             var msg = string.Format(
                 Traductor.T(added ? "WAVEFORM_TIME_BP_ADDED" : "WAVEFORM_TIME_BP_REMOVED"),
-                WaveformData.FormatNs(ns));
+                WaveformData.FormatTime(fs));
             ToastService.Notify(Kmila.Shared.Models.ToastMessages.Message(
                 Traductor.T("WAVEFORM_TIME_BP_TITLE"), msg, ToastType.Info));
         }
@@ -1860,13 +1929,13 @@ else if (Data != null && Data.Signals.Count > 0)
             // Use the sim's total simulated time as the breakpoint anchor.
             // A click on the toolbar pin while looking at the post-run wave
             // marks the END of the current sim — the next Run pauses there.
-            long bpNs = Data?.TotalNs ?? 0;
-            if (bpNs <= 0) return;
-            Replay.ToggleTimeBreakpoint(bpNs);
-            var added = Replay.TimeBreakpoints.Contains(bpNs);
+            long bpFs = Data is null ? 0 : WaveformData.FsOf(Data.TotalFs);
+            if (bpFs <= 0) return;
+            Replay.ToggleTimeBreakpoint(bpFs);
+            var added = Replay.TimeBreakpoints.Contains(bpFs);
             var msg = string.Format(
                 Traductor.T(added ? "WAVEFORM_TIME_BP_ADDED" : "WAVEFORM_TIME_BP_REMOVED"),
-                WaveformData.FormatNs(bpNs));
+                WaveformData.FormatTime(bpFs));
             ToastService.Notify(Kmila.Shared.Models.ToastMessages.Message(
                 Traductor.T("WAVEFORM_TIME_BP_TITLE"), msg, ToastType.Info));
         }
@@ -1876,87 +1945,12 @@ else if (Data != null && Data.Signals.Count > 0)
         }
     }
 
-    private string BuildVcd()
-    {
-        if (Data == null) return string.Empty;
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine("$date ").AppendLine($"  {DateTime.Now:yyyy-MM-dd HH:mm:ss}").AppendLine("$end");
-        sb.AppendLine("$version ").AppendLine("  Kmila-9s waveform exporter").AppendLine("$end");
-        sb.AppendLine("$timescale 1 ns $end");
-        sb.AppendLine("$scope module top $end");
-
-        // Honor the per-signal hide set so the exported VCD mirrors what the
-        // student is actually looking at (backlog #9). The clock eye toggle
-        // is intentionally NOT applied here — the clock is structural and
-        // most VCD consumers expect it; the hidden set is the explicit one.
-        var exported = Data.Signals
-            .Where(s => !_hiddenSignals.Contains(s.Name))
-            .ToList();
-
-        // VCD identifier codes are strings of printable ASCII (33..126). Encode
-        // the signal index in bijective base-94 over that range so designs with
-        // more than 94 signals still get unique codes instead of running past
-        // '~' into control chars / DEL (the old '!'+i scheme broke at 94).
-        static string VcdId(int index)
-        {
-            const int Base = 94; // 126 - 33 + 1
-            var s = new System.Text.StringBuilder();
-            do
-            {
-                s.Insert(0, (char)(33 + index % Base));
-                index = index / Base - 1;
-            } while (index >= 0);
-            return s.ToString();
-        }
-
-        var ids = new Dictionary<string, string>();
-        int idx = 0;
-        foreach (var signal in exported)
-        {
-            var id = VcdId(idx++);
-            ids[signal.Name] = id;
-            sb.AppendLine($"$var wire {signal.BitWidth} {id} {signal.Name} $end");
-        }
-        sb.AppendLine("$upscope $end");
-        sb.AppendLine("$enddefinitions $end");
-
-        // Merge every signal's transitions into one time-sorted stream.
-        var stream = new SortedDictionary<long, List<(string Id, string Bits)>>();
-        foreach (var signal in exported)
-        {
-            // AllTransitions: the complete run (on-disk archive) for long runs,
-            // the in-memory list otherwise.
-            foreach (var t in signal.AllTransitions())
-            {
-                if (!stream.TryGetValue(t.TimeNs, out var list))
-                {
-                    list = new(); stream[t.TimeNs] = list;
-                }
-                list.Add((ids[signal.Name], VcdBits(t, signal)));
-            }
-        }
-
-        foreach (var kv in stream)
-        {
-            sb.Append('#').AppendLine(kv.Key.ToString());
-            foreach (var (id, bits) in kv.Value)
-                sb.AppendLine(bits.Length == 1 ? $"{bits}{id}" : $"b{bits} {id}");
-        }
-        return sb.ToString();
-
-        // The value as VCD bits, metavalues kept (U, X, Z, W, L, H, -).
-        static string VcdBits(WaveformTransition t, WaveformSignal s)
-        {
-            int w = Math.Max(1, s.BitWidth);
-            if (w == 1) return Level(t);
-            if (ResolveBits(t, s) is { Length: > 0 } raw) return raw.ToUpperInvariant();
-            return t.Value.HasValue ? Convert.ToString((long)t.Value.Value, 2).PadLeft(w, '0') : new string('X', w);
-        }
-    }
+    /// <summary>The VCD of the signals shown (the hidden ones left out), from the transitions drawn.</summary>
+    private string BuildVcd() => Data == null ? string.Empty : WaveformVcdWriter.Export(Data, _hiddenSignals, DateTime.Now);
 
     // ─── Image export (SVG / PNG, optional multi-page split) ────────────────
 
-    private Modal _exportModal = new();
+    private readonly ModalGate _exportModal = new("waveform export");
 
     /// <summary>
     /// Opens the export modal with the current waveform's range pre-baked
@@ -1966,15 +1960,15 @@ else if (Data != null && Data.Signals.Count > 0)
     public async Task OpenExportModalAsync()
     {
         if (Data == null || Data.Signals.Count == 0) return;
-        long totalNs = Data.TotalNs;
         var parameters = new Dictionary<string, object>
         {
-            { "TotalNs", totalNs },
+            { "TotalFs", Data.ViewEndFs },
+            { "RunEndFs", WaveformData.FsOf(Data.TotalFs) },
             { "OnSubmit", EventCallback.Factory.Create<WaveformExportRequest>(this, HandleExportSubmitAsync) },
-            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync()) }
+            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync(Logger)) }
         };
         await _exportModal.ShowAsync<ExportWaveformModal>(
-            Traductor.T("EXPORT_MODAL_TITLE"), null, parameters);
+            Traductor.T("EXPORT_MODAL_TITLE"), parameters);
     }
 
     /// <summary>
@@ -1987,10 +1981,15 @@ else if (Data != null && Data.Signals.Count > 0)
     private async Task HandleExportSubmitAsync(WaveformExportRequest req)
     {
         if (Data == null) return;
-        await _exportModal.HideAsync();
+        await _exportModal.HideAsync(Logger);
 
-        var pages = WaveformExporter.PaginateRange(req.FromNs, req.ToNs, req.PageSpanNs).ToList();
-        if (pages.Count == 0) return;
+        var pages = WaveformExporter.PaginateRange(req.FromFs, req.ToFs, req.PageSpanFs).ToList();
+        if (pages.Count == 0)
+        {
+            // The form rejects such ranges with their reason; reaching here means it let one through.
+            Logger.LogWarning("[WaveformViewer] export of {FromFs}–{ToFs} fs gave no pages; nothing was saved", req.FromFs, req.ToFs);
+            return;
+        }
 
         // Filter hidden signals out of the exported SVG/PNG too (backlog #9).
         // WaveformData.Signals is init-only, so build a thin clone when needed
@@ -2003,18 +2002,18 @@ else if (Data != null && Data.Signals.Count > 0)
                 Signals     = Data.Signals.Where(s => !_hiddenSignals.Contains(s.Name)).ToList()
             };
 
-        // Per-page width: mirror the on-screen pxPerNs across the page's
+        // Per-page width: mirror the on-screen pxPerFs across the page's
         // time span, clamped so a single page stays under 1800 px (readable
         // on a normal screen) and multi-page exports never go below 800 px
         // per page. We can't reuse the body's visible width anymore — that
         // shows only a window, not the full export range.
-        long pageSpanNs = Math.Max(1L, req.PageSpanNs ?? 1L);
-        int pageWidthHint = (int)Math.Round(_pxPerNs * pageSpanNs);
+        long pageSpanFs = Math.Max(1L, req.PageSpanFs ?? 1L);
+        int pageWidthHint = (int)Math.Round(_pxPerFs * pageSpanFs);
         int pageWidth = pages.Count == 1
             ? Math.Clamp(pageWidthHint, 800, 1800)
             : Math.Clamp(pageWidthHint, 800, 1600);
 
-        string baseName = ExportFileName.Safe($"kmila-waveform_{FormatRangeForFilename(req.FromNs, req.ToNs)}", "kmila-waveform");
+        string baseName = ExportFileName.Safe($"kmila-waveform_{FormatRangeForFilename(req.FromFs, req.ToFs)}", "kmila-waveform");
         string ext = req.Format == WaveformExportFormat.Svg ? "svg" : "png";
 
         FileExportResult? lastResult = null;
@@ -2022,12 +2021,12 @@ else if (Data != null && Data.Signals.Count > 0)
         {
             for (int i = 0; i < pages.Count; i++)
             {
-                var (startNs, endNs) = pages[i];
+                var (startFs, endFs) = pages[i];
                 string title = pages.Count == 1
-                    ? $"{FormatRangeForTitle(startNs, endNs)}"
-                    : $"{FormatRangeForTitle(startNs, endNs)}  ·  page {i + 1}/{pages.Count}";
+                    ? $"{FormatRangeForTitle(startFs, endFs)}"
+                    : $"{FormatRangeForTitle(startFs, endFs)}  ·  page {i + 1}/{pages.Count}";
                 // The image follows the chosen style and each signal's number base, as on screen.
-                string svg = WaveformExporter.BuildSvg(exportData, startNs, endNs, pageWidth, _showClock, title,
+                string svg = WaveformExporter.BuildSvgFs(exportData, startFs, endFs, pageWidth, _showClock, title,
                     WaveStyles.Style, (sig, t) => TraceText(t, sig, EffectiveRadix(sig)));
 
                 string fileName = pages.Count == 1
@@ -2076,18 +2075,18 @@ else if (Data != null && Data.Signals.Count > 0)
         }
     }
 
-    private static string FormatRangeForTitle(long fromNs, long toNs)
+    private static string FormatRangeForTitle(long fromFs, long toFs)
     {
-        return $"{WaveformData.FormatNs(fromNs)} – {WaveformData.FormatNs(toNs)}";
+        return $"{WaveformData.FormatTime(fromFs)} – {WaveformData.FormatTime(toFs)}";
     }
 
     /// <summary>Filename-friendly range tag (e.g. "10us-30us"). Underscores
     /// replace spaces and the µ glyph, since some file systems still trip
     /// on non-ASCII names.</summary>
-    private static string FormatRangeForFilename(long fromNs, long toNs)
+    private static string FormatRangeForFilename(long fromFs, long toFs)
     {
-        string a = WaveformData.FormatNs(fromNs).Replace(" ", "").Replace("µ", "u");
-        string b = WaveformData.FormatNs(toNs).Replace(" ", "").Replace("µ", "u");
+        string a = WaveformData.FormatTime(fromFs).Replace(" ", "").Replace("µ", "u");
+        string b = WaveformData.FormatTime(toFs).Replace(" ", "").Replace("µ", "u");
         return $"{a}-{b}";
     }
 

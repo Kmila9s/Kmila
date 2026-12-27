@@ -209,35 +209,6 @@ window.downloadFile = function (fileName, content) {
         } catch (_) { /* fall back to browser default */ }
     }, true);
 
-    /* ─── Kebab popover positioning ────────────────────────────────────────
-     * Blazor owns the open/close state for the FilesCard kebab. When the user
-     * clicks a trigger, FilesCard asks for the trigger button's rect via
-     * kmilaGetButtonRectByKey and only then renders the panel — so the panel
-     * never paints at (0,0) covering other UI even if the JS round-trip fails.
-     * --------------------------------------------------------------------- */
-    window.kmilaGetButtonRectByKey = function (key) {
-        const el = document.querySelector('[data-kmila-menu-key="' + CSS.escape(key) + '"]');
-        if (!el) return null;
-        const r = el.getBoundingClientRect();
-        return {
-            left: r.left, top: r.top, right: r.right, bottom: r.bottom,
-            width: r.width, height: r.height
-        };
-    };
-    window.kmilaViewportWidth = function () {
-        return window.innerWidth || document.documentElement.clientWidth;
-    };
-
-    /**
-     * Sibling of kmilaViewportWidth — returns the current viewport height so
-     * C# placement code can flip popovers upward when there isn't room below.
-     * Used by FilesCard's file-row burger menu to keep the dropdown in view
-     * for low rows (see [[project_file_menu_overflow]]).
-     */
-    window.kmilaViewportHeight = function () {
-        return window.innerHeight || document.documentElement.clientHeight;
-    };
-
     /* Export the rendered Flow-diagram SVG as either an SVG file or a PNG
        raster. Mermaid replaces our <pre.mermaid> with an inline <svg>; we
        grab that, inline the computed CSS so the saved file looks identical
@@ -888,7 +859,7 @@ window.downloadFile = function (fileName, content) {
             // (per the pointer-events compat-mouse spec when pointerdown and
             // pointerup target the same captured element), which means clicks
             // on schematic <path>/<g>/<port> elements get redirected to the
-            // SVG's @onclick="ClearSelection" handler — the user can't pick
+            // body's @onclick="OnCanvasBackgroundClick" handler — the user can't pick
             // wires/cells anymore. We only capture once real movement crosses
             // the threshold (see onPointerMove). Below threshold this stays a
             // plain click and the schematic's children-level handlers fire.
@@ -899,6 +870,7 @@ window.downloadFile = function (fileName, content) {
                 state.panStartTy = state.ty;
                 state.panning = true;
                 state.pointerCaptured = false;
+                state.dragged = false;
             } else if (pointers.size === 2) {
                 state.panning = false;
                 const pts = Array.from(pointers.values());
@@ -912,7 +884,18 @@ window.downloadFile = function (fileName, content) {
                 // tracked even if they leave the SVG bounds, and a 2-finger
                 // gesture is unambiguously not a click.
                 try { root.setPointerCapture(e.pointerId); state.pointerCaptured = true; } catch (_) {}
+                state.dragged = true;
             }
+        }
+
+        // A pan or pinch ends with a click on root (the pointer was captured there).
+        // It is not a click: swallow it in capture so «click on empty space» handlers
+        // (the schematic drops its trace filter, UI2-I3) don't see a drag as one.
+        function onClickAfterDrag(e) {
+            if (!state.dragged) return;
+            state.dragged = false;
+            e.stopPropagation();
+            e.preventDefault();
         }
 
         function onPointerMove(e) {
@@ -929,6 +912,7 @@ window.downloadFile = function (fileName, content) {
                 // drag survives if the user's finger leaves the SVG bounds. We
                 // delayed this from pointerdown specifically so single-tap
                 // clicks still hit child elements (wires, gates, ports).
+                state.dragged = true;
                 if (!state.pointerCaptured) {
                     try { root.setPointerCapture(e.pointerId); state.pointerCaptured = true; } catch (_) {}
                     // Wipe any selection that the browser may have started
@@ -1074,6 +1058,7 @@ window.downloadFile = function (fileName, content) {
         root.addEventListener('pointercancel', onPointerUp);
         root.addEventListener('wheel', onWheel, { passive: false });
         root.addEventListener('dblclick', onDblClick);
+        root.addEventListener('click', onClickAfterDrag, true);
         // WebKit-only events; other engines ignore the addEventListener call
         // for an unknown type and we pay nothing for the listener slot.
         root.addEventListener('gesturestart', onGestureStart, { passive: false });
@@ -1125,6 +1110,7 @@ window.downloadFile = function (fileName, content) {
                 root.removeEventListener('pointercancel', onPointerUp);
                 root.removeEventListener('wheel', onWheel);
                 root.removeEventListener('dblclick', onDblClick);
+                root.removeEventListener('click', onClickAfterDrag, true);
                 root.removeEventListener('gesturestart', onGestureStart);
                 root.removeEventListener('gesturechange', onGestureChange);
                 root.removeEventListener('gestureend', onGestureEnd);
@@ -1293,12 +1279,27 @@ window.downloadFile = function (fileName, content) {
     // edge than strictly necessary) without paying for the layout read.
     const CHIP_FLIP_THRESHOLD_PX = 80;
 
-    function formatTime(ns) {
-        const a = Math.abs(ns);
-        if (a >= 1e9) return (ns / 1e9).toFixed(3) + ' s';
-        if (a >= 1e6) return (ns / 1e6).toFixed(3) + ' ms';
-        if (a >= 1e3) return (ns / 1e3).toFixed(3) + ' µs';
-        return Math.round(ns) + ' ns';
+    // The instant under the pointer (fs) written to resFs, the femtoseconds under one pixel: it mirrors
+    // WaveformData.FormatTime(fs, resolutionFs) (13.45 ns at 10 ps a pixel). It lives here too because
+    // the chip follows the pointer every frame, with no round trip to .NET.
+    const UNITS = [[1e15, ' s'], [1e12, ' ms'], [1e9, ' µs'], [1e6, ' ns'], [1e3, ' ps']];
+    function formatTime(fs, resFs) {
+        const a = Math.abs(fs);
+        if (a === 0) return '0 ns';
+        for (const [per, unit] of UNITS) {
+            if (a < per) continue;
+            let scale = 1;
+            for (let r = Math.max(1, resFs); r < per; r *= 10) scale *= 10;
+            return String(Math.round(fs / per * scale) / scale) + unit;
+        }
+        return Math.round(fs) + ' fs';
+    }
+
+    // The largest power of ten at or below fs (1 below 10): the resolution of one pixel.
+    function pow10Floor(fs) {
+        let p = 1;
+        while (p <= fs / 10) p *= 10;
+        return p;
     }
 
     function attach(bodySel, dotNetRef) {
@@ -1314,7 +1315,7 @@ window.downloadFile = function (fileName, content) {
         // doesn't flood the Blazor circuit; only the cheap value chips
         // re-render server-side (the SVG traces are memoised).
         let lastPublishMs = 0;
-        let lastPublishedNs = -1;
+        let lastPublishedFs = -1;
         const PUBLISH_THROTTLE_MS = 60;
 
         // Coarse-pointer (touch-primary) devices have no hover state — the
@@ -1362,8 +1363,8 @@ window.downloadFile = function (fileName, content) {
             const rect    = body.getBoundingClientRect();
             const bodyX   = lastClientX - rect.left;
             const labelW  = parseFloat(body.dataset.labelWidth || '160');
-            const startNs = parseFloat(body.dataset.viewStartNs || '0');
-            const endNs   = parseFloat(body.dataset.viewEndNs   || '0');
+            const startFs = parseFloat(body.dataset.viewStartFs || '0');
+            const endFs   = parseFloat(body.dataset.viewEndFs   || '0');
             const gridW   = grid.offsetWidth;
             const gridH   = grid.offsetHeight;
             const scrollL = body.scrollLeft;
@@ -1371,7 +1372,7 @@ window.downloadFile = function (fileName, content) {
 
             // Out-of-bounds → hide and skip the rest.
             if (bodyX < labelW || bodyX > rect.width ||
-                !(endNs > startNs) || gridW - labelW <= 0) {
+                !(endFs > startFs) || gridW - labelW <= 0) {
                 line.style.display = 'none';
                 chip.style.display = 'none';
                 return;
@@ -1380,7 +1381,8 @@ window.downloadFile = function (fileName, content) {
             // --- compute phase: pure math, no DOM touches ---
             const trackW   = gridW - labelW;
             const trackX   = bodyX - labelW + scrollL;
-            const t        = startNs + (trackX / trackW) * (endNs - startNs);
+            // Rounded to the nearest femtosecond (truncating moved the cursor left of the pointer).
+            const t        = Math.round(startFs + (trackX / trackW) * (endFs - startFs));
             const contentX = scrollL + bodyX;
             const flip     = (rect.width - bodyX) < CHIP_FLIP_THRESHOLD_PX;
             const chipLeft = contentX + (flip ? -CHIP_FLIP_THRESHOLD_PX : 8);
@@ -1389,7 +1391,7 @@ window.downloadFile = function (fileName, content) {
             line.style.left    = contentX + 'px';
             line.style.height  = gridH + 'px';
             line.style.display = 'block';
-            chip.textContent   = formatTime(t);
+            chip.textContent   = formatTime(t, pow10Floor((endFs - startFs) / trackW));
             chip.style.left    = chipLeft + 'px';
             chip.style.top     = (scrollT + 4) + 'px';
             chip.style.display = 'block';
@@ -1399,9 +1401,9 @@ window.downloadFile = function (fileName, content) {
             // a stationary pointer during scroll doesn't re-publish.
             if (dotNetRef) {
                 const now = (performance && performance.now) ? performance.now() : Date.now();
-                if (now - lastPublishMs >= PUBLISH_THROTTLE_MS && Math.round(t) !== lastPublishedNs) {
+                if (now - lastPublishMs >= PUBLISH_THROTTLE_MS && t !== lastPublishedFs) {
                     lastPublishMs = now;
-                    lastPublishedNs = Math.round(t);
+                    lastPublishedFs = t;
                     try { dotNetRef.invokeMethodAsync('OnCursorHover', t); } catch (_) {}
                 }
             }
@@ -1447,7 +1449,7 @@ window.downloadFile = function (fileName, content) {
 /* ─── Waveform viewport / scroll observer ─────────────────────────────────
  *
  * Used by the virtualised renderer: the .waveform-viewer__body still
- * scrolls horizontally over the FULL content width (pxPerNs × totalNs),
+ * scrolls horizontally over the FULL content width (pxPerFs × totalFs),
  * but the SVG paths inside each row only render the visible time window.
  * This module is what tells Blazor when the visible window changes —
  * scroll, resize, or zoom — so it can rebuild the windowed SVGs.
@@ -1540,7 +1542,7 @@ window.downloadFile = function (fileName, content) {
         return w > 0 ? w : -1;
     };
     // Programmatic scroll helper — used by ZoomReset and Zoom-in/out to
-    // re-centre the view on the previously-visible time after pxPerNs
+    // re-centre the view on the previously-visible time after pxPerFs
     // changes. Pass body.scrollLeft directly; values are clamped by the
     // browser to [0, scrollWidth - clientWidth].
     window.kmilaWaveformScrollTo = function (bodySel, leftPx) {
@@ -1608,29 +1610,23 @@ window.downloadFile = function (fileName, content) {
             const startX = ev.clientX;
             const base = clampW(parseFloat(body.dataset.labelWidth || '160'));
             let next = base;
-
-            function onMove(mv) {
-                mv.preventDefault();
-                next = clampW(base + (mv.clientX - startX));
-                body.style.setProperty('--wf-label-w', next + 'px');
-                body.dataset.labelWidth = String(next);
+            function show(w) {
+                body.style.setProperty('--wf-label-w', w + 'px');
+                body.dataset.labelWidth = String(w);
             }
-            function onUp() {
-                window.removeEventListener('pointermove', onMove);
-                window.removeEventListener('pointerup', onUp);
-                window.removeEventListener('pointercancel', onUp);
-                document.body.classList.remove('kmila-col-resizing');
-                try { window.localStorage.setItem(KEY, String(next)); } catch (_) {}
-                if (dotnetRef) {
-                    dotnetRef.invokeMethodAsync('OnLabelResizeEnd', next)
-                        .catch(function () {});
+            window.kmilaUi.pointerDrag(ev, {
+                axis: 'row',
+                onMove: function (mv) { next = clampW(base + (mv.clientX - startX)); show(next); },
+                onCancel: function () { show(base); },
+                onEnd: function () {
+                    try { window.localStorage.setItem(KEY, String(next)); }
+                    catch (e) { console.warn('[kmila] the waveform label width was not remembered (localStorage refused it): ' + e.message); }
+                    if (dotnetRef) {
+                        dotnetRef.invokeMethodAsync('OnLabelResizeEnd', next)
+                            .catch(function (e) { console.warn('[kmila] OnLabelResizeEnd failed; the waves keep their old width until the next redraw: ' + (e && e.message ? e.message : e)); });
+                    }
                 }
-            }
-
-            document.body.classList.add('kmila-col-resizing');
-            window.addEventListener('pointermove', onMove, { passive: false });
-            window.addEventListener('pointerup', onUp);
-            window.addEventListener('pointercancel', onUp);
+            });
         }, { capture: true });
     };
 })();
@@ -2014,9 +2010,12 @@ window.kmilaEditorClearExecHighlights = function () {
 // foregrounded — that's the desired behavior, because the in-app
 // toast covers that case. Background / minimized tabs get the banner.
 // =====================================================================
-window.kmilaNotifySimEnd = async function (title, body) {
-    try {
-        if (typeof window.Notification === 'undefined') return; // unsupported
+// Returns at once: the browser's permission prompt can stay unanswered for minutes, and a
+// .NET interop call held open that long is cancelled by Blazor (UI2-B B1, queue P4). The
+// prompt and the notification run on their own; a failure is logged with its reason.
+window.kmilaNotifySimEnd = function (title, body) {
+    if (typeof window.Notification === 'undefined') return; // unsupported
+    (async () => {
         let permission = Notification.permission;
         if (permission === 'default') {
             permission = await Notification.requestPermission();
@@ -2030,11 +2029,11 @@ window.kmilaNotifySimEnd = async function (title, body) {
             tag: 'kmila-sim-end',
             silent: false
         });
-    } catch {
-        // Notification API can throw on some platforms (e.g. iOS Safari
-        // when called outside a user gesture). Swallow — the in-app toast
-        // already provides the foreground signal.
-    }
+    })().catch((e) => {
+        // Best effort: some platforms throw outside a user gesture (iOS Safari); the in-app
+        // toast already told the user, so only the reason is logged.
+        console.debug('[kmilaNotifySimEnd] the OS notification was not shown:', e);
+    });
 };
 
 // -------------------------------------------------------------------------
@@ -2067,6 +2066,10 @@ document.addEventListener('keydown', function (e) {
     }
     // Delete / Backspace removes the selected widget: the inspector's Delete, when it is on
     // screen (the Editor keeps the Visual view mounted but hidden behind the other views).
+    // Not from a pin's port list or any other form control: there the key belongs to the control
+    // (UI2-C6: Backspace in a wiring <select> deleted its widget). Undo/redo still work there,
+    // since a wire chosen in a list is an edit of the board.
+    if ((e.key === 'Delete' || e.key === 'Backspace') && t && (t.tagName === 'SELECT' || t.isContentEditable)) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
         const btn = document.querySelector('[data-testid="visual-props-delete"]');
         if (btn && !btn.disabled && btn.offsetParent !== null) { e.preventDefault(); btn.click(); }

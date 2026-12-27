@@ -21,8 +21,20 @@ public sealed record PrefKey(string Name)
     /// <summary>The Visual palette's open families, comma-separated (<see cref="VisualRun.WidgetGroup"/> names).</summary>
     public static readonly PrefKey VisualPaletteGroups = new("kmila-visual-palette-groups");
 
+    /// <summary>
+    /// The code editors' font size in pixels, or absent to follow the text size (UI2-H2; read by
+    /// <c>kmilaUi.editorFont</c> in kmila-ui.js, which applies it to every Monaco).
+    /// </summary>
+    public static readonly PrefKey EditorFontSize = new("kmila-editor-font-size");
+
     /// <summary>Whether the editor's timeline is folded.</summary>
     public static readonly PrefKey TimelineFolded = new("kmila-tl-folded");
+
+    /// <summary>The editor workbench's saved arrangement for every project (UI2-A; JSON, <see cref="Workbench.WorkbenchLayoutJson"/>).</summary>
+    public static readonly PrefKey Workbench = new("kmila-workbench");
+
+    /// <summary>The arrangements the user saved under a name (UI2-A7; a JSON object, name to arrangement, <see cref="Workbench.WorkbenchNamedLayouts"/>).</summary>
+    public static readonly PrefKey WorkbenchNamed = new("kmila-workbench-named");
 
     /// <summary>What every dismissed hint's key starts with.</summary>
     public const string HintPrefix = "kmila-hint.";
@@ -57,8 +69,8 @@ public sealed class UserPreferences(SafeJs js)
     /// <summary>The stored value, or null when it was never set or storage is unavailable.</summary>
     public Task<string?> GetAsync(PrefKey key) => js.TryInvokeAsync<string?>("localStorage.getItem", key.Name);
 
-    /// <summary>Stores <paramref name="value"/> under <paramref name="key"/>.</summary>
-    public Task SetAsync(PrefKey key, string value) => js.TryInvokeVoidAsync("localStorage.setItem", key.Name, value);
+    /// <summary>Stores <paramref name="value"/> under <paramref name="key"/>; false when storage could not be reached (SafeJs logged why).</summary>
+    public Task<bool> SetAsync(PrefKey key, string value) => js.TryInvokeVoidAsync("localStorage.setItem", key.Name, value);
 
     /// <summary>Removes <paramref name="key"/>.</summary>
     public Task RemoveAsync(PrefKey key) => js.TryInvokeVoidAsync("localStorage.removeItem", key.Name);

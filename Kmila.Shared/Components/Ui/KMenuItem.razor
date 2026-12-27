@@ -12,6 +12,7 @@
         data-testid="@TestId"
         aria-keyshortcuts="@Shortcut"
         lang="@Lang"
+        @attributes="Attributes"
         @onclick="ClickAsync">
     @if (Icon is not null)
     {
@@ -59,6 +60,8 @@
     [Parameter] public string? Class { get; set; }
     [Parameter] public string? TestId { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
+    /// <summary>Any other attribute for the item's button (a data-* hook of a test or a style).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Attributes { get; set; }
 
     private async Task ClickAsync()
     {

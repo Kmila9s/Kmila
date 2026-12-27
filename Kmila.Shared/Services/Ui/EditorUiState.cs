@@ -13,6 +13,8 @@ public enum EditorView
     Circuit,
     /// <summary>The Visual editor (widgets on a board).</summary>
     Visual,
+    /// <summary>The board (UI2-G2, P21): pin map, blocks and the FPGA of a connected board. Desktop hosts only.</summary>
+    Board,
 }
 
 /// <summary>The panels of the editor's timeline.</summary>
@@ -61,15 +63,53 @@ public enum EditorTab
 /// screens. The editor page drives it (it also owns the waveform); its parts read it and ask
 /// for changes through it.
 /// </summary>
-public sealed class EditorUiState(UserPreferences prefs, UiModeState mode)
+public sealed class EditorUiState(UserPreferences prefs, UiModeState mode, Workbench.WorkbenchState workbench)
 {
     private bool _foldLoaded;
 
-    /// <summary>What the canvas shows.</summary>
+    private EditorView? _focused;
+
+    /// <summary>What the canvas shows (the view the top bar picks; with a second view beside it, the main one).</summary>
     public EditorView View { get; private set; } = EditorView.Code;
 
-    /// <summary>The open timeline panel.</summary>
-    public TimelineTab Tab { get; private set; } = TimelineTab.Waves;
+    /// <summary>
+    /// The view shown beside <see cref="View"/> (UI2-A6), or none: only where the workbench lays
+    /// out zones (Advanced, wide enough), as the arrangement says.
+    /// </summary>
+    public EditorView? Beside => workbench.Zoned ? Workbench.WorkbenchOps.BesideOf(workbench.Layout, View) : null;
+
+    /// <summary>
+    /// The view the user works in: what Run, Check and Save act on and sync from. With one view
+    /// on show, that one; with two, the one last clicked or focused.
+    /// </summary>
+    public EditorView Focused => _focused is { } f && Shows(f) ? f : View;
+
+    /// <summary>Whether <paramref name="view"/> is on show (the main view or the one beside it).</summary>
+    public bool Shows(EditorView view) => view == View || view == Beside;
+
+    /// <summary>
+    /// The open timeline panel: of the three, the one used last (the workbench keeps that, so a
+    /// panel moved out of the bottom still opens where it is).
+    /// </summary>
+    public TimelineTab Tab => TabOf(workbench.Active(TimelinePanels));
+
+    private static readonly string[] TimelinePanels =
+        [Workbench.WbPanelIds.Waves, Workbench.WbPanelIds.Problems, Workbench.WbPanelIds.Output];
+
+    /// <summary>The workbench panel of a timeline tab.</summary>
+    public static string PanelOf(TimelineTab tab) => tab switch
+    {
+        TimelineTab.Problems => Workbench.WbPanelIds.Problems,
+        TimelineTab.Output => Workbench.WbPanelIds.Output,
+        _ => Workbench.WbPanelIds.Waves,
+    };
+
+    private static TimelineTab TabOf(string panel) => panel switch
+    {
+        Workbench.WbPanelIds.Problems => TimelineTab.Problems,
+        Workbench.WbPanelIds.Output => TimelineTab.Output,
+        _ => TimelineTab.Waves,
+    };
 
     /// <summary>The timeline shows only its header.</summary>
     public bool Folded { get; private set; }
@@ -105,15 +145,29 @@ public sealed class EditorUiState(UserPreferences prefs, UiModeState mode)
     {
         if (view == View) return;
         View = view;
+        _focused = view;
         Changed?.Invoke();
     }
 
-    /// <summary>Opens a timeline panel, unfolding the timeline.</summary>
+    /// <summary>Records the view the user works in, of the two on show (the editor page syncs code and blocks first).</summary>
+    public void SetFocused(EditorView view)
+    {
+        if (view == Focused || !Shows(view)) return;
+        _focused = view;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Opens a timeline panel: it becomes its stack's open tab wherever it is, and the bottom zone
+    /// unfolds when the panel is there (or in the narrow layout, where it always is).
+    /// </summary>
     public void ShowTab(TimelineTab tab)
     {
-        if (tab == Tab && !Folded) return;
-        Tab = tab;
-        if (Folded) _ = SetFoldedAsync(false);
+        var panel = PanelOf(tab);
+        var inBottom = Workbench.WorkbenchOps.Locate(workbench.Layout, panel)?.Zone is null or Workbench.WbZone.Bottom;
+        if (tab == Tab && !(Folded && inBottom)) return;
+        workbench.Reveal(panel);
+        if (Folded && inBottom) _ = SetFoldedAsync(false);
         Changed?.Invoke();
     }
 
@@ -210,7 +264,7 @@ public sealed class EditorUiState(UserPreferences prefs, UiModeState mode)
     public void Reset()
     {
         View = EditorView.Code;
-        Tab = TimelineTab.Waves;
+        workbench.Reveal(Workbench.WbPanelIds.Waves);
         TreeOpen = InspectorOpen = SourceControlOpen = EditingSimulation = false;
         Changed?.Invoke();
     }

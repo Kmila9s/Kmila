@@ -43,9 +43,15 @@ public class WebSimEndNotifier : ISimEndNotifier
         {
             _log.LogDebug(ex, "[WebSimEndNotifier] JS notify call failed (Notification API unsupported or denied)");
         }
+        catch (Exception ex) when (SafeJs.IsTransient(ex))
+        {
+            // Expected, not a failure: the page closed or changed (another project, a reload)
+            // before the call returned. The in-app toast already told the user.
+            _log.LogDebug(ex, "[WebSimEndNotifier] the page closed or changed before the notification call returned: {Reason}", ex.Message);
+        }
         catch (Exception ex)
         {
-            _log.LogWarning(ex, "[WebSimEndNotifier] unexpected notify failure");
+            _log.LogWarning(ex, "[WebSimEndNotifier] unexpected notify failure: {Reason}", ex.Message);
         }
     }
 }

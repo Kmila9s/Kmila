@@ -8,7 +8,7 @@
 
     <div class="import-mode-options">
         <label class="import-mode-option @(_asSample ? "" : "import-mode-option--active")">
-            <input type="radio" name="importMode" checked="@(!_asSample)"
+            <input type="radio" name="importMode" checked="@(!_asSample)" data-testid="import-mode-project"
                    @onchange="() => _asSample = false" />
             <Icon Name="IconName.FolderPlus" Class="import-mode-option__icon" />
             <div class="import-mode-option__text">
@@ -18,7 +18,7 @@
         </label>
 
         <label class="import-mode-option @(_asSample ? "import-mode-option--active" : "")">
-            <input type="radio" name="importMode" checked="@_asSample"
+            <input type="radio" name="importMode" checked="@_asSample" data-testid="import-mode-sample"
                    @onchange="() => _asSample = true" />
             <Icon Name="IconName.Stars" Class="import-mode-option__icon" />
             <div class="import-mode-option__text">
@@ -32,9 +32,9 @@
     {
         <div class="import-mode-form">
             <div class="form-floating mb-3">
-                <input type="text" class="form-control" id="importSampleTitle"
+                <input type="text" class="form-control" id="importSampleTitle" data-testid="import-sample-title"
                        placeholder="@Traductor.T("IMPORT_SAMPLE_TITLE_LABEL")"
-                       autocomplete="off" spellcheck="false" @bind="_title" />
+                       autocomplete="off" spellcheck="false" @bind="_title" @bind:event="oninput" />
                 <label for="importSampleTitle">@Traductor.T("IMPORT_SAMPLE_TITLE_LABEL")</label>
             </div>
 
@@ -63,11 +63,11 @@
     }
 
     <div class="kmila-slot-modal-footer">
-        <button type="button" class="kmila-btn kmila-btn--ghost" @onclick="CancelAsync">
+        <button type="button" class="kmila-btn kmila-btn--ghost" @onclick="CancelAsync" data-testid="import-mode-cancel">
             <span>@Traductor.T("COMMON_CANCEL")</span>
         </button>
         <button type="button" class="kmila-btn kmila-btn--success"
-                disabled="@(_asSample && string.IsNullOrWhiteSpace(_title))"
+                disabled="@(_asSample && string.IsNullOrWhiteSpace(_title))" data-testid="import-mode-confirm"
                 @onclick="ConfirmAsync">
             <span>@Traductor.T("IMPORT_MODE_CONFIRM")</span>
         </button>

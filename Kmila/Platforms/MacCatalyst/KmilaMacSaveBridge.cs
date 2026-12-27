@@ -26,7 +26,7 @@ internal static class KmilaMacSaveBridge
     internal static WKWebView? WebView;
 
     /// <summary>
-    /// Runs a named editor command (save / new / build / run / split) by
+    /// Runs a named editor command (save / new / build / run / split / layout) by
     /// evaluating the shared <c>window.kmilaRunEditorCommand</c> entry point.
     /// Best-effort: a no-op when the WebView isn't ready or we're off the editor
     /// route (the JS side guards the route itself).

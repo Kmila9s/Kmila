@@ -75,7 +75,8 @@ public class PracticeEvaluator
             {
                 expected = await GetExpectedAsync(exercise, language, test, ct);
             }
-            catch (Exception ex)
+            // A cancelled grading (the page's time limit) is not a failed expected waveform: it reaches the caller.
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogError(ex, "[Practice] Expected generation failed for {Ex}/{Tc}", exercise.Id, test.Id);
                 results.Add(new PracticeTestResult(
@@ -265,7 +266,7 @@ public class PracticeEvaluator
                 {
                     try
                     {
-                        await builder.RunSimulationAsync(test.Inputs, test.DurationNs, test.SystemClockMhz);
+                        await builder.RunSimulationAsync(test.Inputs, test.DurationNs, test.SystemClockMhz, cancellation: ct);
                     }
                     catch (Exception runEx)
                     {
@@ -275,7 +276,10 @@ public class PracticeEvaluator
 
                 // Wait for the runner to finish. ProgramBuilder's events fire
                 // synchronously inside the runner before this await returns.
+                // The runner takes the page's time limit as its token, so a design that never ends stops there and does not
+                // keep a server core busy after the verdict.
                 await runTask;
+                ct.ThrowIfCancellationRequested();
 
                 // No history was produced → report as null so the caller
                 // surfaces a runtime/empty-output verdict instead of hanging.
@@ -349,10 +353,8 @@ public class PracticeEvaluator
 
         foreach (var port in outputPorts)
         {
-            var expSig = expected.Signals.FirstOrDefault(s =>
-                string.Equals(s.Name, port, StringComparison.OrdinalIgnoreCase));
-            var actSig = actual.Signals.FirstOrDefault(s =>
-                string.Equals(s.Name, port, StringComparison.OrdinalIgnoreCase));
+            var expSig = expected.Signals.FirstOrDefault(s => expected.Names.Same(s.Name, port));
+            var actSig = actual.Signals.FirstOrDefault(s => actual.Names.Same(s.Name, port));
 
             if (expSig == null || actSig == null)
             {
@@ -364,11 +366,15 @@ public class PracticeEvaluator
                 continue;
             }
 
+            // An enumeration has no chart number (its Value is null): it is graded by its literal,
+            // case-insensitive as VHDL identifiers are (user decision 2026-12-13).
+            bool byLiteral = expSig.IsEnum || actSig.IsEnum;
             foreach (var t in times)
             {
-                var e = SampleAtNs(expSig, t);
-                var a = SampleAtNs(actSig, t);
-                if (!ValuesEqual(e, a))
+                // Each sample time is read at the end of its nanosecond (the deltas of that ns settled).
+                var e = expSig.ValueAtFs(WaveformData.EndOfNs(t));
+                var a = actSig.ValueAtFs(WaveformData.EndOfNs(t));
+                if (!SamplesEqual(e, a, byLiteral))
                 {
                     mismatches++;
                     if (firstSig == null)
@@ -394,20 +400,13 @@ public class PracticeEvaluator
             SimulationDurationMs: simMs);
     }
 
-    /// <summary>Step-function lookup: the value at <paramref name="ns"/> is the most recent transition at or before that time.</summary>
-    private static double? SampleAtNs(WaveformSignal sig, long ns)
-    {
-        var ts = sig.Transitions;
-        if (ts.Count == 0) return null;
-        int lo = 0, hi = ts.Count - 1, best = -1;
-        while (lo <= hi)
-        {
-            int mid = (lo + hi) >>> 1;
-            if (ts[mid].TimeNs <= ns) { best = mid; lo = mid + 1; }
-            else hi = mid - 1;
-        }
-        return best < 0 ? null : ts[best].Value;
-    }
+    /// <summary>
+    /// Two samples taken once every event of the graded nanosecond has happened (<see cref="WaveformSignal.ValueAtNs"/>):
+    /// equal values, and for an enumeration (<paramref name="byLiteral"/>) also the same literal.
+    /// </summary>
+    private static bool SamplesEqual((double? Value, string? Label) a, (double? Value, string? Label) b, bool byLiteral)
+        => ValuesEqual(a.Value, b.Value)
+           && (!byLiteral || string.Equals(a.Label, b.Label, StringComparison.OrdinalIgnoreCase));
 
     private static bool ValuesEqual(double? a, double? b)
     {
@@ -416,8 +415,10 @@ public class PracticeEvaluator
         return Math.Abs(a!.Value - b!.Value) < 1e-9;
     }
 
-    private static string FormatValue(double? v, WaveformSignal sig)
+    private static string FormatValue((double? Value, string? Label) sample, WaveformSignal sig)
     {
+        if (sig.IsEnum) return sample.Label ?? "U";
+        var v = sample.Value;
         if (!v.HasValue) return "U";
         if (sig.DataType == "std_logic") return ((int)Math.Round(v.Value)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         return $"{(long)Math.Round(v.Value)} (0x{(long)Math.Round(v.Value):X})";

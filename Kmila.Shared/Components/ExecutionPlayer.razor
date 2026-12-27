@@ -23,17 +23,17 @@
 @implements IDisposable
 @inject ThemeState Theme
 
-<div class="kmila-exec-player" @onkeydown="OnKeyDown" tabindex="0">
+<div class="kmila-exec-player" @onkeydown="OnKeyDown" tabindex="0" data-testid="exec-player">
     <div class="kmila-exec-player__code">
         <div class="kmila-exec-monaco">
-            <StandaloneCodeEditor @ref="_monaco"
+            <KCodeEditor @ref="_monaco"
                                   ConstructionOptions="EditorOptions"
                                   OnDidInit="OnMonacoInitAsync" />
         </div>
 
         <div class="kmila-exec-tape" role="group" aria-label="@Traductor.T("CONCEPTS_PLAYER_TAPE_LABEL")">
             <div class="kmila-exec-tape__progress">
-                <span>@(_runner.CurrentIndex + 1) / @TotalSteps</span>
+                <span data-testid="exec-player-step">@(_runner.CurrentIndex + 1) / @TotalSteps</span>
                 <div class="kmila-exec-tape__progress-track">
                     <div class="kmila-exec-tape__progress-fill" style="width: @ProgressPct%"></div>
                 </div>

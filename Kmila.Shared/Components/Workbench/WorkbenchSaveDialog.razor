@@ -1,0 +1,83 @@
+@*
+    WorkbenchSaveDialog (UI2-A7): «Guardar acomodo». The only place that asks whether the arrangement
+    is for every project or only for the one open; it appears when the user saves (⋯ › Vista or the
+    shortcut: WorkbenchState.RequestSave), never on its own. A centered KDrawer: the layer stack gives it Esc, trapped focus and
+    Android Back, and on a phone it is a bottom sheet. A failure stays in the dialog with its step,
+    the file and the reason (rule 25); the draft is never lost.
+*@
+@implements IDisposable
+@inject WorkbenchState Wb
+
+<KDrawer @bind-Open="_open" Side="center" Title="@Traductor.T("WB_SAVE_TITLE")" TestId="wb-save-dialog">
+    <div class="wb-save">
+        <p class="wb-save__question">@Traductor.T("WB_SAVE_QUESTION")</p>
+        <KSegmented TValue="WbSaveScope" AsRadio="true" Fill="true" Options="Scopes" Value="_scope"
+                    ValueChanged="v => { _scope = v; _failure = null; }"
+                    Label="@Traductor.T("WB_SAVE_QUESTION")" TestId="wb-save-scope" />
+        <p class="ed-hint" data-testid="wb-save-explain">@Explain</p>
+        @if (_failure is { } failure)
+        {
+            <p class="bundle-import__error" role="alert" data-testid="wb-save-error">
+                <Icon Name="IconName.ExclamationTriangle" /> @WorkbenchTexts.SaveFailure(Traductor, failure, Wb.ProjectName)
+            </p>
+        }
+        <div class="ed-btn-row wb-save__actions">
+            <button type="button" class="kmila-btn" @onclick="() => _open = false" data-testid="wb-save-cancel">@Traductor.T("COMMON_CANCEL")</button>
+            <button type="button" class="kmila-btn kmila-btn--accent" @onclick="SaveAsync" disabled="@_saving" data-testid="wb-save-confirm">
+                <Icon Name="IconName.Floppy" /> @Traductor.T("COMMON_SAVE")
+            </button>
+        </div>
+    </div>
+</KDrawer>
+
+@code {
+    private bool _open;
+    private WbSaveScope _scope;
+    private WbSaveFailure? _failure;
+    private bool _saving;
+
+    private IReadOnlyList<KOption<WbSaveScope>> Scopes =>
+    [
+        new(WbSaveScope.AllProjects, Traductor.T("WB_SCOPE_ALL"), IconName.Globe, "wb-save-all"),
+        new(WbSaveScope.ThisProject, Traductor.T("WB_SCOPE_PROJECT"), IconName.Folder2Open, "wb-save-project"),
+    ];
+
+    private string Explain => _scope == WbSaveScope.AllProjects
+        ? Traductor.T("WB_SAVE_ALL_HINT") + (Wb.HasProjectFile ? " " + Traductor.T("WB_SAVE_ALL_DROPS_OWN_FMT", Wb.ProjectName, ProjectLayoutStore.FileName) : "")
+        : Traductor.T("WB_SAVE_PROJECT_HINT_FMT", ProjectLayoutStore.FileName, Wb.ProjectName) + (Wb.HasProjectFile ? " " + Traductor.T("WB_SAVE_PROJECT_REPLACES") : "");
+
+    protected override void OnInitialized()
+    {
+        Wb.SaveRequested += OnSaveRequested;
+        Traductor.StaticOnLangChanged += OnLangChanged;
+    }
+
+    // Each time it opens it proposes where the arrangement in use comes from, with no old error.
+    private void OnSaveRequested() => InvokeAsync(() =>
+    {
+        _scope = Wb.Origin;
+        _failure = null;
+        _open = true;
+        StateHasChanged();
+    });
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _failure = await Wb.SaveAsync(_scope);
+        _saving = false;
+        if (_failure is not null) return;
+        ToastService.Success(_scope == WbSaveScope.AllProjects
+            ? Traductor.T("WB_SAVED_ALL")
+            : Traductor.T("WB_SAVED_PROJECT_FMT", Wb.ProjectName));
+        _open = false;
+    }
+
+    private void OnLangChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Wb.SaveRequested -= OnSaveRequested;
+        Traductor.StaticOnLangChanged -= OnLangChanged;
+    }
+}

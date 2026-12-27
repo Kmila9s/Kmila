@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Kmila.Mcp (UI2-F2) — Kmila as an MCP server over stdio, for AI agents (Claude Code or any MCP client):
+      claude mcp add kmila (then the kmila-mcp command)
+    No UI. It checks and simulates designs that are files on disk, with the same services the CLI uses
+    (Kmila.CLI's Simulation/*, referenced, never changed: the CLI is the engine's). What an agent edits with its own
+    tools reaches an open Kmila as a change made outside it (UI2-F1), for the user to decide.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Kmila.Mcp</RootNamespace>
+    <AssemblyName>kmila-mcp</AssemblyName>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>kmila-mcp</ToolCommandName>
+    <PackageId>Kmila.Mcp</PackageId>
+    <!-- The same suppressions as Kmila.CLI (the engine projects it builds on). -->
+    <NoWarn>$(NoWarn);CS1587;CS1591;CS1570;CS1573;CS1574;CS1998;CS8602;CS8604;CS8625;CS8892;CS0219;CS0618;CS4014;NETSDK1206</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="2.5.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Kmila.CLI/Kmila.CLI.csproj" />
+  </ItemGroup>
+
+  <!-- UI2-G2 (P21): the board's tools (HardwareTools), only when the KmilaHardware sibling is there. -->
+  <PropertyGroup Condition="Exists('../../../KmilaHardware/host/Kmila.Hardware/Kmila.Hardware.csproj')">
+    <DefineConstants>$(DefineConstants);KMILA_HAS_HARDWARE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('../../../KmilaHardware/host/Kmila.Hardware/Kmila.Hardware.csproj')">
+    <ProjectReference Include="../Kmila.Board/Kmila.Board.csproj" />
+  </ItemGroup>
+
+</Project>

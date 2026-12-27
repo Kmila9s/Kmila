@@ -40,6 +40,45 @@
     }
 }
 
+/* ---------- UI2-F3: the band «An agent is using Kmila» ---------- */
+.agent-band {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 20;
+    display: grid;
+    gap: var(--space-2, 0.5rem);
+    padding: 0.5rem var(--content-pad, 1rem);
+    background: var(--accent-soft);
+    color: var(--text);
+    border-block-end: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.agent-band.is-stopped { background: var(--surface-2); }
+.agent-band__row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-inline-size: 0; }
+.agent-band__icon { color: var(--accent-text); flex: none; }
+.agent-band__title { flex: none; }
+.agent-band__last {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+}
+.agent-band__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-inline-start: auto; }
+.agent-band__log {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-block-size: min(40dvh, 16rem);
+    overflow: auto;
+    display: grid;
+    gap: 0.25rem;
+    font-size: var(--fs-sm, 0.875rem);
+}
+.agent-band__entry { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; overflow-wrap: anywhere; }
+.agent-band__entry.is-failed { color: var(--err); }
+.agent-band__tool { color: var(--accent-text); }
+
 .app-shell__boot {
     display: grid;
     place-items: center;

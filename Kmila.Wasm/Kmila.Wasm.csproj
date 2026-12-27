@@ -47,22 +47,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.14" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.14" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- sqlite-net-pcl 1.9.172 pins SQLitePCLRaw 2.1.2, whose browser-wasm
-       e_sqlite3 native was built against an older Emscripten than .NET 9's
-       (3.1.56) — the `time` symbol is (i32)->i32 there vs (i32)->i64 in the
-       SDK's libc, so every SQLite file op traps as "disk I/O error". Override
-       the transitive SQLitePCLRaw up to a build compiled for the current
-       Emscripten so the native links cleanly. -->
-  <ItemGroup>
-    <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
-    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.11" />
-    <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3" Version="2.1.11" />
-    <PackageReference Include="SQLitePCLRaw.core" Version="2.1.11" />
-  </ItemGroup>
+  <!-- SQLitePCLRaw (the browser-wasm e_sqlite3 that WasmBuildNative relinks) comes from Kmila.Shared, which lifts it
+       for every head: see the SQLite comment in Kmila.Shared.csproj (CVE-2025-6965 and the Emscripten match). -->
 
   <ItemGroup>
     <!-- NOTE: the browser build must be invoked with a GLOBAL property,

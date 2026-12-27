@@ -187,7 +187,7 @@ public class ReplayState
 
     /// <summary>
     /// Waveform-side time breakpoints (UX-N-014). Each entry is an absolute
-    /// time in nanoseconds. When a live frame's <c>maxTimeMoment</c> crosses
+    /// time in femtoseconds (since UI2-B4; in nanoseconds before). When a live frame's <c>maxTimeMoment</c> crosses
     /// a value in this set, <see cref="DeltaCycleEngine.Pause"/> fires. This
     /// is the complement to the line-based <see cref="Breakpoints"/> — lets
     /// students stop the sim at a fixed time without hunting for the right
@@ -209,10 +209,10 @@ public class ReplayState
         OnBreakpointsChanged?.Invoke();
     }
 
-    /// <summary>Toggle a waveform time breakpoint at <paramref name="ns"/> nanoseconds.</summary>
-    public void ToggleTimeBreakpoint(long ns)
+    /// <summary>Toggle a waveform time breakpoint at the instant <paramref name="fs"/>, in femtoseconds.</summary>
+    public void ToggleTimeBreakpoint(long fs)
     {
-        if (!TimeBreakpoints.Remove(ns)) TimeBreakpoints.Add(ns);
+        if (!TimeBreakpoints.Remove(fs)) TimeBreakpoints.Add(fs);
         OnBreakpointsChanged?.Invoke();
     }
 
@@ -523,8 +523,6 @@ public class ReplayState
 
         if (accumulate)
         {
-            long t = WaveformData.NsAt(args.Fs);
-
             // Delta frame: only this frame's changed signals; a full keyframe every
             // LiveKeyframeInterval steps bounds reconstruction cost
             // (ExecutionTimelineDoc.ResolveSignals). The old per-frame full-table copy
@@ -546,18 +544,7 @@ public class ReplayState
             }
             _stepsSinceKeyframe = (_stepsSinceKeyframe + 1) % LiveKeyframeInterval;
 
-            var step = new TimelineStep
-            {
-                T = t,
-                IsDelta = !keyframe,
-                HighlightLines = lineSet!.ToList(),
-                Signals = payload,
-                Note = new Dictionary<string, string>
-                {
-                    ["en"] = $"t = {t} ns",
-                    ["es"] = $"t = {t} ns"
-                }
-            };
+            var step = ReplayBuilder.Step(WaveformData.FsOf(args.Fs), lineSet!.ToList(), payload, isDelta: !keyframe);
 
             lock (doc!.SyncRoot)
             {
@@ -592,14 +579,7 @@ public class ReplayState
                     var first = doc.Steps[excess];
                     if (first.IsDelta)
                     {
-                        doc.Steps[excess] = new TimelineStep
-                        {
-                            T = first.T,
-                            IsDelta = false,
-                            HighlightLines = first.HighlightLines,
-                            Signals = doc.ResolveSignals(excess),
-                            Note = first.Note,
-                        };
+                        doc.Steps[excess] = ReplayBuilder.Step(first.InstantFs, first.HighlightLines, doc.ResolveSignals(excess));
                     }
                     doc.Steps.RemoveRange(0, excess);
                 }
@@ -642,17 +622,17 @@ public class ReplayState
         }
 
         // UX-N-014: waveform-side time breakpoints. Fire when the engine's
-        // time crosses any breakpoint time (ns): pause on the first frame that
+        // time crosses any breakpoint time (fs): pause on the first frame that
         // reaches or passes a breakpoint. The previous-instant check avoids
         // re-firing on the same boundary across multiple deltas.
         // Honor the same `_breakpointsMutedUntilPause` flag as line bps.
         if (TimeBreakpoints.Count > 0 && args.Fs != _prevTimeBpFs && !_breakpointsMutedUntilPause)
         {
-            long nowNs = WaveformData.NsAt(args.Fs);
-            long prevNs = WaveformData.NsAt(_prevTimeBpFs);
-            foreach (var bpNs in TimeBreakpoints)
+            long nowFs = WaveformData.FsOf(args.Fs);
+            long prevFs = WaveformData.FsOf(_prevTimeBpFs);
+            foreach (var bpFs in TimeBreakpoints)
             {
-                if (bpNs > prevNs && bpNs <= nowNs)
+                if (bpFs > prevFs && bpFs <= nowFs)
                 {
                     LiveEngine?.Pause();
                     OnLiveChanged?.Invoke();
@@ -1064,9 +1044,9 @@ public class ReplayState
             _replayActiveSignals = Array.Empty<string>();
         }
 
-        // step.T is a time in ns (ReplayBuilder emits distinct transition
-        // times); the shared cursor is in fs, so wire-value colouring + the
-        // waveform cursor land on the right column.
-        _cursor.SetCursorFs(WaveformData.FsAt(step.T));
+        // The step's exact instant (fs): the schematic's wire values and the waveform
+        // cursor read the same instant as the step's values (ReplayBuilder evaluates
+        // them at TimeFs <= instant), also when several changes share one nanosecond.
+        _cursor.SetCursorFs((ulong)Math.Max(0, step.InstantFs));
     }
 }

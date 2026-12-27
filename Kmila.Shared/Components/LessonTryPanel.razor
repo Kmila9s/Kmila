@@ -14,7 +14,7 @@
     <div class="lesson-try__code">
         <span class="lesson-try__file" dir="ltr">@FileName</span>
         <div class="lesson-try__monaco">
-            <StandaloneCodeEditor @ref="_monaco"
+            <KCodeEditor @ref="_monaco"
                                   CssClass="lesson-try__editor"
                                   ConstructionOptions="EditorOptions"
                                   OnDidInit="OnMonacoInitAsync"
@@ -64,6 +64,10 @@
             <p class="lesson-try__error-hint">@FailureHint(failed)</p>
         </div>
     }
+
+    @* Rule 26: what Kmila could not read, or GHDL rejects, still ran; the panel says where (user decision 2026-12-13). *@
+    <RunNotices Notices="_result?.Notices" Title="@Traductor.T("LEARN_TRY_NOTICES")" TestId="lesson-try-notices"
+                CssClass="lesson-try__notices" />
 
     @if (_result?.Waves is { } waves)
     {

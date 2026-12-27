@@ -287,9 +287,7 @@
     {
         if (Sim.RunningMode == Kmila.Shared.Services.SimMode.Visual)
         {
-            var pid = Sim.RunningProjectId;
-            if (pid.HasValue && VisualRegistry.TryGet(pid.Value, out var coord) && coord is { IsPaused: false })
-                coord.Pause();
+            if (Sim.RunningProjectId is int pid) VisualRegistry.Pause(pid);
             return;
         }
         if (Sim.State != SimState.Running) return;
@@ -302,9 +300,7 @@
     {
         if (Sim.RunningMode == Kmila.Shared.Services.SimMode.Visual)
         {
-            var pid = Sim.RunningProjectId;
-            if (pid.HasValue && VisualRegistry.TryGet(pid.Value, out var coord) && coord is { IsPaused: true })
-                coord.Resume();
+            if (Sim.RunningProjectId is int pid) VisualRegistry.Resume(pid);
             return;
         }
         if (Sim.State != SimState.Paused) return;

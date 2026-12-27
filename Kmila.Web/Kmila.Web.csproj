@@ -15,10 +15,20 @@
   <ItemGroup>
     <ProjectReference Include="..\Kmila.Shared\Kmila.Shared.csproj" />
   </ItemGroup>
+  <!-- UI2-G2 (P21): the board, only when the KmilaHardware sibling is there (it is a separate repository); without it
+       the App builds the same and the «Placa» tab and Ajustes › Placas stay hidden (IBoardHost resolves null). -->
+  <PropertyGroup Condition="Exists('..\..\..\KmilaHardware\host\Kmila.Hardware\Kmila.Hardware.csproj')">
+    <DefineConstants>$(DefineConstants);KMILA_HAS_HARDWARE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('..\..\..\KmilaHardware\host\Kmila.Hardware\Kmila.Hardware.csproj')">
+    <ProjectReference Include="..\Kmila.Board\Kmila.Board.csproj" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Blazor.Bootstrap" Version="3.4.0" />
     <PackageReference Include="BlazorMonaco" Version="3.3.0" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <!-- UI2-F3: /mcp, the endpoint through which an agent uses the open Kmila (off by default; Settings › Agents). -->
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

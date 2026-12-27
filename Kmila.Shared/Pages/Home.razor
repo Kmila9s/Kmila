@@ -301,7 +301,7 @@
                     @foreach (var s in d.Signals.Where(IsPort))
                     {
                         <span class="home-port @($"is-{s.PortType.ToLowerInvariant()}")" title="@DirectionOf(s)">
-                            @s.Name@(s.BitWidth > 1 ? $" [{s.BitWidth}]" : null)
+                            @s.Name@(s.HasBits ? $" [{s.BitWidth}]" : null)
                         </span>
                     }
                 </div>

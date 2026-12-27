@@ -29,6 +29,23 @@ public static class FileTypes
             [".sv"]   = (IconName.FileCode,    "other",    "systemverilog"),
         };
 
+    /// <summary>The Visual's board file.</summary>
+    public const string KvizExtension = ".kviz";
+    /// <summary>The block editor's sidecar of an HDL file.</summary>
+    public const string BvhdlExtension = ".bvhdl";
+
+    // Kmila's own project files besides the table above.
+    private static readonly HashSet<string> KmilaFiles = new(StringComparer.OrdinalIgnoreCase) { KvizExtension, BvhdlExtension };
+
+    /// <summary>
+    /// True when <paramref name="fileName"/> is a text file a project can hold (an HDL source, one of the types
+    /// above, or Kmila's own): what counts as a file added to the project folder from outside Kmila (UI2-F).
+    /// </summary>
+    public static bool IsProjectText(string? fileName) =>
+        HdlLanguages.FromPath(fileName) is not null
+        || Others.ContainsKey(Path.GetExtension(fileName ?? string.Empty))
+        || KmilaFiles.Contains(Path.GetExtension(fileName ?? string.Empty));
+
     /// <summary>Describes <paramref name="fileName"/> for display.</summary>
     public static Kind Of(string? fileName)
     {

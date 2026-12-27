@@ -8,6 +8,7 @@
 @using Kmila.Shared.Services
 @using Kmila.Shared.Repositories
 @using Kmila.Shared.Models
+@using System.Globalization
 @inject IServiceProvider Services
 @inject Microsoft.Extensions.Logging.ILogger<Settings> Logger
 @inject UserAssetStore UserAssets
@@ -23,6 +24,7 @@
 @inject Kmila.Shared.Services.Ui.UserPreferences Prefs
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject UiModeState ModeState
+@inject Kmila.Shared.Services.Agents.AgentBridge Agents
 @implements IDisposable
 
 <PageTitle>@Traductor.T("NAV_SETTINGS")</PageTitle>
@@ -128,9 +130,28 @@
                     <div class="settings-row__control">
                         <select class="form-select form-select-sm"
                                 value="@_editorSyncMode.ToToken()"
-                                @onchange="OnEditorSyncModeChanged">
+                                @onchange="OnEditorSyncModeChanged" data-testid="settings-editor-sync">
                             <option value="auto">@Traductor.T("SETTINGS_EDITOR_SYNC_MODE_AUTO")</option>
                             <option value="manual">@Traductor.T("SETTINGS_EDITOR_SYNC_MODE_MANUAL")</option>
+                        </select>
+                    </div>
+                </div>
+
+                @* UI2-H2: the code editors' font size; Automatic follows the text size of Appearance. *@
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <strong>@Traductor.T("SETTINGS_EDITOR_FONT_TITLE")</strong>
+                        <small>@Traductor.T("SETTINGS_EDITOR_FONT_HINT")</small>
+                    </div>
+                    <div class="settings-row__control">
+                        <select class="form-select form-select-sm" value="@(_editorFont?.ToString(CultureInfo.InvariantCulture) ?? "")"
+                                @onchange="OnEditorFontChanged" data-testid="settings-editor-font"
+                                aria-label="@Traductor.T("SETTINGS_EDITOR_FONT_TITLE")">
+                            <option value="">@Traductor.T("SETTINGS_EDITOR_FONT_AUTO")</option>
+                            @foreach (var size in EditorFontSizes)
+                            {
+                                <option value="@size.ToString(CultureInfo.InvariantCulture)">@size.ToString(CultureInfo.CurrentCulture)</option>
+                            }
                         </select>
                     </div>
                 </div>
@@ -220,7 +241,7 @@
                                    role="switch"
                                    aria-label="@Traductor.T("SETTINGS_LIVE_REPLAY_TITLE")"
                                    checked="@_liveReplayDuringRun"
-                                   @onchange="OnLiveReplayChanged" />
+                                   @onchange="OnLiveReplayChanged" data-testid="settings-live-replay" />
                         </label>
                     </div>
                 </div>
@@ -236,7 +257,7 @@
                                    role="switch"
                                    aria-label="@Traductor.T("SETTINGS_DIDACTIC_INITIAL_TITLE")"
                                    checked="@_didacticInitialValues"
-                                   @onchange="OnDidacticInitialValuesChanged" />
+                                   @onchange="OnDidacticInitialValuesChanged" data-testid="settings-initial-values" />
                         </label>
                     </div>
                 </div>
@@ -259,7 +280,7 @@
                                style="max-width: 8em;"
                                min="256" max="16384" step="256"
                                value="@_visualRingBuffer"
-                               @onchange="OnVisualRingBufferChanged" />
+                               @onchange="OnVisualRingBufferChanged" data-testid="settings-ring-buffer" />
                     </div>
                 </div>
             </div>
@@ -285,7 +306,7 @@
                     <div class="settings-row__control">
                         <select class="form-select form-select-sm"
                                 value="@_libBuildMode.ToToken()"
-                                @onchange="OnLibBuildModeChanged">
+                                @onchange="OnLibBuildModeChanged" data-testid="settings-lib-build">
                             <option value="ondemand">@Traductor.T("SETTINGS_LIB_BUILD_ONDEMAND")</option>
                             <option value="process">@Traductor.T("SETTINGS_LIB_BUILD_PROCESS")</option>
                             <option value="persistent">@Traductor.T("SETTINGS_LIB_BUILD_PERSISTENT")</option>
@@ -301,7 +322,7 @@
                 <div class="settings-card__actions">
                     <KmilaTooltip TextKey="SETTINGS_LIB_CACHE_CLEAR_TIP">
                         <button type="button" class="kmila-btn kmila-btn--danger"
-                                @onclick="ClearLibraryCache">
+                                @onclick="ClearLibraryCache" data-testid="settings-lib-cache-clear">
                             <Icon Name="IconName.Trash" />
                             <span>@Traductor.T("SETTINGS_LIB_CACHE_CLEAR")</span>
                         </button>
@@ -326,14 +347,14 @@
                    ghosts back to secondary so the two filled solids don't compete. *@
                 <div class="settings-card__actions">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary"
-                            @onclick="DownloadFpgaTemplate">
+                            @onclick="DownloadFpgaTemplate" data-testid="settings-fpga-template">
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SETTINGS_DOWNLOAD_TEMPLATE")</span>
                     </button>
                     <label class="kmila-btn kmila-btn--accent settings-import-btn">
                         <Icon Name="IconName.FileEarmarkPlus" />
                         <span>@Traductor.T("SETTINGS_IMPORT_FPGA")</span>
-                        <InputFile OnChange="OnFpgaImportAsync" accept=".json" class="d-none" />
+                        <InputFile OnChange="OnFpgaImportAsync" accept=".json" class="d-none" data-testid="settings-fpga-import" />
                     </label>
                 </div>
 
@@ -350,13 +371,13 @@
                             <li class="settings-list__item">
                                 <div class="settings-list__info">
                                     <Icon Name="IconName.FileEarmarkCode" />
-                                    <span class="settings-list__name">@name</span>
+                                    <span class="settings-list__name" data-testid="settings-asset-name">@name</span>
                                 </div>
                                 @* slot/list-row-actions — Family-14 icon button fits the row height
                                    cleanly; --danger reveals destructive intent on hover only. *@
                                 <KmilaTooltip TextKey="COMMON_DELETE">
                                     <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--danger kmila-btn-icon--sm"
-                                            @onclick="() => DeleteFpga(name)"
+                                            @onclick="() => DeleteAssetAsync(UserAssetKind.Fpga, name)" data-testid="settings-fpga-delete"
                                             aria-label="@Traductor.T("COMMON_DELETE")">
                                         <Icon Name="IconName.Trash" />
                                     </button>
@@ -367,6 +388,41 @@
                 }
             </div>
         </section>
+
+        @* --- Boards (UI2-G2, P21): the catalog of the boards Kmila reaches; only where the host can (desktop). --- *@
+        @if (_boardHost is { } boardHost)
+        {
+            <section class="settings-card" data-testid="settings-boards">
+                <header class="settings-card__head">
+                    <span class="settings-card__icon settings-card__icon--accent">
+                        <Icon Name="IconName.Motherboard" />
+                    </span>
+                    <div class="settings-card__head-text">
+                        <h2>@Traductor.T("SETTINGS_BOARDS_TITLE")</h2>
+                        <p class="settings-card__sub">@Traductor.T("SETTINGS_BOARDS_SUB")</p>
+                    </div>
+                </header>
+                <div class="settings-card__body">
+                    @foreach (var b in BoardsOf(boardHost))
+                    {
+                        <div class="settings-row" data-testid="settings-board" data-board="@b.Id">
+                            <div class="settings-row__label">
+                                <strong>@b.Name</strong>
+                                <small class="k-mono">@b.Id · @b.Mcu · @b.Voltage.ToString(System.Globalization.CultureInfo.InvariantCulture) V</small>
+                            </div>
+                            <div class="settings-row__control">
+                                <span class="k-badge @(b.Verified ? "" : "is-warn")">@Traductor.T(b.Verified ? "SETTINGS_BOARD_VERIFIED" : "BOARD_UNVERIFIED")</span>
+                                <span class="k-muted">@Traductor.T("SETTINGS_BOARD_PINS_FMT", b.Pins.Count(p => p.Reserved is null))</span>
+                            </div>
+                        </div>
+                    }
+                    @if (_boardsError is not null)
+                    {
+                        <p class="settings-card__sub" role="alert" data-testid="settings-boards-error">@_boardsError</p>
+                    }
+                </div>
+            </section>
+        }
 
         @* --- User languages --- *@
         <section class="settings-card">
@@ -383,19 +439,19 @@
                 @* slot/section-actions — Import headline (accent); Download ghosts. *@
                 <div class="settings-card__actions">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary"
-                            @onclick="DownloadLanguageTemplate">
+                            @onclick="DownloadLanguageTemplate" data-testid="settings-lang-template">
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SETTINGS_DOWNLOAD_TEMPLATE")</span>
                     </button>
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary"
-                            @onclick="DownloadCurrentDictionary">
+                            @onclick="DownloadCurrentDictionary" data-testid="settings-lang-export">
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SETTINGS_EXPORT_DICTIONARY")</span>
                     </button>
                     <label class="kmila-btn kmila-btn--accent settings-import-btn">
                         <Icon Name="IconName.FileEarmarkPlus" />
                         <span>@Traductor.T("SETTINGS_IMPORT_LANG")</span>
-                        <InputFile OnChange="OnLangImportAsync" accept=".json" class="d-none" />
+                        <InputFile OnChange="OnLangImportAsync" accept=".json" class="d-none" data-testid="settings-lang-import" />
                     </label>
                 </div>
 
@@ -413,13 +469,13 @@
                             <li class="settings-list__item">
                                 <div class="settings-list__info">
                                     <Icon Name="IconName.Translate" />
-                                    <span class="settings-list__name">@display</span>
+                                    <span class="settings-list__name" data-testid="settings-asset-name">@display</span>
                                     <span class="settings-list__code">@name</span>
                                 </div>
                                 @* slot/list-row-actions — Family-14 icon, danger on hover. *@
                                 <KmilaTooltip TextKey="COMMON_DELETE">
                                     <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--danger kmila-btn-icon--sm"
-                                            @onclick="() => DeleteLang(name)"
+                                            @onclick="() => DeleteAssetAsync(UserAssetKind.Language, name)" data-testid="settings-lang-delete"
                                             aria-label="@Traductor.T("COMMON_DELETE")">
                                         <Icon Name="IconName.Trash" />
                                     </button>
@@ -452,7 +508,7 @@
                     <label class="kmila-btn kmila-btn--accent settings-import-btn">
                         <Icon Name="IconName.FileEarmarkPlus" />
                         <span>@Traductor.T("SETTINGS_IMPORT_LIB")</span>
-                        <InputFile OnChange="OnLibraryImportAsync" accept="@string.Join(",", Kmila.Frontend.HdlLanguages.Vhdl.Extensions)" class="d-none" />
+                        <InputFile OnChange="OnLibraryImportAsync" accept="@string.Join(",", Kmila.Frontend.HdlLanguages.Vhdl.Extensions)" class="d-none" data-testid="settings-lib-import" />
                     </label>
                 </div>
 
@@ -470,7 +526,7 @@
                             <li class="settings-list__item">
                                 <div class="settings-list__info">
                                     <Icon Name="IconName.FileEarmarkCode" />
-                                    <span class="settings-list__name">@name</span>
+                                    <span class="settings-list__name" data-testid="settings-asset-name">@name</span>
                                     @if (packages.Count > 0)
                                     {
                                         <span class="settings-list__code">
@@ -483,14 +539,14 @@
                                 <div class="d-flex gap-1 align-items-center">
                                     <KmilaTooltip TextKey="SETTINGS_LIB_VIEW">
                                         <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                                                @onclick="() => ViewLibrary(path)"
+                                                @onclick="() => ViewLibrary(path)" data-testid="settings-lib-view"
                                                 aria-label="@Traductor.T("SETTINGS_LIB_VIEW")">
                                             <Icon Name="IconName.Eye" />
                                         </button>
                                     </KmilaTooltip>
                                     <KmilaTooltip TextKey="COMMON_DELETE">
                                         <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--danger kmila-btn-icon--sm"
-                                                @onclick="() => DeleteLibrary(name)"
+                                                @onclick="() => DeleteAssetAsync(UserAssetKind.Library, name)" data-testid="settings-lib-delete"
                                                 aria-label="@Traductor.T("COMMON_DELETE")">
                                             <Icon Name="IconName.Trash" />
                                         </button>
@@ -557,12 +613,12 @@
                 <div class="settings-row">
                     <div class="settings-row__label">
                         <strong>@Traductor.T("SETTINGS_LEARN_COMPLETED")</strong>
-                        <small>@string.Format(Traductor.T("SETTINGS_LEARN_COMPLETED_N"), _learnCompleted)</small>
+                        <small data-testid="settings-learn-count">@string.Format(Traductor.T("SETTINGS_LEARN_COMPLETED_N"), _learnCompleted)</small>
                     </div>
                     <div class="settings-row__control">
                         <KmilaTooltip TextKey="SETTINGS_LEARN_RESET_TIP">
                             <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--danger kmila-btn--sm"
-                                    @onclick="ResetLearnProgressAsync"
+                                    @onclick="ResetLearnProgressAsync" data-testid="settings-learn-reset"
                                     disabled="@(_learnCompleted == 0)">
                                 <Icon Name="IconName.ArrowCounterclockwise" />
                                 <span>@Traductor.T("SETTINGS_LEARN_RESET")</span>
@@ -1041,6 +1097,86 @@
         </section>
         }
 
+        @* --- Agents (UI2-F3) ---
+           Only where this Kmila serves /mcp (Kmila.Web). Off by default; on, an agent on this machine that presents
+           the token can read and run the user's projects and act in the editor. What it writes waits in «Changes
+           outside Kmila», marked «Agent»; the band shows what it does and stops it. *@
+        @if (Agents.EndpointUrl is { } agentUrl)
+        {
+        <section class="settings-card" id="agents" data-testid="settings-agents">
+            <header class="settings-card__head">
+                <span class="settings-card__icon settings-card__icon--accent">
+                    <Icon Name="IconName.Robot" />
+                </span>
+                <div class="settings-card__head-text">
+                    <h2>@Traductor.T("SETTINGS_AGENTS_TITLE")</h2>
+                    <p class="settings-card__sub">@Traductor.T("SETTINGS_AGENTS_SUB")</p>
+                </div>
+            </header>
+            <div class="settings-card__body">
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <strong>@Traductor.T("SETTINGS_AGENTS_ENABLE")</strong>
+                        <small>@Traductor.T("SETTINGS_AGENTS_ENABLE_HINT")</small>
+                    </div>
+                    <div class="settings-row__control">
+                        <KSwitch Checked="Agents.Enabled" CheckedChanged="OnAgentsEnabledAsync"
+                                 Label="@Traductor.T("SETTINGS_AGENTS_ENABLE")" TestId="settings-agents-enable" />
+                    </div>
+                </div>
+                @if (Agents.Enabled && Agents.Token is { } agentToken)
+                {
+                    var command = $"claude mcp add --transport http kmila {agentUrl} --header \"Authorization: Bearer {agentToken}\"";
+                    <div class="settings-row">
+                        <div class="settings-row__label">
+                            <strong>@Traductor.T("SETTINGS_AGENTS_URL")</strong>
+                            <small>@Traductor.T("SETTINGS_AGENTS_URL_HINT")</small>
+                        </div>
+                        <div class="settings-row__control settings-agents__control">
+                            <code class="k-mono settings-agents__value" data-testid="settings-agents-url">@agentUrl</code>
+                        </div>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row__label">
+                            <strong>@Traductor.T("SETTINGS_AGENTS_TOKEN")</strong>
+                            <small>@Traductor.T("SETTINGS_AGENTS_TOKEN_HINT")</small>
+                        </div>
+                        <div class="settings-row__control settings-agents__control">
+                            <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
+                                    @onclick="() => CopyAgentTextAsync(agentToken)" data-testid="settings-agents-token-copy">
+                                <Icon Name="IconName.Clipboard" />
+                                <span>@Traductor.T("SETTINGS_AGENTS_TOKEN_COPY")</span>
+                            </button>
+                            <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
+                                    @onclick="OnRegenerateAgentTokenAsync" data-testid="settings-agents-token-regenerate">
+                                <Icon Name="IconName.ArrowRepeat" />
+                                <span>@Traductor.T("SETTINGS_LOCALAPI_TOKEN_REGENERATE")</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row__label">
+                            <strong>@Traductor.T("SETTINGS_AGENTS_COMMAND")</strong>
+                            <small>@Traductor.T("SETTINGS_AGENTS_COMMAND_HINT")</small>
+                        </div>
+                        <div class="settings-row__control settings-agents__control">
+                            <code class="k-mono settings-agents__value">@command.Replace(agentToken, "…", StringComparison.Ordinal)</code>
+                            <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm"
+                                    @onclick="() => CopyAgentTextAsync(command)" data-testid="settings-agents-command-copy">
+                                <Icon Name="IconName.Clipboard" />
+                                <span>@Traductor.T("COMMON_COPY")</span>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="settings-card__note">
+                        <Icon Name="IconName.ShieldLock" />
+                        <span>@Traductor.T("SETTINGS_AGENTS_NOTE")</span>
+                    </p>
+                }
+            </div>
+        </section>
+        }
+
         @* --- Feedback / Issue reporting ---
             Tier 1: copy diagnostics to clipboard (offline, no auth).
             Tier 2: open a pre-filled GitHub issue URL (new tab, no auth).
@@ -1089,13 +1225,13 @@
 </section>
 
 <ConfirmDialog @ref="_confirmDialog" />
-<Modal @ref="_accountLoginModal" Title="@Traductor.T("TOPBAR_SIGN_IN_GITHUB")" Size="ModalSize.Large" />
+<Modal @ref="_accountLoginModal.Modal" OnShown="_accountLoginModal.Shown" Title="@Traductor.T("TOPBAR_SIGN_IN_GITHUB")" Size="ModalSize.Large" />
 
 @* Library source viewer — opened from the "View" button on each
    imported library row. Plain <pre> rendering keeps the VHDL source
    readable without dragging in a Monaco instance for what's
    effectively a one-off browse. *@
-<Modal @ref="_libraryViewModal" Title="@_libraryViewName" Size="ModalSize.Large">
+<Modal @ref="_libraryViewModal" Title="@_libraryViewName" Size="ModalSize.Large" data-testid="settings-lib-viewer">
     <BodyTemplate>
         <pre class="library-source-view"
              style="max-height:60vh; overflow:auto; white-space:pre; font-family:var(--bs-font-monospace);">@_libraryViewSource</pre>
@@ -1107,6 +1243,23 @@
     // present only on the WASM demo. Resolved via the already-injected
     // IServiceProvider so an unregistered service returns null (no throw).
     private IDemoCapabilities? _demo => Services.GetService(typeof(IDemoCapabilities)) as IDemoCapabilities;
+
+    // UI2-G2 (P21): the board host, only on desktop hosts (null elsewhere: the card stays hidden).
+    private Kmila.Shared.Services.Board.IBoardHost? _boardHost => Services.GetService(typeof(Kmila.Shared.Services.Board.IBoardHost)) as Kmila.Shared.Services.Board.IBoardHost;
+    private string? _boardsError;
+
+    private IReadOnlyList<Kmila.Shared.Services.Board.BoardInfo> BoardsOf(Kmila.Shared.Services.Board.IBoardHost host)
+    {
+        try
+        {
+            return host.Boards();
+        }
+        catch (Kmila.Shared.Services.Board.BoardHostException e)
+        {
+            _boardsError = e.Message;
+            return [];
+        }
+    }
 
     /// <summary>What Kmila does (Acerca de): each feature's glyph and its title key; its text is the key + «_DESC».</summary>
     private static readonly (IconName Icon, string Title)[] AboutFeatures =
@@ -1190,7 +1343,7 @@
     private bool _privateScopeEnabled;
     private bool _submitting;
     private string? _lastReportUrl;
-    private Modal _accountLoginModal = new();
+    private readonly ModalGate _accountLoginModal = new("GitHub sign-in");
     private string _clientIdInput = string.Empty;
 
     // Library source viewer state (View button on each imported library row).
@@ -1261,6 +1414,31 @@
     /// in another circuit, the user will pick up the change on their next
     /// tab-switch or file re-open.
     /// </summary>
+    /// <summary>The fixed sizes offered for the code editors (pixels); null follows the text size.</summary>
+    private static readonly int[] EditorFontSizes = [11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
+    private int? _editorFont;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The preference lives in localStorage (UserPreferences), reachable only after the first render.
+        if (!firstRender) return;
+        var stored = await Prefs.GetAsync(PrefKey.EditorFontSize);
+        if (int.TryParse(stored, NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0)
+        {
+            _editorFont = size;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnEditorFontChanged(ChangeEventArgs e)
+    {
+        _editorFont = int.TryParse(e.Value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0 ? size : null;
+        if (_editorFont is { } fixedSize) await Prefs.SetAsync(PrefKey.EditorFontSize, fixedSize.ToString(CultureInfo.InvariantCulture));
+        else await Prefs.RemoveAsync(PrefKey.EditorFontSize);
+        // Open editors take the new size now (kmila-ui.js; SafeJs logs a failure).
+        await SafeJs.TryInvokeVoidAsync("kmilaUi.editorFont.applyAll");
+    }
+
     private async Task OnEditorSyncModeChanged(ChangeEventArgs e)
     {
         _editorSyncMode = EditorSyncModeExtensions.ParseToken(e.Value?.ToString());
@@ -1430,10 +1608,7 @@
     /// </summary>
     private async Task OnGenerateLocalApiTokenAsync()
     {
-        var bytes = new byte[32];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
-        _localApiToken = Convert.ToBase64String(bytes)
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        _localApiToken = Kmila.Shared.Services.Api.LocalApiTokenProvider.NewToken();
 
         await DbContext.SetSettingAsync(AppSettings.KEY_LOCAL_API_TOKEN, _localApiToken);
         LocalApiTokens?.Set(_localApiToken);
@@ -1648,21 +1823,37 @@
             Traductor.Place("NAV_SETTINGS", "SETTINGS_APPEARANCE_TITLE", "SETTINGS_LANGUAGE")), Traductor.T("COMMON_MESSAGE"));
     }
 
-    private async Task DeleteFpga(string name)
+    /// <summary>
+    /// Deletes a user FPGA, language or library file. One that is no longer there needs nothing (the list
+    /// follows); one the system will not delete says which file and why, and the log keeps the trace (rule 25).
+    /// </summary>
+    private async Task DeleteAssetAsync(UserAssetKind kind, string name)
     {
-        if (UserAssets.DeleteFpga(name))
+        // Deleting what the user imported asks first, as resetting the progress does (user decision 2026-12-13).
+        var ask = kind switch
         {
-            await Fpgas.ReloadAsync();
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_FPGA_REMOVED"), ToastType.Info));
-        }
-    }
-
-    private void DeleteLang(string name)
-    {
-        if (UserAssets.DeleteLanguage(name))
+            UserAssetKind.Fpga => "SETTINGS_FPGA_DELETE_MSG",
+            UserAssetKind.Language => "SETTINGS_LANG_DELETE_MSG",
+            _ => "SETTINGS_LIB_DELETE_MSG",
+        };
+        if (!await ConfirmDangerAsync(Traductor.T("COMMON_DELETE"), string.Format(Traductor.T(ask), name), Traductor.T("COMMON_DELETE"))) return;
+        try
         {
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_LANG_REMOVED"), ToastType.Info));
+            if (!UserAssets.Delete(kind, name)) return;
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ToastService.Failure(Traductor.T("ERR_OP_DELETE_ASSET"), ex, name);
+            return;
+        }
+        if (kind == UserAssetKind.Fpga) await Fpgas.ReloadAsync();
+        var removed = kind switch
+        {
+            UserAssetKind.Fpga => "SETTINGS_FPGA_REMOVED",
+            UserAssetKind.Language => "SETTINGS_LANG_REMOVED",
+            _ => "SETTINGS_LIB_REMOVED",
+        };
+        ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T(removed), ToastType.Info));
     }
 
     /// <summary>
@@ -1682,14 +1873,6 @@
         ToastService.Success(Traductor.T("SETTINGS_LIB_IMPORTED"), Traductor.T("COMMON_MESSAGE"));
     }
 
-    private void DeleteLibrary(string name)
-    {
-        if (UserAssets.DeleteLibrary(name))
-        {
-            ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"), Traductor.T("SETTINGS_LIB_REMOVED"), ToastType.Info));
-        }
-    }
-
     /// <summary>
     /// Opens a modal with the raw .vhd contents so the user can inspect
     /// what's actually in their imported library without leaving the app.
@@ -1697,16 +1880,18 @@
     /// </summary>
     private async Task ViewLibrary(string absolutePath)
     {
+        _libraryViewName = System.IO.Path.GetFileName(absolutePath);
         try
         {
-            _libraryViewName   = System.IO.Path.GetFileName(absolutePath);
             _libraryViewSource = System.IO.File.Exists(absolutePath)
                 ? await System.IO.File.ReadAllTextAsync(absolutePath)
                 : string.Empty;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _libraryViewSource = $"-- Failed to read file: {ex.Message}";
+            // Which file and why, in a toast and the log (rule 25); the viewer does not open on nothing.
+            ToastService.Failure(Traductor.T("ERR_OP_READ_LIBRARY"), ex, _libraryViewName);
+            return;
         }
         await _libraryViewModal.ShowAsync();
     }
@@ -1741,23 +1926,23 @@
     /// </summary>
     private async Task ResetLearnProgressAsync()
     {
-        var options = new ConfirmDialogOptions
-        {
-            YesButtonColor = ButtonColor.Danger,
-            YesButtonText = Traductor.T("SETTINGS_LEARN_RESET"),
-            NoButtonColor = ButtonColor.Secondary,
-            NoButtonText  = Traductor.T("COMMON_CANCEL")
-        };
-        var ok = await _confirmDialog.ShowAsync(
-            title:   Traductor.T("SETTINGS_LEARN_RESET_TITLE"),
-            message1: Traductor.T("SETTINGS_LEARN_RESET_MSG"),
-            confirmDialogOptions: options);
-        if (!ok) return;
+        if (!await ConfirmDangerAsync(Traductor.T("SETTINGS_LEARN_RESET_TITLE"), Traductor.T("SETTINGS_LEARN_RESET_MSG"),
+                Traductor.T("SETTINGS_LEARN_RESET"))) return;
 
         await LearnProgress.ResetAllAsync();
         ToastService.Notify(Message(Traductor.T("COMMON_MESSAGE"),
             Traductor.T("SETTINGS_LEARN_RESET_DONE"), ToastType.Info));
     }
+
+    /// <summary>Asks before something that cannot be undone: <paramref name="yes"/> in the danger colour, Cancel beside it.</summary>
+    private Task<bool> ConfirmDangerAsync(string title, string message, string yes) =>
+        _confirmDialog.ShowAsync(title: title, message1: message, confirmDialogOptions: new ConfirmDialogOptions
+        {
+            YesButtonColor = ButtonColor.Danger,
+            YesButtonText = yes,
+            NoButtonColor = ButtonColor.Secondary,
+            NoButtonText = Traductor.T("COMMON_CANCEL")
+        });
 
     private async Task ExportBundleAsync()
     {
@@ -1771,21 +1956,56 @@
         StateHasChanged();
     }
 
-    /// <summary>Tier 1: copy diagnostics to clipboard. Offline, no auth.</summary>
-    private async Task CopyDiagnosticsAsync()
+    // ── UI2-F3 · Agents ─────────────────────────────────────────────────────────────────────────────────────────
+    // On: a token is made if there is none (agents are always asked for one). The settings write logs its own
+    // failure without throwing, so each change is read back: a change that did not stick is said, not assumed.
+    private async Task OnAgentsEnabledAsync(bool on)
+    {
+        var token = Agents.Token;
+        if (on && token is null)
+        {
+            token = Kmila.Shared.Services.Api.LocalApiTokenProvider.NewToken();
+            if (!await SaveAgentSettingAsync(AppSettings.KEY_AGENTS_TOKEN, token)) return;
+        }
+        if (!await SaveAgentSettingAsync(AppSettings.KEY_AGENTS_ENABLED, on ? "true" : "false")) return;
+        Agents.Configure(on, token);
+    }
+
+    private async Task OnRegenerateAgentTokenAsync()
+    {
+        var token = Kmila.Shared.Services.Api.LocalApiTokenProvider.NewToken();
+        if (!await SaveAgentSettingAsync(AppSettings.KEY_AGENTS_TOKEN, token)) return;
+        Agents.Configure(Agents.Enabled, token);
+        ToastService.Notify(Message(Traductor.T("COMMON_OK"), Traductor.T("SETTINGS_AGENTS_TOKEN_NEW"), ToastType.Success));
+    }
+
+    private async Task<bool> SaveAgentSettingAsync(string key, string value)
+    {
+        await DbContext.SetSettingAsync(key, value);
+        if (await DbContext.GetSettingAsync(key) == value) return true;
+        ToastService.Notify(Message(Traductor.T("COMMON_ERROR"), Traductor.T("SETTINGS_AGENTS_SAVE_FAILED_FMT", key), ToastType.Danger));
+        return false;
+    }
+
+    private Task CopyAgentTextAsync(string text) => CopyTextAsync(text, "SETTINGS_AGENTS_COPIED");
+
+    /// <summary>Copies <paramref name="text"/> to the clipboard and says so (<paramref name="doneKey"/>), or why it could not.</summary>
+    private async Task CopyTextAsync(string text, string doneKey)
     {
         try
         {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText",
-                FeedbackHelper.BuildDiagnostics(Traductor.Lang ?? "en"));
-            ToastService.Notify(Message(Traductor.T("COMMON_OK"),
-                Traductor.T("SETTINGS_FEEDBACK_COPIED"), ToastType.Success));
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            ToastService.Notify(Message(Traductor.T("COMMON_OK"), Traductor.T(doneKey), ToastType.Success));
         }
         catch (Exception ex)
         {
             ToastService.Failure(Traductor.T("ERR_OP_COPY_CLIPBOARD"), ex);
         }
     }
+
+    /// <summary>Tier 1: copy diagnostics to clipboard. Offline, no auth.</summary>
+    private Task CopyDiagnosticsAsync() =>
+        CopyTextAsync(FeedbackHelper.BuildDiagnostics(Traductor.Lang ?? "en"), "SETTINGS_FEEDBACK_COPIED");
 
     /// <summary>Tier 2: open GitHub's new-issue URL with the diagnostics prefilled.</summary>
     private async Task OpenIssueUrlAsync()
@@ -1831,11 +2051,11 @@
     {
         var parameters = new Dictionary<string, object>
         {
-            { "OnSuccess", EventCallback.Factory.Create(this, () => _accountLoginModal.HideAsync()) },
-            { "OnCancel",  EventCallback.Factory.Create(this, () => _accountLoginModal.HideAsync()) }
+            { "OnSuccess", EventCallback.Factory.Create(this, () => _accountLoginModal.HideAsync(Logger)) },
+            { "OnCancel",  EventCallback.Factory.Create(this, () => _accountLoginModal.HideAsync(Logger)) }
         };
         await _accountLoginModal.ShowAsync<GitHubLoginModal>(
-            Traductor.T("TOPBAR_SIGN_IN_GITHUB"), null, parameters);
+            Traductor.T("TOPBAR_SIGN_IN_GITHUB"), parameters);
     }
 
     private async Task SignOutAsync()

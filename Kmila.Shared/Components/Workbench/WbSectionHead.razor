@@ -1,0 +1,34 @@
+@*
+    WbSectionHead (UI2-A5): the heading row of a section. Inside its home: the handle that takes it
+    out, its title and its controls. On its own panel the tab already names it, so only its
+    controls are left (nothing when it has none).
+*@
+@inject WorkbenchState Wb
+
+@if (Panel != Id)
+{
+    <div class="wb-sec__head">
+        <span class="wb-sec__title">
+            <WbSectionGrip Id="@Id" />
+            <h3 class="ed-panel-title">@Title</h3>
+        </span>
+        @ChildContent
+    </div>
+}
+else if (ChildContent is not null)
+{
+    <div class="wb-sec__head wb-sec__head--own">@ChildContent</div>
+}
+
+@code {
+    /// <summary>The section this row heads.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    /// <summary>The section's controls, at the end of the row.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The panel whose body holds this row (the section's own panel, or its home).</summary>
+    [CascadingParameter(Name = WbSectionGrip.PanelCascade)] public string? Panel { get; set; }
+
+    private string Title => Wb.Registry.Find(Id) is { } p ? Traductor.T(p.TitleKey) : Id;
+}

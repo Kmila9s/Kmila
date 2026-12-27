@@ -92,8 +92,7 @@ public static class SchematicExporter
         // that widened extent into the bounds here keeps the box — and its label
         // — from being clipped at the canvas edge. The draw loop below reuses
         // these exact boxes so on-screen and exported geometry stay identical.
-        string[] groupHues = { "60,130,246", "245,158,11", "16,185,129",
-            "168,85,247", "239,68,68", "6,182,212", "236,72,153" };
+        var groupHues = BlockSkins.GroupHues;
         var groupBoxes = new List<(double X, double Y, double W, double H, string Title, string Hue)>();
         double groupMaxX = double.NegativeInfinity, groupMaxY = double.NegativeInfinity;
         if (grouped)
@@ -116,7 +115,7 @@ public static class SchematicExporter
                 string gtext = gkey.Length > 64 ? gkey.Substring(0, 61) + "…" : gkey;
                 double gw = Math.Max(gx1 - gx0, BlockSkins.GroupTitleMinWidth(gtext));
                 double gh = gy1 - gy0;
-                groupBoxes.Add((gx0, gy0, gw, gh, gtext, groupHues[gi % groupHues.Length]));
+                groupBoxes.Add((gx0, gy0, gw, gh, gtext, groupHues[gi % groupHues.Count]));
                 groupMaxX = Math.Max(groupMaxX, gx0 + gw);
                 groupMaxY = Math.Max(groupMaxY, gy0 + gh);
                 double bx0 = Math.Min(bounds.X, gx0);
@@ -249,11 +248,14 @@ public static class SchematicExporter
 
             // Per-cell palette lookup with sensible monochrome fallback.
             string body = cellBodyDefault, stroke = cellStrokeDefault, lbl = labelDefault;
+            string headerText = darkBg ? "#0f172a" : "#ffffff", sub = darkBg ? "#94a3b8" : "#64748b", portLabel = labelDefault;
             if (useColor && palette != null && palette.Cells.TryGetValue(c.Id, out var col))
             {
                 body = col.Body;
                 stroke = col.Stroke;
-                lbl = col.Label;
+                // Text on a coloured fill: the palette's contrast-checked colours, as on screen (UI2-I4).
+                lbl = sub = portLabel = col.Label;
+                headerText = col.OnStroke;
             }
 
             double x = b.X + offsetX;
@@ -264,9 +266,9 @@ public static class SchematicExporter
             if (block && c.Attrs != null && c.Attrs.ContainsKey(BlockGraphBuilder.BlockAttr))
             {
                 var bcolors = new BlockSkins.Colors(
-                    Fill: body, Stroke: stroke, HeaderFill: stroke, HeaderText: darkBg ? "#0f172a" : "#ffffff",
-                    Title: lbl, Sub: darkBg ? "#94a3b8" : "#64748b", Glyph: lbl,
-                    PortFill: cellBodyDefault, PortStroke: stroke, PortLabel: labelDefault);
+                    Fill: body, Stroke: stroke, HeaderFill: stroke, HeaderText: headerText,
+                    Title: lbl, Sub: sub, Glyph: lbl,
+                    PortFill: cellBodyDefault, PortStroke: stroke, PortLabel: portLabel);
                 bool IsBus(string netId)
                 {
                     var n = filtered.Layout.Netlist.Nets.FirstOrDefault(x => x.Id == netId);

@@ -1,0 +1,44 @@
+@*
+    InspectorSimulation (UI2-A5): the simulation's section of the inspector: a summary, or its
+    form and the saved configurations while editing.
+*@
+@implements IDisposable
+@inject EditorUiState UiState
+
+<InspectorSection Id="@WbPanelIds.Simulation" TestId="inspector-simulation">
+    <Actions>
+        <button type="button" class="ed-link" @onclick="() => UiState.SetEditingSimulation(!UiState.EditingSimulation)"
+                data-testid="inspector-sim-edit">
+            @Traductor.T(UiState.EditingSimulation ? "ED_DONE" : "ED_EDIT")
+        </button>
+    </Actions>
+    <ChildContent>
+        @Simulation?.Invoke(UiState.EditingSimulation)
+        @if (UiState.EditingSimulation)
+        {
+            <SavedConfigurations />
+        }
+    </ChildContent>
+</InspectorSection>
+
+@code {
+    /// <summary>
+    /// The simulation's settings (SimSettings with the editor's run-target data); the context is
+    /// true while they are being edited (the form) and false otherwise (the summary).
+    /// </summary>
+    [Parameter] public RenderFragment<bool>? Simulation { get; set; }
+
+    protected override void OnInitialized()
+    {
+        UiState.Changed += OnChanged;
+        Traductor.StaticOnLangChanged += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        UiState.Changed -= OnChanged;
+        Traductor.StaticOnLangChanged -= OnChanged;
+    }
+}

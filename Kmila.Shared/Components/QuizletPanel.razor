@@ -7,7 +7,7 @@
     the student can try again after reading the explanation.
 *@
 
-<div class="kmila-quizlet">
+<div class="kmila-quizlet" data-testid="quizlet">
     <header class="kmila-quizlet__header">
         <Icon Name="IconName.PatchQuestionFill" />
         <span>@Traductor.T("CONCEPTS_QUIZ_HEADER")</span>
@@ -36,7 +36,7 @@
         <button type="button"
                 class="kmila-btn kmila-btn--accent"
                 disabled="@(string.IsNullOrEmpty(_selected))"
-                @onclick="CheckAsync">
+                @onclick="CheckAsync" data-testid="quizlet-check">
             <Icon Name="IconName.CheckCircleFill" />
             <span>@Traductor.T("CONCEPTS_QUIZ_CHECK")</span>
         </button>
@@ -46,7 +46,8 @@
         var picked = Quizlet.Options.FirstOrDefault(o => o.Id == _selected);
         if (picked != null)
         {
-            <div class="kmila-quizlet__feedback @(_lastWasCorrect ? "kmila-quizlet__feedback--ok" : "kmila-quizlet__feedback--miss")">
+            <div class="kmila-quizlet__feedback @(_lastWasCorrect ? "kmila-quizlet__feedback--ok" : "kmila-quizlet__feedback--miss")"
+                 data-testid="quizlet-feedback" data-correct="@(_lastWasCorrect ? "true" : "false")">
                 <Icon Name="@(_lastWasCorrect ? IconName.CheckCircleFill : IconName.XCircleFill)" />
                 <div>
                     <strong>
@@ -62,7 +63,7 @@
             {
                 <button type="button"
                         class="kmila-btn kmila-btn--ghost"
-                        @onclick="Retry">
+                        @onclick="Retry" data-testid="quizlet-retry">
                     <Icon Name="IconName.ArrowCounterclockwise" />
                     <span>@Traductor.T("CONCEPTS_QUIZ_RETRY")</span>
                 </button>

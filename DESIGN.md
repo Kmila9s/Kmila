@@ -244,9 +244,14 @@ Todos los controles son del mismo alto (`--ctl-h`, 1.875rem con puntero fino) y 
 - **Barra de página (`KPageBar`):** pegajosa arriba de cada página, de borde a borde de `main`, fondo `panel`: regreso, título y acciones a la derecha. Nada de su contenido se sale de ella.
 
 ### Drawers, menus and hints
-- **`KDrawer`:** panel lateral (o de abajo en el teléfono) sobre `panel` con velo; reemplaza a los modales para crear proyectos, abrir ejemplos, el índice de la lección y el control de versiones. Con `InlineFrom` se vuelve columna fija en pantallas anchas (la paleta y el inspector del Visual).
+- **`KDrawer`:** panel lateral (o de abajo en el teléfono) sobre `panel` con velo; reemplaza a los modales para crear proyectos, abrir ejemplos, el índice de la lección y el control de versiones. Con `InlineFrom` se vuelve columna fija en pantallas anchas. `Side="center"` es la única forma de diálogo: tarjeta centrada desde 40em y hoja inferior en el teléfono, con la misma pila de capas (Esc, foco atrapado, Atrás de Android); la usa «Guardar acomodo».
 - **`KMenu` (⋯):** las acciones secundarias de una barra van aquí, con atajo y detalle a la derecha.
 - **`KHint` (sugerencia):** recuadro corto en su sitio, borde azul al 35 % sobre `line`, que se cierra con × y no vuelve; reemplaza a los recorridos guiados.
+
+### Mesa de trabajo del Editor (Avanzado, desde 64em)
+- **Zonas y pilas:** izquierda, derecha y abajo, cada una con pilas de paneles en pestañas (`KSegmented` subrayado sobre `panel`), partidas o flotantes. Los divisores son un canal de `--wb-gap` con línea guía `line-strong` que se vuelve `edge` al tomarlo; se mueven con flechas. Un panel se arrastra por su pestaña (o por el asa de una sección) y una vista previa `edge` al 35 % dice dónde caerá. Toda medida en %, rem y variables (`--wb-left`, `--wb-head`), nunca px.
+- **Dos vistas del lienzo:** lado a lado o una sobre otra; la vista de trabajo lleva un anillo de 1px `--focus`.
+- **Qué se ve y dónde:** «dónde» es uno para todas las vistas; «qué se ve» es por vista (⋯ › Vista). Los cambios son borrador hasta «Guardar acomodo», que pregunta si es para todos los proyectos o solo para este (`.kmila-layout.json`, viaja con el proyecto). Simple y las pantallas angostas conservan los cajones de UI1.
 
 ### Waveform viewer (signature)
 La línea de tiempo pinta cada señal con su color de dirección. Hay dos estilos que se eligen en la barra del visor y en Ajustes: **Kmila** (filas de 2.5rem, el de siempre) y **Clásico** (filas de 1.625rem, buses como hexágonos con el valor dentro y tramos U/X/Z con borde rojo punteado). El alto de fila es un token en rem que el visor mide; el SVG nunca fija px.
@@ -264,7 +269,7 @@ La línea de tiempo pinta cada señal con su color de dirección. Hay dos estilo
 ### Don't:
 - **Don't** usar emoji a color en la interfaz, las figuras ni las lecciones.
 - **Don't** volver a la sobrecarga de antes de UI1: 40 controles visibles en el Editor, una barra lateral de 20 entradas o un dock de 9 pestañas.
-- **Don't** abrir un modal como primera respuesta; primero un cajón, un menú o algo en línea.
+- **Don't** abrir un modal como primera respuesta; primero un cajón, un menú o algo en línea. Cuando una pregunta sí necesita respuesta (el alcance de «Guardar acomodo»), es un `KDrawer` centrado, nunca un Modal de Bootstrap sobre un cajón.
 - **Don't** volver a los recorridos guiados que oscurecen la pantalla.
 - **Don't** fijar anchos, altos, fuentes ni separaciones en px.
 - **Don't** usar `<article>`: `blazor.bootstrap.css` le pone relleno con `!important` desde 641 px. Usar `<section>` o `<div>`.

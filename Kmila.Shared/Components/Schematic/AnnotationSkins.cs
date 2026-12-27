@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using Kmila.Shared.Services;
 using Kmila.Shared.Models.Schematic;
 
 namespace Kmila.Shared.Components.Schematic;
@@ -177,14 +178,12 @@ public static class AnnotationSkins
         return outLines;
     }
 
-    /// <summary>Dark or light text depending on the background's luminance.</summary>
+    /// <summary>The text colour that reads on the note's colour (WCAG ≥ 4.5:1, <see cref="ColorContrast"/>).
+    /// A colour that is not hex measures as the neutral default the note is drawn with.</summary>
     public static string ReadableTextColor(string hex)
-        => Luminance(hex) > 0.6 ? "#0f172a" : "#f8fafc";
-
-    private static double Luminance(string hex)
     {
         var (r, g, b) = Parse(hex);
-        return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+        return ColorContrast.TextOn(r, g, b);
     }
 
     /// <summary>Darkens (amount &lt; 0) or lightens a hex colour for borders.</summary>

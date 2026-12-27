@@ -11,13 +11,13 @@
       • entities but no INs   → "This design has no input ports"
 *@
 @implements IDisposable
-@using Parser.Models
+@using Interpreter.Ir
 @inject SimulationParameters Sim
 
 @{
-    IEnumerable<Entity> entities = Design?.Entities ?? Enumerable.Empty<Entity>();
-    var hasEntities = entities.Any();
-    var hasInputs = entities.SelectMany(e => e.Ports).Any(p => p.PortType is PortType.IN or PortType.INOUT);
+    var units = InputsOf(Design);
+    var hasEntities = units.Count > 0;
+    var hasInputs = units.Any(u => u.Inputs.Count > 0);
     var running = Sim.State == SimState.Running || Sim.State == SimState.Paused;
 }
 
@@ -43,14 +43,14 @@ else
             <div class="kmila-segmented">
                 <button type="button"
                         class="kmila-segmented__btn @(Sim.StimulusMode == StimulusSource.PortMoments ? "kmila-segmented__btn--active" : "")"
-                        disabled="@running"
+                        disabled="@running" data-testid="stimuli-mode-ports"
                         @onclick="() => Sim.SetStimulusMode(StimulusSource.PortMoments)">
                     <Icon Name="IconName.Sliders" />
                     <span>@Traductor.T("STIMULUS_PORT_MOMENTS")</span>
                 </button>
                 <button type="button"
                         class="kmila-segmented__btn @(Sim.StimulusMode == StimulusSource.Testbench ? "kmila-segmented__btn--active" : "")"
-                        disabled="@running"
+                        disabled="@running" data-testid="stimuli-mode-testbench"
                         @onclick="() => Sim.SetStimulusMode(StimulusSource.Testbench)">
                     <Icon Name="IconName.FileEarmarkCode" />
                     <span>@Traductor.T("STIMULUS_TESTBENCH")</span>
@@ -70,17 +70,21 @@ else
                 }
                 else
                 {
-                    <div class="form-floating">
-                        <select class="form-select" id="workbenchTb" disabled="@running"
-                                value="@(Sim.TestbenchFile ?? string.Empty)"
-                                @onchange="OnTestbenchSelected">
-                            <option value="">@Traductor.T("WORKBENCH_NONE")</option>
-                            @foreach (var f in tbFiles)
-                            {
-                                <option value="@f">@f</option>
-                            }
-                        </select>
-                        <label for="workbenchTb">@Traductor.T("WORKBENCH_PICK_TESTBENCH")</label>
+                    @* The inspector's own field (label above, select at --ctl-h), not Bootstrap's 3.5rem
+                       floating label: the same height and look as every other picker (UI2-I6). *@
+                    <div class="ed-form">
+                        <label class="ed-form__field">
+                            <span class="ed-form__label">@Traductor.T("WORKBENCH_PICK_TESTBENCH")</span>
+                            <select disabled="@running" data-testid="stimuli-testbench"
+                                    value="@(Sim.TestbenchFile ?? string.Empty)"
+                                    @onchange="OnTestbenchSelected">
+                                <option value="">@Traductor.T("WORKBENCH_NONE")</option>
+                                @foreach (var f in tbFiles)
+                                {
+                                    <option value="@f">@f</option>
+                                }
+                            </select>
+                        </label>
                     </div>
                     <p class="ports-panel__testbench-info">
                         <Icon Name="IconName.InfoCircle" />
@@ -97,18 +101,18 @@ else
         }
         else
         {
-            @foreach (var entity in entities.Where(e => e.Ports.Any(p => p.PortType is PortType.IN or PortType.INOUT)))
+            @foreach (var unit in units.Where(u => u.Inputs.Count > 0))
             {
                 <section class="ports-panel__entity">
                     <header class="ports-panel__entity-head">
                         <Icon Name="IconName.Diagram3Fill" />
-                        <span class="ports-panel__entity-name">@entity.Name</span>
+                        <span class="ports-panel__entity-name">@unit.Name</span>
                     </header>
                     <div class="ports-panel__list">
-                        @foreach (var input in entity.Ports.Where(p => p.PortType is PortType.IN or PortType.INOUT).SelectMany(StimulusInputs))
+                        @foreach (var input in unit.Inputs)
                         {
                             <PortMomentInput
-                                Variable="input"
+                                Target="input"
                                 LimitTime="Sim.Time"
                                 TimeScale="Sim.Scale"
                                 IsRunning="running"
@@ -129,26 +133,24 @@ else
     /// </summary>
     [Parameter] public Kmila.Frontend.DesignResult? Design { get; set; }
 
-    /// <summary>Per-field inputs of record ports, built once per port object.</summary>
-    private readonly Dictionary<Variable, IReadOnlyList<Variable>> _fieldInputs = new(ReferenceEqualityComparer.Instance);
+    /// <summary>A design unit's name and what the student drives in it.</summary>
+    private sealed record UnitInputs(string Name, IReadOnlyList<StimulusTarget> Inputs);
+
+    private Kmila.Frontend.DesignResult? _inputsOf;
+    private IReadOnlyList<UnitInputs> _inputs = [];
 
     /// <summary>
-    /// What the student drives for an IN port: the port itself, or one input
-    /// per field of a record port (named <c>p.lo</c>, typed like the field), which
-    /// the stimulus builder writes into that part of the port.
+    /// The inputs of every unit of the design (P17(2), P19(2)), built once per build: for each IN or INOUT port, the port
+    /// itself, or one input per leaf field of a record port (named <c>p.lo</c>, typed like the field), which the stimulus
+    /// builder writes into that part of the port. Read from the neutral load (<c>DesignUnit.Design.Ports</c>), so a design
+    /// of any language gets its inputs.
     /// </summary>
-    private IEnumerable<Variable> StimulusInputs(Variable port)
+    private IReadOnlyList<UnitInputs> InputsOf(Kmila.Frontend.DesignResult? design)
     {
-        if (port.Layout is not { } layout) return [port];
-        if (!_fieldInputs.TryGetValue(port, out var inputs))
-            _fieldInputs[port] = inputs = layout.Leaves().Select(leaf =>
-            {
-                var input = FieldCodec.Template(leaf.Field, $"{port.Name}.{leaf.Path}");
-                input.IsPort = true;
-                input.PortType = PortType.IN;
-                return input;
-            }).ToList();
-        return inputs;
+        if (ReferenceEquals(design, _inputsOf)) return _inputs;
+        _inputsOf = design;
+        return _inputs = design is null ? [] : [.. design.Units.Select(u => new UnitInputs(u.Name,
+            [.. u.Design.Ports.Where(p => p.PortMode is IrPortMode.In or IrPortMode.InOut).SelectMany(StimulusTarget.Of)]))];
     }
 
     /// <summary>Fired when the user taps the inline "Build" button in the empty state.</summary>

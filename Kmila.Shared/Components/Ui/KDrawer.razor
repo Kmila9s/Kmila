@@ -3,6 +3,7 @@
     Back (the layer stack of kmila-ui.js). With InlineFrom = "md" (48em), "lg" (64em) or "xl" (75em) the
     same element is a plain column from that width up and a drawer below it; that is how the
     design tree and the inspector move from columns to drawers without being rendered twice.
+    Side = "center" (UI2-A7) is a dialog: a card in the middle from 40em, a bottom sheet below.
 *@
 @implements IAsyncDisposable
 @inject SafeJs Js
@@ -42,7 +43,7 @@
 
     [Parameter] public bool Open { get; set; }
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
-    /// <summary>start, end or bottom (logical: start is the right side in Arabic).</summary>
+    /// <summary>start, end, bottom (logical: start is the right side in Arabic) or center (a dialog: a centered card, a bottom sheet on a phone).</summary>
     [Parameter] public string Side { get; set; } = "start";
     /// <summary>"md" (48em), "lg" (64em) or "xl" (75em): a plain column from that width up, a drawer below it. Null: always a drawer.</summary>
     [Parameter] public string? InlineFrom { get; set; }

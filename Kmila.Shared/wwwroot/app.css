@@ -58,7 +58,7 @@ body {
     --bs-link-color-rgb: 60, 130, 246;
     --bs-link-hover-color: var(--kmila-accent-hover);
     --bs-focus-ring-color: rgba(60, 130, 246, 0.35);
-    --bs-focus-ring-width: 3px;
+    --bs-focus-ring-width: 0.1875rem;
 }
 
 [data-bs-theme="dark"] {
@@ -73,7 +73,7 @@ body {
     --bs-link-color-rgb: 96, 165, 250;
     --bs-link-hover-color: var(--kmila-accent-hover);
     --bs-focus-ring-color: rgba(96, 165, 250, 0.45);
-    --bs-focus-ring-width: 3px;
+    --bs-focus-ring-width: 0.1875rem;
 }
 
 
@@ -250,6 +250,46 @@ a:hover, .btn-link:hover {
     color: var(--text-subtle);
 }
 
+/* UI2-I6 · one look for every single-line <select>, bare or .form-select: the app's own chevron drawn
+   with two gradients in currentColor (follows the theme and the select's text; no image, no px), room
+   for it at the end, and a long option cut with an ellipsis (its full text goes to `title`, kmila-ui.js).
+   Only the arrow, its room and the cut live here: colours, borders and sizes stay with each component.
+   The selector outranks `.x select` and Bootstrap's .form-select, so their `background` shorthand can't
+   drop the arrow. */
+select:not([multiple]):not([size]),
+.form-select {
+    -webkit-appearance: none;
+    appearance: none;
+    background-image:
+        linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position:
+        calc(100% - 1.05em) 55%,
+        calc(100% - 0.7em) 55%;
+    background-size: 0.35em 0.35em, 0.35em 0.35em;
+    background-repeat: no-repeat;
+    padding-inline-end: 1.6em;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+select:not([multiple]):not([size]):disabled,
+.form-select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+select:not([multiple]):not([size])[aria-invalid="true"],
+.form-select.is-invalid {
+    border-color: var(--danger, var(--err));
+}
+@media (pointer: coarse) {
+    select:not([multiple]):not([size]),
+    .form-select { min-block-size: var(--tap); }
+}
+
 .form-label {
     color: var(--text-default);
     font-weight: var(--fw-medium);
@@ -356,7 +396,7 @@ a:hover, .btn-link:hover {
 .nav-tabs .nav-link {
     color: var(--text-muted);
     border: none;
-    border-bottom: 2px solid transparent;
+    border-bottom: 0.125rem solid transparent;
     border-radius: 0;
     padding: var(--space-2) var(--space-3);
     font-weight: var(--fw-medium);
@@ -408,13 +448,13 @@ a:hover, .btn-link:hover {
    ---------------------------------------------------------------------------- */
 
 .valid.modified:not([type=checkbox]) {
-    outline: 2px solid var(--success);
-    outline-offset: -2px;
+    outline: 0.125rem solid var(--success);
+    outline-offset: -0.125rem;
 }
 
 .invalid {
-    outline: 2px solid var(--danger);
-    outline-offset: -2px;
+    outline: 0.125rem solid var(--danger);
+    outline-offset: -0.125rem;
 }
 
 .validation-message {
@@ -459,7 +499,7 @@ h1[tabindex="-1"]:focus-visible {
 .monaco-editor-container,
 #editor {
     height: 50dvh;
-    min-height: 250px;
+    min-height: 15.625rem;
     border-radius: var(--radius-sm);
     overflow: hidden;
 }
@@ -469,7 +509,7 @@ h1[tabindex="-1"]:focus-visible {
    Mobile / touch refinements
    ---------------------------------------------------------------------------- */
 
-@media (max-width: 768px) {
+@media (max-width: 48em) {
 
     .btn {
         min-height: var(--tap-target);
@@ -478,7 +518,7 @@ h1[tabindex="-1"]:focus-visible {
 
     .btn-sm,
     .btn-group-sm > .btn {
-        min-height: 38px;
+        min-height: 2.375rem;
     }
 
     .form-control,
@@ -544,12 +584,12 @@ h1[tabindex="-1"]:focus-visible {
     }
 }
 
-::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar { width: 0.625rem; height: 0.625rem; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
     background-color: var(--border-default);
     border-radius: var(--radius-pill);
-    border: 2px solid transparent;
+    border: 0.125rem solid transparent;
     background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--border-strong); background-clip: content-box; }

@@ -48,7 +48,7 @@
 
     <section class="vis-insp__sec" aria-labelledby="vis-insp-wires">
         <h3 class="vis-insp__h" id="vis-insp-wires">@Traductor.T("VISUAL_INSP_CONNECTIONS")</h3>
-        <WidgetWiring Component="sel" Entity="Entity" Advanced="Advanced" LiveValue="LiveValue" OnChanged="OnChanged" />
+        <WidgetWiring Component="sel" Design="Design" Advanced="Advanced" LiveValue="LiveValue" OnChanged="OnChanged" />
     </section>
 
     <section class="vis-insp__sec" aria-labelledby="vis-insp-settings">
@@ -93,7 +93,7 @@ else
 @code {
     [Parameter, EditorRequired] public KvizDoc Doc { get; set; } = default!;
     [Parameter] public KvizComponent? Selected { get; set; }
-    [Parameter] public Entity? Entity { get; set; }
+    [Parameter] public Interpreter.Ir.IrDesign? Design { get; set; }
     [Parameter] public bool Advanced { get; set; }
     /// <summary>The design runs: widgets cannot be deleted, and connections show live values.</summary>
     [Parameter] public bool Running { get; set; }

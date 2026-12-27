@@ -24,9 +24,9 @@ public static class FitService
     /// <summary>The resources of <paramref name="entity"/> (the top file's name when null) from <paramref name="top"/> and <paramref name="extras"/>.</summary>
     /// <exception cref="Exception">The design does not load: the load's own failure (report it with <c>CliError</c>).</exception>
     public static FitReport Estimate(string top, IReadOnlyList<string> extras, string? entity,
-        Interpreter.Synthesis.FabricProfile? fabric, Kmila.Shared.Models.FPGAResources? device)
+        Interpreter.Synthesis.FabricProfile? fabric, Kmila.Shared.Models.FPGAResources? device, Kmila.Shared.Services.Board.IBoardHost? board = null)
     {
-        using var loaded = DesignLoader.Load(top, extras, entity);
+        using var loaded = DesignLoader.Load(top, extras, entity, board: board);
         // The hierarchy of the load itself: the sources are scanned once (v3.3.1 A2, S6).
         var hierarchy = Kmila.Frontend.DesignHierarchy.Of(loaded.Result, fabric);
         try

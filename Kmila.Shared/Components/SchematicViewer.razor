@@ -62,7 +62,7 @@ else if (Design == null || _layout == null)
 }
 else
 {
-    <section class="schematic-viewer @(_isFullscreen ? "is-fullscreen" : "")"
+    <section class="schematic-viewer @(_isFullscreen ? "is-fullscreen" : "")" data-kmila-fullscreen="@(_isFullscreen ? "on" : "off")"
              aria-label="@Traductor.T("SCHEMATIC_VIEWER")">
         <header class="schematic-viewer__toolbar">
             <div class="schematic-viewer__title">
@@ -76,7 +76,7 @@ else
                     var isActive = _mode == m.Mode;
                     <KmilaTooltip TextKey="@m.HintKey" Placement="Bottom">
                         <button type="button" role="tab" aria-selected="@isActive"
-                                class="schematic-mode @(isActive ? "is-active" : "")"
+                                class="schematic-mode @(isActive ? "is-active" : "")" data-testid="schem-mode" data-mode="@m.Mode"
                                 @onclick="() => SetMode(m.Mode)">
                             <Icon Name="@m.Icon" />
                             <span>@Traductor.T(m.LabelKey)</span>
@@ -85,44 +85,36 @@ else
                 }
             </div>
             <div class="schematic-viewer__actions">
-                @* Render-style picker. A Blazor-controlled button+backdrop
-                   dropdown (not a native <select>): the schematic re-renders on
-                   every sim cursor / live-step event, and those re-renders
-                   collapsed the native popup mid-open — the user saw the picker
-                   "stop working". This pattern (mirrors the old run-target menu
-                   and BlockEditor's export menu) is immune to re-renders. *@
-                <div class="schematic-style-select @(_styleMenuOpen ? "is-open" : "")" data-render-mode="@_renderMode">
-                    <KmilaTooltip TextKey="SCHEMATIC_STYLE_TITLE" Placement="Bottom">
-                        <button type="button"
-                                class="schematic-style-select__toggle"
-                                aria-haspopup="menu"
-                                aria-expanded="@_styleMenuOpen"
-                                @onclick="ToggleStyleMenu"
-                                aria-label="@Traductor.T("SCHEMATIC_STYLE_TITLE")">
-                            <Icon Name="IconName.Diagram2" />
-                            <span class="schematic-style-select__value">@Traductor.T(CurrentStyleLabelKey)</span>
-                            <Icon Name="IconName.ChevronDown" />
-                        </button>
-                    </KmilaTooltip>
-                    @if (_styleMenuOpen)
-                    {
-                        <div class="schematic-style-select__backdrop" @onclick="CloseStyleMenu" aria-hidden="true"></div>
-                        <div class="schematic-style-select__menu" role="menu">
+                @* Render-style picker: a KMenu (UI2-I1), the app's one popover. Its state lives in the
+                   KPopover component, so the re-render of every sim cursor / live-step event keeps it open
+                   (a native <select> collapsed mid-open). *@
+                <div class="schematic-style-select" data-render-mode="@_renderMode">
+                    <KMenu Label="@Traductor.T("SCHEMATIC_STYLE_TITLE")" Placement="bottom-start">
+                        <Trigger Context="pop">
+                            <KmilaTooltip TextKey="SCHEMATIC_STYLE_TITLE" Placement="Bottom">
+                                <button type="button"
+                                        class="schematic-style-select__toggle"
+                                        aria-haspopup="menu"
+                                        aria-expanded="@(pop.IsOpen ? "true" : "false")" aria-controls="@pop.Id"
+                                        @onclick="pop.Toggle" data-testid="schem-style"
+                                        aria-label="@Traductor.T("SCHEMATIC_STYLE_TITLE")">
+                                    <Icon Name="IconName.Diagram2" />
+                                    <span class="schematic-style-select__value">@Traductor.T(CurrentStyleLabelKey)</span>
+                                    <Icon Name="IconName.ChevronDown" />
+                                </button>
+                            </KmilaTooltip>
+                        </Trigger>
+                        <ChildContent>
                             @foreach (var opt in _styleOptions)
                             {
-                                <button type="button" role="menuitemradio"
-                                        aria-checked="@(_renderMode == opt.Mode)"
-                                        class="schematic-style-select__item @(_renderMode == opt.Mode ? "is-active" : "")"
-                                        @onclick="() => SelectStyleAsync(opt.Mode)">
-                                    <span>@Traductor.T(opt.LabelKey)</span>
-                                    @if (_renderMode == opt.Mode)
-                                    {
-                                        <Icon Name="IconName.CheckLg" />
-                                    }
-                                </button>
+                                <KMenuItem Checked="@(_renderMode == opt.Mode)"
+                                           Class="@(_renderMode == opt.Mode ? "is-active" : null)"
+                                           OnClick="() => SetRenderMode(opt.Mode)" TestId="schem-style-item" data-style="@opt.Mode">
+                                    @Traductor.T(opt.LabelKey)
+                                </KMenuItem>
                             }
-                        </div>
-                    }
+                        </ChildContent>
+                    </KMenu>
                 </div>
                 @if (_mode == ViewMode.Debug)
                 {
@@ -144,7 +136,7 @@ else
                     <KmilaTooltip TextKey="SCHEMATIC_REPLAY_HINT">
                         <button type="button"
                                 class="kmila-btn kmila-btn--ghost kmila-btn--accent kmila-btn--sm"
-                                @onclick="EnterReplay"
+                                @onclick="EnterReplay" data-testid="schem-replay"
                                 aria-label="@Traductor.T("SCHEMATIC_REPLAY")">
                             <Icon Name="IconName.PlayCircle" />
                             <span>@Traductor.T("SCHEMATIC_REPLAY")</span>
@@ -164,7 +156,7 @@ else
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="SCHEMATIC_NOTE_ADD">
                     <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                            @onclick="AddNoteAsync" aria-label="@Traductor.T("SCHEMATIC_NOTE_ADD")">
+                            @onclick="AddNoteAsync" data-testid="schem-note-add" aria-label="@Traductor.T("SCHEMATIC_NOTE_ADD")">
                         <Icon Name="IconName.JournalText" />
                     </button>
                 </KmilaTooltip>
@@ -175,7 +167,7 @@ else
                 </KmilaTooltip>
                 <KmilaTooltip TextKey="SCHEMATIC_EXPORT_TITLE">
                     <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--accent kmila-btn--sm"
-                            @onclick="OpenExportModalAsync"
+                            @onclick="OpenExportModalAsync" data-testid="schem-export"
                             aria-label="@Traductor.T("SCHEMATIC_EXPORT_BUTTON")">
                         <Icon Name="IconName.Download" />
                         <span>@Traductor.T("SCHEMATIC_EXPORT_BUTTON")</span>
@@ -399,7 +391,9 @@ else
             </ul>
         }
 
-        <div class="schematic-viewer__body">
+        @* A click on empty space — on the drawing or the area around it — drops the selection and its
+           trace filter (UI2-I3); gates, wires, ports, notes and the floating panels stop their clicks. *@
+        <div class="schematic-viewer__body" @onclick="OnCanvasBackgroundClick">
             @{
                 // Build the group containers first: a grouped box may widen to
                 // fit its title, so its extent (tracked in _groupExtentX/Y) can
@@ -419,8 +413,7 @@ else
                  viewBox="@($"0 0 {canvasW.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} {canvasH.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}")"
                  width="@(w.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))"
                  height="@(h.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))"
-                 preserveAspectRatio="xMinYMin meet"
-                 @onclick="OnCanvasBackgroundClick">
+                 preserveAspectRatio="xMinYMin meet">
 
                 @* RTL style draws bus arrows; the marker inherits each wire's
                    stroke via context-stroke so it matches the net's colour. *@
@@ -543,7 +536,7 @@ else
                    which commits the new geometry back to .NET on pointer-up. *@
                 @foreach (var ann in _annotations)
                 {
-                    <g class="schematic-annotation @(_selectedAnnId == ann.Id ? "is-selected" : "")"
+                    <g class="schematic-annotation @(_selectedAnnId == ann.Id ? "is-selected" : "")" data-testid="schem-note"
                        data-ann-id="@ann.Id"
                        transform="@($"translate({Fmt(ann.X)} {Fmt(ann.Y)})")"
                        @onclick="@(e => SelectAnnotation(ann.Id))"
@@ -559,8 +552,9 @@ else
 
             @* Floating info panel for the currently-selected element.
                Anchors top-right of the body, fixed width, scrollable
-               content. Clears when the user clicks empty space. *@
-            @if (hasSelection)
+               content. Its ✕ (and pinning it) only closes the panel: the
+               trace filter stays until a click on empty space (UI2-I3). *@
+            @if (hasSelection && _infoOpen)
             {
                 @* Inline style overrides the default top-right anchor when
                    PositionInfoAsync resolved click coords — see _infoStyle.
@@ -578,7 +572,7 @@ else
                         </KmilaTooltip>
                         <KmilaTooltip TextKey="SCHEMATIC_CLOSE_INFO">
                             <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                                    @onclick="ClearSelection"
+                                    @onclick="CloseInfo" data-testid="schem-info-close"
                                     aria-label="@Traductor.T("SCHEMATIC_CLOSE_INFO")">
                                 <Icon Name="IconName.XLg" />
                             </button>
@@ -679,18 +673,18 @@ else
             @* Note / pinned-card editor popover. Shown on double-click of a card. *@
             @if (_editingAnn is not null)
             {
-                <aside class="schematic-note-editor" @onclick:stopPropagation="true">
+                <aside class="schematic-note-editor" @onclick:stopPropagation="true" data-testid="schem-note-editor">
                     <header class="schematic-info__head">
                         <strong>@Traductor.T(_editingAnn.Kind == SchematicAnnotationKind.Note ? "SCHEMATIC_NOTE_ADD" : "SCHEMATIC_INFO_PIN")</strong>
                         <button type="button" class="kmila-btn-icon kmila-btn-icon--ghost kmila-btn-icon--primary kmila-btn-icon--sm"
-                                @onclick="CloseEditor" aria-label="@Traductor.T("SCHEMATIC_CLOSE_INFO")">
+                                @onclick="CloseEditor" data-testid="schem-note-close" aria-label="@Traductor.T("SCHEMATIC_CLOSE_INFO")">
                             <Icon Name="IconName.XLg" />
                         </button>
                     </header>
                     <label class="schematic-note-editor__field">
                         <span>@Traductor.T("SCHEMATIC_NOTE_TITLE")</span>
                         <input class="kmila-input" type="text" placeholder="@Traductor.T("SCHEMATIC_NOTE_TITLE_PH")"
-                               @bind="_editingAnn.Title" @bind:after="OnAnnEdited" />
+                               @bind="_editingAnn.Title" @bind:after="OnAnnEdited" data-testid="schem-note-title" />
                     </label>
                     @if (_editingAnn.Kind == SchematicAnnotationKind.Note)
                     {
@@ -706,7 +700,7 @@ else
                             <input type="color" @bind="_editingAnn.Color" @bind:after="OnAnnEdited" />
                         </label>
                         <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--sm schematic-note-editor__delete"
-                                @onclick="DeleteEditingAsync">
+                                @onclick="DeleteEditingAsync" data-testid="schem-note-delete">
                             <Icon Name="IconName.Trash" />
                             <span>@Traductor.T("SCHEMATIC_NOTE_DELETE")</span>
                         </button>
@@ -722,7 +716,7 @@ else
        cards + format + appearance options need horizontal room
        without forcing every label to wrap. The form internals stack
        to single-column on narrow viewports via media query. *@
-    <Modal @ref="_exportModal"
+    <Modal @ref="_exportModal.Modal" OnShown="_exportModal.Shown"
            Title="@Traductor.T("SCHEMATIC_EXPORT_TITLE")"
            Size="ModalSize.Large" />
 }
@@ -851,9 +845,7 @@ else
     private SchematicRenderMode _renderMode = SchematicRenderMode.Grouped;
     private const string RenderModeStorageKey = "kmila.schematic.style";
 
-    // Render-style dropdown (Blazor-controlled; see the toolbar markup for why
-    // it is not a native <select>).
-    private bool _styleMenuOpen;
+    // Render-style menu (a KMenu; see the toolbar markup for why it is not a native <select>).
     private static readonly (SchematicRenderMode Mode, string LabelKey)[] _styleOptions =
     {
         (SchematicRenderMode.Grouped, "SCHEMATIC_STYLE_GROUPED"),
@@ -863,15 +855,6 @@ else
     };
     private string CurrentStyleLabelKey =>
         _styleOptions.FirstOrDefault(o => o.Mode == _renderMode).LabelKey ?? "SCHEMATIC_STYLE_GROUPED";
-
-    private void ToggleStyleMenu() => _styleMenuOpen = !_styleMenuOpen;
-    private void CloseStyleMenu() => _styleMenuOpen = false;
-
-    private async Task SelectStyleAsync(SchematicRenderMode mode)
-    {
-        _styleMenuOpen = false;
-        await SetRenderMode(mode);
-    }
 
     private async Task SetRenderMode(SchematicRenderMode mode)
     {
@@ -1578,82 +1561,11 @@ else
         if (_layout == null) return;
 #pragma warning disable CA5394 // Random is non-security here: schematic hue jitter, not cryptographic
         var rng = reseed ? new Random() : new Random(_layout.Netlist.Cells.Count * 7 + 13);
-
-        _cellColours = new();
-        var byKind = _layout.Netlist.Cells.GroupBy(c => c.Kind);
-        foreach (var group in byKind)
-        {
-            // Random base hue per kind. Saturation kept high so the gate
-            // bodies read clearly against the page background.
-            double baseHue = rng.NextDouble() * 360;
-            double sat = 0.55 + rng.NextDouble() * 0.20;
-            var cells = group.ToList();
-            for (int i = 0; i < cells.Count; i++)
-            {
-                // Lightness sweep across instances. The floor is held
-                // at 0.55 so even the darkest shade still reads against
-                // the dark-first UI; the ceiling at 0.78 keeps text
-                // contrast inside the gate body comfortable. Without
-                // the floor, the prior sweep dipped into the 0.25–0.40
-                // range and several gates disappeared into the canvas
-                // background.
-                int n = cells.Count;
-                double t = n > 1 ? (double)i / (n - 1) : 0.5;
-                double lightness = 0.55 + t * 0.23;                // 0.55..0.78
-                double strokeL = Math.Max(0.40, lightness - 0.20); // never darker than 0.40
-                // Label is always close to black — the body lightness
-                // floor of 0.55 guarantees enough contrast for it.
-                _cellColours[cells[i].Id] = new SchematicCellColours(
-                    Body:   FormatHsl(baseHue, sat, lightness),
-                    Stroke: FormatHsl(baseHue, sat, strokeL),
-                    Label:  FormatHsl(baseHue, 0.30, 0.12));
-            }
-        }
-
-        // Port colours — each input/output port gets its own hue so wires
-        // leaving from different inputs (a vs b) read as different
-        // tracks even before they hit any gate. Lightness pinned at
-        // 0.62 (well above the dark-first lost-in-background line).
-        _portColours = new();
-        var inputs = _layout.Netlist.Ports.Where(p => p.Direction is PortDir.In or PortDir.InOut).ToList();
-        var outputs = _layout.Netlist.Ports.Where(p => p.Direction is PortDir.Out or PortDir.Buffer).ToList();
-        double inBase = rng.NextDouble() * 360;
 #pragma warning restore CA5394
-        double outBase = (inBase + 180) % 360;
-        for (int i = 0; i < inputs.Count; i++)
-        {
-            double hue = (inBase + i * (360.0 / Math.Max(1, inputs.Count))) % 360;
-            _portColours[inputs[i].NetId] = FormatHsl(hue, 0.65, 0.62);
-        }
-        for (int i = 0; i < outputs.Count; i++)
-        {
-            double hue = (outBase + i * (360.0 / Math.Max(1, outputs.Count))) % 360;
-            _portColours[outputs[i].NetId] = FormatHsl(hue, 0.65, 0.62);
-        }
-
-        // Wire colours — one hue per DRIVER (the cell that produces the net),
-        // spaced by the golden angle so neighbouring signals land far apart on
-        // the wheel instead of sharing their gate kind's single hue. A net and
-        // all its branches share the driver's colour (the fan-out still reads
-        // as one coloured tree), but two different drivers are always visibly
-        // distinct — the fix for "many sections, the paths all have the same
-        // colour". Driver order is sorted so the mapping is stable across
-        // renders until the user hits Shuffle (which reseeds `wireStart`).
-        _wireColours = new();
-        var producerOfNet = new Dictionary<string, string>();
-        foreach (var c in _layout.Netlist.Cells)
-            foreach (var pin in c.Outputs)
-                producerOfNet[pin.NetId] = c.Id;
-        const double goldenAngle = 137.50776405003785;
-#pragma warning disable CA5394
-        double wireStart = rng.NextDouble() * 360;
-#pragma warning restore CA5394
-        var drivers = producerOfNet.Values.Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
-        var hueByDriver = new Dictionary<string, double>(drivers.Count);
-        for (int i = 0; i < drivers.Count; i++)
-            hueByDriver[drivers[i]] = (wireStart + i * goldenAngle) % 360;
-        foreach (var (netId, driverId) in producerOfNet)
-            _wireColours[netId] = FormatHsl(hueByDriver[driverId], 0.68, 0.55);
+        var palette = SchematicColourPalette.Generate(_layout.Netlist, rng);
+        _cellColours = palette.Cells;
+        _portColours = palette.Ports;
+        _wireColours = palette.Wires;
     }
 
     private void ShuffleColours()
@@ -1661,11 +1573,6 @@ else
         RegenerateColours(reseed: true);
         StateHasChanged();
     }
-
-    private static string FormatHsl(double hue, double sat, double lightness)
-        => $"hsl({hue.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} "
-           + $"{(sat * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture)}% "
-           + $"{(lightness * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture)}%)";
 
     // ───────────────────────── Selection / tracing ───────────────────────
 
@@ -1695,6 +1602,7 @@ else
         _tracedCells = cells;
         BuildSelectionFields(cell);
         _selectionDoc = GateDocumentation.Get(cell.Kind, Traductor.T);
+        _infoOpen = true;
         UpdateNaiveFocus(cell.SourceLine);
         // Also share the primary output net with the waveform viewer so
         // the matching row scrolls into view.
@@ -1723,6 +1631,7 @@ else
         _tracedCells = cells;
         BuildSelectionFieldsForNet(net);
         _selectionDoc = null;
+        _infoOpen = true;
         // For wire / port clicks, the "owning" source line is whichever
         // cell drives the net (preferred) or the first consumer
         // otherwise. Wires going strictly between two ports have no
@@ -1751,8 +1660,18 @@ else
         ClearSelection();
     }
 
+    /// <summary>The info panel's ✕: closes the panel and keeps the selection's trace filter
+    /// (only a click on empty space, <see cref="OnCanvasBackgroundClick"/>, drops it; UI2-I3).</summary>
+    private void CloseInfo()
+    {
+        _infoOpen = false;
+        _infoStyle = "";
+        StateHasChanged();
+    }
+
     private void ClearSelection()
     {
+        _infoOpen = false;
         _selectedCellId = null;
         _selectedNetId = null;
         _tracedNets = new();
@@ -1930,7 +1849,7 @@ else
         ann.X = x; ann.Y = y;
         _annotations.Add(ann);
         _selectedAnnId = ann.Id;
-        ClearSelection(); // dismiss the transient follow-cursor card
+        CloseInfo(); // dismiss the transient follow-cursor card; the trace filter stays (UI2-I3)
         await SaveAnnotationsAsync();
         StateHasChanged();
     }
@@ -2295,6 +2214,10 @@ else
 
     private bool HasTrace => _selectedCellId != null || _selectedNetId != null;
 
+    /// <summary>Whether the selection's info panel is shown. Separate from the selection: closing the
+    /// panel keeps the trace filter (UI2-I3).</summary>
+    private bool _infoOpen;
+
     /// <summary>
     /// Selection highlighting is ONE behaviour across every view mode: clicking
     /// a cell or wire traces the signal path (<see cref="TraceForward"/> /
@@ -2400,7 +2323,8 @@ else
     private SchematicCellColours CellColour(Cell c)
         => _cellColours.TryGetValue(c.Id, out var col)
             ? col
-            : new SchematicCellColours("var(--schematic-cell-bg)", "var(--schematic-cell-stroke)", "var(--schematic-cell-fg)");
+            : new SchematicCellColours("var(--schematic-cell-bg)", "var(--schematic-cell-stroke)", "var(--schematic-cell-fg)",
+                "var(--schematic-cell-bg)");
 
     private string CellLabel(Cell c)
         => (c.Attrs != null && c.Attrs.TryGetValue("Op", out var op) && !string.IsNullOrEmpty(op))
@@ -2553,13 +2477,14 @@ else
             Fill: col.Body,
             Stroke: col.Stroke,
             HeaderFill: col.Stroke,
-            HeaderText: "#ffffff",
+            HeaderText: col.OnStroke,
             Title: col.Label,
-            Sub: "var(--text-muted)",
+            Sub: col.Label,
             Glyph: col.Label,
             PortFill: "var(--schematic-cell-bg)",
             PortStroke: col.Stroke,
-            PortLabel: "var(--text-strong)");
+            // Port names sit inside the coloured body: the same text colour as its title (UI2-I4).
+            PortLabel: col.Label);
         bool IsBus(string netId) => _netById.TryGetValue(netId, out var n) && n.Kind == NetKind.Bus;
         return BlockSkins.Build(c, b.Width, b.Height, _renderMode, colors, IsBus);
     }
@@ -2619,12 +2544,11 @@ else
         // display-font title) so the statement structure reads first. Naive
         // keeps the original faint, label-only tints.
         bool grouped = _renderMode == SchematicRenderMode.Grouped;
-        string[] hues = new[] { "60,130,246", "245,158,11", "16,185,129",
-            "168,85,247", "239,68,68", "6,182,212", "236,72,153" };
+        var hues = BlockSkins.GroupHues;
         for (int i = 0; i < groups.Count; i++)
         {
             var g = groups[i];
-            string hue = hues[i % hues.Length];
+            string hue = hues[i % hues.Count];
             var rects = g.Select(c => _layout.CellBounds.TryGetValue(c.Id, out var r) ? r : default)
                          .Where(r => r.Width > 0).ToList();
             if (rects.Count == 0) continue;
@@ -2720,7 +2644,6 @@ else
         if (_layout == null || Waveform == null) return "";
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         var sb = new System.Text.StringBuilder();
-        long cursorNs = WaveformData.NsAt(Cursor.CursorFs);
         foreach (var wire in _layout.Wires)
         {
             if (!_netById.TryGetValue(wire.NetId, out var net) || wire.Points.Count == 0) continue;
@@ -2729,9 +2652,9 @@ else
             // Shared binary-search lookup (last-write-wins). idx < 0 means the
             // signal has no sample at or before the cursor → skip; a sample with
             // a null value still renders "X".
-            // TransitionAtOrBefore consults the long-run archive when the cursor
+            // TransitionAt consults the long-run archive when the cursor
             // precedes the in-memory window.
-            if (sig.TransitionAtOrBefore(cursorNs) is not { } t) continue;
+            if (WaveformData.TransitionAt(sig, Cursor.CursorFs) is not { } t) continue;
             string val = !string.IsNullOrEmpty(t.Label) ? t.Label!
                 : (t.Value.HasValue ? (t.Value.Value >= 0.5 ? "1" : "0") : "X");
             var mid = wire.Points[wire.Points.Count / 2];
@@ -2746,7 +2669,7 @@ else
 
     // ───────────────────────── Export wiring ─────────────────────────
 
-    private Modal _exportModal = new();
+    private readonly ModalGate _exportModal = new("schematic export");
 
     /// <summary>
     /// Opens the export modal with the current netlist's available
@@ -2771,10 +2694,10 @@ else
             { "HasSelection", HasMultiSelection },
             { "InitialMode", _renderMode },
             { "OnSubmit", EventCallback.Factory.Create<SchematicExportRequest>(this, HandleExportSubmitAsync) },
-            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync()) },
+            { "OnCancel", EventCallback.Factory.Create(this, () => _exportModal.HideAsync(Logger)) },
         };
         await _exportModal.ShowAsync<ExportSchematicModal>(
-            Traductor.T("SCHEMATIC_EXPORT_TITLE"), null, parameters);
+            Traductor.T("SCHEMATIC_EXPORT_TITLE"), parameters);
     }
 
     /// <summary>
@@ -2787,7 +2710,7 @@ else
     private async Task HandleExportSubmitAsync(SchematicExportRequest req)
     {
         if (_layout == null) return;
-        await _exportModal.HideAsync();
+        await _exportModal.HideAsync(Logger);
 
         // The export renders in the style the modal chose (req.Mode). When
         // that style uses a different pipeline than the on-screen view

@@ -2,9 +2,12 @@
 @inject Microsoft.Extensions.Logging.ILogger<Kmila.Shared.Pages.Editor> Logger
 @using Kmila.Shared.Services
 @implements IDisposable
+@using Kmila.Shared.Services.Files
 @inject SimulationParameters Sim
+@inject SimulationCoordinator Runs
 @inject BuildLog Log
 @inject EditorUiState UiState
+@inject WorkbenchState Wb
 @inject UiModeState Mode
 @inject EditorSelection Selection
 @inject ProblemsList Problems
@@ -19,6 +22,7 @@
 @inject Kmila.Shared.Services.VersionControl.IProjectVersionControl Vc
 @inject Microsoft.AspNetCore.Components.NavigationManager NavigationManager
 @inject Kmila.Shared.Repositories.JSONFileReader JsonReader
+@inject Kmila.Shared.Services.Agents.AgentBridge Agents
 <PageTitle>@string.Format(Traductor.T("EDITOR_PAGE_TITLE"), _project?.Name ?? string.Empty)</PageTitle>
 @*
     The editor of «B · Estudio» (UI1): a bar (EditorTopBar), the design tree, the canvas with its
@@ -32,70 +36,83 @@
 {
     <EditorTopBar ProjectId="_projectId" ProjectName="@_project.Name" Dirty="_hasUnsavedChanges"
                   IsSplit="IsSplit" CanSplit="@(_pane.Tabs.Count >= 2)" StaleView="StaleView"
-                  CanExportWaves="CanExportWaves"
+                  CanExportWaves="CanExportWaves" BlocksAvailable="BlocksAvailable"
                   OnViewChanged="SwitchViewAsync" OnRun="OnRunRequested" OnCheck="OnBuildRequested"
                   OnSave="OnSaveFile" OnNewFile="ShowCreateFileModalAsync" OnToggleSplit="ToggleSplitAsync"
                   OnPickFpga="OpenFpgaPickerAsync" OnExportVcd="ExportVcdAsync" OnExportImage="ExportImageAsync"
-                  OnShortcuts="() => _shortcutsOpen = true"
+                  OnShortcuts="() => _shortcutsOpen = true" OnWorkbenchView="() => _viewOpen = true"
                   OnProjectDetails="() => _detailsOpen = true" OnExportProject="ExportProjectAsync"
                   OnImportProject="() => _importOpen = true" />
 
-    <div class="ed-main">
-        <DesignTree Designs="ScopedDesigns" Top="@BuiltDesign?.Ir" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
-                    Waveform="_waveformData" OnGoToLine="GoToLineAsync">
-            <Files>
-                <FilesCard @ref="_filesCard"
-                           OnProjectFileClicked="OnProjectFileOpened"
-                           OnProjectFileRemoved="OnFileRemoved"
-                           OnNewFileRequested="ShowCreateFileInAsync"
-                           OnEntryPointChanged="OnEntryPointChangedAsync"
-                           Project="_project" />
-            </Files>
-        </DesignTree>
-
-        <section class="ed-canvas" aria-label="@Traductor.T("EDITOR_VIEW_SWITCH")">
-            @* Code: one or two panes, each with its tab strip and Monaco. Hidden (not unmounted)
-               on the other views, so Monaco keeps its cursor, scroll and breakpoints. A click in a
-               pane focuses it: new files open there. *@
-            <div class="ed-view ed-view--code" hidden="@(UiState.View != EditorView.Code)">
-                <div class="ed-panes @(IsSplit ? "is-split" : "")">
-                    @for (int p = 0; p < _panes.Count; p++)
+    <Workbench Class="ed-main" View="UiState.View" Panels="WorkbenchPanels" TimelineStatus="StatusPanel" OnViewFocused="FocusViewAsync">
+        <Canvas Context="place">
+            <section class="ed-canvas" aria-label="@Traductor.T("EDITOR_VIEW_SWITCH")">
+                @* Code: one or two panes, each with its tab strip and Monaco. Hidden (not unmounted)
+                   on the other views, so Monaco keeps its cursor, scroll and breakpoints. A click in a
+                   pane focuses it: new files open there. *@
+                <div class="ed-view ed-view--code" hidden="@(!UiState.Shows(EditorView.Code))" style="@place.StyleOf(EditorView.Code)"
+                     data-wb-view="@EditorView.Code" data-focused="@(UiState.Focused == EditorView.Code)">
+                    @if (_external.Count > 0)
                     {
-                        var paneIdx = p;
-                        var pane = _panes[paneIdx];
-                        var paneIsFocused = paneIdx == _focusedPaneIndex;
-                        var paneIsMarkdown = pane.ActiveTab?.IsMarkdown ?? false;
+                        @* UI2-F: files that differ from Kmila's on disk; the user decides each one. *@
+                        <div class="ext-banner" role="status" data-testid="external-banner">
+                            <Icon Name="IconName.ExclamationTriangle" />
+                            <span>@Traductor.T("EXT_BANNER_FMT", _external.Count)</span>
+                            <button type="button" class="kmila-btn kmila-btn--accent kmila-btn--sm" data-testid="external-review"
+                                    @onclick="() => OpenExternalAsync(null)">@Traductor.T("EXT_REVIEW")</button>
+                        </div>
+                    }
+                    <div class="ed-panes @(IsSplit ? "is-split" : "")">
+                        @for (int p = 0; p < _panes.Count; p++)
+                        {
+                            var paneIdx = p;
+                            var pane = _panes[paneIdx];
+                            var paneIsFocused = paneIdx == _focusedPaneIndex;
+                            var paneIsMarkdown = pane.ActiveTab?.IsMarkdown ?? false;
 
-                        @* @key anchors the diff to the pane, so unsplitting gives pane A the space back. *@
-                        <section @key="paneIdx"
-                                 class="editor-pane @(paneIsFocused ? "is-focused" : "")"
-                                 @onclick="() => SetFocusedPane(paneIdx)">
+                            @* @key anchors the diff to the pane, so unsplitting gives pane A the space back. *@
+                            <section @key="paneIdx"
+                                     class="editor-pane @(paneIsFocused ? "is-focused" : "")"
+                                     @onclick="() => SetFocusedPane(paneIdx)">
 
-                            <EditorTabStrip Tabs="pane.Tabs"
-                                            ActiveIndex="pane.ActiveIndex"
-                                            PaneIndex="paneIdx"
-                                            OnTabSelect="@((int idx) => ActivateTabAsync(idx, paneIdx))"
-                                            OnTabClose="@((int idx) => CloseTabAsync(idx, paneIdx))"
-                                            OnTabMove="HandleTabMoveAsync" />
+                                @if (paneIdx != _focusedPaneIndex || !BlocksHaveTheTabs)
+                                {
+                                <EditorTabStrip Tabs="pane.Tabs"
+                                                ActiveIndex="pane.ActiveIndex"
+                                                PaneIndex="paneIdx"
+                                                OnTabSelect="@((int idx) => ActivateTabAsync(idx, paneIdx))"
+                                                OnTabClose="@((int idx) => CloseTabAsync(idx, paneIdx))"
+                                                OnTabMove="HandleTabMoveAsync"
+                                                Lead="@(paneIdx == 0 && UiState.View is EditorView.Code or EditorView.Blocks ? ViewSwitch : null)" />
+                                }
 
-                            @if (paneIsMarkdown)
-                            {
-                                <div class="editor-split">
+                                @* One Monaco per pane, always at the same place of the render tree: a Markdown
+                                   file only adds its preview beside it. Before UI2-C, Markdown and code each had
+                                   their own editor, so switching between them replaced the component: the new one
+                                   was not in the browser yet when the tab's SetModel came, and the old browser
+                                   editor was never disposed. *@
+                                <div class="editor-split @(paneIsMarkdown ? null : "editor-split--code")">
+                                    @if (paneIsMarkdown)
+                                    {
+                                        <div class="editor-split__pane">
+                                            <div class="editor-split__header">
+                                                <Icon Name="IconName.Eye" />
+                                                <span>@Traductor.T("EDITOR_MD_PREVIEW")</span>
+                                            </div>
+                                            <div class="editor-markdown">
+                                                @Kmila.Shared.Services.MarkdownRenderer.Render(pane.ActiveTab?.MarkdownPreview ?? string.Empty)
+                                            </div>
+                                        </div>
+                                    }
                                     <div class="editor-split__pane">
-                                        <div class="editor-split__header">
-                                            <Icon Name="IconName.Eye" />
-                                            <span>@Traductor.T("EDITOR_MD_PREVIEW")</span>
-                                        </div>
-                                        <div class="editor-markdown">
-                                            @Kmila.Shared.Services.MarkdownRenderer.Render(pane.ActiveTab?.MarkdownPreview ?? string.Empty)
-                                        </div>
-                                    </div>
-                                    <div class="editor-split__pane">
-                                        <div class="editor-split__header">
-                                            <Icon Name="IconName.Code" />
-                                            <span>@Traductor.T("EDITOR_MD_SOURCE")</span>
-                                        </div>
-                                        <StandaloneCodeEditor @ref="pane.Monaco"
+                                        @if (paneIsMarkdown)
+                                        {
+                                            <div class="editor-split__header">
+                                                <Icon Name="IconName.Code" />
+                                                <span>@Traductor.T("EDITOR_MD_SOURCE")</span>
+                                            </div>
+                                        }
+                                        <KCodeEditor @ref="pane.Monaco"
                                             CssClass="editor-monaco"
                                             ConstructionOptions="EditorConstructionOptions"
                                             OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
@@ -104,93 +121,314 @@
                                             OnKeyDown="OnEditorKeyDown" />
                                     </div>
                                 </div>
-                            }
-                            else
-                            {
-                                <StandaloneCodeEditor @ref="pane.Monaco"
-                                    CssClass="editor-monaco"
-                                    ConstructionOptions="EditorConstructionOptions"
-                                    OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
-                                    OnDidChangeCursorPosition="OnCursorPositionChanged"
-                                    OnDidChangeModelContent="OnModelContentChanged"
-                                    OnKeyDown="OnEditorKeyDown" />
-                            }
-                        </section>
+                            </section>
+                        }
+                    </div>
+                    @* `dir="ltr"` keeps "Ln 1 · Col 1" reading left to right in Arabic. *@
+                    @if (_openedFile is not null)
+                    {
+                        <div class="ed-pos k-mono" dir="ltr" aria-live="off">
+                            <span>@_currentLanguage</span>
+                            <span>@Traductor.T("EDITOR_LINE_ABBR") @_cursorLine · @Traductor.T("EDITOR_COL_ABBR") @_cursorColumn</span>
+                        </div>
                     }
                 </div>
-                @* `dir="ltr"` keeps "Ln 1 · Col 1" reading left to right in Arabic. *@
-                @if (_openedFile is not null)
+
+                @* Blocks (backlog #16): always mounted so the workspace survives view switches.
+                   Run and Check from here emit VHDL into the active buffer first (SyncBlocksToCodeAsync). *@
+                <div class="ed-view ed-view--blocks" hidden="@(!UiState.Shows(EditorView.Blocks))" style="@place.StyleOf(EditorView.Blocks)"
+                     data-wb-view="@EditorView.Blocks" data-focused="@(UiState.Focused == EditorView.Blocks)">
+                    @* UI2-I7: Blocks shows the tab row too (its blocks follow the active tab), led by the
+                       Code | Blocks switch. The row moves here, not copied: one row of the first pane is in
+                       the page at a time (with Code beside Blocks it stays in Code). *@
+                    @if (BlocksHaveTheTabs)
+                    {
+                    <EditorTabStrip Tabs="_pane.Tabs"
+                                    ActiveIndex="_pane.ActiveIndex"
+                                    PaneIndex="_focusedPaneIndex"
+                                    OnTabSelect="@((int idx) => ActivateTabAsync(idx, _focusedPaneIndex))"
+                                    OnTabClose="@((int idx) => CloseTabAsync(idx, _focusedPaneIndex))"
+                                    OnTabMove="HandleTabMoveAsync"
+                                    Lead="ViewSwitch" />
+                    }
+                    <BlockEditor @ref="_vhdlBlockEditor"
+                                 Toolbox="@BlockToolbox"
+                                 OnChange="OnBlockWorkspaceChanged" />
+                </div>
+
+                @* Circuit (Advanced): the schematic and the control flow of the current scope. *@
+                @if (Mode.IsAdvanced)
                 {
-                    <div class="ed-pos k-mono" dir="ltr" aria-live="off">
-                        <span>@_currentLanguage</span>
-                        <span>@Traductor.T("EDITOR_LINE_ABBR") @_cursorLine · @Traductor.T("EDITOR_COL_ABBR") @_cursorColumn</span>
+                    <div class="ed-view ed-view--circuit" hidden="@(!UiState.Shows(EditorView.Circuit))" style="@place.StyleOf(EditorView.Circuit)"
+                         data-wb-view="@EditorView.Circuit" data-focused="@(UiState.Focused == EditorView.Circuit)">
+                        <CircuitView @ref="_circuit"
+                                     Design="BuiltDesign"
+                                     Shown="@UiState.Shows(EditorView.Circuit)"
+                                     Busy="@(Sim.State is SimState.Building or SimState.Running)"
+                                     OnBuild="OnBuildRequested"
+                                     Candidates="SchematicCandidates"
+                                     Selected="SelectedSchematicEntity"
+                                     SelectedChanged="u => _schematicUnit = u"
+                                     Waveform="_waveformData" />
                     </div>
                 }
+
+                @* Visual: mounted on the first visit (it parses the entity and loads the .kviz), then
+                   kept so the canvas survives view switches; IsActiveTab pauses its loop while hidden. *@
+                @if (_mounted.Contains(EditorView.Visual))
+                {
+                    <div class="ed-view ed-view--visual" hidden="@(!UiState.Shows(EditorView.Visual))" style="@place.StyleOf(EditorView.Visual)"
+                         data-wb-view="@EditorView.Visual" data-focused="@(UiState.Focused == EditorView.Visual)">
+                        <Kmila.Shared.Components.VisualRun.VisualPanel @ref="_visualPanel"
+                            ProjectId="@ProjectId"
+                            EmbeddedMode="true"
+                            Session="_visual"
+                            SidePanelsOutside="Wb.Zoned"
+                            IsActiveTab="@UiState.Shows(EditorView.Visual)" />
+                    </div>
+                }
+
+                @* Board (UI2-G2, P21): only where the host reaches a board (desktop); mounted on the first visit. *@
+                @if (_mounted.Contains(EditorView.Board))
+                {
+                    <div class="ed-view ed-view--board" hidden="@(!UiState.Shows(EditorView.Board))" style="@place.StyleOf(EditorView.Board)"
+                         data-wb-view="@EditorView.Board" data-focused="@(UiState.Focused == EditorView.Board)">
+                        <BoardView Project="_project" Files="_projectFiles" Design="BuiltDesign" External="_external"
+                                   Shown="@UiState.Shows(EditorView.Board)"
+                                   OnFilesChanged="ReloadFilesAsync"
+                                   OnOpenFile="OpenFromBoardAsync"
+                                   OnBuild="OnBuildRequested" />
+                    </div>
+                }
+            </section>
+        </Canvas>
+    </Workbench>
+
+    <SignalCard @ref="_signalCard" Design="@BuiltDesign?.Ir" Waveform="_waveformData"
+                OnGoToLine="GoToLineAsync" OnShowInWaves="ShowWaves" />
+
+    <KDrawer @bind-Open="_fpgaDrawerOpen" Side="end" Title="@Traductor.T("SETTINGS_SIM_FPGA_TITLE")" TestId="editor-fpga-drawer">
+        <FpgaPicker OnPicked="_ => _fpgaDrawerOpen = false" />
+    </KDrawer>
+
+    <KDrawer @bind-Open="_viewOpen" Side="end" Title="@Traductor.T("WB_VIEW")" TestId="editor-view-drawer">
+        <div class="ed-drawer-pad">
+            <WorkbenchViewPanel View="UiState.View" />
+        </div>
+    </KDrawer>
+    <WorkbenchSaveDialog />
+    <KDrawer @bind-Open="_shortcutsOpen" Side="end" Title="@Traductor.T("SHORTCUTS_TITLE")" TestId="editor-shortcuts-drawer">
+        <ShortcutsList />
+    </KDrawer>
+
+    <KDrawer @bind-Open="_detailsOpen" Side="end" Title="@Traductor.T("PROJECT_DETAILS_TITLE")" TestId="editor-details-drawer">
+        <div class="ed-drawer-pad">
+            <ProjectDetails Project="_project" FileCount="_projectFiles.Count" OnSaved="_ => StateHasChanged()" />
+        </div>
+    </KDrawer>
+
+    <KDrawer @bind-Open="_importOpen" Side="end" Title="@Traductor.T("ED_IMPORT_PROJECT")" TestId="editor-import-drawer">
+        <div class="ed-drawer-pad">
+            <p class="k-muted ed-drawer-pad__lead">@Traductor.T("ED_IMPORT_PROJECT_HINT")</p>
+            <ProjectBundleImport TestId="editor-import" ShowTitle="false" OnImported="OnProjectImportedAsync" />
+        </div>
+    </KDrawer>
+
+    <SourceControlDrawer ProjectId="_projectId" />
+
+    <ExternalChangesDrawer @ref="_externalDrawer" Open="_externalOpen" OpenChanged="v => _externalOpen = v"
+                           Changes="_external" OnResolve="ResolveExternalAsync" />
+
+    @* WASM demo: the simulation runs on the browser's single thread, so the page is unresponsive
+       until it finishes. Explain that and point to the native app. Painted before the loop
+       starts (SimulationControl yields a frame); the CSS spinner keeps turning meanwhile. *@
+    @if (OperatingSystem.IsBrowser() && Sim.State == SimState.Running)
+    {
+        <div class="wasm-sim-overlay" role="status" aria-live="polite">
+            <div class="wasm-sim-overlay__card">
+                <div class="wasm-sim-overlay__spinner"></div>
+                <h3 class="wasm-sim-overlay__title">@Traductor.T("WASM_SIM_TITLE")</h3>
+                <p class="wasm-sim-overlay__body">@Traductor.T("WASM_SIM_BODY")</p>
+                <a href="@FeedbackHelper.DownloadUrl(Traductor.Lang)" target="_blank" rel="noopener noreferrer"
+                   class="kmila-btn kmila-btn--accent kmila-btn--sm">
+                    <Icon Name="IconName.Download" />
+                    <span>@Traductor.T("WASM_SIM_CTA")</span>
+                </a>
             </div>
+        </div>
+    }
+}
+</section>
+@* Two refs — one for short forms (create-file) at Regular, one for long
+   markdown previews at Large. Picking the right ref keeps each modal sized
+   to its actual content density (audit follow-up 2026-06-15). *@
+<Modal @ref="_multiUseModal.Modal" OnShown="_multiUseModal.Shown" />
+<Modal @ref="_multiUseLargeModal" Size="ModalSize.Large" />
+<ConfirmDialog @ref="_closeTabDialog" />
+@code {
 
-            @* Blocks (backlog #16): always mounted so the workspace survives view switches.
-               Run and Check from here emit VHDL into the active buffer first (SyncBlocksToCodeAsync). *@
-            <div class="ed-view ed-view--blocks" hidden="@(UiState.View != EditorView.Blocks)">
-                <BlockEditor @ref="_vhdlBlockEditor"
-                             Toolbox="@VhdlBlockEmitter.ToolboxJson"
-                             OnChange="OnBlockWorkspaceChanged" />
-            </div>
+    // ---- Workbench panels (UI2-A): each one declared once; the workbench places them ----
 
-            @* Circuit (Advanced): the schematic and the control flow of the current scope. *@
-            @if (Mode.IsAdvanced)
-            {
-                <div class="ed-view ed-view--circuit" hidden="@(UiState.View != EditorView.Circuit)">
-                    <CircuitView @ref="_circuit"
-                                 Design="BuiltDesign"
-                                 Shown="@(UiState.View == EditorView.Circuit)"
-                                 Busy="@(Sim.State is SimState.Building or SimState.Running)"
-                                 OnBuild="OnBuildRequested"
-                                 Candidates="SchematicCandidates"
-                                 Selected="SelectedSchematicEntity"
-                                 SelectedChanged="e => _schematicEntity = e"
-                                 DesignOf="DesignOf"
-                                 Waveform="_waveformData" />
-                </div>
-            }
+    // The timeline's panels keep the class they had in its band (the page objects find them by it).
+    private const string TimelinePanelClass = "ed-tl__panel";
 
-            @* Visual: mounted on the first visit (it parses the entity and loads the .kviz), then
-               kept so the canvas survives view switches; IsActiveTab pauses its loop while hidden. *@
-            @if (_visualVisited)
-            {
-                <div class="ed-view ed-view--visual" hidden="@(UiState.View != EditorView.Visual)">
-                    <Kmila.Shared.Components.VisualRun.VisualPanel @ref="_visualPanel"
-                        ProjectId="@ProjectId"
-                        EmbeddedMode="true"
-                        IsActiveTab="@(UiState.View == EditorView.Visual)" />
-                </div>
-            }
-        </section>
-
-        @* The Visual view has its own inspector (the selected widget's connections and settings). *@
-        @if (Mode.IsAdvanced && UiState.View != EditorView.Visual)
+    /// <summary>The panels the editor has now: Simple has the tree and the waves; Advanced all of its own.</summary>
+    private IReadOnlyDictionary<string, WbPanelContent> WorkbenchPanels
+    {
+        get
         {
-            <EditorInspector Design="@BuiltDesign?.Ir" Waveform="_waveformData"
-                             OnGoToLine="GoToLineAsync" OnGoToProblem="GoToProblemAsync" OnShowInWaves="ShowWaves">
-                <Simulation Context="editing">
-                    <SimSettings Summary="@(!editing)"
-                                 OnPickFpga="OpenFpgaPickerAsync"
-                                 EntryPointFileName="@_entryPointName"
-                                 ActiveFileName="@_openedFile?.FileName"
-                                 CurrentRunTarget="@_runTargetMode"
-                                 SelectableFiles="@EntryPointCandidates"
-                                 OnEntryPointChosen="OnEntryPointChosenAsync"
-                                 OnRunTargetSelected="OnRunTargetSelectedAsync" />
-                </Simulation>
-                <Stimuli>
-                    <PortsPanel Design="BuiltDesign" OnBuildRequested="OnBuildRequested" VhdlFiles="@_vhdlFilePaths" />
-                </Stimuli>
-            </EditorInspector>
+            var panels = new Dictionary<string, WbPanelContent>
+            {
+                [WbPanelIds.Design] = new(DesignPanel),
+                [WbPanelIds.Waves] = new(WavesPanel, Actions: StatusPanel, TabTestId: "timeline-tab-waves", StackTestId: "timeline-tabs", Class: TimelinePanelClass),
+            };
+            if (Mode.IsAdvanced)
+            {
+                panels[WbPanelIds.Inspector] = new(InspectorPanel);
+                panels[WbPanelIds.Problems] = new(ProblemsPanel, Badge: ProblemsBadgePanel, TabTestId: "timeline-tab-problems", Class: TimelinePanelClass);
+                panels[WbPanelIds.Output] = new(OutputPanelBody, TabTestId: "timeline-tab-output", Class: TimelinePanelClass);
+            }
+            // The Visual's palette and inspector are workbench panels only where the workbench has
+            // zones; elsewhere they stay the Visual's own drawers (UI2-A3).
+            if (Wb.Zoned && _mounted.Contains(EditorView.Visual))
+            {
+                panels[WbPanelIds.Widgets] = new(VisualWidgetsPanel);
+                panels[WbPanelIds.VisualInspector] = new(VisualInspectorPanel);
+            }
+            // The sections can be panels of their own only where the workbench has zones (UI2-A5);
+            // the workbench draws those the arrangement takes out of their home.
+            if (Wb.Zoned)
+                foreach (var (id, body) in TreeSections.Concat(InspectorSections))
+                    panels[id] = new(body);
+            return panels;
         }
-    </div>
+    }
 
-    <EditorTimeline HasWaves="HasWaves" ProjectId="_projectId"
-                    OnLoadSnapshot="LoadSnapshotAsync" OnCompare="OpenCompareAsync" OnProblemPicked="GoToProblemAsync">
-        <Waves>
+    private RenderFragment DesignPanel => @<DesignTree Designs="ScopedDesigns" Scope="_entityScope" ScopeChanged="OnEntityScopeChanged"
+                                                   Waveform="_waveformData" OnGoToLine="GoToLineAsync"
+                                                   Files="FilesSection" Resources="ResourcesSection" />;
+
+    // ---- Sections (UI2-A5): each declared once; drawn in its home, or on a panel of its own ----
+
+    /// <summary>The tree's sections, Advanced only (Simple's tree is just its files, always at home).</summary>
+    private IReadOnlyDictionary<string, RenderFragment> TreeSections => new Dictionary<string, RenderFragment>
+    {
+        [WbPanelIds.Files] = FilesSection,
+        [WbPanelIds.Resources] = ResourcesSection,
+    };
+
+    /// <summary>The inspector's sections.</summary>
+    private IReadOnlyDictionary<string, RenderFragment> InspectorSections => new Dictionary<string, RenderFragment>
+    {
+        [WbPanelIds.Selection] = SelectionSection,
+        [WbPanelIds.Problem] = ProblemSection,
+        [WbPanelIds.Simulation] = SimulationSection,
+        [WbPanelIds.Stimuli] = StimuliSection,
+        [WbPanelIds.Steps] = StepsSection,
+    };
+
+    private RenderFragment FilesSection => @<FilesCard @ref="_filesCard"
+                                                       OnProjectFileClicked="OnProjectFileOpened"
+                                                       OnProjectFileRemoved="OnFileRemoved"
+                                                       OnNewFileRequested="ShowCreateFileInAsync"
+                                                       OnEntryPointChanged="OnEntryPointChangedAsync"
+                                                       OnFilesReloaded="SetProjectFiles"
+                                                       Project="_project">
+        <HeadStart><WbSectionGrip Id="@WbPanelIds.Files" /></HeadStart>
+    </FilesCard>;
+
+    private RenderFragment ResourcesSection => @<DesignResources Top="@BuiltDesign?.Ir" />;
+
+    private RenderFragment SelectionSection => @<InspectorSignal Design="@BuiltDesign?.Ir" Waveform="_waveformData"
+                                                                 OnGoToLine="GoToLineAsync" OnShowInWaves="ShowWaves" />;
+
+    private RenderFragment ProblemSection => @<InspectorProblem OnGoToProblem="GoToProblemAsync" />;
+
+    private RenderFragment SimulationSection => @<InspectorSimulation>
+        <Simulation Context="editing">
+            <SimSettings Summary="@(!editing)"
+                         OnPickFpga="OpenFpgaPickerAsync"
+                         EntryPointFileName="@_entryPointName"
+                         ActiveFileName="@_openedFile?.FileName"
+                         CurrentRunTarget="@_runTargetMode"
+                         SelectableFiles="@EntryPointCandidates"
+                         OnEntryPointChosen="OnEntryPointChosenAsync"
+                         OnRunTargetSelected="OnRunTargetSelectedAsync" />
+        </Simulation>
+    </InspectorSimulation>;
+
+    private RenderFragment StimuliSection => @<InspectorSection Id="@WbPanelIds.Stimuli">
+        <PortsPanel Design="BuiltDesign" OnBuildRequested="OnBuildRequested" VhdlFiles="@_vhdlFilePaths" />
+    </InspectorSection>;
+
+    private RenderFragment StepsSection => @<InspectorSection Id="@WbPanelIds.Steps"><BreakpointsPanel /></InspectorSection>;
+
+    // The link between the Visual view and its side panels in the workbench (UI2-A3).
+    private readonly Kmila.Shared.Services.VisualRun.VisualSession _visual = new();
+    private bool _zoned;
+    private EditorView? _beside;
+
+    private RenderFragment VisualWidgetsPanel => @<div class="vis-pane"><Kmila.Shared.Components.VisualRun.VisualPalettePane Session="_visual" /></div>;
+
+    private RenderFragment VisualInspectorPanel => @<div class="vis-pane"><Kmila.Shared.Components.VisualRun.VisualInspectorPane Session="_visual" /></div>;
+
+    // The workbench started or stopped laying out zones (the Visual hands its side panels over or
+    // takes them back), or another view went beside the main one (UI2-A6): it mounts, is measured
+    // and, in Auto sync, gets what the main view holds (Code and Blocks side by side).
+    private void OnWorkbenchChanged()
+    {
+        ShowLayoutFile();
+        var beside = UiState.Beside;
+        if (Wb.Zoned == _zoned && beside == _beside) return;
+        _zoned = Wb.Zoned;
+        var opened = beside is { } b && b != _beside ? b : (EditorView?)null;
+        _beside = beside;
+        if (opened is { } shown) _mounted.Add(shown);
+        InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            if (opened is not { } v) return;
+            await SyncOnLeaveAsync(UiState.View, v);
+            await MeasureAsync(v);
+        });
+    }
+
+    // The project whose arrangement file the file tree last showed, and whether it had one (UI2-A7).
+    private Kmila.Shared.Models.Project? _layoutFileProject;
+    private bool _layoutFile;
+
+    /// <summary>The project's .kmila-layout.json was written or removed (a save, «Usar el acomodo global»): the file tree shows it as it is now.</summary>
+    private void ShowLayoutFile()
+    {
+        var reload = ReferenceEquals(Wb.Project, _layoutFileProject) && Wb.HasProjectFile != _layoutFile;
+        (_layoutFileProject, _layoutFile) = (Wb.Project, Wb.HasProjectFile);
+        if (reload) InvokeAsync(ReloadFilesAsync);
+    }
+
+    // A widget was just added: connecting it is next, so its inspector comes to the front.
+    private void OnVisualInspectorWanted() => Wb.Reveal(WbPanelIds.VisualInspector);
+
+    private RenderFragment InspectorPanel => @<EditorInspector Sections="InspectorSections" />;
+
+    private RenderFragment StatusPanel => @<TimelineStatus HasWaves="HasWaves" ProjectId="_projectId"
+                                                          OnLoadSnapshot="LoadSnapshotAsync" OnCompare="OpenCompareAsync"
+                                                          OnProblemPicked="GoToProblemAsync" />;
+
+    private RenderFragment ProblemsPanel => @<TimelineProblems OnProblemPicked="GoToProblemAsync" />;
+
+    private RenderFragment ProblemsBadgePanel => @<ProblemsBadge />;
+
+    private RenderFragment OutputPanelBody => @<OutputPanel />;
+
+    private RenderFragment WavesPanel => @<text>
+        @if (!HasWaves)
+        {
+            <KEmptyState Icon="IconName.Activity" Title="@Traductor.T("ED_NO_WAVES_TITLE")">
+                <p>@Traductor.T("ED_TIMELINE_IDLE")</p>
+            </KEmptyState>
+        }
+        else
+        {
             @if (_compareSnapshots != null && _compareSnapshots.Count >= 2)
             {
                 <WaveformViewer @ref="_waveViewer"
@@ -227,62 +465,8 @@
                     <p>@Traductor.T("EDITOR_WAVE_NO_DATA_HINT")</p>
                 </KEmptyState>
             }
-        </Waves>
-    </EditorTimeline>
-
-    <SignalCard @ref="_signalCard" Design="@BuiltDesign?.Ir" Waveform="_waveformData"
-                OnGoToLine="GoToLineAsync" OnShowInWaves="ShowWaves" />
-
-    <KDrawer @bind-Open="_fpgaDrawerOpen" Side="end" Title="@Traductor.T("SETTINGS_SIM_FPGA_TITLE")" TestId="editor-fpga-drawer">
-        <FpgaPicker OnPicked="_ => _fpgaDrawerOpen = false" />
-    </KDrawer>
-
-    <KDrawer @bind-Open="_shortcutsOpen" Side="end" Title="@Traductor.T("SHORTCUTS_TITLE")" TestId="editor-shortcuts-drawer">
-        <ShortcutsList />
-    </KDrawer>
-
-    <KDrawer @bind-Open="_detailsOpen" Side="end" Title="@Traductor.T("PROJECT_DETAILS_TITLE")" TestId="editor-details-drawer">
-        <div class="ed-drawer-pad">
-            <ProjectDetails Project="_project" FileCount="_projectFiles.Count" OnSaved="_ => StateHasChanged()" />
-        </div>
-    </KDrawer>
-
-    <KDrawer @bind-Open="_importOpen" Side="end" Title="@Traductor.T("ED_IMPORT_PROJECT")" TestId="editor-import-drawer">
-        <div class="ed-drawer-pad">
-            <p class="k-muted ed-drawer-pad__lead">@Traductor.T("ED_IMPORT_PROJECT_HINT")</p>
-            <ProjectBundleImport TestId="editor-import" ShowTitle="false" OnImported="OnProjectImportedAsync" />
-        </div>
-    </KDrawer>
-
-    <SourceControlDrawer ProjectId="_projectId" />
-
-    @* WASM demo: the simulation runs on the browser's single thread, so the page is unresponsive
-       until it finishes. Explain that and point to the native app. Painted before the loop
-       starts (SimulationControl yields a frame); the CSS spinner keeps turning meanwhile. *@
-    @if (OperatingSystem.IsBrowser() && Sim.State == SimState.Running)
-    {
-        <div class="wasm-sim-overlay" role="status" aria-live="polite">
-            <div class="wasm-sim-overlay__card">
-                <div class="wasm-sim-overlay__spinner"></div>
-                <h3 class="wasm-sim-overlay__title">@Traductor.T("WASM_SIM_TITLE")</h3>
-                <p class="wasm-sim-overlay__body">@Traductor.T("WASM_SIM_BODY")</p>
-                <a href="@FeedbackHelper.DownloadUrl(Traductor.Lang)" target="_blank" rel="noopener noreferrer"
-                   class="kmila-btn kmila-btn--accent kmila-btn--sm">
-                    <Icon Name="IconName.Download" />
-                    <span>@Traductor.T("WASM_SIM_CTA")</span>
-                </a>
-            </div>
-        </div>
-    }
-}
-</section>
-@* Two refs — one for short forms (create-file) at Regular, one for long
-   markdown previews at Large. Picking the right ref keeps each modal sized
-   to its actual content density (audit follow-up 2026-06-15). *@
-<Modal @ref="_multiUseModal" />
-<Modal @ref="_multiUseLargeModal" Size="ModalSize.Large" />
-<ConfirmDialog @ref="_closeTabDialog" />
-@code {
+        }
+    </text>;
     /// <summary>
     /// Gets or sets the project identifier.
     /// </summary>
@@ -290,14 +474,18 @@
     public string ProjectId { get; set; } = string.Empty;
     private int _projectId = -1;
     private Project _project = null!;
-    private FilesCard _filesCard = new();
+    private FilesCard? _filesCard;
     private CircuitView? _circuit;
     private WaveformViewer? _waveViewer;
     private SignalCard? _signalCard;
     private bool _shortcutsOpen;
+    private bool _viewOpen;
     private bool _detailsOpen;
     private bool _importOpen;
-    private Modal _multiUseModal = new();
+    private readonly ModalGate _multiUseModal = new("create file");
+
+    // Bootstrap ignores hide() while a modal is still fading in, so a file created that fast (Enter
+    // right after typing the name) left the dialog open over the editor. Set when it is fully shown.
     private Modal _multiUseLargeModal = new();
     /// <summary>
     /// BlazorBootstrap ConfirmDialog used by <see cref="CloseTabAsync"/> when
@@ -434,27 +622,17 @@
     // libraries publish. The build only parses one file, so the "all files"
     // scope parses the siblings on demand and merges them.
     private EntityScope _entityScope = EntityScope.MainFile;
-    private List<Interpreter.Vhdl.Analysis.Entity> _scopedEntities = new();
-    private Interpreter.Vhdl.Analysis.Entity? _schematicEntity;
+    private List<Kmila.Frontend.DesignUnit> _scopedUnits = new();
+    private Kmila.Frontend.DesignUnit? _schematicUnit;
 
     /// <summary>
-    /// Recomputes <see cref="_scopedEntities"/> for the active scope and keeps
-    /// the schematic's selected entity valid. MainFile mirrors the build's
-    /// parser output; AllProjectFiles takes the units of the build's design
-    /// hierarchy (one per entity name).
+    /// Recomputes <see cref="_scopedUnits"/> for the active scope and keeps the schematic's selected unit valid.
+    /// MainFile mirrors the build's parse; AllProjectFiles takes the units of the build's design hierarchy (one per
+    /// name). Each <see cref="Kmila.Frontend.DesignUnit"/> carries its own IR, lowered once.
     /// </summary>
-    // The parse each scoped entity comes from: its IR is that unit's (one description per unit).
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Interpreter.Vhdl.Analysis.Entity, Kmila.Frontend.ParsedUnit> _unitOf = new();
-
-    /// <summary>The IR of <paramref name="entity"/> (the same object each time, so the schematic re-synthesizes only when it changes).</summary>
-    private Interpreter.Ir.IrDesign? DesignOf(Interpreter.Vhdl.Analysis.Entity? entity) =>
-        entity is null ? null
-        : _unitOf.TryGetValue(entity, out var unit) ? unit.IrOf(entity)
-        : BuiltDesign?.Unit?.IrOf(entity);
-
     private void RecomputeScopedEntities()
     {
-        var merged = new List<Interpreter.Vhdl.Analysis.Entity>();
+        var merged = new List<Kmila.Frontend.DesignUnit>();
         if (_entityScope == EntityScope.AllProjectFiles)
         {
             // The project's units as the build's hierarchy holds them (each file parsed once; the
@@ -463,31 +641,20 @@
             // reuses its netlists.
             var hierarchy = Builder.Hierarchy ?? Kmila.Frontend.DesignHierarchy.Load(
                 _projectFiles.Select(DiskPathFor).OfType<string>(), fabric: SelectedFPGA.FPGA?.FabricProfile());
-            foreach (var (unit, e) in hierarchy.Units)
-            {
-                _unitOf.AddOrUpdate(e, unit);
-                merged.Add(e);
-            }
+            merged.AddRange(hierarchy.DesignUnits);
         }
         else if (_entityScope == EntityScope.Flattened)
         {
-            // Inline the component hierarchy (same pass simulation uses) and
-            // parse the flat source, so a structural design's schematic shows the
-            // full gate-level netlist instead of black-box instances.
+            // Inline the component hierarchy (same pass simulation uses) in the design's own load (its
+            // packages and libraries, P1), so a structural design's schematic shows the full gate-level
+            // netlist instead of black-box instances. Null: the top is already flat (the built design).
             try
             {
-                var baseDir = _project?.BasePath;
-                var topName = BuiltDesign?.Top?.Name ?? _schematicEntity?.Name;
-                if (BuiltDesign is { } design && !string.IsNullOrEmpty(baseDir) && !string.IsNullOrEmpty(topName))
+                var topName = BuiltDesign?.TopUnit?.Name ?? _schematicUnit?.Name;
+                if (BuiltDesign is { } design && !string.IsNullOrEmpty(topName))
                 {
-                    var frontend = Kmila.Frontend.Frontends.For(design.Language);
-                    var flat = frontend.ElaborateSource(design.Sources, topName!);
-                    var unit = flat != null ? frontend.ParseSource(flat) : null;
-                    if (unit is { Error: null })
-                    {
-                        merged.AddRange(unit.Entities);
-                        foreach (var e in unit.Entities) _unitOf.AddOrUpdate(e, unit);
-                    }
+                    var unit = Kmila.Frontend.Frontends.For(design.Language).Flatten(design, topName!);
+                    if (unit is { Error: null }) merged.AddRange(unit.Units);
                 }
             }
             catch (Exception ex)
@@ -500,25 +667,25 @@
             // No components to inline (or elaboration unavailable) → behave like
             // MainFile so the scope is never empty.
             if (merged.Count == 0 && BuiltDesign != null)
-                merged.AddRange(BuiltDesign.Entities);
+                merged.AddRange(BuiltDesign.Units);
         }
         else // MainFile (Libraries renders its own list, not entities)
         {
-            if (BuiltDesign != null) merged.AddRange(BuiltDesign.Entities);
+            if (BuiltDesign != null) merged.AddRange(BuiltDesign.Units);
         }
 
-        _scopedEntities = merged;
+        _scopedUnits = merged;
 
         // Keep the schematic selection valid AND bound to the current scope's own
-        // entity object: re-resolve by name within _scopedEntities (so switching
+        // unit object: re-resolve by name within _scopedUnits (so switching
         // scope, e.g. to Flattened where the top keeps its name but gains a
         // gate-level architecture, actually swaps to that object), else fall back
         // to the first entity that has an architecture.
-        _schematicEntity = (_schematicEntity != null
-                ? _scopedEntities.FirstOrDefault(e => e.Architecture != null
-                    && string.Equals(e.Name, _schematicEntity.Name, StringComparison.OrdinalIgnoreCase))
+        _schematicUnit = (_schematicUnit != null
+                ? _scopedUnits.FirstOrDefault(u => u.HasBody
+                    && string.Equals(u.Name, _schematicUnit.Name, StringComparison.OrdinalIgnoreCase))
                 : null)
-            ?? _scopedEntities.FirstOrDefault(e => e.Architecture != null);
+            ?? _scopedUnits.FirstOrDefault(u => u.HasBody);
     }
 
     /// <summary>Absolute on-disk path for a project file, or null if unknown.</summary>
@@ -542,29 +709,27 @@
     private global::Kmila.Frontend.DesignResult? BuiltDesign =>
         _project != null && Builder.DesignProjectId == _project.Id ? Builder.Design : null;
 
-    /// <summary>The entities of the current scope: the built file's, or the merged ones of the wider scopes.</summary>
-    private IReadOnlyList<Interpreter.Vhdl.Analysis.Entity> ScopeEntities =>
+    /// <summary>The units of the current scope: the built file's, or the merged ones of the wider scopes.</summary>
+    private IReadOnlyList<Kmila.Frontend.DesignUnit> ScopeUnits =>
         _entityScope is EntityScope.AllProjectFiles or EntityScope.Flattened
-            ? _scopedEntities
-            : (BuiltDesign?.Entities.ToList() ?? []);
+            ? _scopedUnits
+            : (BuiltDesign?.Units ?? []);
 
-    /// <summary>The designs the design tree lists (one per entity of the scope that has an IR).</summary>
-    private IReadOnlyList<Interpreter.Ir.IrDesign> ScopedDesigns =>
-        ScopeEntities.Select(DesignOf).OfType<Interpreter.Ir.IrDesign>().ToList();
+    /// <summary>The designs the design tree lists (one per unit of the scope).</summary>
+    private IReadOnlyList<Interpreter.Ir.IrDesign> ScopedDesigns => [.. ScopeUnits.Select(u => u.Design)];
 
-    /// <summary>The entities the Circuit view can draw (those with an architecture).</summary>
-    private IReadOnlyList<Interpreter.Vhdl.Analysis.Entity> SchematicCandidates =>
-        ScopeEntities.Where(e => e.Architecture != null).ToList();
+    /// <summary>The units the Circuit view can draw (those with a body).</summary>
+    private IReadOnlyList<Kmila.Frontend.DesignUnit> SchematicCandidates => [.. ScopeUnits.Where(u => u.HasBody)];
 
-    /// <summary>The entity drawn: the one picked, while the scope still has it, else the first drawable.</summary>
-    private Interpreter.Vhdl.Analysis.Entity? SelectedSchematicEntity
+    /// <summary>The unit drawn: the one picked, while the scope still has it, else the first drawable.</summary>
+    private Kmila.Frontend.DesignUnit? SelectedSchematicEntity
     {
         get
         {
             var candidates = SchematicCandidates;
-            return _schematicEntity != null
-                   && candidates.Any(e => string.Equals(e.Name, _schematicEntity.Name, StringComparison.OrdinalIgnoreCase))
-                ? _schematicEntity
+            return _schematicUnit != null
+                   && candidates.Any(u => string.Equals(u.Name, _schematicUnit.Name, StringComparison.OrdinalIgnoreCase))
+                ? _schematicUnit
                 : candidates.FirstOrDefault();
         }
     }
@@ -608,19 +773,23 @@
 
     protected override void OnInitialized()
     {
-        Builder.OnSimulationCompleted     += OnSimulationDataReady;
-        Builder.OnSimulationProgressUpdate += OnSimulationProgressUpdate;
-        Builder.OnSimulationEnded         += OnSimulationEnded;
-        Builder.OnSimulationError         += OnSimulationError;
+        // The engine is shared by every session: the Editor hears only its own session's runs, through the
+        // session's SimulationCoordinator (EngineRunOwner; user decision 2026-12-13).
+        Runs.RunCompleted                 += OnSimulationDataReady;
+        Runs.RunProgressUpdate            += OnSimulationProgressUpdate;
+        Runs.RunEnded                     += OnSimulationEnded;
+        Runs.RunError                     += OnSimulationError;
         // Workbench: surface VHDL `report` output into the Output log.
-        Builder.OnReport                  += OnSimulationReport;
+        Runs.RunReport                    += OnSimulationReport;
         // Long-run watchdog: tell the user WHY a run stopped by itself.
-        Builder.OnRunWatchdogStopped      += OnRunWatchdogStopped;
+        Runs.RunWatchdogStopped           += OnRunWatchdogStopped;
+        Wb.Changed                        += OnWorkbenchChanged;
+        _visual.InspectorWanted           += OnVisualInspectorWanted;
         // OnProgressAdvanced is owned by SimulationCoordinator (singleton/
         // per-circuit) so progress keeps flowing into Sim even when the
         // Editor isn't mounted. Editor only needs to react to UI-relevant
         // events here.
-        Builder.OnEngineReady             += OnEngineReadyForLiveReplay;
+        Runs.RunEngineReady               += OnEngineReadyForLiveReplay;
         Replay.OnBreakpointsChanged       += OnBreakpointsChangedRepaint;
         Replay.OnLiveChanged              += OnReplayLiveChanged;
         // Post-hoc schematic replay advances per step via OnLiveStepChanged;
@@ -664,6 +833,10 @@
         // (Pause/Stop still work — they route through the runner, not here).
         // The full waveform is still built at the end in OnSimulationDataReady.
         if (Sim.FastMode) return;
+        // The engine is shared by every session (ProgramBuilder): this editor follows only the run its own session
+        // started for this project. Without this, an editor of another tab, or of a page closed moments ago whose
+        // session is still kept, attached too, and its own time breakpoints paused this run (UI2-C11).
+        if (Sim.RunningProjectId != _projectId) return;
 
         // Attach SYNCHRONOUSLY with the saved file content so the engine's
         // OnFrameEmitted subscription is in place before the first delta
@@ -674,6 +847,10 @@
         // just ran on); even if the user has unsaved edits the line
         // mapping stays good for everything ABOVE the unsaved region.
         var source = _openedFile?.Content ?? string.Empty;
+        // Paused while the run was starting: the engine starts paused, before it is attached, because
+        // AttachLive raises OnLiveChanged (which can run inline) and ApplyReplayLiveChanged would read
+        // «live and not paused» and resume the run (UI2-C4; the runner's side is SimulationControl).
+        if (Sim.State == SimState.Paused) engine.Pause();
         Replay.AttachLive(engine, source);
 
         // A fresh run owns the waveform again — drop any leftover suspension
@@ -931,6 +1108,13 @@
         // layout() here reads the pre-reflow width and the pane being removed
         // may not have finished disposing yet, so defer across two animation
         // frames (kmilaRelayoutMonacoSoon) until the new layout has settled.
+        // The Markdown preview appearing or going away changes the width of the pane's editor, which stays.
+        string markdownPanes = string.Concat(_panes.Select(p => p.ActiveTab?.IsMarkdown == true ? 'm' : 'c'));
+        if (markdownPanes != _renderedMarkdownPanes)
+        {
+            _pendingEditorRelayout |= _renderedMarkdownPanes.Length > 0;
+            _renderedMarkdownPanes = markdownPanes;
+        }
         if (_pendingEditorRelayout)
         {
             _pendingEditorRelayout = false;
@@ -1044,7 +1228,7 @@
     {
         if (await UiState.RevealAsync(tab, switchMode) is { } view)
         {
-            await SwitchViewAsync(view);
+            await RevealViewAsync(view);
             // The Circuit view mounts with this render; the flow opens after it (OnAfterRenderAsync).
             _pendingFlow = tab == EditorTab.Flow;
         }
@@ -1064,6 +1248,10 @@
         _project = await Projects.GetByAsync(_projectId);
         // A new project starts on the code view with nothing selected and no problems.
         UiState.Reset();
+        // The arrangement shaped and not saved is a draft: opening a project shows the saved one,
+        // the project's own when it has one, else the global one (UI2-A7).
+        if (_project is not null) await Wb.OpenProjectAsync(_project);
+        else Wb.Revert();
         Selection.Clear();
         Problems.Clear();
 
@@ -1077,13 +1265,7 @@
         _editorSyncMode = EditorSyncModeExtensions.ParseToken(syncRaw);
         _crossEditorSyncDirty = false;
 
-        var allFiles = await ProjectFiles.GetProjectFilesAsync(_project);
-        // Partition: user-visible .vhd / .md / etc. go into _projectFiles
-        // (the existing pipeline); .bvhdl sidecars stash separately so
-        // they never appear in the file picker but are reachable by
-        // FindBvhdlSidecar for save/load.
-        _projectFiles  = allFiles.Where(f => !IsBvhdlSidecar(f)).ToList();
-        _sidecarFiles  = allFiles.Where(IsBvhdlSidecar).ToList();
+        SetProjectFiles(await ProjectFiles.GetProjectFilesAsync(_project));
 
         // WASM FS gap (2026-10-14): the editor shows every file via the DB
         // fallback in ReadFileContentAsync even when MEMFS is missing them
@@ -1093,7 +1275,9 @@
         // the DB-backed content to disk on open so SourceElaborator sees the
         // complete design. Best-effort — never blocks the open.
         // MaterializeToDiskAsync logs each file it cannot write; the per-run safety net retries.
-        await ProjectFiles.MaterializeToDiskAsync(_project, _projectFiles);
+        // Elsewhere the disk is the user's: what differs from Kmila is shown for the user to decide (UI2-F).
+        await ProjectFiles.RefreshMirrorAsync(_project);
+        await StartExternalChangesAsync();
 
         // Restore the per-project Workbench selection: if a testbench marker
         // exists (and the file is still present), switch to testbench stimulus
@@ -1350,10 +1534,11 @@
             }
             if (pane.ActiveTab?.Model != null)
                 await pane.Monaco.SetModel(pane.ActiveTab.Model);
+            if (paneIdx == _focusedPaneIndex) await FollowActiveFileInBlocksAsync();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco tab models (CreateModel, SetModel)"))
         {
-            Logger.LogError($"[Editor] Error materialising tab models: {ex.Message}");
+            // SafeJs logged it with its reason, unless the circuit was closing (reload, closed tab).
         }
     }
 
@@ -1430,7 +1615,7 @@
             // parameterless; the Create<TValue>(object, Func<Task>) overload adapts it.
             { "OnProjectFileCreated", EventCallback.Factory.Create<Kmila.Shared.Models.ProjectFile>(this, OnFileCreatedAsync) }
         };
-        await _multiUseModal.ShowAsync<CreateFileModal>(Traductor.T("EDITOR_CREATE_FILE_MODAL_TITLE"), parameters: parameters);
+        await _multiUseModal.ShowAsync<CreateFileModal>(Traductor.T("EDITOR_CREATE_FILE_MODAL_TITLE"), parameters);
     }
     /// <summary>Entry-point file name for the Run-target picker label (null when
     /// the project has no designated entry point). Display only.</summary>
@@ -1576,11 +1761,21 @@
     }
 
     /// <summary>
+    /// The file a testbench run checks first (UI2-B2): the run target when it is an HDL source,
+    /// so Circuit and Stimuli keep showing the design under test; otherwise (no entry point, a
+    /// Markdown tab) the testbench itself. The check covers the libraries of every project source.
+    /// </summary>
+    private ProjectFile? TestbenchCheckTarget(ProjectFile? runTarget) =>
+        runTarget is not null && Kmila.Frontend.HdlLanguages.IsHdlSource(runTarget.FileName)
+            ? runTarget
+            : _projectFiles.FirstOrDefault(f => string.Equals(f.RelativePath, Sim.TestbenchFile, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// The editor's part of a build: checks there is something to build, previews Markdown,
     /// saves the active tab, then lets <see cref="SimulationControl.BuildAsync"/> compile and
     /// publishes the result to Monaco, the entities and the Flow view.
     /// </summary>
-    private async Task<bool> RunBuildAsync(ProjectFile? buildTarget)
+    private async Task<bool> RunBuildAsync(ProjectFile? buildTarget, bool check = false)
     {
         if (_openedFile == null && _projectFiles.Count == 0)
         {
@@ -1625,7 +1820,7 @@
 
         try
         {
-            var ok = await SimControl.BuildAsync(buildTarget);
+            var ok = await SimControl.BuildAsync(buildTarget, check);
             // The parser's diagnostics become Monaco squiggles (and block highlights).
             await PublishDiagnosticsAsync();
             // Refresh the design tree and the Circuit view against the fresh parse.
@@ -1718,7 +1913,7 @@
 
     /// <summary>
     /// 2026-07-20 Phase 23a — publish silent-loss diagnostics from the
-    /// most recent <c>_vhdlEmitter.Emit</c> call as Monaco line markers
+    /// most recent blocks → code emit (<see cref="_lastEmit"/>) as Monaco line markers
     /// under a distinct owner (<c>"kmila-vhdl-emit"</c>), separate from
     /// the parser-driven owner (<c>"kmila-vhdl"</c>) used by
     /// <see cref="PublishDiagnosticsAsync"/>. Each entry projects to a
@@ -1731,8 +1926,7 @@
     {
         try
         {
-            var diags = _vhdlEmitter.LastDiagnostics
-                ?? new List<Kmila.Shared.Services.EmitterDiagnostic>();
+            var diags = _lastEmit?.Diagnostics ?? [];
             var markers = diags.Select(d => new
             {
                 severity        = d.Severity,
@@ -1765,11 +1959,12 @@
     /// regardless of the project's entry-point or Run-target mode.</summary>
     private async Task OnBuildRequested()
     {
-        if (UiState.View == EditorView.Blocks)
+        if (UiState.Focused == EditorView.Blocks)
         {
             await SyncBlocksToCodeAsync();
         }
-        await RunBuildAsync(await ResolveValidateTargetAsync());
+        // ⌘B is a check: it fails on what GHDL rejects (P11); a build before a run stays permissive.
+        await RunBuildAsync(await ResolveValidateTargetAsync(), check: true);
     }
 
     /// <summary>
@@ -1780,7 +1975,7 @@
     private async Task OnRunRequested()
     {
         // The Visual view runs the design with its widgets: no stimulus, and no FPGA needed.
-        if (UiState.View == EditorView.Visual && _visualPanel is not null)
+        if (UiState.Focused == EditorView.Visual && _visualPanel is not null)
         {
             await _visualPanel.StartRunAsync();
             return;
@@ -1793,19 +1988,19 @@
             return;
         }
         // Stimulus choice, its persistence and the files on disk (testbench mode needs a file).
-        if (!await SimControl.PrepareRunAsync(_project, _projectId, _projectFiles)) return;
+        if (!await SimControl.PrepareRunAsync(_project, _projectId)) return;
+        await WarnRunUsesDiskAsync();
 
-        // The testbench path re-parses and elaborates the design on its own, so it skips the
-        // build gate; otherwise Run builds its target (entry point or active tab) when needed.
-        if (!SimControl.UsesTestbench)
-        {
-            var runTarget = await ResolveRunTargetAsync();
-            // Blocks-mode Run always rebuilds: the blocks may have changed while the build
-            // state still says built, because Monaco's content has not changed yet.
-            var fromBlocks = UiState.View == EditorView.Blocks;
-            if (fromBlocks) await SyncBlocksToCodeAsync();
-            if ((fromBlocks || SimControl.NeedsBuild(runTarget)) && !await RunBuildAsync(runTarget)) return;
-        }
+        // Run builds its target (entry point or active tab) when needed and stops on a failed
+        // build; an edit (in Code, from Blocks or in the Files card) marks the built design stale.
+        // The testbench run re-reads every source from disk, so in testbench mode the check runs
+        // every time: a failed compile stays a compile error instead of a run that fails with the
+        // same message (UI2-B2, P5).
+        var runTarget = await ResolveRunTargetAsync();
+        if (SimControl.UsesTestbench) runTarget = TestbenchCheckTarget(runTarget);
+        // A Run from Blocks first writes the blocks into the code (which marks the design stale).
+        if (UiState.Focused == EditorView.Blocks) await SyncBlocksToCodeAsync();
+        if ((SimControl.UsesTestbench || SimControl.NeedsBuild(runTarget)) && !await RunBuildAsync(runTarget)) return;
 
         // A re-run with breakpoints pauses early; without clearing, the old trace would linger.
         _waveformData = null;
@@ -1835,27 +2030,30 @@
                 // Save. Last-save-wins across the two views.
                 if (_editorSyncMode == EditorSyncMode.Manual && _crossEditorSyncDirty)
                 {
-                    if (UiState.View == EditorView.Blocks)
+                    if (UiState.Focused == EditorView.Blocks)
                         await SyncBlocksToCodeAsync();
-                    else if (UiState.View == EditorView.Code)
+                    else if (UiState.Focused == EditorView.Code)
                         await SyncCodeToBlocksAsync();
                     _crossEditorSyncDirty = false;
                 }
                 _openedFile.Content = await _pane.Monaco.GetValue();
                 _openedFile.Project = _project;
-                var result = await ProjectFiles.UpdateAsync(_openedFile);
+                var saved = await ProjectFiles.SaveAsync(_openedFile);
+                // The disk changed outside Kmila since the last save: nothing was written; the user decides (UI2-F).
+                if (saved.Stopped is { } stopped)
+                {
+                    await RefreshExternalChangesAsync();
+                    await OpenExternalAsync(stopped.RelativePath);
+                    ToastService.Warning(Traductor.T("EXT_SAVE_STOPPED_FMT", stopped.RelativePath), Traductor.T("EXT_TITLE"), durationMs: 10000);
+                    return;
+                }
+                var result = saved.Ok;
                 if(result){
                     _originalContent = _openedFile.Content;
                     _hasUnsavedChanges = false;
                     // Keep split mirrors (same shared model) in sync: reset
                     // their baseline + clear the dirty dot too.
-                    var savedModel = _pane.ActiveTab?.Model;
-                    if (savedModel != null)
-                        foreach (var t in TabsSharingModel(savedModel))
-                        {
-                            t.OriginalContent = _openedFile.Content;
-                            t.HasUnsavedChanges = false;
-                        }
+                    MarkTabsSaved(_openedFile, _openedFile.Content);
                     // Persist the block-workspace sidecar so the next open
                     // restores the authored block layout instead of a
                     // regex-parsed approximation. No-op when the workspace
@@ -1984,8 +2182,8 @@
     /// Handles the file created event.
     /// </summary>
     private async Task OnFileCreatedAsync(){
-        await _filesCard.ReloadFiles();
-        await _multiUseModal.HideAsync();
+        await _multiUseModal.HideAsync(Logger);
+        await ReloadFilesAsync();
     }
     /// <summary>
     /// Configures the options for the standalone code editor.
@@ -2139,9 +2337,9 @@ end architecture behavioral;",
                     await ActivateTabAsync(prev, p);
                 });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco keyboard shortcuts (AddCommand)"))
         {
-            Logger.LogWarning(ex, "[Editor] Failed to register Monaco keyboard shortcuts");
+            // SafeJs logged it with its reason, unless the circuit was closing (reload, closed tab).
         }
 
         // Materialise Monaco models for any tabs opened before this
@@ -2165,12 +2363,10 @@ end architecture behavioral;",
                 await JS.InvokeVoidAsync("kmilaInitMonacoBreakpoints", _bpDotNetRef);
                 await RepaintBreakpointsAsync();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (SafeJs.Ignore(ex, "kmilaInitMonacoBreakpoints"))
             {
-                // Non-fatal: breakpoints are an optional debugger surface, not
-                // load-bearing. A missing JS helper or Monaco quirk would just
-                // disable the feature, not break the editor.
-                Logger.LogWarning(ex, "[Editor] Failed to wire Monaco gutter breakpoints");
+                // Non-fatal: breakpoints are an optional debugger surface, not load-bearing. SafeJs logged
+                // the reason, unless the circuit was closing (reload, closed tab).
             }
         }
     }
@@ -2182,6 +2378,10 @@ end architecture behavioral;",
     /// OnAfterRenderAsync forces every Monaco editor to re-layout and the
     /// surviving pane reclaims the full width without a stale white band.</summary>
     private bool _pendingEditorRelayout;
+
+    /// <summary>Which panes showed the Markdown preview at the last render (<c>m</c> or <c>c</c> per pane): when it
+    /// changes, the pane's editor changes width and is laid out again.</summary>
+    private string _renderedMarkdownPanes = string.Empty;
 
     /// <summary>A shared, empty Monaco model shown by a pane that has no open
     /// tabs. Reused across split toggles so blanking a pane never mutates a
@@ -2232,20 +2432,46 @@ end architecture behavioral;",
             case "build": await OnBuildRequested();       break;
             case "run":   await OnRunRequested();         break;
             case "split": await ToggleSplitAsync();       break;
+            case "layout": RequestSaveLayout();           break;
+            case "disk-check": await RefreshExternalChangesAsync(); break;
         }
     }
+
+    /// <summary>The «Guardar acomodo» shortcut: the arrangement is shaped only in Advanced (Simple stays as it comes).</summary>
+    private void RequestSaveLayout()
+    {
+        if (Mode.IsAdvanced) Wb.RequestSave();
+        else ToastService.Info(Traductor.T("WB_SAVE_ADVANCED_ONLY"), Traductor.T("WB_SAVE_TITLE"));
+    }
+
 
     /// <summary>Back-compat shim for the earlier save-only bridge.</summary>
     [Microsoft.JSInterop.JSInvokable]
     public Task JsSaveFile() => OnSaveFile();
 
-    // Phase 2 (2026-06-26): latches true on the first switch to the Visual
-    // tab. The VisualPanel is heavy (parses entity from disk, allocates a
-    // 2000-frame ring buffer) so we mount it lazily — the user can sit on
-    // Code/Blocks/Replay for the whole session without paying the visual
-    // surface's startup cost. Once visited, it stays mounted so the
-    // coordinator + canvas state survive subsequent tab flips.
-    private bool _visualVisited;
+    // The views shown at least once. The heavy ones (Visual parses the entity and allocates a 2000-frame
+    // ring buffer; Board) mount lazily on their first visit, then stay mounted so their state survives
+    // view switches.
+    private readonly HashSet<EditorView> _mounted = [];
+
+    // The project's files changed (a new file, the arrangement file, the board's library or maps, an
+    // external change): they are read again.
+    private async Task ReloadFilesAsync()
+    {
+        if (_project is null) return;
+        // The files card reloads the tree and hands the editor its list (OnFilesReloaded); undrawn (the phone's closed
+        // drawer), the editor reads the list itself.
+        if (_filesCard?.Project is not null) await _filesCard.ReloadFiles();
+        else SetProjectFiles(await ProjectFiles.GetProjectFilesAsync(_project));
+        StateHasChanged();
+    }
+
+    // The board view opens its map's JSON in the code view.
+    private async Task OpenFromBoardAsync(ProjectFile file)
+    {
+        await SwitchViewAsync(EditorView.Code);
+        await OpenFileInTabAsync(_projectFiles.FirstOrDefault(f => f.Id == file.Id) ?? file);
+    }
     private Kmila.Shared.Components.VisualRun.VisualPanel? _visualPanel;
 
     // Editor sync mode (2026-07-06). Auto (default) = pre-2026-07-06 behavior
@@ -2264,8 +2490,220 @@ end architecture behavioral;",
 
 
     private BlockEditor? _vhdlBlockEditor;
-    private readonly VhdlBlockEmitter _vhdlEmitter = new();
-    private readonly VhdlBlockBuilder _vhdlBuilder = new();
+    /// <summary>The last blocks → code emit (its diagnostics become Monaco markers and a toast), null before the first.</summary>
+    private BlockSource? _lastEmit;
+
+    /// <summary>The block codec of the focused file (P16: <see cref="BlockCodecs.ForPath"/>), null when it has none.</summary>
+    private IBlockCodec? BlockCodec => BlockCodecs.ForPath(_openedFile?.FileName);
+
+    // The block editor reads its toolbox once, when it mounts: the focused file's codec's, else VHDL's (the only codec
+    // today; a second language's codec needs the block editor to swap toolboxes).
+    private string BlockToolbox => (BlockCodec ?? BlockCodecs.For(Kmila.Frontend.HdlLanguages.Vhdl))?.ToolboxJson ?? "{}";
+
+    /// <summary>
+    /// The file whose blocks the canvas holds (UI2-E2), as <see cref="BlocksKey"/>: set when the canvas loads a
+    /// file's blocks and the only file they are ever written back to. Null when the canvas holds no file's blocks.
+    /// </summary>
+    private LoadedBlocks? _blocksLoaded;
+
+    /// <summary>Whose blocks the canvas holds (<see cref="BlocksKey"/>), and the canvas as loaded: blocks still like that were not edited.</summary>
+    private sealed record LoadedBlocks(string File, string? Json);
+
+    /// <summary>A file's identity for <see cref="_blocksLoaded"/>: its project and path (two projects may share a path).</summary>
+    private static string? BlocksKey(ProjectFile? file) => file is null ? null : $"{file.ProjectId}:{file.RelativePath}";
+
+    /// <summary>The canvas holds the focused file's blocks.</summary>
+    private bool CanvasHoldsActiveFile => _blocksLoaded is { } b && b.File == BlocksKey(_openedFile);
+
+    /// <summary>The focused file has a block editor (<see cref="BlockCodecs.ForPath"/>, UI2-E2).</summary>
+    private bool BlocksAvailable => BlockCodec is not null;
+
+    /// <summary>The canvas now holds the focused file's blocks, as loaded (UI2-E2).</summary>
+    private async Task NoteBlocksLoadedAsync() =>
+        _blocksLoaded = BlocksKey(_openedFile) is { } key
+            ? new LoadedBlocks(key, _vhdlBlockEditor is null ? null : await _vhdlBlockEditor.SerializeAsync())
+            : null;
+
+    // ── UI2-F · changes outside Kmila (user decision 2026-12-21) ─────────────────────────────────────────
+    // Like git: the base (Kmila's last save), the disk and the editor's text are compared (ProjectDiskSync);
+    // whatever differs is shown and nothing is applied until the user picks a version, so Kmila never drops a
+    // change made by an agent or another editor, nor the other way round. Checked when the project opens, when
+    // its folder changes, when the window gets the focus back, when a save finds the disk changed, and before a run.
+    private ProjectDiskSync? _diskSync;
+    private IReadOnlyList<ExternalChange> _external = [];
+    private ExternalChangesDrawer? _externalDrawer;
+    private bool _externalOpen;
+
+    private async Task StartExternalChangesAsync()
+    {
+        _diskSync?.Dispose();
+        _diskSync = null;
+        _external = [];
+        if (_project is null) return;
+        _diskSync = new ProjectDiskSync(ProjectFiles, _project, Agents);
+        _diskSync.Watch(() => _ = InvokeAsync(RefreshExternalChangesAsync), Logger);
+        AttachAgents();
+        await RefreshExternalChangesAsync();
+    }
+
+    // ── UI2-F3 · an agent acts here, where the user sees it (open a file, show a view, press Run or Check) ──────────
+    private IDisposable? _agentLink;
+
+    private void AttachAgents()
+    {
+        _agentLink?.Dispose();
+        // The agent's call comes from a request thread: the command runs on the page's, and the call waits for it.
+        _agentLink = _project is null ? null : Agents.AttachEditor(_projectId, async command =>
+        {
+            string? why = null;
+            await InvokeAsync(async () => why = await RunAgentCommandAsync(command));
+            return why;
+        });
+    }
+
+    // Does what the agent asked; returns why it could not, or null when done.
+    private async Task<string?> RunAgentCommandAsync(Kmila.Shared.Services.Agents.AgentUiCommand command)
+    {
+        switch (command.Action)
+        {
+            case Kmila.Shared.Services.Agents.AgentUiAction.OpenFile:
+                var rel = Kmila.Shared.Services.Agents.AgentWorkspace.NormalizePath(command.Path);
+                var file = _projectFiles.FirstOrDefault(f => string.Equals(f.RelativePath, rel, StringComparison.Ordinal));
+                if (file is null)
+                    return $"'{rel}' is not a file of project '{_project?.Name}' in Kmila (a file the agent created waits in «Changes outside Kmila» until the user adds it)";
+                await OpenFileInTabAsync(file);
+                break;
+            case Kmila.Shared.Services.Agents.AgentUiAction.ShowView:
+                if (command.View is not { } view) return "show_view needs a view";
+                if (view == EditorView.Circuit && !Mode.IsAdvanced)
+                    return "the circuit view is only in Advanced mode, and the user has Simple on";
+                await RevealViewAsync(view);
+                break;
+            case Kmila.Shared.Services.Agents.AgentUiAction.Run:
+                await OnRunRequested();
+                break;
+            case Kmila.Shared.Services.Agents.AgentUiAction.Build:
+                await OnBuildRequested();
+                break;
+        }
+        StateHasChanged();
+        return null;
+    }
+
+    private async Task RefreshExternalChangesAsync()
+    {
+        if (_diskSync is null || !await _diskSync.RefreshAsync(UnsavedTextAsync)) return;
+        _external = _diskSync.Changes;
+        if (_external.Count == 0) _externalOpen = false;
+        StateHasChanged();
+    }
+
+    // Kmila's unsaved text of an open file (null when it has none): asked only for a file that differs on disk.
+    private async Task<string?> UnsavedTextAsync(string relativePath)
+    {
+        var tab = _panes.SelectMany(p => p.Tabs)
+            .FirstOrDefault(t => t.HasUnsavedChanges && t.Model is not null && t.File.RelativePath == relativePath);
+        return tab is null ? null
+            : await SafeJs.TryAsync("Editor: read an open file to compare it with the disk", () => ReadModelTextAsync(tab.Model!));
+    }
+
+    private Task OpenExternalAsync(string? path) => _externalDrawer?.ShowAsync(path) ?? Task.CompletedTask;
+
+    // Before a run: the run reads the disk, so say so when the disk differs from what Kmila shows. With the
+    // folder watched the list is current; otherwise (no watcher) it is checked now.
+    private async Task WarnRunUsesDiskAsync()
+    {
+        if (_diskSync is { IsWatching: false }) await RefreshExternalChangesAsync();
+        if (_external.Count > 0)
+            ToastService.Warning(Traductor.T("EXT_RUN_USES_DISK_FMT", _external.Count), Traductor.T("EXT_TITLE"), durationMs: 10000);
+    }
+
+    private async Task ResolveExternalAsync(ExternalResolutionRequest request)
+    {
+        if (_diskSync is null) return;
+        var file = request.Change.FileId is int id ? _projectFiles.Concat(_sidecarFiles).FirstOrDefault(f => f.Id == id) : null;
+        var applied = await _diskSync.ApplyAsync(request, file);
+        if (!applied.Ok)
+        {
+            ToastService.Notify(Message(Traductor.T("COMMON_ERROR"),
+                Traductor.T("EXT_RESOLVE_FAILED_FMT", request.Change.RelativePath,
+                    string.IsNullOrEmpty(applied.Error) ? Traductor.T("EXT_NOT_IN_PROJECT") : applied.Error),
+                ToastType.Danger));
+        }
+        else
+        {
+            if (applied.File is { } f && applied.Text is { } text)
+            {
+                MarkTabsSaved(f, text);
+                if (applied.ReplaceEditorText)
+                    foreach (var model in _panes.SelectMany(p => p.Tabs).Where(t => t.File.Id == f.Id).Select(t => t.Model).OfType<BlazorMonaco.Editor.TextModel>().Distinct())
+                        await SafeJs.TryAsync("Editor: put the chosen version of a file in its tab", () => model.SetValue(text));
+            }
+            if (request.Resolution == ExternalResolution.RemoveFromProject && applied.File is { } removed) await OnFileRemoved(removed);
+            // The files card holds its own list: reloading it also hands the page the new one (SetProjectFiles).
+            if (applied.FilesChanged) await ReloadFilesAsync();
+            SimControl.SourcesChanged();
+        }
+        await RefreshExternalChangesAsync();
+    }
+
+    /// <summary>The tabs of <paramref name="file"/> (split mirrors included) take <paramref name="text"/> as their saved copy: no unsaved dot.</summary>
+    private void MarkTabsSaved(ProjectFile file, string text)
+    {
+        foreach (var t in _panes.SelectMany(p => p.Tabs).Where(t => t.File.Id == file.Id))
+        {
+            // The baseline first: setting the text later raises OnModelContentChanged, which compares with it.
+            t.OriginalContent = text;
+            t.HasUnsavedChanges = false;
+        }
+    }
+
+    /// <summary>A tab model's text as saved to disk (its own line endings).</summary>
+    private static Task<string> ReadModelTextAsync(BlazorMonaco.Editor.TextModel model) =>
+        model.GetValue(BlazorMonaco.Editor.EndOfLinePreference.TextDefined, true);
+
+    /// <summary>Marks every tab backed by <paramref name="model"/> (split mirrors share one) unsaved when <paramref name="text"/> is not what it saved.</summary>
+    private void MarkTabsDirty(BlazorMonaco.Editor.TextModel model, string text)
+    {
+        foreach (var t in TabsSharingModel(model)) t.HasUnsavedChanges = text != t.OriginalContent;
+    }
+
+    /// <summary>
+    /// Before another tab shows while the user works in Blocks (Auto sync): blocks edited for the file being left
+    /// go to that file, as when leaving the Blocks view (UI2-E2). Untouched blocks write nothing, so the file keeps
+    /// its text as written. The editor's change event may arrive once the next tab is active, so the left tab's
+    /// unsaved mark is set here.
+    /// </summary>
+    private async Task SyncBlocksBeforeLeavingAsync()
+    {
+        if (UiState.Focused != EditorView.Blocks || _editorSyncMode != EditorSyncMode.Auto || _vhdlBlockEditor is null) return;
+        var left = _pane.ActiveTab;
+        var canvas = await _vhdlBlockEditor.SerializeAsync();
+        if (canvas is null || canvas == _blocksLoaded?.Json) return;
+        await SyncBlocksToCodeAsync(canvas);
+        if (left?.Model is not { } model) return;
+        var text = await SafeJs.TryAsync("TextModel.GetValue (left tab)", () => ReadModelTextAsync(model));
+        if (text is not null) MarkTabsDirty(model, text);
+    }
+
+    /// <summary>
+    /// The block canvas follows the focused file while Blocks is on show (UI2-E2): a file with blocks loads its
+    /// own; a file without them empties the canvas and the editor goes back to Code (nothing is converted).
+    /// </summary>
+    private async Task FollowActiveFileInBlocksAsync()
+    {
+        if (!UiState.Shows(EditorView.Blocks) || CanvasHoldsActiveFile) return;
+        if (BlocksAvailable)
+        {
+            await SyncCodeToBlocksAsync();
+            return;
+        }
+        _blocksLoaded = null;
+        if (_vhdlBlockEditor != null)
+            await SafeJs.TryAsync("Blocks ClearAsync (file without blocks)", () => _vhdlBlockEditor.ClearAsync().AsTask());
+        if (UiState.View == EditorView.Blocks) await SwitchViewAsync(EditorView.Code);
+        else if (UiState.Focused == EditorView.Blocks) await FocusViewAsync(EditorView.Code);
+    }
 
     // Latest VHDL line→blockId map from the most recent Blocks→Code
     // sync. Used by the diagnostic path to highlight blocks whose
@@ -2279,7 +2717,23 @@ end architecture behavioral;",
     // existing persistence pipeline picks them up for free.
     private List<ProjectFile> _sidecarFiles = new();
 
-    private const string BvhdlExtension = ".bvhdl";
+    private const string BvhdlExtension = FileTypes.BvhdlExtension;
+
+    /// <summary>
+    /// The project's files: user-visible ones (.vhd, .md, …) into <c>_projectFiles</c>, .bvhdl sidecars apart so they
+    /// never appear in a picker but are reachable by FindBvhdlSidecar. On opening and after the Files card reloads.
+    /// </summary>
+    private void SetProjectFiles(IReadOnlyList<ProjectFile> allFiles)
+    {
+        _projectFiles = allFiles.Where(f => !IsBvhdlSidecar(f)).ToList();
+        _sidecarFiles = allFiles.Where(IsBvhdlSidecar).ToList();
+        // An open tab follows the reloaded copy of its file: a save writes the tab's copy and each run
+        // writes this list to disk, so two copies put the code from before the save back (UI2-C11).
+        foreach (var tab in _panes.SelectMany(p => p.Tabs))
+            if (_projectFiles.FirstOrDefault(f => f.Id == tab.File.Id) is { } reloaded) tab.File = reloaded;
+        // A file added, replaced, renamed, moved or deleted changes the design: the next Run builds again.
+        SimControl.SourcesChanged();
+    }
 
     private static bool IsBvhdlSidecar(ProjectFile f) =>
         f.FileName.EndsWith(BvhdlExtension, StringComparison.OrdinalIgnoreCase);
@@ -2298,15 +2752,16 @@ end architecture behavioral;",
                              StringComparison.OrdinalIgnoreCase));
     }
 
-    // Same query as editor.css's «little height» block (landscape phones).
-    private const string ShortScreenQuery = "(max-height: 32.5em)";
+    // Where a canvas view has no room beside the open timeline: editor.css's «little height» block
+    // (landscape phones) and its phone block (portrait phones, where the timeline sits under the canvas).
+    private const string ShortScreenQuery = "(max-height: 32.5em), (max-width: 47.99em)";
     private bool _foldedForCanvas;
 
     private static bool IsCanvasView(EditorView view) => view is EditorView.Circuit or EditorView.Visual;
 
     /// <summary>
-    /// On a landscape phone a canvas view's bars (Circuit, Visual) and the open timeline take the
-    /// whole height and leave no canvas to drag, zoom or watch (rule 27). Entering one there folds
+    /// On a phone, landscape or portrait (UI2-H2), a canvas view's bars (Circuit, Visual) and the open
+    /// timeline take the height and leave little canvas to drag, zoom or watch (rule 27). Entering one there folds
     /// the timeline to its header (a tab opens it again); leaving the canvas views gives it back as
     /// it was. This fold is not remembered: the user's own choice stays the stored one.
     /// </summary>
@@ -2328,40 +2783,71 @@ end architecture behavioral;",
     }
 
     /// <summary>
-    /// Switches the canvas's view (EditorUiState.View). Code and Blocks sync with each other on
-    /// the switch in Auto sync mode. Monaco and the block canvas are re-measured when they
-    /// become visible: they were laid out while hidden.
+    /// Switches the canvas's main view (EditorUiState.View). The view that was beside it (UI2-A6)
+    /// trades places with the old main view, so both stay on show. Code and Blocks sync with each
+    /// other when the user moves from one to the other in Auto sync mode. A view that comes on
+    /// show is measured again: it was laid out while hidden.
     /// </summary>
     private async Task SwitchViewAsync(EditorView view)
     {
         var previous = UiState.View;
+        var from = UiState.Focused;
         if (previous == view) return;
         // Circuit exists only in Advanced.
         if (view == EditorView.Circuit && !Mode.IsAdvanced) view = EditorView.Code;
+        if (view == UiState.Beside) Wb.Apply(l => WorkbenchOps.SetBeside(l, previous, Wb.Registry));
         UiState.SetView(view);
+        // A swap: the old main view went beside, already on show (nothing to mount or sync).
+        _beside = UiState.Beside;
         await FitCanvasToShortScreenAsync(previous, view);
         // The Visual panel mounts on its first visit and stays mounted afterwards.
-        if (view == EditorView.Visual) _visualVisited = true;
+        _mounted.Add(view);
         StateHasChanged();
+        await SyncOnLeaveAsync(from, view);
+        await MeasureAsync(view);
+    }
 
-        // Cross-editor sync on a view switch, gated by the Editor sync mode setting
-        // (2026-07-06). Auto: every Code↔Blocks switch propagates (Blocks→Code emits the
-        // workspace as VHDL, Code→Blocks parses the buffer into blocks; unsupported constructs
-        // stay raw blocks). Manual: the other view waits for an explicit Save.
-        if (_editorSyncMode == EditorSyncMode.Auto)
+    /// <summary>
+    /// Brings <paramref name="view"/> to the user: the one to work in when it is already on show
+    /// (beside the main one), otherwise the main view.
+    /// </summary>
+    private Task RevealViewAsync(EditorView view) =>
+        UiState.Shows(view) ? FocusViewAsync(view) : SwitchViewAsync(view);
+
+    /// <summary>The user went into <paramref name="view"/>, one of the two on show (UI2-A6): it becomes the one to work in.</summary>
+    private async Task FocusViewAsync(EditorView view)
+    {
+        var from = UiState.Focused;
+        if (from == view) return;
+        UiState.SetFocused(view);
+        StateHasChanged();
+        await SyncOnLeaveAsync(from, view);
+    }
+
+    /// <summary>
+    /// Cross-editor sync when the user moves from <paramref name="from"/> to <paramref name="to"/>,
+    /// gated by the Editor sync mode setting (2026-07-06). Auto: every Code↔Blocks move propagates
+    /// (Blocks→Code emits the workspace as VHDL, Code→Blocks parses the buffer into blocks;
+    /// unsupported constructs stay raw blocks). Manual: the other view waits for an explicit Save.
+    /// </summary>
+    private async Task SyncOnLeaveAsync(EditorView from, EditorView to)
+    {
+        if (_editorSyncMode != EditorSyncMode.Auto) return;
+        if (from == EditorView.Blocks && to == EditorView.Code)
         {
-            if (previous == EditorView.Blocks && view == EditorView.Code)
-            {
-                await SyncBlocksToCodeAsync();
-                _crossEditorSyncDirty = false;
-            }
-            else if (previous == EditorView.Code && view == EditorView.Blocks)
-            {
-                await SyncCodeToBlocksAsync();
-                _crossEditorSyncDirty = false;
-            }
+            await SyncBlocksToCodeAsync();
+            _crossEditorSyncDirty = false;
         }
+        else if (from == EditorView.Code && to == EditorView.Blocks)
+        {
+            await SyncCodeToBlocksAsync();
+            _crossEditorSyncDirty = false;
+        }
+    }
 
+    /// <summary>Lays out <paramref name="view"/> again now that it is on show (Monaco and the block canvas were measured while hidden).</summary>
+    private async Task MeasureAsync(EditorView view)
+    {
         if (view == EditorView.Code)
         {
             try
@@ -2382,10 +2868,17 @@ end architecture behavioral;",
     }
 
     /// <summary>The view whose content waits for a manual sync (Manual sync mode), marked in the bar.</summary>
+    /// <summary>Whether the focused pane's tab row is drawn over Blocks (Blocks on show without Code beside it).</summary>
+    private bool BlocksHaveTheTabs => UiState.Shows(EditorView.Blocks) && !UiState.Shows(EditorView.Code);
+
+    /// <summary>The Code | Blocks switch at the start of the tab row of the face on show (UI2-I7).</summary>
+    private RenderFragment ViewSwitch => @<EditorViewSwitch View="UiState.View" BlocksAvailable="BlocksAvailable"
+                                                          StaleView="StaleView" OnViewChanged="SwitchViewAsync" />;
+
     private EditorView? StaleView =>
         _editorSyncMode != EditorSyncMode.Manual || !_crossEditorSyncDirty ? null
-        : UiState.View == EditorView.Code ? EditorView.Blocks
-        : UiState.View == EditorView.Blocks ? EditorView.Code
+        : UiState.Focused == EditorView.Code ? EditorView.Blocks
+        : UiState.Focused == EditorView.Blocks ? EditorView.Code
         : null;
 
     /// <summary>The timeline has something for its Waves panel (a run, a saved run, a comparison or an empty run's notice).</summary>
@@ -2408,7 +2901,7 @@ end architecture behavioral;",
     private async Task GoToLineAsync(int line)
     {
         if (line <= 0) return;
-        await SwitchViewAsync(EditorView.Code);
+        await RevealViewAsync(EditorView.Code);
         UiState.SetTreeOpen(false);
         UiState.SetInspectorOpen(false);
         await SafeJs.TryInvokeAsync<bool>("kmilaUi.code.revealLine", line);
@@ -2530,12 +3023,22 @@ end architecture behavioral;",
     /// while the Blocks tab is active. Bails silently when the workspace
     /// is empty / un-mounted — there's nothing to sync yet.
     /// </summary>
-    private async Task SyncBlocksToCodeAsync()
+    /// <param name="canvas">The canvas already serialized by the caller, or null to read it here.</param>
+    private async Task SyncBlocksToCodeAsync(string? canvas = null)
     {
         if (_vhdlBlockEditor == null) return;
-        var ws = await _vhdlBlockEditor.SerializeAsync();
+        // The blocks belong to one file: never write them into another (a .kviz, the tab opened since, UI2-E2).
+        if (!CanvasHoldsActiveFile)
+        {
+            Logger.LogInformation("Blocks → code skipped: the canvas holds {Blocks}, the active file is {Active}",
+                _blocksLoaded?.File ?? "no file's blocks", BlocksKey(_openedFile) ?? "none");
+            return;
+        }
+        if (BlockCodec is not { } codec) return;
+        var ws = canvas ?? await _vhdlBlockEditor.SerializeAsync();
         if (string.IsNullOrWhiteSpace(ws)) return;
-        var vhdl = _vhdlEmitter.Emit(ws);
+        _lastEmit = codec.ToSource(ws);
+        var vhdl = _lastEmit.Source;
         SurfaceEmitterDiagnostics();
         // 2026-07-20 Phase 23a — always publish emit-diagnostics as
         // Monaco markers, even when the diagnostic list is empty (the
@@ -2550,23 +3053,16 @@ end architecture behavioral;",
             // Capture the freshly-built line → blockId map so the
             // diagnostic publisher can decorate offending blocks the
             // next time the simulator surfaces errors.
-            _vhdlBlockLineMap = new Dictionary<int, string>(_vhdlEmitter.LastBlockLineMap);
-
-            // Monaco's content event won't auto-dirty Sim.State, so a
-            // subsequent Run in Code mode would otherwise simulate the
-            // previous binary. Force back to Idle so the rebuild branch
-            // in OnRunRequested kicks in.
-            if (Sim.State == SimState.BuiltOk || Sim.State == SimState.Complete)
-            {
-                Sim.SetState(SimState.Idle);
-            }
+            _vhdlBlockLineMap = new Dictionary<int, string>(_lastEmit.BlockLineMap);
+            // The blocks' code is not the compiled design's: the next Run builds it again.
+            SimControl.SourcesChanged();
         }
         catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.SetValue")) { /* Monaco may not be mounted yet — fine */ }
     }
 
     /// <summary>
     /// Reverse of <see cref="SyncBlocksToCodeAsync"/> — read the active
-    /// Monaco buffer, parse with <see cref="VhdlBlockBuilder"/>, and
+    /// Monaco buffer, turn it into blocks with the file's codec (<see cref="BlockCodec"/>), and
     /// load the workspace JSON into the kmila-blocks canvas. Constructs
     /// the block library doesn't yet recognize become raw-VHDL blocks
     /// so the source survives round-trip even when the recognizer is
@@ -2576,6 +3072,12 @@ end architecture behavioral;",
     {
         if (_vhdlBlockEditor == null) return;
         if (_pane?.Monaco == null) return;
+        // Only an HDL source with a block codec turns into blocks (UI2-E2); the canvas then holds no file's blocks.
+        if (BlockCodec is not { } codec)
+        {
+            _blocksLoaded = null;
+            return;
+        }
 
         // If a sidecar .bvhdl exists, load it directly — it preserves the
         // block layout / authored shape the regex re-parse can't recover.
@@ -2584,6 +3086,7 @@ end architecture behavioral;",
         if (sidecar != null && !string.IsNullOrWhiteSpace(sidecar.Content))
         {
             await _vhdlBlockEditor.LoadAsync(sidecar.Content);
+            await NoteBlocksLoadedAsync();
             return;
         }
 
@@ -2595,14 +3098,16 @@ end architecture behavioral;",
             // Empty buffer — clear the workspace so the student gets a
             // blank canvas rather than the previous state.
             await _vhdlBlockEditor.ClearAsync();
+            await NoteBlocksLoadedAsync();
             return;
         }
 
-        var workspaceJson = _vhdlBuilder.Build(source);
-        if (!string.IsNullOrWhiteSpace(workspaceJson))
+        var workspace = codec.ToBlocks(source);
+        if (!string.IsNullOrWhiteSpace(workspace.WorkspaceJson))
         {
-            await _vhdlBlockEditor.LoadAsync(workspaceJson);
+            await _vhdlBlockEditor.LoadAsync(workspace.WorkspaceJson);
         }
+        await NoteBlocksLoadedAsync();
 
         // Surface a soft heads-up when constructs the catalog doesn't fully
         // recognize were preserved as raw VHDL fallback blocks. Softened
@@ -2610,9 +3115,9 @@ end architecture behavioral;",
         // loss; it just tells the student the raw fragments will round-trip
         // unchanged. When the whole workspace resolves to first-class
         // blocks (the common case now), no toast fires.
-        if (_vhdlBuilder.LastRawCount > 0)
+        if (workspace.RawCount > 0)
         {
-            var rawCount = _vhdlBuilder.LastRawCount;
+            var rawCount = workspace.RawCount;
             var bodyKey = rawCount == 1
                 ? "EDITOR_BLOCKS_RAW_BODY_ONE"
                 : "EDITOR_BLOCKS_RAW_BODY_OTHER";
@@ -2632,8 +3137,7 @@ end architecture behavioral;",
     /// </summary>
     private void SurfaceEmitterDiagnostics()
     {
-        if (_vhdlEmitter.LastDiagnostics.Count == 0) return;
-        var count = _vhdlEmitter.LastDiagnostics.Count;
+        if (_lastEmit is not { Diagnostics.Count: > 0 and var count }) return;
         var bodyKey = count == 1
             ? "EDITOR_BLOCKS_SILENT_LOSS_BODY_ONE"
             : "EDITOR_BLOCKS_SILENT_LOSS_BODY_OTHER";
@@ -2915,23 +3419,18 @@ end architecture behavioral;",
     /// </summary>
     private async Task OnModelContentChanged(ModelContentChangedEvent e)
     {
-        var currentContent = await _pane.Monaco.GetValue();
-        _hasUnsavedChanges = currentContent != _originalContent;
-
-        // Split mirrors share one model, so an edit dirties the file in both
-        // panes. Mirror the dirty flag onto every tab backed by this model so
-        // both tab strips show the unsaved dot consistently.
+        // The active tab's own text, read from its model: the event of a programmatic edit (blocks written back
+        // before a tab switch) can arrive once another tab is active, and the editor may still show the old model
+        // (UI2-E2). The model and the tab it marks are then the same one.
         var editedModel = _pane.ActiveTab?.Model;
-        if (editedModel != null)
-            foreach (var t in TabsSharingModel(editedModel))
-                t.HasUnsavedChanges = currentContent != t.OriginalContent;
+        var currentContent = editedModel is null ? await _pane.Monaco.GetValue() : await ReadModelTextAsync(editedModel);
+        _hasUnsavedChanges = currentContent != _originalContent;
+        if (editedModel != null) MarkTabsDirty(editedModel, currentContent);
 
         // Editor sync mode (2026-07-06): in Manual mode, a Monaco edit
         // marks the block canvas as out-of-date so the stale-preview pip
-        // surfaces on the Blocks tab. Only meaningful when Blocks-editable
-        // files (.vhd/.vhdl) are open; other file types don't have a
-        // Blocks preview so the flag is a harmless no-op there.
-        if (_editorSyncMode == EditorSyncMode.Manual && !IsMarkdownFile)
+        // surfaces on the Blocks tab, for a file that has blocks (UI2-E2).
+        if (_editorSyncMode == EditorSyncMode.Manual && BlocksAvailable)
             _crossEditorSyncDirty = true;
 
         // Wipe any stale parser markers — the content has moved, the squiggle
@@ -2959,6 +3458,8 @@ end architecture behavioral;",
                 catch (TaskCanceledException) { /* superseded */ }
             });
         }
+        // The compiled design is now older than the code: the next Run builds it again (UI2-C11).
+        else SimControl.SourcesChanged();
 
         // The status bar (unsaved indicator, line/col) needs the unsaved flag
         // refreshed regardless of file type; the preview itself updates on the
@@ -3066,6 +3567,8 @@ end architecture behavioral;",
             // complete on-disk history so scrolling back / zooming out / VCD export
             // see the whole run. No-op for runs that fit in memory.
             if (wd != null) Builder.LastTrace?.AttachArchives(wd);
+            // Its history is at hand: the viewer exports the engine's own VCD, by scope (UI queue P20).
+            if (wd != null) wd.Run = new LiveRun(history, BuiltDesign?.Ir?.Name ?? "top");
 
             // Snapshot capture lives in SimulationCoordinator now so the
             // run is persisted even when the Editor isn't mounted at the
@@ -3251,15 +3754,21 @@ end architecture behavioral;",
         if (paneIdx < 0 || paneIdx >= _panes.Count) paneIdx = _focusedPaneIndex;
         var pane = _panes[paneIdx];
         if (idx < 0 || idx >= pane.Tabs.Count) return;
+        var tab = pane.Tabs[idx];
+        if (!ReferenceEquals(_openedFile, tab.File)) await SyncBlocksBeforeLeavingAsync();
         pane.ActiveIndex = idx;
         _focusedPaneIndex = paneIdx;
-        var tab = pane.Tabs[idx];
         if (pane.Initialized)
         {
             if (tab.Model == null)
                 tab.Model = await CreateModelForTabAsync(tab);
-            try { await pane.Monaco.SetModel(tab.Model); }
-            catch (Exception ex) { Logger.LogWarning(ex, "[Editor] SetModel failed on tab activate"); }
+            // The await lets renders in: by now the pane may have a new editor that is not in the browser yet
+            // (its OnDidInit shows the active tab) or another tab may be active.
+            if (pane.Initialized && ReferenceEquals(pane.ActiveTab, tab))
+            {
+                await SafeJs.TryAsync("Monaco SetModel on tab activate", () => pane.Monaco.SetModel(tab.Model));
+                if (paneIdx == _focusedPaneIndex) await FollowActiveFileInBlocksAsync();
+            }
         }
         await InvokeAsync(StateHasChanged);
         RequestSaveSession();
@@ -3545,6 +4054,7 @@ end architecture behavioral;",
             }
             srcPane.Tabs.Clear();
             srcPane.ActiveIndex = -1;
+            await DisposePaneEditorAsync(srcPane);
             _panes.RemoveAt(1);
             _focusedPaneIndex = 0;
 
@@ -3624,6 +4134,17 @@ end architecture behavioral;",
     /// into pane 0, then index 1 is dropped. Triggers a Monaco re-layout so
     /// the survivor reclaims the full width with no leftover dead space.
     /// </summary>
+    /// <summary>
+    /// Disposes the browser editor of a pane about to be removed: the component's own Dispose only releases its
+    /// .NET reference, so the Monaco instance (its listeners and commands) would stay in the page.
+    /// </summary>
+    private async Task DisposePaneEditorAsync(EditorPane pane)
+    {
+        if (!pane.Initialized) return;
+        pane.Initialized = false;
+        await SafeJs.TryAsync("Monaco DisposeEditor of the closed pane", () => pane.Monaco.DisposeEditor());
+    }
+
     private async Task CollapseEmptyPaneAsync(int emptyPaneIdx)
     {
         if (!IsSplit) return;
@@ -3645,6 +4166,7 @@ end architecture behavioral;",
             surv.ActiveIndex = -1;
         }
 
+        await DisposePaneEditorAsync(_panes[1]);
         _panes.RemoveAt(1);
         _focusedPaneIndex = 0;
         _pendingEditorRelayout = true;
@@ -3758,15 +4280,21 @@ end architecture behavioral;",
     /// </summary>
     public void Dispose()
     {
-        Builder.OnSimulationCompleted     -= OnSimulationDataReady;
-        Builder.OnSimulationProgressUpdate -= OnSimulationProgressUpdate;
-        Builder.OnSimulationEnded         -= OnSimulationEnded;
-        Builder.OnSimulationError         -= OnSimulationError;
-        Builder.OnReport                  -= OnSimulationReport;
-        Builder.OnRunWatchdogStopped      -= OnRunWatchdogStopped;
+        _diskSync?.Dispose();
+        _diskSync = null;
+        _agentLink?.Dispose();
+        _agentLink = null;
+        Runs.RunCompleted                 -= OnSimulationDataReady;
+        Runs.RunProgressUpdate            -= OnSimulationProgressUpdate;
+        Runs.RunEnded                     -= OnSimulationEnded;
+        Runs.RunError                     -= OnSimulationError;
+        Runs.RunReport                    -= OnSimulationReport;
+        Runs.RunWatchdogStopped           -= OnRunWatchdogStopped;
+        Wb.Changed                        -= OnWorkbenchChanged;
+        _visual.InspectorWanted           -= OnVisualInspectorWanted;
         _autoCommitTimer?.Dispose();
         // OnProgressAdvanced subscription lives on SimulationCoordinator now.
-        Builder.OnEngineReady             -= OnEngineReadyForLiveReplay;
+        Runs.RunEngineReady               -= OnEngineReadyForLiveReplay;
         Replay.OnBreakpointsChanged       -= OnBreakpointsChangedRepaint;
         Replay.OnLiveChanged              -= OnReplayLiveChanged;
         Replay.OnLiveStepChanged          -= OnReplayStepHighlight;

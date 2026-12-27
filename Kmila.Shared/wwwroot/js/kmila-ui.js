@@ -9,11 +9,14 @@
         temas construidos con los mismos tokens de tokens.css.
      4) kmilaUi.mode — data-mode="simple|advanced" en <html>.
      4b) kmilaUi.matches — si una media query de CSS se cumple ahora (C# decide
-        con los mismos cortes que las hojas de estilo); kmilaUi.blockSize — el
+        con los mismos cortes que las hojas de estilo); kmilaUi.watchMedia — avisa
+        cuando cambia; kmilaUi.pointerDrag — un arrastre de puntero con Esc; kmilaUi.blockSize — el
         alto medido de un elemento (C# dibuja con el tamaño que fijó el CSS);
         kmilaUi.scrollToEnd — una lista que crece muestra su última fila.
      4c) kmilaUi.listbox — una lista de opciones movida con ↑ ↓ Inicio Fin.
      5) kmilaUi.prefs — limpieza de claves retiradas.
+     5b) kmilaUi.workbench — la mesa del Editor (UI2-A): divisores, mover paneles por su pestaña
+         (vista previa del destino; pulsación larga en táctil) y paneles flotantes.
      6) kmilaUi.code — el Monaco del Editor: clic en una señal, aviso en línea
         (zona de vista bajo la línea del problema) e ir a una línea.
    Las medidas que calcula este archivo son del momento (posición de un
@@ -64,6 +67,13 @@
                 inline.addEventListener("change", onWide);
             }
             stack.push(layer);
+            if (el && !(el instanceof Element)) {
+                // A Blazor ElementReference that was never rendered arrives as {__internalId: null}: the layer still
+                // closes by Esc and Back, but there is nothing to focus or to test a click against.
+                warn("la capa " + id + " se abrió sin su elemento en la página (¿se abrió antes de renderizarse?)", JSON.stringify(el));
+                layer.el = null;
+                return true;
+            }
             if (opts.focusFirst && el) {
                 requestAnimationFrame(function () {
                     var f = el.querySelector("[data-autofocus]") || el.querySelector(FOCUSABLE);
@@ -127,6 +137,74 @@
     }, true);
 
     // ------------------------------------------------------------------
+    // 1b) Pantallas completas (UI2-I2)
+    // ------------------------------------------------------------------
+    /**
+     * Una vista en pantalla completa lleva data-kmila-fullscreen="on" ("off" fuera de ella) y, dentro,
+     * su botón de salida con data-kmila-fullscreen-toggle. Se sale haciendo clic en ese botón, así el
+     * estado de C# no se duplica. La de más arriba es la más interna (Visual dentro de un panel
+     * maximizado sale primero). Esc y el Atrás de Android usan esta misma función.
+     */
+    /** Dónde cae un clic a lo ancho de un elemento: 0 en su borde izquierdo, 1 en el derecho (la onda del inspector, UI2-I5). */
+    ui.fractionX = function (id, clientX) {
+        var el = document.getElementById(id);
+        if (!el) throw new Error("fractionX: no hay ningún elemento con id «" + id + "» (¿se volvió a dibujar?)");
+        var r = el.getBoundingClientRect();
+        if (r.width <= 0) throw new Error("fractionX: «" + id + "» no tiene ancho (¿está oculto?)");
+        return (clientX - r.left) / r.width;
+    };
+
+    ui.fullscreen = {
+        top: function () {
+            var on = document.querySelectorAll('[data-kmila-fullscreen="on"]');
+            for (var i = on.length - 1; i >= 0; i--) {
+                if (!on[i].querySelector('[data-kmila-fullscreen="on"]')) return on[i];
+            }
+            return null;
+        },
+        exitTop: function () {
+            var owner = ui.fullscreen.top();
+            if (!owner) return false;
+            var toggles = owner.querySelectorAll("[data-kmila-fullscreen-toggle]");
+            for (var i = 0; i < toggles.length; i++) {
+                if (toggles[i].closest("[data-kmila-fullscreen]") !== owner) continue; // de una vista interna
+                toggles[i].click();
+                return true;
+            }
+            warn("salir de la pantalla completa", (owner.getAttribute("data-testid") || owner.className) +
+                " no tiene su botón [data-kmila-fullscreen-toggle]; usa el botón de salir de la vista");
+            return false;
+        }
+    };
+
+    // Esc en burbuja: Monaco y los demás controles ven la tecla antes; si la usaron (sugerencias,
+    // buscar) llega con defaultPrevented o no llega. Las capas ya se cerraron en captura (arriba), y
+    // un modal de Bootstrap se cierra solo con Esc: entonces la pantalla completa de abajo se queda.
+    document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+        if (topLayer()) return;
+        if (window.kmilaVisibleModal && window.kmilaVisibleModal()) return;
+        if (ui.fullscreen.exitTop()) e.preventDefault();
+    });
+
+    // UI2-I6: un <select> recorta su opción larga con «…»; su title lleva el texto completo de la
+    // elegida. Un solo delegado para todos (no se editan uno por uno). Un title escrito por el autor
+    // se respeta: solo se toca el que puso este delegado (data-kmila-auto-title).
+    function syncSelectTitle(e) {
+        var s = e.target;
+        if (!(s instanceof HTMLSelectElement) || s.multiple) return;
+        var authored = s.hasAttribute("title") && s.getAttribute("title") !== s.getAttribute("data-kmila-auto-title");
+        if (authored) return;
+        var o = s.selectedOptions && s.selectedOptions[0];
+        var text = o ? o.textContent.trim() : "";
+        s.setAttribute("title", text);
+        s.setAttribute("data-kmila-auto-title", text);
+    }
+    ["focusin", "pointerover", "change"].forEach(function (type) {
+        document.addEventListener(type, syncSelectTitle, true);
+    });
+
+    // ------------------------------------------------------------------
     // 2) Colocación
     // ------------------------------------------------------------------
     function rem(n) {
@@ -174,17 +252,45 @@
         } catch (e) { warn("colocar el popover", e); }
     };
 
-    /** El ancla real: el contenedor .k-anchor usa display: contents y no tiene caja. */
+    /**
+     * El ancla real: el contenedor .k-anchor usa display: contents y no tiene caja, y el disparador
+     * puede ir dentro de otro envoltorio sin caja (KmilaTooltip): se baja hasta la primera caja.
+     */
     function anchorBox(anchor) {
         if (!anchor) return null;
-        var r = anchor.getBoundingClientRect();
-        if (r.width === 0 && r.height === 0 && anchor.firstElementChild) return anchor.firstElementChild;
-        return anchor;
+        var el = anchor;
+        while (el.firstElementChild) {
+            var r = el.getBoundingClientRect();
+            if (r.width !== 0 || r.height !== 0) return el;
+            el = el.firstElementChild;
+        }
+        return el;
+    }
+
+    /**
+     * Sube un panel con popover="manual" a la capa superior del navegador (UI2-I1): ningún
+     * contenedor lo recorta (overflow, contain/container) y ninguna vista lo tapa (z-index).
+     * Va antes de medir: sin abrir, el navegador lo deja en display: none. Sin la API
+     * (iOS < 17, WebView viejo) el panel se queda en su contenedor, como antes, con un aviso.
+     */
+    var noTopLayerWarned = false;
+    function showOnTop(el) {
+        if (!el.hasAttribute("popover")) return;
+        if (typeof el.showPopover !== "function") {
+            if (!noTopLayerWarned) {
+                noTopLayerWarned = true;
+                warn("este navegador no tiene la API popover de HTML", "los menús se dibujan dentro de su panel y uno de ellos puede recortarlos; actualiza el navegador o el WebView del sistema");
+            }
+            return;
+        }
+        try { if (!el.matches(":popover-open")) el.showPopover(); }
+        catch (e) { warn("subir el panel a la capa superior", e); }
     }
 
     /** Coloca y muestra un panel de KPopover (en celular, una hoja inferior se queda abajo). */
     ui.placeAndShow = function (el, anchor, placement) {
         if (!el) return;
+        showOnTop(el);
         var sheet = el.classList.contains("k-pop--sheet") && window.matchMedia("(max-width: 47.99em)").matches;
         if (!sheet) ui.place(el, anchorBox(anchor), placement);
         el.removeAttribute("data-placing");
@@ -194,6 +300,7 @@
     /** Igual que placeAndShow, pero junto a un punto de la pantalla (la ficha de una señal tocada en el código). */
     ui.placeAtPointAndShow = function (el, x, y, placement) {
         if (!el) return;
+        showOnTop(el);
         var point = {
             getBoundingClientRect: function () { return { left: x, right: x, top: y, bottom: y, width: 0, height: 0 }; },
             closest: function () { return document.documentElement; }
@@ -333,6 +440,7 @@
                 var t = ui.theme.current();
                 window.monaco.editor.defineTheme("kmila-" + t, monacoThemeData(t));
                 window.monaco.editor.setTheme("kmila-" + t);
+                if (ui.editorFont) ui.editorFont.applyAll();
                 return true;
             } catch (e) { warn("tema de Monaco", e); return false; }
         }
@@ -343,6 +451,54 @@
         new MutationObserver(function () { ui.theme.syncMonaco(); })
             .observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
     } catch (e) { warn("observar el tema", e); }
+
+    // ------------------------------------------------------------------
+    // 3b) Letra de los editores Monaco (UI2-H2). Cada editor declara su tamaño base al construirse
+    //     (Editor 14, Práctica 16, «Pruébalo» 13…); aquí se escala con el tamaño de texto global
+    //     (--user-text-scale), salvo que el usuario fije uno en Ajustes › Editor (kmila-editor-font-size,
+    //     escrito por UserPreferences). Un editor nuevo, un cambio de escala o de ajuste lo aplica sin recargar.
+    // ------------------------------------------------------------------
+    var EDITOR_FONT_KEY = "kmila-editor-font-size";
+    function textScale() {
+        var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--user-text-scale"));
+        return v > 0 ? v : 1;
+    }
+    function fixedEditorFont() {
+        var v = parseInt(localStorage.getItem(EDITOR_FONT_KEY), 10);
+        return v > 0 ? v : null;
+    }
+    ui.editorFont = {
+        _hooked: false,
+        /** Aplica el tamaño a un editor (su base es la de su construcción). */
+        apply: function (ed) {
+            if (!ed.__kmilaFontBase) ed.__kmilaFontBase = ed.getRawOptions().fontSize || 14;
+            var size = fixedEditorFont() || Math.round(ed.__kmilaFontBase * textScale());
+            if (ed.getRawOptions().fontSize !== size) ed.updateOptions({ fontSize: size });
+        },
+        /** Aplica el tamaño a todos los editores abiertos; engancha los que se creen después. */
+        applyAll: function () {
+            if (!window.monaco || !window.monaco.editor) return false;
+            try {
+                if (!ui.editorFont._hooked) {
+                    ui.editorFont._hooked = true;
+                    window.monaco.editor.onDidCreateEditor(function (ed) {
+                        // Después de la construcción: el tamaño base ya está en sus opciones.
+                        setTimeout(function () {
+                            try { ui.editorFont.apply(ed); } catch (e) { warn("letra de un editor nuevo", e); }
+                        }, 0);
+                    });
+                }
+                window.monaco.editor.getEditors().forEach(ui.editorFont.apply);
+                return true;
+            } catch (e) { warn("letra de los editores", e); return false; }
+        }
+    };
+    ui.editorFont.applyAll();
+    // El tamaño de texto global cambia por kmilaApplyTextScale (style de <html>).
+    try {
+        new MutationObserver(function () { ui.editorFont.applyAll(); })
+            .observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    } catch (e) { warn("observar el tamaño de texto", e); }
 
     // ------------------------------------------------------------------
     // 4) Modo
@@ -359,6 +515,331 @@
     // 4b) Media queries
     /** Si la media query se cumple ahora: el código C# usa los mismos cortes que el CSS. */
     ui.matches = function (query) { return !!(window.matchMedia && window.matchMedia(query).matches); };
+
+    /**
+     * Avisa a .NET cada vez que la media query cambia (la mesa del Editor pasa de cajones a zonas a
+     * 64em). Llama a dotnet.invokeMethodAsync(method, cumple) y devuelve el id para dejar de mirar.
+     */
+    var mediaWatches = {}, mediaSeq = 0;
+    ui.watchMedia = function (query, dotnet, method) {
+        var mq = window.matchMedia(query), id = ++mediaSeq;
+        var on = function () {
+            dotnet.invokeMethodAsync(method, mq.matches).catch(function (e) { warn("watchMedia " + query + " → " + method, e); });
+        };
+        mq.addEventListener("change", on);
+        mediaWatches[id] = function () { mq.removeEventListener("change", on); };
+        return id;
+    };
+    ui.unwatchMedia = function (id) {
+        var off = mediaWatches[id];
+        if (off) { off(); delete mediaWatches[id]; }
+    };
+
+    /**
+     * Un arrastre de puntero (divisores de la mesa, columna de nombres de las ondas): mueve sin
+     * pasar por .NET y avisa una vez al soltar. opts.onMove(ev) en cada movimiento, opts.onEnd(ev)
+     * al soltar, opts.onCancel() con Esc o pointercancel; opts.axis "row" (cursor col-resize),
+     * "column" (row-resize) o "move" (grabbing) pone la clase del cursor en <body> mientras dura.
+     */
+    ui.pointerDrag = function (down, opts) {
+        var cls = opts.axis === "column" ? "kmila-row-resizing" : opts.axis === "move" ? "kmila-moving" : "kmila-col-resizing";
+        function done() {
+            window.removeEventListener("pointermove", move);
+            window.removeEventListener("pointerup", up);
+            window.removeEventListener("pointercancel", cancel);
+            window.removeEventListener("keydown", key, true);
+            document.body.classList.remove(cls);
+        }
+        function move(ev) { ev.preventDefault(); opts.onMove(ev); }
+        function up(ev) { done(); opts.onEnd(ev); }
+        function cancel() { done(); if (opts.onCancel) opts.onCancel(); }
+        function key(ev) { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cancel(); } }
+        down.preventDefault();
+        document.body.classList.add(cls);
+        window.addEventListener("pointermove", move, { passive: false });
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", cancel);
+        window.addEventListener("keydown", key, true);
+    };
+
+    // ---- Mesa (UI2-A4): mover un panel por su pestaña ----------------------------------------
+
+    function wbRtl(root) { return getComputedStyle(root).direction === "rtl"; }
+
+    function wbHeadOf(root, panel) {
+        return Array.prototype.find.call(root.querySelectorAll(":scope > .wb-head"), function (h) { return h.dataset.active === panel; }) || null;
+    }
+
+    // The box a stack fills (its header and the open panel's body), as client coordinates.
+    function wbStackRect(root, head) {
+        var hr = head.getBoundingClientRect();
+        var body = root.querySelector(':scope > .wb-panel[data-panel="' + head.dataset.active + '"]:not([hidden])');
+        var br = body ? body.getBoundingClientRect() : hr;
+        return { left: Math.min(hr.left, br.left), top: hr.top, right: Math.max(hr.right, br.right), bottom: Math.max(hr.bottom, br.bottom) };
+    }
+
+    /**
+     * Where a panel dragged to (x, y) would land: { kind, target, edge, box, frac }. Over a stack:
+     * its middle adds a tab, its outer quarter splits it on that side. Over the canvas: its edges
+     * send the panel to that zone, the rest floats it there. Null over anything else.
+     */
+    function wbDropAt(root, panel, x, y) {
+        var r = root.getBoundingClientRect(), rtl = wbRtl(root);
+        var hit = document.elementFromPoint(x, y);
+        var el = hit && hit.closest ? hit.closest(".wb-head, .wb-panel, .wb-canvas") : null;
+        if (!el || el.parentElement !== root) return null;
+        if (el.classList.contains("wb-canvas")) {
+            // The canvas covers the workbench and places its views (UI2-A6): its room is its cell.
+            var cell = document.getElementById("wb-cell-canvas");
+            if (!cell) return null;
+            var c = cell.getBoundingClientRect();
+            var fx = (x - c.left) / c.width, fy = (y - c.top) / c.height;
+            var startSide = rtl ? "Right" : "Left", endSide = rtl ? "Left" : "Right";
+            if (fx < 0.2) return { kind: "zone", target: startSide, edge: "Center", box: { left: c.left, top: c.top, right: c.left + c.width * 0.25, bottom: c.bottom } };
+            if (fx > 0.8) return { kind: "zone", target: endSide, edge: "Center", box: { left: c.right - c.width * 0.25, top: c.top, right: c.right, bottom: c.bottom } };
+            if (fy > 0.75) return { kind: "zone", target: "Bottom", edge: "Center", box: { left: c.left, top: c.bottom - c.height * 0.3, right: c.right, bottom: c.bottom } };
+            var w = r.width * 0.32, h = r.height * 0.42;
+            var left = Math.min(Math.max(x - w / 2, r.left), r.right - w), top = Math.min(Math.max(y - h / 2, r.top), r.bottom - h);
+            return {
+                kind: "float", target: "", edge: "Center", box: { left: left, top: top, right: left + w, bottom: top + h },
+                frac: { x: (rtl ? r.right - (left + w) : left - r.left) / r.width, y: (top - r.top) / r.height, w: w / r.width, h: h / r.height }
+            };
+        }
+        var head = el.classList.contains("wb-head") ? el : wbHeadOf(root, el.dataset.panel);
+        if (!head) return null;
+        var s = wbStackRect(root, head), target = head.dataset.active;
+        if (el === head) return { kind: "panel", target: target, edge: "Center", box: s };
+        var b = el.getBoundingClientRect();
+        var px = (x - b.left) / b.width, py = (y - b.top) / b.height;
+        var near = Math.min(px, 1 - px, py, 1 - py);
+        if (near > 0.25) return { kind: "panel", target: target, edge: "Center", box: s };
+        var midX = (s.left + s.right) / 2, midY = (b.top + b.bottom) / 2;
+        if (near === px) return { kind: "panel", target: target, edge: rtl ? "End" : "Start", box: { left: s.left, top: s.top, right: midX, bottom: s.bottom } };
+        if (near === 1 - px) return { kind: "panel", target: target, edge: rtl ? "Start" : "End", box: { left: midX, top: s.top, right: s.right, bottom: s.bottom } };
+        if (near === py) return { kind: "panel", target: target, edge: "Top", box: { left: s.left, top: s.top, right: s.right, bottom: midY } };
+        return { kind: "panel", target: target, edge: "Bottom", box: { left: s.left, top: midY, right: s.right, bottom: s.bottom } };
+    }
+
+    /**
+     * A tab of a stack is the handle of its panel, and the grip of a section drawn inside its home
+     * (.wb-grip[data-wb-drag], UI2-A5) the handle of that section: dragging it (with a mouse past a
+     * few pixels, with a finger after holding it) shows where it would land and, on release, tells
+     * .NET once. A drag never also picks the tab or presses the grip; Esc cancels.
+     */
+    var WB_HANDLE = ".wb-head .k-seg__opt, .wb-grip[data-wb-drag]";
+
+    function wbHandlePanel(handle) {
+        if (handle.dataset.wbDrag) return handle.dataset.wbDrag;
+        var head = handle.closest(".wb-head");
+        var tabs = Array.prototype.slice.call(head.querySelectorAll(".k-seg__opt"));
+        return (head.dataset.panels || "").split(" ")[tabs.indexOf(handle)];
+    }
+
+    function initPanelDrag(root, dotnet) {
+        root.addEventListener("contextmenu", function (ev) {
+            if (ev.target.closest && ev.target.closest(WB_HANDLE)) ev.preventDefault();
+        });
+        root.addEventListener("pointerdown", function (down) {
+            var handle = down.target.closest && down.target.closest(WB_HANDLE);
+            if (!handle || !root.contains(handle) || down.button !== 0) return;
+            var panel = wbHandlePanel(handle);
+            if (!panel) return;
+            var touch = down.pointerType !== "mouse", x0 = down.clientX, y0 = down.clientY, started = false;
+            var hold = touch ? setTimeout(function () { begin(down); }, 450) : 0;
+            function stop() {
+                clearTimeout(hold);
+                window.removeEventListener("pointermove", wait);
+                window.removeEventListener("pointerup", stop);
+                window.removeEventListener("pointercancel", stop);
+            }
+            function wait(ev) {
+                var far = Math.hypot(ev.clientX - x0, ev.clientY - y0);
+                if (touch) { if (far > 8) stop(); return; }
+                if (far > 6) { stop(); begin(ev); }
+            }
+            window.addEventListener("pointermove", wait);
+            window.addEventListener("pointerup", stop);
+            window.addEventListener("pointercancel", stop);
+
+            function begin(ev) {
+                if (started) return;
+                started = true;
+                stop();
+                if (touch && navigator.vibrate) { try { navigator.vibrate(10); } catch (_) { /* sin vibración */ } }
+                var r = root.getBoundingClientRect();
+                var preview = document.createElement("div");
+                preview.className = "wb-drop";
+                preview.hidden = true;
+                root.appendChild(preview);
+                var drop = null;
+                function at(e) {
+                    drop = wbDropAt(root, panel, e.clientX, e.clientY);
+                    preview.hidden = !drop;
+                    if (!drop) return;
+                    var b = drop.box;
+                    preview.style.left = (b.left - r.left) + "px";
+                    preview.style.top = (b.top - r.top) + "px";
+                    preview.style.width = (b.right - b.left) + "px";
+                    preview.style.height = (b.bottom - b.top) + "px";
+                }
+                // The click that ends a drag must not also pick the tab.
+                function swallow(e) { e.stopPropagation(); e.preventDefault(); }
+                at(ev);
+                ui.pointerDrag(ev, {
+                    axis: "move",
+                    onMove: at,
+                    onCancel: function () { preview.remove(); },
+                    onEnd: function (e) {
+                        at(e);
+                        preview.remove();
+                        window.addEventListener("click", swallow, true);
+                        setTimeout(function () { window.removeEventListener("click", swallow, true); }, 0);
+                        // A finger held on a section's grip and lifted where it was: nothing moves.
+                        if (handle.dataset.wbDrag && Math.hypot(e.clientX - x0, e.clientY - y0) < 8) return;
+                        if (!drop) return;
+                        var f = drop.frac || { x: 0, y: 0, w: 0, h: 0 };
+                        dotnet.invokeMethodAsync("OnPanelDrop", panel, drop.kind, drop.target, drop.edge, f.x, f.y, f.w, f.h)
+                            .catch(function (err) { warn("workbench: el panel «" + panel + "» no llegó a su lugar nuevo", err); });
+                    }
+                });
+            }
+        }, true);
+    }
+
+    /**
+     * With two views on the canvas (UI2-A6), a click or the focus in the one the user is not working
+     * in ([data-wb-view] without [data-focused]) makes it the one: .NET is told once per change.
+     */
+    function initViewFocus(root, dotnet) {
+        function into(ev) {
+            var v = ev.target.closest && ev.target.closest("[data-wb-view]");
+            if (!v || !root.contains(v) || v.hasAttribute("data-focused")) return;
+            v.setAttribute("data-focused", "");
+            dotnet.invokeMethodAsync("OnCanvasFocus", v.dataset.wbView)
+                .catch(function (err) { warn("workbench: la vista «" + v.dataset.wbView + "» no quedó como la de trabajo", err); });
+        }
+        root.addEventListener("pointerdown", into, true);
+        root.addEventListener("focusin", into, true);
+    }
+
+    /**
+     * A floating panel moves by its header (not by its tab or buttons) and is resized from the grip
+     * at its end corner. While dragging only its box moves (no .NET call per frame); on release the
+     * box is told to .NET in fractions of the workbench. Esc puts it back.
+     */
+    function initFloats(root, dotnet) {
+        root.addEventListener("pointerdown", function (down) {
+            if (down.button !== 0 || !down.target.closest) return;
+            var grip = down.target.closest(".wb-float-grip");
+            var head = grip ? null : down.target.closest(".wb-head--float");
+            if (!grip && (!head || down.target.closest(".k-seg__opt, button, a, input, select"))) return;
+            var panel = grip ? grip.dataset.panel : head.dataset.active;
+            var body = root.querySelector(':scope > .wb-panel[data-panel="' + panel + '"]');
+            var frame = root.querySelector(':scope > .wb-float-frame[data-panel="' + panel + '"]');
+            head = head || wbHeadOf(root, panel);
+            if (!body || !head) return;
+            var r = root.getBoundingClientRect(), rtl = wbRtl(root);
+            var hr = head.getBoundingClientRect(), br = body.getBoundingClientRect();
+            var parts = [head, body].concat(frame ? [frame] : []);
+            var saved = parts.map(function (p) { return p.getAttribute("style"); });
+            var x0 = down.clientX, y0 = down.clientY, box = null;
+            function restore() { parts.forEach(function (p, i) { p.setAttribute("style", saved[i] || ""); }); }
+            function at(e) {
+                var dx = e.clientX - x0, dy = e.clientY - y0;
+                var left = hr.left, top = hr.top, w = hr.width, h = br.bottom - hr.top;
+                if (grip) {
+                    var minW = r.width * 0.15, minH = r.height * 0.15;
+                    if (rtl) { var nw = Math.max(minW, w - dx); left = hr.right - nw; w = nw; }
+                    else w = Math.max(minW, w + dx);
+                    h = Math.max(minH, h + dy);
+                } else {
+                    left = Math.min(Math.max(left + dx, r.left), r.right - w);
+                    top = Math.min(Math.max(top + dy, r.top), r.bottom - h);
+                }
+                box = { left: left, top: top, w: w, h: h };
+                var headH = hr.height;
+                [[head, headH, 0], [body, h - headH, headH]].concat(frame ? [[frame, h, 0]] : []).forEach(function (p) {
+                    p[0].style.left = (left - r.left) + "px";
+                    p[0].style.right = "auto";
+                    p[0].style.insetInlineStart = "";
+                    p[0].style.top = (top - r.top + p[2]) + "px";
+                    p[0].style.width = w + "px";
+                    p[0].style.height = p[1] + "px";
+                });
+            }
+            ui.pointerDrag(down, {
+                axis: grip ? "row" : "move",
+                onMove: at,
+                onCancel: restore,
+                onEnd: function () {
+                    restore();
+                    if (!box) return;
+                    var fx = (rtl ? r.right - (box.left + box.w) : box.left - r.left) / r.width;
+                    dotnet.invokeMethodAsync("OnFloatBox", panel, fx, (box.top - r.top) / r.height, box.w / r.width, box.h / r.height)
+                        .catch(function (err) { warn("workbench: el panel flotante «" + panel + "» no guardó su lugar", err); });
+                }
+            });
+        }, true);
+    }
+
+    /**
+     * La mesa del Editor (UI2-A): los divisores, mover paneles por su pestaña y los paneles
+     * flotantes (ver initPanelDrag e initFloats). Un divisor se arrastra con una línea guía (nada se
+     * reacomoda mientras se mueve, así Monaco y las ondas no se redibujan en cada cuadro) y al
+     * soltar se avisa una vez a .NET con el valor: el tamaño de la zona (fracción del ancho o del
+     * alto de la mesa) o la parte de la primera de las dos piezas que separa. Esc cancela.
+     */
+    ui.workbench = {
+        init: function (root, dotnet) {
+            if (!root || root._kmilaWb) return;
+            root._kmilaWb = true;
+            initPanelDrag(root, dotnet);
+            initFloats(root, dotnet);
+            initViewFocus(root, dotnet);
+            root.addEventListener("pointerdown", function (ev) {
+                var div = ev.target.closest && ev.target.closest(".wb-div");
+                if (!div || !root.contains(div) || ev.button !== 0) return;
+                var d = div.dataset, row = d.axis === "row";
+                var rtl = getComputedStyle(root).direction === "rtl";
+                var r = root.getBoundingClientRect();
+                var a = null, b = null;
+                if (d.kind !== "zone") {
+                    a = document.getElementById("wb-cell-" + d.a);
+                    b = document.getElementById("wb-cell-" + d.b);
+                    if (!a || !b) { warn("workbench: el divisor no encontró sus piezas (" + d.a + ", " + d.b + ")", ""); return; }
+                    a = a.getBoundingClientRect(); b = b.getBoundingClientRect();
+                }
+                var ghost = document.createElement("div");
+                ghost.className = "wb-ghost wb-ghost--" + (row ? "row" : "column");
+                root.appendChild(ghost);
+                var value = null;
+                function at(e) {
+                    var x = Math.min(Math.max(e.clientX, r.left), r.right), y = Math.min(Math.max(e.clientY, r.top), r.bottom);
+                    if (row) ghost.style.left = (x - r.left) + "px"; else ghost.style.top = (y - r.top) + "px";
+                    if (d.kind === "zone") {
+                        if (d.zone === "Bottom") value = (r.bottom - y) / r.height;
+                        else value = ((d.zone === "Left") !== rtl ? x - r.left : r.right - x) / r.width;
+                    } else if (row) {
+                        var total = a.width + b.width;
+                        value = rtl ? (a.right - x) / total : (x - a.left) / total;
+                    } else {
+                        value = (y - a.top) / (a.height + b.height);
+                    }
+                }
+                at(ev);
+                ui.pointerDrag(ev, {
+                    axis: row ? "row" : "column",
+                    onMove: at,
+                    onCancel: function () { ghost.remove(); },
+                    onEnd: function () {
+                        ghost.remove();
+                        dotnet.invokeMethodAsync("OnDivider", d.kind, d.zone || "", d.path || "", parseInt(d.index || "0", 10), value)
+                            .catch(function (e) { warn("workbench: el tamaño nuevo no llegó a la mesa", e); });
+                    }
+                });
+            }, true);
+        }
+    };
 
     /**
      * Lleva a la vista el elemento con ese id (el destino de un enlace #fragmento: Blazor navega
@@ -401,6 +882,14 @@
     ui.scrollToEnd = function (el) {
         if (!el) return false;
         el.scrollTop = el.scrollHeight;
+        return true;
+    };
+
+    /** Una página nueva dentro del mismo componente (otra lección) empieza arriba: la ventana y el contenido principal. */
+    ui.scrollToStart = function () {
+        window.scrollTo(0, 0);
+        var main = document.getElementById("kmila-main-content");
+        if (main) main.scrollTop = 0;
         return true;
     };
 

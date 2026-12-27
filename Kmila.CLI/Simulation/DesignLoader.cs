@@ -45,8 +45,10 @@ public static class DesignLoader
     /// <param name="elaborate">Inline component instances. The schematic view passes
     /// false so the top's own architecture is synthesised with instances kept as
     /// black boxes — matching what the GUI schematic shows.</param>
+    /// <param name="board">The board, where the host has one (kmila-mcp with KmilaHardware): its blocks library goes with
+    /// the load as implicit sources (P26). The CLI has none: a design that uses it carries the files.</param>
     public static Loaded Load(string topFile, IReadOnlyList<string> extraFiles, string? entry,
-        bool elaborate = true)
+        bool elaborate = true, Kmila.Shared.Services.Board.IBoardHost? board = null)
     {
         if (!File.Exists(topFile))
             throw new FileNotFoundException($"top file not found: {topFile}");
@@ -68,6 +70,8 @@ public static class DesignLoader
                 Entry = staged.Entry,
                 EntryIsExplicit = staged.EntryIsExplicit,
                 Elaborate = elaborate,
+                ImplicitSources = board?.ImplicitSources() ?? [],
+                UnitHints = Kmila.Shared.Services.Board.BoardUnitHints.For(board),
             });
             design.ThrowIfFailed();
             if (design.Units.Count == 0)

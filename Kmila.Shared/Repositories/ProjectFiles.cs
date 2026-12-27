@@ -1,6 +1,8 @@
+using Kmila.Shared.Services.Files;
 using Kmila.Shared.Data;
 using Kmila.Shared.Interfaces;
 using Kmila.Shared.Models;
+using Kmila.Shared.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Kmila.Shared.Repositories;
@@ -17,6 +19,14 @@ public class ProjectFiles : IRepository<ProjectFile>
     private readonly ApplicationDbContext _applicationDbContext;
     // Cancellation token source for cooperative cancellation of file I/O operations
     private readonly CancellationTokenSource _cts = new();
+    // Set before _cts is disposed: the session (circuit) that owned this instance has ended.
+    private volatile bool _disposed;
+
+    /// <summary>
+    /// The token of this instance's file I/O; already cancelled once the instance is disposed (its session
+    /// ended, e.g. the tab was reloaded or closed), when <c>_cts.Token</c> would throw instead.
+    /// </summary>
+    private CancellationToken IoToken => _disposed ? new CancellationToken(canceled: true) : _cts.Token;
     // Handle to the one-time DB init the constructor kicks off. Public async
     // methods `await` this before touching the DB so a slow init can't lose a
     // race with the first call. Same pattern as Projects.cs — session 10
@@ -26,6 +36,13 @@ public class ProjectFiles : IRepository<ProjectFile>
     /// Gets the last error message that occurred.
     /// </summary>
     public string LastError { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Raised with a file's id when the user chose a version of it in «Changes outside Kmila» (UI2-F): its base and
+    /// disk now hold that version, and whoever keeps the file's text in memory (the Visual's board) reloads it
+    /// instead of saving its older copy over the choice.
+    /// </summary>
+    public event Action<int>? VersionChosen;
     /// <summary>
     /// Initializes a new instance of the <see cref="ProjectFiles"/> class.
     /// </summary>
@@ -132,7 +149,9 @@ public class ProjectFiles : IRepository<ProjectFile>
             }
 
             file.ProjectId = oldProject.Id;
-            await File.WriteAllTextAsync(filePath, String.IsNullOrEmpty(file.Content) ? "Hello world!" : file.Content);
+            // The database keeps exactly what the disk got: it is the base the disk is compared with (UI2-F).
+            file.Content = DiskText(file.Content);
+            await File.WriteAllTextAsync(filePath, file.Content);
             await _applicationDbContext.InsertAsync(file);
             return true;
         }
@@ -152,10 +171,17 @@ public class ProjectFiles : IRepository<ProjectFile>
         string fileContent = string.Empty;
         try
         {
-            fileContent = await File.ReadAllTextAsync(GetDiskPath(project.BasePath, projectFile), _cts.Token);
+            fileContent = await File.ReadAllTextAsync(GetDiskPath(project.BasePath, projectFile), IoToken);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            // On the browser head the disk is Kmila's mirror and can lag (MaterializeToDiskAsync); elsewhere a file
+            // that cannot be read is news: the editor shows the last save and the check of changes outside Kmila
+            // (ScanExternalChangesAsync) reports it as deleted, for the user to decide.
+            // A read cut short because the session ended (prerender, reload) is not news either.
+            _logger.Log(DiskIsMirror || ex is OperationCanceledException ? LogLevel.Debug : LogLevel.Warning, ex,
+                "[ProjectFiles] could not read '{File}' from disk ({Reason}); showing the copy Kmila saved last",
+                projectFile.FileName, ex.Message);
             // Disk read failed (file missing / permissions / etc). Fall back to
             // the DB-stored backup content cleanly — don't inject the error
             // message into the editor body. A caller-side banner / toast is the
@@ -175,9 +201,12 @@ public class ProjectFiles : IRepository<ProjectFile>
     }
 
     /// <summary>
-    /// Writes every supplied file's in-memory <see cref="ProjectFile.Content"/> back to
-    /// its location under <paramref name="project"/>.BasePath, creating directories as
-    /// needed. Idempotent and best-effort per file (a single failure never aborts the rest).
+    /// Writes each file of <paramref name="project"/> that is missing on disk from the copy the
+    /// database keeps (updated on every save), under <paramref name="project"/>.BasePath, creating
+    /// directories as needed. Idempotent and best-effort per file (a single failure never aborts the rest).
+    /// The source is the database, never the editor's copies in memory, which can be stale (UI2-C11,
+    /// user decision 2026-12-13); a file already on disk is left as it is, so an edit made outside
+    /// Kmila is never overwritten.
     ///
     /// Why this exists: on the Blazor WASM head the project tree lives in an in-memory
     /// (MEMFS) filesystem mirrored to OPFS. After a reload — or any time the mirror is
@@ -189,19 +218,22 @@ public class ProjectFiles : IRepository<ProjectFile>
     /// sub-entities are missing elaborates to nothing and the waveform is all zeros.
     /// Rematerializing the DB-backed content to disk before a run closes that gap.
     /// </summary>
-    public async Task MaterializeToDiskAsync(Project project, IEnumerable<ProjectFile> files)
+    public async Task MaterializeToDiskAsync(Project project)
     {
         await _initTask;
-        if (project is null || string.IsNullOrEmpty(project.BasePath) || files is null)
+        if (project is null || string.IsNullOrEmpty(project.BasePath))
             return;
+        List<ProjectFile> files;
         try
         {
+            files = await _applicationDbContext.ProjectFiles.Where(f => f.ProjectId == project.Id).ToListAsync();
             if (!Directory.Exists(project.BasePath))
                 Directory.CreateDirectory(project.BasePath);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "[ProjectFiles] MaterializeToDisk: could not ensure BasePath '{BasePath}'", project.BasePath);
+            _logger.LogWarning(ex, "[ProjectFiles] MaterializeToDisk: could not read the files of project '{Project}' from the database or ensure its folder '{BasePath}'",
+                project.Name, project.BasePath);
             return;
         }
 
@@ -214,7 +246,17 @@ public class ProjectFiles : IRepository<ProjectFile>
                 if (!Directory.Exists(dirOnDisk))
                     Directory.CreateDirectory(dirOnDisk);
                 var path = GetDiskPath(project.BasePath, file);
-                await File.WriteAllTextAsync(path, file.Content ?? string.Empty, _cts.Token);
+                if (File.Exists(path)) continue;
+                await File.WriteAllTextAsync(path, file.Content ?? string.Empty, IoToken);
+                _logger.LogInformation("[ProjectFiles] MaterializeToDisk: '{File}' was missing on disk; written from the database", path);
+            }
+            catch (Exception ex) when (_disposed && ex is OperationCanceledException or ObjectDisposedException)
+            {
+                // The session ended (reload, closed tab) while the files were being written: stop here.
+                // The next run writes them again before it reads the design (SimulationControl).
+                _logger.LogInformation("[ProjectFiles] MaterializeToDisk of project '{Project}' stopped at '{File}': the session ended",
+                    project.Name, file.FileName);
+                return;
             }
             catch (Exception ex)
             {
@@ -232,7 +274,41 @@ public class ProjectFiles : IRepository<ProjectFile>
     /// <summary>
     /// Updates a project file's content on disk and refreshes the DB backup.
     /// </summary>
-    public async Task<bool> UpdateAsync(ProjectFile item)
+    public async Task<bool> UpdateAsync(ProjectFile item) => (await SaveAsync(item)).Ok;
+
+    /// <summary>
+    /// Saves <paramref name="item"/>'s text, unless the disk no longer holds Kmila's last save (changed or deleted
+    /// outside Kmila, UI2-F): then nothing is written and the result says what is there, for the user to decide
+    /// (user decision 2026-12-21: Kmila never drops a change made outside it). Failures leave their reason in
+    /// <see cref="LastError"/>.
+    /// </summary>
+    public Task<SaveResult> SaveAsync(ProjectFile item) => WriteGuardedAsync(item, item.Content, overwriteExternal: false);
+
+    /// <summary>
+    /// True where the project folder is only Kmila's mirror of the database (the browser head, whose files live in
+    /// MEMFS/OPFS and can lag after a reload): nothing else writes that folder, so there are no changes from
+    /// outside to look for, and a file missing there is written back (<see cref="RefreshMirrorAsync"/>).
+    /// </summary>
+    public static bool DiskIsMirror => OperatingSystem.IsBrowser();
+
+    /// <summary>
+    /// Where the disk is Kmila's mirror (<see cref="DiskIsMirror"/>), writes the files missing there from the
+    /// database (<see cref="MaterializeToDiskAsync"/>); elsewhere the disk is the user's, and a missing file was
+    /// deleted outside Kmila: the check of changes outside Kmila reports it and the user decides (UI2-F).
+    /// </summary>
+    public Task RefreshMirrorAsync(Project project) => DiskIsMirror ? MaterializeToDiskAsync(project) : Task.CompletedTask;
+
+    // What a write puts on disk (and keeps as the base): an empty file was always written as a greeting.
+    private static string DiskText(string? content) => string.IsNullOrEmpty(content) ? "Hello world!" : content;
+
+    /// <summary>Splits a project-relative path ("rtl/alu.vhd") into its folder ("rtl", "" at the root) and file name.</summary>
+    public static (string Dir, string Name) SplitPath(string relativePath)
+    {
+        var idx = relativePath.LastIndexOf('/');
+        return idx < 0 ? (string.Empty, relativePath) : (NormalizeDirectoryPath(relativePath[..idx]), relativePath[(idx + 1)..]);
+    }
+
+    private async Task<SaveResult> WriteGuardedAsync(ProjectFile item, string? text, bool overwriteExternal)
     {
         await _initTask;
         LastError = string.Empty;
@@ -242,25 +318,224 @@ public class ProjectFiles : IRepository<ProjectFile>
             if (oldFile == null)
             {
                 LastError = "File not found, consider save it first";
-                return false;
+                return new SaveResult(false);
             }
             string path = GetDiskPath(item.Project.BasePath, oldFile);
-            if (!File.Exists(path))
+            if (!overwriteExternal && !DiskIsMirror)
+            {
+                string? onDisk = File.Exists(path) ? await File.ReadAllTextAsync(path, IoToken) : null;
+                var state = DiskSyncClassifier.Classify(oldFile.Content ?? string.Empty, onDisk, kmilaText: null);
+                if (state != DiskSyncState.UpToDate)
+                {
+                    LastError = onDisk is null
+                        ? $"'{path}' was deleted outside Kmila since it was last saved; nothing was written: restore it or remove it from the project in «Changes outside Kmila»"
+                        : $"'{path}' changed outside Kmila since it was last saved; nothing was written so that change is not lost: choose a version in «Changes outside Kmila»";
+                    _logger.LogWarning("[ProjectFiles] {Error}", LastError);
+                    return new SaveResult(false, new ExternalChange(oldFile.RelativePath, oldFile.Id,
+                        onDisk is null ? DiskSyncState.DeletedOutside : DiskSyncState.Conflict, oldFile.Content, onDisk, text));
+                }
+            }
+            else if (!overwriteExternal && !File.Exists(path))
             {
                 LastError = "File not found in disk";
-                return false;
+                return new SaveResult(false);
             }
-            oldFile.Content = item.Content;
-            await File.WriteAllTextAsync(path, String.IsNullOrEmpty(item.Content) ? "Hello world!" : item.Content);
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            oldFile.Content = DiskText(text);
+            await File.WriteAllTextAsync(path, oldFile.Content, IoToken);
             await _applicationDbContext.UpdateAsync(oldFile);
-            return true;
+            item.Content = oldFile.Content;
+            return new SaveResult(true);
         }
         catch (Exception ex)
         {
             LastError = Failure(ex, "save the file", item.FileName);
             _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
         }
+        return new SaveResult(false);
+    }
+
+    /// <summary>
+    /// «Keep Kmila's version» (UI2-F): writes <paramref name="text"/> over whatever the disk has now (or restores a
+    /// file deleted outside Kmila) and keeps it as the base.
+    /// </summary>
+    public async Task<bool> KeepKmilaVersionAsync(ProjectFile file, string text)
+    {
+        if (!(await WriteGuardedAsync(file, text, overwriteExternal: true)).Ok) return false;
+        VersionChosen?.Invoke(file.Id);
+        return true;
+    }
+
+    /// <summary>
+    /// «Use the disk's version» (UI2-F): the text on disk becomes the base; the disk is not written.
+    /// </summary>
+    public async Task<bool> AcceptDiskVersionAsync(ProjectFile file, string diskText)
+    {
+        await _initTask;
+        LastError = string.Empty;
+        try
+        {
+            var row = await _applicationDbContext.ProjectFiles.FirstOrDefaultAsync(p => p.Id == file.Id);
+            if (row == null)
+            {
+                LastError = $"'{file.FileName}' is no longer in the project";
+                return false;
+            }
+            row.Content = diskText;
+            await _applicationDbContext.UpdateAsync(row);
+            file.Content = diskText;
+            VersionChosen?.Invoke(file.Id);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LastError = Failure(ex, "take the disk's version of", file.FileName);
+            _logger.LogError(ex, "[ProjectFiles] {Error}", LastError);
+        }
         return false;
+    }
+
+    /// <summary>
+    /// Compares every file of <paramref name="project"/> on disk with the base Kmila keeps (UI2-F) and returns the
+    /// ones that differ: changed or deleted outside Kmila, and project text files
+    /// (<see cref="FileTypes.IsProjectText"/>) added to the folder outside it, except those in
+    /// <paramref name="ignore"/> (dot folders such as .git are not looked into). <paramref name="kmilaText"/>
+    /// gives Kmila's own unsaved text of a file (null when it has none); it is asked only for a file whose disk
+    /// differs from the base, where it can turn the change into a conflict. Empty where the disk is Kmila's mirror
+    /// (<see cref="DiskIsMirror"/>). A file that cannot be read is reported in the log with its reason and skipped.
+    /// </summary>
+    public async Task<List<ExternalChange>> ScanExternalChangesAsync(Project project,
+        Func<string, Task<string?>>? kmilaText = null, IReadOnlySet<string>? ignore = null)
+    {
+        await _initTask;
+        var changes = new List<ExternalChange>();
+        if (DiskIsMirror || project is null || string.IsNullOrEmpty(project.BasePath) || !Directory.Exists(project.BasePath))
+            return changes;
+        List<ProjectFile> rows;
+        try { rows = await _applicationDbContext.ProjectFiles.Where(f => f.ProjectId == project.Id).ToListAsync(); }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[ProjectFiles] could not list the files of project '{Project}' to compare them with the disk: {Reason}",
+                project.Name, ex.Message);
+            return changes;
+        }
+        var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrEmpty(row.FileName)) continue;
+            listed.Add(row.RelativePath);
+            if (await CompareAsync(project, row, kmilaText) is { } change) changes.Add(change);
+        }
+        foreach (var (path, rel) in ProjectTextFilesOnDisk(project.BasePath))
+        {
+            if (listed.Contains(rel) || ignore?.Contains(rel) == true) continue;
+            if (await NewOutsideAsync(path, rel) is { } added) changes.Add(added);
+        }
+        return changes;
+    }
+
+    /// <summary>
+    /// How one file of <paramref name="project"/> (<paramref name="relativePath"/>, '/' separators) stands against
+    /// Kmila: its change outside Kmila, or null when it is up to date (or neither listed nor on disk). The same rule
+    /// as <see cref="ScanExternalChangesAsync"/>, without looking at the rest of the project.
+    /// </summary>
+    public async Task<ExternalChange?> ExternalChangeOfAsync(Project project, string relativePath)
+    {
+        await _initTask;
+        if (DiskIsMirror || project is null || string.IsNullOrEmpty(project.BasePath)) return null;
+        var (dir, name) = SplitPath(relativePath);
+        var row = await _applicationDbContext.ProjectFiles
+            .FirstOrDefaultAsync(f => f.ProjectId == project.Id && f.FileName == name && f.DirectoryPath == dir);
+        if (row is not null) return await CompareAsync(project, row, kmilaText: null);
+        var path = Path.Combine(project.BasePath, relativePath);
+        return File.Exists(path) ? await NewOutsideAsync(path, relativePath) : null;
+    }
+
+    /// <summary>The '/' relative paths of the files <paramref name="project"/> lists (their texts are not read).</summary>
+    public async Task<List<string>> ListedPathsAsync(Project project)
+    {
+        await _initTask;
+        var rows = await _applicationDbContext.ProjectFiles.Where(f => f.ProjectId == project.Id).ToListAsync();
+        return [.. rows.Where(r => !string.IsNullOrEmpty(r.FileName)).Select(r => r.RelativePath)];
+    }
+
+    // A listed file against its base; null when up to date. A file that cannot be read is logged and skipped.
+    private async Task<ExternalChange?> CompareAsync(Project project, ProjectFile row, Func<string, Task<string?>>? kmilaText)
+    {
+        var rel = row.RelativePath;
+        var path = GetDiskPath(project.BasePath, row);
+        try
+        {
+            string? disk = File.Exists(path) ? await File.ReadAllTextAsync(path, IoToken) : null;
+            var baseText = row.Content ?? string.Empty;
+            if (string.Equals(disk, baseText, StringComparison.Ordinal)) return null;
+            var mine = kmilaText is null ? null : await kmilaText(rel);
+            var state = DiskSyncClassifier.Classify(baseText, disk, mine);
+            return state == DiskSyncState.UpToDate ? null : new ExternalChange(rel, row.Id, state, baseText, disk, mine);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "[ProjectFiles] could not read '{Path}' to compare it with Kmila's copy: {Reason}", path, ex.Message);
+            return null;
+        }
+    }
+
+    // A file on disk the project does not list; null (logged) when it cannot be read.
+    private async Task<ExternalChange?> NewOutsideAsync(string path, string rel)
+    {
+        try { return new ExternalChange(rel, null, DiskSyncState.NewOutside, null, await File.ReadAllTextAsync(path, IoToken)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "[ProjectFiles] could not read '{Path}', found in the project folder: {Reason}", path, ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// True when <paramref name="fullPath"/> is a project text file of <paramref name="basePath"/> outside dot folders:
+    /// what the check of changes outside Kmila looks at (so .git activity does not set it off).
+    /// </summary>
+    public static bool IsWatchedProjectPath(string basePath, string fullPath)
+    {
+        var rel = Path.GetRelativePath(basePath, fullPath);
+        if (rel.StartsWith("..", StringComparison.Ordinal)) return false;
+        var parts = rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (parts[..^1].Any(p => p.StartsWith('.'))) return false;
+        var name = parts[^1];
+        // A folder created, renamed or deleted may hold project files: it counts unless it is a dot folder.
+        return FileTypes.IsProjectText(name) || (!name.StartsWith('.') && Path.GetExtension(name).Length == 0);
+    }
+
+    // The project's text files on disk with their '/' relative paths, without looking into dot folders (.git, …).
+    private IEnumerable<(string Path, string Rel)> ProjectTextFilesOnDisk(string basePath) =>
+        FilesOnDisk(basePath, FileTypes.IsProjectText, (dir, ex) =>
+            _logger.LogWarning(ex, "[ProjectFiles] could not list '{Dir}' to look for files added outside Kmila: {Reason}", dir, ex.Message));
+
+    /// <summary>
+    /// The files under <paramref name="basePath"/> that <paramref name="keep"/> accepts, with their '/' relative paths,
+    /// without looking into dot folders (.git, …). A folder that cannot be listed is skipped and handed to
+    /// <paramref name="unreadable"/> with the reason (the caller logs or reports it), the rest still counts.
+    /// </summary>
+    public static IEnumerable<(string Path, string Rel)> FilesOnDisk(string basePath, Func<string, bool> keep, Action<string, Exception> unreadable)
+    {
+        var pending = new Stack<string>();
+        pending.Push(basePath);
+        while (pending.Count > 0)
+        {
+            var dir = pending.Pop();
+            string[] files, dirs;
+            try { files = Directory.GetFiles(dir); dirs = Directory.GetDirectories(dir); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                unreadable(dir, ex);
+                continue;
+            }
+            foreach (var f in files)
+                if (keep(f)) yield return (f, Path.GetRelativePath(basePath, f).Replace('\\', '/'));
+            foreach (var d in dirs)
+                if (!Path.GetFileName(d).StartsWith('.')) pending.Push(d);
+        }
     }
 
     /// <summary>
@@ -664,6 +939,51 @@ public class ProjectFiles : IRepository<ProjectFile>
     }
 
     /// <summary>
+    /// The record of the file named <paramref name="fileName"/> at the root of <paramref name="project"/>,
+    /// or null. Only the record (with the database copy of its content): unlike
+    /// <see cref="GetProjectFilesAsync"/> it reads no file from disk.
+    /// </summary>
+    public async Task<ProjectFile?> FindRootFileAsync(Project project, string fileName)
+    {
+        await _initTask;
+        var named = await _applicationDbContext.ProjectFiles
+            .Where(p => p.ProjectId == project.Id && p.FileName == fileName)
+            .ToListAsync();
+        return named.FirstOrDefault(p => NormalizeDirectoryPath(p.DirectoryPath).Length == 0);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="content"/> to <paramref name="existing"/>, or, when there is none, creates
+    /// <paramref name="fileName"/> at the project's root with it. Returns the file as stored, or why it
+    /// could not be written (the repository's reason, or the exception's; logged). The one way the UI
+    /// keeps a metadata file of the project (the Visual's .kviz, the workbench's .kmila-layout.json).
+    /// </summary>
+    public async Task<(ProjectFile? File, string? Error)> WriteFileAsync(Project project, ProjectFile? existing, string fileName, string content)
+    {
+        try
+        {
+            if (existing is not null)
+            {
+                existing.Content = content;
+                existing.Project = project;
+                return await UpdateAsync(existing) ? (existing, null) : (null, LastError);
+            }
+            var created = new ProjectFile { FileName = fileName, DirectoryPath = string.Empty, Content = content, ProjectId = project.Id, Project = project };
+            if (!await CreateAsync(created)) return (null, LastError);
+            var stored = await FindRootFileAsync(project, fileName);
+            if (stored is null) return (null, $"\"{fileName}\" was created but the project does not list it");
+            stored.Project = project;
+            return (stored, null);
+        }
+        catch (Exception ex)
+        {
+            var error = Failure(ex, "write the file", fileName);
+            _logger.LogError(ex, "[ProjectFiles] {Error}", error);
+            return (null, error);
+        }
+    }
+
+    /// <summary>
     /// Gets a list of all project files for a given project asynchronously.
     /// </summary>
     public async Task<List<ProjectFile>> GetProjectFilesAsync(Project project)
@@ -714,6 +1034,7 @@ public class ProjectFiles : IRepository<ProjectFile>
     /// <summary>Cancels and disposes the background cancellation source.</summary>
     public void Dispose()
     {
+        _disposed = true;
         _cts?.Cancel();
         _cts?.Dispose();
         GC.SuppressFinalize(this);

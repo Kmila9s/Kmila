@@ -26,7 +26,7 @@
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Logging.ILogger<FlowDiagramViewer> Log
 
-<div class="flow-diagram @(_isFullscreen ? "is-fullscreen" : "")">
+<div class="flow-diagram @(_isFullscreen ? "is-fullscreen" : "")" data-kmila-fullscreen="@(_isFullscreen ? "on" : "off")">
     @if (string.IsNullOrEmpty(_mermaidSource))
     {
         <div class="flow-diagram__empty">
@@ -47,21 +47,21 @@
             }
             <KmilaTooltip TextKey="FLOW_EXPORT_SVG">
                 <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                        @onclick="ExportSvgAsync">
+                        @onclick="ExportSvgAsync" data-testid="flow-export-svg">
                     <Icon Name="IconName.Download" />
                     <span>SVG</span>
                 </button>
             </KmilaTooltip>
             <KmilaTooltip TextKey="FLOW_EXPORT_PNG">
                 <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                        @onclick="ExportPngAsync">
+                        @onclick="ExportPngAsync" data-testid="flow-export-png">
                     <Icon Name="IconName.FileEarmarkImage" />
                     <span>PNG</span>
                 </button>
             </KmilaTooltip>
             <KmilaTooltip TextKey="FLOW_EXPORT_UML">
                 <button type="button" class="kmila-btn kmila-btn--ghost kmila-btn--primary kmila-btn--sm"
-                        @onclick="ExportUmlAsync">
+                        @onclick="ExportUmlAsync" data-testid="flow-export-uml">
                     <Icon Name="IconName.FileEarmarkCode" />
                     <span>UML</span>
                 </button>
@@ -426,8 +426,8 @@
     private Kmila.Shared.Services.Flow.FlowDiagram? CurrentFlow()
     {
         var design = Design;
-        if (design?.Unit is not { } unit || design.Entities.Count == 0) return null;
-        return Kmila.Shared.Services.Flow.FlowModelBuilder.Build(design.Entities.Select(unit.IrOf));
+        if (design is null || design.Units.Count == 0) return null;
+        return Kmila.Shared.Services.Flow.FlowModelBuilder.Build(design.Units.Select(u => u.Design));
     }
 
     /// <summary>
