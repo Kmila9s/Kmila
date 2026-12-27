@@ -227,6 +227,8 @@ public sealed class ParsedUnit
             _error = ExceptionDispatchInfo.Capture(LineMap.Relocate(parseError));
         else if (error?.SourceException is Parser.Repositories.TokenStream.StreamerException streamError)
             _error = ExceptionDispatchInfo.Capture(LineMap.Relocate(streamError));
+        else if (error?.SourceException is Interpreter.Engine.Models.NestingTooDeepException deep)
+            _error = ExceptionDispatchInfo.Capture(LineMap.Relocate(deep));
         for (int i = 0; i < diagnostics.Count; i++) diagnostics[i] = LineMap.Relocate(diagnostics[i]);
     }
 
