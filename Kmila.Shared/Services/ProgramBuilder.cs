@@ -373,12 +373,14 @@ public class ProgramBuilder : IDisposable
     /// </param>
     /// <param name="fastRun">When true, runs without per-tick throttling for maximum speed.</param>
     /// <param name="initialValues">Initial values of objects declared without <c>:=</c> (the app setting).</param>
+    /// <param name="cancellation">The caller's limit (e.g. a page's time limit): it stops the run even when it fires before the runner starts.</param>
     public async Task RunSimulationAsync(
         List<PortMomentConfiguration>? portMoments,
         long totalNs,
         int systemClockMhz = 50,
         bool fastRun = false,
-        InitialValuePolicy initialValues = InitialValuePolicy.Lrm)
+        InitialValuePolicy initialValues = InitialValuePolicy.Lrm,
+        CancellationToken cancellation = default)
     {
         // The top design unit (the first with a body unless an entry was named), with its instances inlined: a top that
         // instantiates units of other files runs with them, as the testbench run and the CLI do (UI queue M9).
@@ -422,7 +424,7 @@ public class ProgramBuilder : IDisposable
             Console.WriteLine($"[Sim.Diag] failed: {diagEx.Message}");
         }
 
-        await RunConfigAsync(config!, fastRun);
+        await RunConfigAsync(config!, fastRun, cancellation);
     }
 
     /// <summary>
@@ -434,7 +436,7 @@ public class ProgramBuilder : IDisposable
     /// emits perf diagnostics. Extracted verbatim so both entry points share
     /// identical execution + eventing — the simulation behaviour is unchanged.
     /// </summary>
-    private async Task RunConfigAsync(SimulationConfig config, bool fastRun)
+    private async Task RunConfigAsync(SimulationConfig config, bool fastRun, CancellationToken cancellation = default)
     {
         // Dispose previous runner if any. Both run modes use the same
         // event-driven runner; Fast mode only skips the live-waveform timer.
@@ -567,7 +569,7 @@ public class ProgramBuilder : IDisposable
         try
         {
             // Run on current async context (caller should be on background/UI thread)
-            await _simulationRunner.RunAsync(config);
+            await _simulationRunner.RunAsync(config, cancellation);
         }
         finally
         {
