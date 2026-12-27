@@ -25,6 +25,44 @@ public sealed class DesignLoad
     /// checked.
     /// </summary>
     internal IReadOnlySet<string>? DeclaredUnits { get; set; }
+
+    /// <summary>The stage <see cref="HdlFrontendBase.LoadDesign"/> is at (what a stopped load reports, <see cref="LoadCanceledException"/>).</summary>
+    internal LoadStage Stage { get; set; }
+}
+
+/// <summary>The stages of a load (<see cref="IHdlFrontend.LoadDesign"/>) a caller's token can stop.</summary>
+public enum LoadStage
+{
+    /// <summary>Reading the declarations of every source (packages, entities, names).</summary>
+    Scan,
+    /// <summary>Inlining the hierarchy and its generates into one design.</summary>
+    Elaborate,
+    /// <summary>Parsing the (elaborated) text into the design's units.</summary>
+    Parse,
+}
+
+/// <summary>The words a message uses for a <see cref="LoadStage"/>.</summary>
+public static class LoadStageText
+{
+    /// <summary>The stage as a message names it: <c>scan</c>, <c>elaboration</c> or <c>parse</c>.</summary>
+    public static string Describe(this LoadStage stage) => stage switch
+    {
+        LoadStage.Scan => "scan",
+        LoadStage.Elaborate => "elaboration",
+        LoadStage.Parse => "parse",
+        _ => stage.ToString(),
+    };
+}
+
+/// <summary>
+/// The caller's token stopped <see cref="IHdlFrontend.LoadDesign"/>; <see cref="Stage"/> says where, so a host can tell how far the
+/// load got (a wall-clock limit, a user's stop).
+/// </summary>
+public sealed class LoadCanceledException(LoadStage stage, OperationCanceledException inner)
+    : OperationCanceledException($"the load of the design was stopped during its {stage.Describe()} stage", inner, inner.CancellationToken)
+{
+    /// <summary>The stage the load was at when its token stopped it.</summary>
+    public LoadStage Stage { get; } = stage;
 }
 
 /// <summary>

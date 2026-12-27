@@ -143,21 +143,30 @@ public sealed class HeadlessSimulator
             Directory.EnumerateFiles(projectPath, "*.*", SearchOption.AllDirectories).Where(HdlLanguages.IsHdlSource),
             options.Files);
         var frontend = options.Language != null ? Frontends.For(options.Language) : Frontends.ForSources(sources);
-        var design = frontend.LoadDesign(new DesignRequest
+        DesignResult design;
+        try
         {
-            Root      = projectPath,
-            Files     = sources,
-            // std.textio files (`file f : text open read_mode is "data.txt"`) open from the project, as GHDL from its working directory.
-            TextioDirectory = projectPath,
-            Entry     = options.EntryPoint,
-            EntryIsExplicit = options.EntryIsExplicit,
-            // Inline sub-component instances into one flat design when an
-            // entry point is named: child architectures are not executed at
-            // run time, so a modular design would otherwise produce no output.
-            Elaborate = !string.IsNullOrEmpty(options.EntryPoint),
-            ImplicitSources = options.ImplicitSources,
-            UnitHints = options.UnitHints,
-        }, ct);
+            design = frontend.LoadDesign(new DesignRequest
+            {
+                Root      = projectPath,
+                Files     = sources,
+                // std.textio files (`file f : text open read_mode is "data.txt"`) open from the project, as GHDL from its working directory.
+                TextioDirectory = projectPath,
+                Entry     = options.EntryPoint,
+                EntryIsExplicit = options.EntryIsExplicit,
+                // Inline sub-component instances into one flat design when an
+                // entry point is named: child architectures are not executed at
+                // run time, so a modular design would otherwise produce no output.
+                Elaborate = !string.IsNullOrEmpty(options.EntryPoint),
+                ImplicitSources = options.ImplicitSources,
+                UnitHints = options.UnitHints,
+            }, ct);
+        }
+        catch (OperationCanceledException ex) when (requestCts.IsCancellationRequested)
+        {
+            // The wall clock ran out before the design finished loading: a stop at the limit, told apart by its type and stage.
+            throw new LoadWallTimeoutException(options.WallTimeoutMs ?? 0, (ex as LoadCanceledException)?.Stage, ex);
+        }
         log.AddRange(design.Log);
         Phase("load-end");
         design.ThrowIfFailed();
