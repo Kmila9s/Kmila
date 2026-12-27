@@ -31,17 +31,18 @@ public sealed class VhdlFrontend : HdlFrontendBase
         catch (ParserException ex) { log?.Invoke($"[units] {ex.Message}"); }
         foreach (var f in sources)
         {
+            load.ThrowIfCancellationRequested();
             var name = Path.GetFileName(f);
             try { load.Entities.ScanFile(f); }
-            catch (Exception ex) { log?.Invoke($"[scan] {name}: {ex.Message}"); }
+            catch (Exception ex) when (ex is not RegexMatchTimeoutException) { log?.Invoke($"[scan] {name}: {ex.Message}"); }
             int noticesFrom = load.Diagnostics.Entries.Count;
             try { PackageSubtypeScanner.ScanFile(load, f); }
-            catch (Exception ex) { log?.Invoke($"[subscan] {name}: {ex.Message}"); }
+            catch (Exception ex) when (ex is not RegexMatchTimeoutException) { log?.Invoke($"[subscan] {name}: {ex.Message}"); }
             KeepScanNotices(load, f, noticesFrom, unitNotices.Where(n => n.File == f), log);
             try { RegisterNames(load, GenericPackages.Read(load, f)); }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not RegexMatchTimeoutException)
             {
-                // Best effort: names feed the undeclared-identifier check, use clauses the vector arithmetic.
+                // Best effort (a text no scan can read in time is the design's error, LoadDesign): names feed the undeclared-identifier check, use clauses the vector arithmetic.
                 log?.Invoke($"[names] {name}: {ex.Message}");
             }
         }
@@ -65,7 +66,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
             PackageSubtypeScanner.ScanText(load, text, InMemorySource);
             RegisterNames(load, text);
         }
-        catch (Exception ex) { log?.Invoke($"[subscan] {ex.Message}"); }
+        catch (Exception ex) when (ex is not RegexMatchTimeoutException) { log?.Invoke($"[subscan] {ex.Message}"); }
     }
 
     /// <summary>The name an in-memory text is scanned under (as <see cref="DesignLibrary"/> calls it).</summary>
@@ -265,13 +266,13 @@ public sealed class VhdlFrontend : HdlFrontendBase
     /// <inheritdoc />
     public override bool DeclaresTop(string source, string name) =>
         Regex.IsMatch(Parser.Models.VhdlText.StripLineComments(source ?? string.Empty),
-            $@"(?im)^\s*(?:entity\s+{Regex.Escape(name)}\s+is|configuration\s+{Regex.Escape(name)}\s+of)\b");
+            $@"(?im)^\s*(?:entity\s+{Regex.Escape(name)}\s+is|configuration\s+{Regex.Escape(name)}\s+of)\b", RegexOptions.None, RegexLimits.Timeout);
 
     private static readonly Regex PackageDeclRe =
-        new(@"(?im)^\s*package\s+([a-z_][a-z0-9_]*)\s+is\b", RegexOptions.Compiled);
+        new(@"(?im)^\s*package\s+([a-z_][a-z0-9_]*)\s+is\b", RegexOptions.Compiled, RegexLimits.Timeout);
 
     private static readonly Regex UnitDeclRe =
-        new(@"(?im)^\s*(?:entity|package|configuration|context)\s+(?!body\b)([a-z][a-z0-9_]*)\s+(?:is|of)\b", RegexOptions.Compiled);
+        new(@"(?im)^\s*(?:entity|package|configuration|context)\s+(?!body\b)([a-z][a-z0-9_]*)\s+(?:is|of)\b", RegexOptions.Compiled, RegexLimits.Timeout);
 
     private static readonly Regex WordRe = new(@"(?i)\b[a-z][a-z0-9_]*\b", RegexOptions.Compiled);
 
@@ -298,10 +299,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
     public override string? LibraryUnitText(string source, string name)
     {
         var escaped = Regex.Escape(name);
-        var start = Regex.Match(source, $@"(?im)^\s*package\s+{escaped}\s+is\b");
+        var start = Regex.Match(source, $@"(?im)^\s*package\s+{escaped}\s+is\b", RegexOptions.None, RegexLimits.Timeout);
         if (!start.Success) return null;
         var afterStart = source.Substring(start.Index);
-        var end = Regex.Match(afterStart, $@"(?im)^\s*end(?:\s+{escaped})?\s*;");
+        var end = Regex.Match(afterStart, $@"(?im)^\s*end(?:\s+{escaped})?\s*;", RegexOptions.None, RegexLimits.Timeout);
         return end.Success ? afterStart.Substring(0, end.Index + end.Length) : null;
     }
 

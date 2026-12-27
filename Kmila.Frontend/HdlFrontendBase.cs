@@ -180,8 +180,38 @@ public abstract class HdlFrontendBase : IHdlFrontend
         var load = new DesignLoad(new DesignContext
         {
             TextioDirectory = request.TextioDirectory,
+            Cancellation = cancellationToken,
             Progress = request.Progress ?? new ProgressReporter(),
         });
+        try { return LoadDesign(request, load, log, cancellationToken); }
+        catch (OperationCanceledException ex) when (ex is not LoadCanceledException && cancellationToken.IsCancellationRequested)
+        {
+            // The caller's limit: which stage it stopped (a host reports how far the load got).
+            throw new LoadCanceledException(load.Stage, ex);
+        }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException ex)
+        {
+            // A text one of the scans cannot read in time (a crafted line, RegexLimits): the design's error, said so
+            // (rule 25), never a load that hangs past its host's cut nor an ELAB-FALLBACK "Kmila failure".
+            return new DesignResult(load, Language, request.Files ?? [], null, null, null, false, log,
+                new Parser.Models.ParserException(Parser.Models.RegexLimits.Describe(ex), ex));
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="unit"/>, unless the caller's token stopped its parse: a parse keeps that cancellation as its error, and a
+    /// stopped load is a stop (<see cref="LoadCanceledException"/>), not a design error the run would report later.
+    /// </summary>
+    private static ParsedUnit ThrowIfStopped(ParsedUnit unit, CancellationToken cancellationToken)
+    {
+        if (unit.Error is OperationCanceledException stopped && cancellationToken.IsCancellationRequested)
+            ExceptionDispatchInfo.Throw(stopped);
+        return unit;
+    }
+
+    private DesignResult LoadDesign(DesignRequest request, DesignLoad load, List<string> log, CancellationToken cancellationToken)
+    {
+        load.Stage = LoadStage.Scan;
         if (request.Libraries is { Count: > 0 } libraries) SeedLibraries(load, libraries);
 
         var project = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
@@ -209,20 +239,22 @@ public abstract class HdlFrontendBase : IHdlFrontend
         var elaborationNotices = new List<Parser.Models.Diagnostic>();
         if (request.Elaborate && !string.IsNullOrEmpty(request.Entry))
         {
+            load.Stage = LoadStage.Elaborate;
             try { (text, elaborated) = Elaborate(load, sources, request.Entry!, log, elaborationNotices); }
             catch (Parser.Models.ParserException ex)
             {
                 // An unresolvable unit or binding is the design's error, as in GHDL.
                 return new DesignResult(load, Language, sources, target, null, null, false, log, ex);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException and not System.Text.RegularExpressions.RegexMatchTimeoutException)
             {
                 // Kmila's own failure: the run goes on with the source as written (rule 26), and says so (rule 25, v3.3.2 E).
                 elaborationFailure = ex;
             }
         }
 
-        var unit = Parse(load, text ?? File.ReadAllText(target), elaborated ? [] : sources, cancellationToken);
+        load.Stage = LoadStage.Parse;
+        var unit = ThrowIfStopped(Parse(load, text ?? File.ReadAllText(target), elaborated ? [] : sources, cancellationToken), cancellationToken);
         var written = unit.Units;   // the units as written, before an inferred top replaces the parse with its hierarchy
         // An entry inferred from the file name that names no unit (v3.3.2 E): elaborate the top the parse picks, instead of
         // running it without its instances in silence. CheckEntry then warns which top was used.
@@ -231,11 +263,13 @@ public abstract class HdlFrontendBase : IHdlFrontend
         {
             try
             {
+                load.Stage = LoadStage.Elaborate;
                 (text, elaborated) = Elaborate(load, sources, inferred.Name, log, elaborationNotices);
-                if (elaborated) unit = Parse(load, text!, [], cancellationToken);
+                load.Stage = LoadStage.Parse;
+                if (elaborated) unit = ThrowIfStopped(Parse(load, text!, [], cancellationToken), cancellationToken);
             }
             catch (Parser.Models.ParserException ex) { return new DesignResult(load, Language, sources, target, null, null, false, log, ex); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { elaborationFailure = ex; }
+            catch (Exception ex) when (ex is not OperationCanceledException and not System.Text.RegularExpressions.RegexMatchTimeoutException) { elaborationFailure = ex; }
         }
         unit.Diagnostics.AddRange(elaborationNotices);
         if (elaborationFailure is { } failure)
