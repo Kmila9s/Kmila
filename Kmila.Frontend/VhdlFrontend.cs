@@ -241,13 +241,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
     protected override IEnumerable<Diagnostic> NoticesSince(DesignLoad load, int mark)
     {
         var entries = Analysis(load).Diagnostics.Entries;
-        var texts = new Dictionary<string, string?>(StringComparer.Ordinal);   // each file read once
         for (int i = mark; i < entries.Count; i++)
         {
             var notice = entries[i].ToDiagnostic();
-            string? text = entries[i].File is not { } file ? null
-                : texts.TryGetValue(file, out var known) ? known : texts[file] = File.Exists(file) ? load.SourceText(file) : null;
-            yield return text is null ? notice : notice.OnText(entries[i].Subject, text);
+            yield return entries[i].File is { } file && File.Exists(file) ? notice.OnText(entries[i].Subject, load.SourceText(file)) : notice;
         }
     }
 

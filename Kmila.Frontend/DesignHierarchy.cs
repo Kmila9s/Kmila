@@ -57,6 +57,7 @@ public sealed class DesignHierarchy
         var sources = HdlFiles(files).ToList();
         var hierarchy = new DesignHierarchy(fabric, HdlLanguages.NamesOf(sources.Select(f => Frontends.ForPath(f).Language)));
         var load = new DesignLoad();
+        using var reading = load.ReadEachSourceOnce();
         var scanLog = new List<string>();
         foreach (var group in sources.GroupBy(Frontends.ForPath))
             group.Key.ScanSources(load, group, scanLog.Add);
