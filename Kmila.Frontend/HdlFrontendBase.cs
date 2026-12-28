@@ -160,7 +160,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
     public ParsedUnit ParseFile(DesignLoad load, string path, CancellationToken cancellationToken = default)
     {
         string text;
-        try { text = File.ReadAllText(path); }
+        try { text = load.SourceText(path); }
         catch (Exception ex) { return new ParsedUnit(load, string.Empty, [], [], ExceptionDispatchInfo.Capture(ex)).LoweredBy(Lower); }
         return ParseSource(load, text, cancellationToken);
     }
@@ -183,6 +183,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
             Cancellation = cancellationToken,
             Progress = request.Progress ?? new ProgressReporter(),
         });
+        using var reading = load.ReadEachSourceOnce();
         try { return LoadDesign(request, load, log, cancellationToken); }
         catch (OperationCanceledException ex) when (ex is not LoadCanceledException && cancellationToken.IsCancellationRequested)
         {
@@ -255,7 +256,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         }
 
         load.Stage = LoadStage.Parse;
-        var unit = ThrowIfStopped(Parse(load, text ?? File.ReadAllText(target), elaborated ? [] : sources, cancellationToken), cancellationToken);
+        var unit = ThrowIfStopped(Parse(load, text ?? load.SourceText(target), elaborated ? [] : sources, cancellationToken), cancellationToken);
         var written = unit.Units;   // the units as written, before an inferred top replaces the parse with its hierarchy
         // An entry inferred from the file name that names no unit (v3.3.2 E): elaborate the top the parse picks, instead of
         // running it without its instances in silence. CheckEntry then warns which top was used.
@@ -307,10 +308,9 @@ public abstract class HdlFrontendBase : IHdlFrontend
     private void ReportInstancesNotElaborated(DesignLoad load, IReadOnlyList<string> sources, DesignUnit top, ParsedUnit unit, List<string> log,
         bool cut)
     {
-        // The sources by full path (two files of the same name in different folders are two files), each read at most once.
+        // The sources by full path (two files of the same name in different folders are two files).
         var byFullPath = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var source in sources) byFullPath.TryAdd(Path.GetFullPath(source), source);
-        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (label, unitName, line) in InstancesNotElaborated(top))
         {
             bool bound = ResolveEntityNameCore(load, sources, unitName) is not null;
@@ -332,7 +332,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
             // At the file and line the user wrote, the column on the instance's label.
             var placed = unit.LineMap?.Relocate(diagnostic) ?? diagnostic;
             string? path = placed.File is { } written && byFullPath.TryGetValue(Path.GetFullPath(written), out var found) ? found : null;
-            unit.Diagnostics.Add(path is null ? placed : placed.OnText(label, texts.TryGetValue(path, out var text) ? text : texts[path] = File.ReadAllText(path)));
+            unit.Diagnostics.Add(path is null ? placed : placed.OnText(label, load.SourceText(path)));
         }
     }
 
@@ -344,9 +344,9 @@ public abstract class HdlFrontendBase : IHdlFrontend
     private List<string> SourcesOf(DesignLoad load, IReadOnlyList<string> project, IReadOnlyList<ImplicitSource> implicitSources,
         List<string> unitsLog, List<string> implicitLog)
     {
-        var declared = UnitsDeclaredBy(project, unitsLog);
+        var declared = UnitsDeclaredBy(load, project, unitsLog);
         load.DeclaredUnits = declared;   // ImplicitFiles adds the units of the implicit sources it writes, once all are written
-        return [.. ImplicitFiles(project, declared, implicitSources, implicitLog), .. project];
+        return [.. ImplicitFiles(load, project, declared, implicitSources, implicitLog), .. project];
     }
 
     /// <summary>
@@ -354,12 +354,12 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// compares identifiers: what a <c>use work.x</c> may name (M18) and what keeps an implicit source out (M16). A file that
     /// cannot be read is left out and logged; the scan reports it too.
     /// </summary>
-    private HashSet<string> UnitsDeclaredBy(IEnumerable<string> files, List<string> log)
+    private HashSet<string> UnitsDeclaredBy(DesignLoad load, IEnumerable<string> files, List<string> log)
     {
         var declared = new HashSet<string>(Language.Names.Comparer);
         foreach (var file in files)
         {
-            try { declared.UnionWith(UnitNames(File.ReadAllText(file))); }
+            try { declared.UnionWith(UnitNames(load.SourceText(file))); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 log.Add($"[units] {Path.GetFileName(file)}: {ex.Message}; a `use` clause cannot name its units");
@@ -375,13 +375,13 @@ public abstract class HdlFrontendBase : IHdlFrontend
     /// itself). The units of each one analysed are added to <paramref name="declared"/>, so the project's clauses may name them.
     /// </summary>
     /// <exception cref="IOException">The file could not be written: the message names the source, its origin and the folder.</exception>
-    private List<string> ImplicitFiles(IReadOnlyList<string> project, HashSet<string> declared, IReadOnlyList<ImplicitSource> implicitSources,
-        List<string> log)
+    private List<string> ImplicitFiles(DesignLoad load, IReadOnlyList<string> project, HashSet<string> declared,
+        IReadOnlyList<ImplicitSource> implicitSources, List<string> log)
     {
         var own = implicitSources.Where(s => Language.Owns(s.FileName)).ToList();
         if (own.Count == 0) return [];
         var named = new HashSet<string>(Language.Names.Comparer);
-        foreach (var file in project) named.UnionWith(Words(File.ReadAllText(file)));
+        foreach (var file in project) named.UnionWith(Words(load.SourceText(file)));
         var files = new List<string>();
         var analysed = new List<string>();   // added after the loop: one source's units never keep another out
         foreach (var source in own)
@@ -462,6 +462,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         IReadOnlyList<string> files, IReadOnlyList<ImplicitSource> implicitSources, CancellationToken cancellationToken = default)
     {
         var load = new DesignLoad();   // the files are analysed together, in one load of their own
+        using var reading = load.ReadEachSourceOnce();
         var existing = files.Where(File.Exists).ToList();
         var scanLog = new List<string>();
         List<string> sources;
@@ -476,7 +477,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
         }
         ScanCore(load, sources, scanLog.Add);
         // The scan is shared: a declaration it could not register may read as undeclared in any of the files.
-        return existing.Select(f => (f, WithScanWarnings(Parse(load, File.ReadAllText(f), sources, cancellationToken), scanLog, "the files analysed together"))).ToList();
+        return existing.Select(f => (f, WithScanWarnings(Parse(load, load.SourceText(f), sources, cancellationToken), scanLog, "the files analysed together"))).ToList();
     }
 
     /// <inheritdoc />

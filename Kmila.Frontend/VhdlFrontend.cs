@@ -19,7 +19,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
         var texts = new List<string>();
         foreach (var f in sources)
         {
-            try { texts.Add(File.ReadAllText(f)); }
+            try { texts.Add(load.SourceText(f)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Invoke($"[generic] {Path.GetFileName(f)}: {ex.Message}"); }
         }
         try { GenericPackages.Collect(load, texts); }
@@ -127,7 +127,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
         var conformance = Enumerable.Range(from, entries.Count - from).Select(i => entries[i]).Concat(unitNotices)
             .Where(e => e.Severity is SkipSeverity.NonConforming or SkipSeverity.Broken).ToList();
         if (conformance.Count == 0) return;
-        try { load.ScanNotices[File.ReadAllText(file)] = conformance; }
+        try { load.ScanNotices[load.SourceText(file)] = conformance; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The scan read it a moment ago; if it cannot be read now its notices are only logged.
@@ -246,7 +246,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
         {
             var notice = entries[i].ToDiagnostic();
             string? text = entries[i].File is not { } file ? null
-                : texts.TryGetValue(file, out var known) ? known : texts[file] = File.Exists(file) ? File.ReadAllText(file) : null;
+                : texts.TryGetValue(file, out var known) ? known : texts[file] = File.Exists(file) ? load.SourceText(file) : null;
             yield return text is null ? notice : notice.OnText(entries[i].Subject, text);
         }
     }
