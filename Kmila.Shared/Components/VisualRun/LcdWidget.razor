@@ -404,10 +404,7 @@
     {
         if (!Comp.Bindings.TryGetValue(pinName, out var binding) || string.IsNullOrEmpty(binding))
             return '0';
-        var (name, slice) = SliceHelper.Parse(binding);
-        if (string.IsNullOrEmpty(name) || !f.PortValues.TryGetValue(name, out var full) || string.IsNullOrEmpty(full))
-            return '0';
-        var v = SliceHelper.Extract(full, slice);
+        string v = Coordinator?.SlicedValueIn(f, binding) ?? "";
         return string.IsNullOrEmpty(v) ? '0' : v[^1];
     }
 

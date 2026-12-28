@@ -29,7 +29,8 @@
         let inline = '';
         for (const prop of RENDER_STYLE_PROPS) {
             const v = cs.getPropertyValue(prop);
-            if (v && v !== 'none' && v !== 'auto') inline += `${prop}:${v};`;
+            // A shape without fill must say so: SVG paints it black by default.
+            if (v && v !== 'auto' && (v !== 'none' || prop === 'fill')) inline += `${prop}:${v};`;
         }
         target.setAttribute('style', inline);
         for (let i = 0; i < source.children.length; i++) {
@@ -47,8 +48,8 @@
         const clone = canvasEl.cloneNode(true);
         inlineStyles(canvasEl, clone);
         clone.style.transform = '';
-        const xml = new XMLSerializer().serializeToString(clone);
-        const xhtml = xml.replace(/^(<[a-zA-Z][^ >]*)/, '$1 xmlns="http://www.w3.org/1999/xhtml"');
+        // The serializer already names the XHTML namespace: naming it again makes the file unreadable.
+        const xhtml = new XMLSerializer().serializeToString(clone);
         return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
   <foreignObject width="100%" height="100%">${xhtml}</foreignObject>

@@ -22,6 +22,9 @@
     flex: 1 1 auto;
     min-block-size: 0;
     padding: 0;
+    /* Without padding, its bar has nothing to span (.k-pagebar, ui.css). */
+    --content-pad: initial;
+    --content-top: initial;
     overflow: hidden;
 }
 
@@ -43,6 +46,7 @@
     inset: 0;
     z-index: var(--z-modal);
 }
+.vis > .k-pagebar { margin-block-end: 0; }
 .vis-entity { color: var(--text-3); font-size: var(--fs-ui-xs); }
 
 /* ---------- Tools: one row; it scrolls sideways rather than wrap ---------- */

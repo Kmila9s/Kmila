@@ -198,17 +198,18 @@
 .k-drawer__title { margin: 0; font-size: var(--fs-ui-xs); font-weight: 600; color: var(--text-2); }
 .k-drawer__body { flex: 1; min-block-size: 0; overflow: auto; }
 
-/* Cajón en línea (InlineFrom): una columna desde el punto de corte y un cajón por debajo. */
+/* Cajón en línea (InlineFrom): una columna desde el punto de corte y un cajón por debajo. Cada regla deshace
+   todo lo que ponen las de su lado (--start, --end, --bottom): lo que se agregue allá se deshace aquí. */
 @media (min-width: 48em) {
-    .k-drawer--inline-md { position: static; visibility: visible; transform: none; box-shadow: none; transition: none; z-index: auto; inline-size: auto; border: 0; }
+    .k-drawer--inline-md { position: static; max-block-size: none; visibility: visible; transform: none; box-shadow: none; transition: none; z-index: auto; inline-size: auto; border: 0; border-radius: 0; padding-block-end: 0; }
     .k-drawer--inline-md .k-drawer__close, .k-scrim--inline-md { display: none; }
 }
 @media (min-width: 64em) {
-    .k-drawer--inline-lg { position: static; visibility: visible; transform: none; box-shadow: none; transition: none; z-index: auto; inline-size: auto; border: 0; }
+    .k-drawer--inline-lg { position: static; max-block-size: none; visibility: visible; transform: none; box-shadow: none; transition: none; z-index: auto; inline-size: auto; border: 0; border-radius: 0; padding-block-end: 0; }
     .k-drawer--inline-lg .k-drawer__close, .k-scrim--inline-lg { display: none; }
 }
 @media (min-width: 75em) {
-    .k-drawer--inline-xl { position: static; visibility: visible; transform: none; box-shadow: none; transition: none; z-index: auto; inline-size: auto; border: 0; }
+    .k-drawer--inline-xl { position: static; max-block-size: none; visibility: visible; transform: none; box-shadow: none; transition: none; z-index: auto; inline-size: auto; border: 0; border-radius: 0; padding-block-end: 0; }
     .k-drawer--inline-xl .k-drawer__close, .k-scrim--inline-xl { display: none; }
 }
 
