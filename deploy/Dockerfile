@@ -28,6 +28,14 @@ WORKDIR /src
 COPY ["App/Kmila/Kmila.Web/Kmila.Web.csproj", "App/Kmila/Kmila.Web/"]
 COPY ["App/Kmila/Kmila.Shared/Kmila.Shared.csproj", "App/Kmila/Kmila.Shared/"]
 COPY ["App/Kmila/Kmila.Frontend/Kmila.Frontend.csproj", "App/Kmila/Kmila.Frontend/"]
+COPY ["App/Kmila/Kmila.Board/Kmila.Board.csproj", "App/Kmila/Kmila.Board/"]
+# The board tab lives in a separate repository, KmilaHardware, and Kmila.Web references it only when it is there. The [e] makes
+# each path a pattern, which may match nothing: an image built without it works and hides the board. The CI checks that the
+# published one has it (ci/verify.sh board).
+COPY KmilaHardwar[e]/host/   KmilaHardware/host/
+COPY KmilaHardwar[e]/boards/ KmilaHardware/boards/
+COPY KmilaHardwar[e]/core/   KmilaHardware/core/
+COPY KmilaHardwar[e]/hdl/    KmilaHardware/hdl/
 COPY ["Core/Interpreter.Core.csproj", "Core/"]
 COPY ["Debugger/Debugger.csproj", "Debugger/"]
 COPY ["Interpreter/Interpreter.csproj", "Interpreter/"]
@@ -46,6 +54,7 @@ RUN dotnet restore "App/Kmila/Kmila.Web/Kmila.Web.csproj" -p:TargetFrameworks=ne
 COPY App/Kmila/Kmila.Web/   App/Kmila/Kmila.Web/
 COPY App/Kmila/Kmila.Shared/ App/Kmila/Kmila.Shared/
 COPY App/Kmila/Kmila.Frontend/ App/Kmila/Kmila.Frontend/
+COPY App/Kmila/Kmila.Board/ App/Kmila/Kmila.Board/
 COPY Core/           Core/
 COPY Debugger/       Debugger/
 COPY Interpreter/    Interpreter/

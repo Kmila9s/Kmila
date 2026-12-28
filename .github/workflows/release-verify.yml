@@ -1,0 +1,81 @@
+# Runs the files of a new release on the platforms GitLab's runners do not have (Windows x64 and arm64, Linux x64, Intel Mac and the
+# rpm packages), and only then makes it the current release. sync_metadata.py (ci-templates) creates the GitHub release as a
+# pre-release and sends the `kmila-release-assets` dispatch when it has every file; nothing reads a pre-release: Homebrew, Scoop and
+# docker-publish wait for it to stop being one, and nuget.org for the `kmila-release-verified` dispatch sent here.
+#
+# The checks are ci/verify.sh's, the same script the GitLab jobs run on what they build. No secret is involved.
+# By hand: Actions > release-verify > Run workflow; without "promote" it only checks.
+# Plan: Documentacion/handoffs/planes/PLAN_2026-12-28_v333_cierre_y_publicacion.md (step 3).
+name: release-verify
+
+on:
+  repository_dispatch:
+    types: [kmila-release-assets]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag vX.Y.Z"
+        required: true
+      promote:
+        description: "When every check passes, make it the current release and tell the channels"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  KMILA_DIST_TAG: ${{ github.event.client_payload.tag || inputs.tag }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # A platform of ci/release-assets.txt
+          - { platform: linux-x64,    os: ubuntu-latest }
+          - { platform: fedora-x64,   os: ubuntu-latest,    container: "fedora:latest" }
+          - { platform: fedora-arm64, os: ubuntu-24.04-arm, container: "fedora:latest" }
+          - { platform: win-x64,      os: windows-latest }
+          - { platform: win-arm64,    os: windows-11-arm }
+          - { platform: osx-x64,      os: macos-15-intel }
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Tools of the container
+        if: matrix.container
+        run: dnf install -y git gh gnupg2 diffutils tar gzip
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.KMILA_DIST_TAG }}
+      - name: Download the files of this platform
+        run: |
+          set -euo pipefail
+          want="SHA256SUMS SHA256SUMS.asc $(ci/verify.sh names "${{ matrix.platform }}")"
+          mkdir -p dist; args=(); for f in $want; do args+=(-p "$f"); done
+          gh release download "$KMILA_DIST_TAG" -R "$GITHUB_REPOSITORY" -D dist "${args[@]}"
+          for f in $want; do [ -f "dist/$f" ] || { echo "::error::release $KMILA_DIST_TAG has no $f (see ci/release-assets.txt)"; exit 1; }; done
+      - name: Signature and checksums
+        run: ci/verify.sh signature dist
+      - name: Run the files
+        run: ci/verify.sh on "${{ matrix.platform }}"
+
+  promote:
+    needs: run
+    if: github.event_name == 'repository_dispatch' || inputs.promote
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Make it the current release and tell nuget.org's workflow
+        run: |
+          set -euo pipefail
+          gh release edit "$KMILA_DIST_TAG" -R "$GITHUB_REPOSITORY" --prerelease=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type=kmila-release-verified -F "client_payload[tag]=$KMILA_DIST_TAG"
+          echo "$KMILA_DIST_TAG runs on every platform and is now the current release." >> "$GITHUB_STEP_SUMMARY"

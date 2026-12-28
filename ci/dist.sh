@@ -11,25 +11,21 @@
 #   ci/dist.sh web <rid>...   Kmila.Web (local web app), self-contained per RID
 #   ci/dist.sh android        APK arm64, release-signed (see android() for where the key comes from)
 #   ci/dist.sh macos          Mac Catalyst app, universal (macOS only)
-#   ci/dist.sh sums           SHA256SUMS of every dist/*.sha256 part + its GPG signature (macOS only)
+#   ci/dist.sh sums           SHA256SUMS of every dist/*.sha256 part + its GPG signature (macOS only), once the release has every
+#                             file of ci/release-assets.txt; it adds kmila-sources-vX.Y.Z.txt, the commits it was built from
+#
+# ci/verify.sh runs what each head built, in the same job, before anything is uploaded.
 #
 # Every head except sums also writes dist/<name>.sha256 for the files it built
 # (dist-sums joins them, so no job needs another job's binaries on a tag).
-# Version = the release tag vX.Y.Z: CI_COMMIT_TAG, or KMILA_DIST_VERSION_TAG (set by
-# ci-templates' .kmila-dist, also in a dry run), or KMILA_DIST_TAG for a local run.
+# Version = the release tag (ci/release-env.sh).
 # Kept compatible with macOS' bash 3.2.
 set -euo pipefail
 cd "$(dirname "$0")/.."                          # App/Kmila
-TAG="${CI_COMMIT_TAG:-${KMILA_DIST_VERSION_TAG:-${KMILA_DIST_TAG:?run on a release tag or set KMILA_DIST_TAG=vX.Y.Z}}}"
-case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "dist.sh: \"$TAG\" is not a release tag vX.Y.Z (CI_COMMIT_TAG / KMILA_DIST_TAG)" >&2; exit 2 ;; esac
-VER="${TAG#v}"
-IFS=. read -r MAJ MIN PAT <<<"$VER"
-CODE=$((MAJ * 10000 + MIN * 100 + PAT))          # Android versionCode: grows with every release
+. ci/release-env.sh
 OUT="$PWD/dist"
 WORK="$PWD/.dist-work"
 mkdir -p "$OUT" "$WORK"
-# sha256sum (Linux) or shasum (macOS): same "hash  name" lines, same -c.
-sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
 # Shared publish flags of the .NET heads. TargetFrameworks=net10.0 keeps the
 # MAUI TFMs of Kmila.Shared out of the graph (as in deploy/Dockerfile). The
@@ -385,18 +381,6 @@ android() {
   dotnet build Kmila/Kmila.csproj "${Q[@]}" -c Release -f "$tfm" \
     -p:ApplicationVersion=$CODE -p:ApplicationDisplayVersion=$VER ${sign[@]+"${sign[@]}"}
   cp Kmila/bin/Release/"$tfm"/*-Signed.apk "$OUT/kmila-$TAG-android-arm64$kind.apk"
-  apk_check "$OUT/kmila-$TAG-android-arm64$kind.apk"
-}
-
-# The APK's package, version and signing certificate in the log (R5 compares the
-# certificate's SHA-256 with the one published for the release keystore).
-apk_check() {
-  local bt
-  bt=$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/* 2>/dev/null | tail -1)
-  [ -n "$bt" ] || { echo "dist.sh android: no Android build-tools found; APK not checked"; return 0; }
-  "$bt/aapt2" dump badging "$1" | grep -E "^package|native-code"
-  "$bt/apksigner" verify --print-certs "$1" | grep -E "certificate (DN|SHA-256)" \
-    || { echo "dist.sh android: apksigner does not verify $1" >&2; exit 3; }
 }
 
 macos() {
@@ -407,24 +391,30 @@ macos() {
     "$OUT/kmila-$TAG-macos-universal.zip"
 }
 
+# kmila-sources-vX.Y.Z.txt: the exact commit of the App and of each sibling (ci/siblings.lock) this release was built from.
+sources() {
+  local lock=ci/siblings.lock out="kmila-sources-$TAG.txt"
+  [ -f "$lock" ] || { echo "dist.sh sums: $lock is missing: it names the commit of each sibling repository" >&2; exit 3; }
+  { echo "# Kmila $TAG was built from these commits (https://github.com/Kmila9s/<repository>)"
+    echo "Kmila $TAG ${CI_COMMIT_SHA:-$(git rev-parse HEAD)}"
+    grep -v '^#' "$lock"; } > "$OUT/$out"
+  (cd "$OUT" && sha "$out") > "$OUT/sources.sha256"
+}
+
 # SHA256SUMS: the parts every dist job left in dist/*.sha256, sorted by file name,
 # signed with the release GPG key (ACF88C8DA047CCA6; public key in the release
 # notes and ~/KmilaKeys/kmila-release-gpg.pub.asc). The passphrase comes from the
 # keychain (service kmila-gpg-release) through a pipe, never a file or the log.
 sums() {
-  local key=ACF88C8DA047CCA6 parts
-  parts=$(ls "$OUT"/*.sha256 2>/dev/null || true)
-  [ -n "$parts" ] || { echo "dist.sh sums: no dist/*.sha256 parts (did the dist jobs run?)" >&2; exit 3; }
-  sort -k2 $parts > "$OUT/SHA256SUMS"
-  rm -f $parts
-  if (cd "$OUT" && ls | grep -qv '^SHA256SUMS$'); then   # a local run: the binaries are here too
-    (cd "$OUT" && sha -c SHA256SUMS) || { echo "dist.sh sums: a file does not match its SHA256SUMS line" >&2; exit 3; }
-  fi
+  sources
+  sort -k2 "$OUT"/*.sha256 > "$OUT/SHA256SUMS"
+  rm -f "$OUT"/*.sha256
+  ci/verify.sh assets "$OUT/SHA256SUMS"
   security find-generic-password -a "$USER" -s kmila-gpg-release -w 2>/dev/null \
-    | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$key" \
+    | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$KEY_FPR" \
           --armor --detach-sign -o "$OUT/SHA256SUMS.asc" "$OUT/SHA256SUMS" \
-    || { echo "dist.sh sums: gpg could not sign with $key (key in the runner user's keyring? keychain service kmila-gpg-release?)" >&2; exit 3; }
-  gpg --batch --verify "$OUT/SHA256SUMS.asc" "$OUT/SHA256SUMS"
+    || { echo "dist.sh sums: gpg could not sign with $KEY_FPR (key in the runner user's keyring? keychain service kmila-gpg-release?)" >&2; exit 3; }
+  ci/verify.sh signature "$OUT"   # and every file present in dist/ matches its line
 }
 
 # dist/<head>-<n>.sha256: the files this run added to dist/ (sums excepted).
