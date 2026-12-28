@@ -1,6 +1,7 @@
 using Kmila.Shared.Models;
 using Kmila.Shared.Services;
 using Kmila.Shared.Services.Api;
+using Kmila.Shared.Services.Board;
 using Interpreter.Engine;
 using Interpreter.Vhdl.Analysis;
 
@@ -59,7 +60,7 @@ public sealed class SimRunRequest
     public StimulusOptions? Stimulus { get; init; }
 
     /// <summary>The board, where the host has one (kmila-mcp): its blocks library goes with the load as implicit sources (P26).</summary>
-    public Kmila.Shared.Services.Board.IBoardHost? Board { get; init; }
+    public IBoardHost? Board { get; init; }
 }
 
 /// <summary>
@@ -128,9 +129,7 @@ public sealed class KmilaSimulationService
             PortMoments    = request.PortMoments,
             WallTimeoutMs  = request.WallTimeoutMs,
             Stimulus       = request.Stimulus,
-            ImplicitSources = request.Board?.ImplicitSources() ?? [],
-            UnitHints = Kmila.Shared.Services.Board.BoardUnitHints.For(request.Board),
-        }, OnProgress);
+        }.WithBoard(request.Board), OnProgress);
 
         if (!string.IsNullOrEmpty(request.Fpga))
             run.Log.Add($"[sim] fpga={request.Fpga}");

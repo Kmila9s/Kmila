@@ -2,6 +2,7 @@ using Interpreter.Engine.Models;
 using Kmila.Shared.Models;
 using Kmila.Shared.Repositories;
 using Kmila.Shared.Services.Api;
+using Kmila.Shared.Services.Board;
 using Kmila.Shared.Services.Files;
 using Kmila.Shared.Services.Vcd;
 using Parser.Models;
@@ -140,9 +141,7 @@ public sealed class AgentWorkspace(Projects projects, ProjectFiles files, AgentB
             Stimulus = StimulusOptions.Declared(InitialValuePolicy.Lrm,
                 [.. (clocks ?? []).Select(c => new ClockSpec(c.Port, c.PeriodNs))], null),
             WallTimeoutMs = 120_000,
-            ImplicitSources = board?.ImplicitSources() ?? [], // the board's blocks library, where the host has one (P26)
-            UnitHints = Board.BoardUnitHints.For(board),       // or how to get it, where it has none (M18)
-        };
+        }.WithBoard(board);
         HeadlessRunResult result;
         try { result = await HeadlessSimulator.RunProjectAsync(project.BasePath, options).WaitAsync(cancellationToken); }
         catch (Kmila.Frontend.DesignLoadException ex)

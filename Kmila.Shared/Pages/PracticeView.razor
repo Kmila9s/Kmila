@@ -179,7 +179,15 @@
                                 @_verdict.TotalDurationMs ms
                             </span>
                         </div>
-                        @if (!string.IsNullOrEmpty(_verdict.BuildErrorMessage))
+                        @if (_verdict.Kind == PracticeVerdictKind.Timeout)
+                        {
+                            @* Kmila's own explanation (ExplainTimeout), in sentences: not the compiler's text. *@
+                            <div class="practice-verdict__explain" data-testid="practice-timeout">
+                                <p>@_verdict.BuildErrorMessage</p>
+                                <p>@_verdict.BuildErrorDetail</p>
+                            </div>
+                        }
+                        else if (!string.IsNullOrEmpty(_verdict.BuildErrorMessage))
                         {
                             <div class="practice-verdict__build-error" data-testid="practice-build-error">
                                 <code>@_verdict.BuildErrorMessage</code>
@@ -392,6 +400,8 @@
     private string _lang = "en";
     private string? _titleForTab;
 
+    // Cancelled when the page is left: a grading still running stops then.
+    private readonly CancellationTokenSource _leaving = new();
     private bool _grading;
     private bool _solved;
     private PracticeAttemptVerdict? _verdict;
@@ -594,21 +604,19 @@
         _verdict = null;
         StateHasChanged();
         var code = string.Empty;
-        // A submission may never end (a process without wait): grading stops after the same limit as a lesson's «Try it».
-        using var limit = new CancellationTokenSource(LessonTryRunner.WallTimeoutMs);
         try
         {
             code = await _monaco.GetValue() ?? string.Empty;
-            _verdict = await Evaluator.GradeAsync(_exercise, _exercise.DefaultLanguage, code, limit.Token);
+            // A submission may never end (a process without wait): grading stops after the same limit as a lesson's «Try it».
+            _verdict = await Evaluator.GradeAsync(_exercise, _exercise.DefaultLanguage, code, _leaving.Token,
+                TimeSpan.FromMilliseconds(LessonTryRunner.WallTimeoutMs));
+            if (_verdict.Kind == PracticeVerdictKind.Timeout) _verdict = ExplainTimeout(_verdict);
             _solved = _verdict.Kind == PracticeVerdictKind.Solved;
         }
-        catch (OperationCanceledException) when (limit.IsCancellationRequested)
+        catch (OperationCanceledException) when (_leaving.IsCancellationRequested)
         {
-            Logger.LogWarning("[Practice] Grading exercise '{Exercise}' was stopped after {Seconds} s", _exercise.Id, LessonTryRunner.WallTimeoutMs / 1000);
-            _verdict = new PracticeAttemptVerdict(
-                PracticeVerdictKind.Timeout, _exercise.Id, DateTime.UtcNow,
-                0, LessonTryRunner.WallTimeoutMs, string.Format(Traductor.T("PRACTICE_GRADER_TIMEOUT"), LessonTryRunner.WallTimeoutMs / 1000), null,
-                new List<PracticeTestResult>());
+            // The student left the page: the run stopped with it, and there is no verdict to show or keep.
+            Logger.LogInformation("[Practice] Grading exercise '{Exercise}' stopped: its page was left", _exercise.Id);
         }
         catch (Exception ex)
         {
@@ -636,6 +644,23 @@
 
             StateHasChanged();
         }
+    }
+
+    /// <summary>
+    /// A timed-out verdict with its message: the limit, the test it stopped in and what to do. When the time went in the
+    /// canonical solution the student's code is not to blame, and the message says so.
+    /// </summary>
+    private PracticeAttemptVerdict ExplainTimeout(PracticeAttemptVerdict verdict)
+    {
+        int seconds = LessonTryRunner.WallTimeoutMs / 1000, test = verdict.TestResults.Count, tests = _exercise!.TestCases.Count;
+        bool reference = verdict.TestResults[^1].ErrorClass == PracticeEvaluator.ExpectedTimeoutClass;
+        Logger.LogWarning("[Practice] Grading exercise '{Exercise}' was stopped after {Seconds} s, in test {Test} of {Tests} ({Id}), simulating {What}",
+            _exercise.Id, seconds, test, tests, verdict.TestResults[^1].TestCaseId, reference ? "the canonical solution" : "the attempt");
+        return verdict with
+        {
+            BuildErrorMessage = Traductor.T(reference ? "PRACTICE_GRADER_TIMEOUT_REFERENCE" : "PRACTICE_GRADER_TIMEOUT", seconds),
+            BuildErrorDetail = Traductor.T("PRACTICE_GRADER_TIMEOUT_AT", test, tests),
+        };
     }
 
     private async Task ReloadHistoryAsync()
@@ -840,5 +865,7 @@
     public void Dispose()
     {
         Traductor.StaticOnLangChanged -= OnLangChanged;
+        _leaving.Cancel();
+        _leaving.Dispose();
     }
 }

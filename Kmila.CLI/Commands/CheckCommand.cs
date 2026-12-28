@@ -43,7 +43,7 @@ public static class CheckCommand
         Services.CheckReport report;
         var originalOut = Console.Out;
         Console.SetOut(new StringWriter());
-        try { report = Services.CheckService.Check(files, Kmila.Shared.Services.Board.BoardUnitHints.For(board: null)); } // the CLI has no board (M18)
+        try { report = Services.CheckService.Check(files); } // the CLI has no board (M18)
         catch (NotSupportedException ex)
         {
             Console.Error.WriteLine($"kmila check: {ex.Message}");

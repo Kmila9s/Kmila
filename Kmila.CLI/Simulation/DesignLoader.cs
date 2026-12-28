@@ -1,5 +1,6 @@
 using Kmila.Frontend;
 using Kmila.Shared.Services.Api;
+using Kmila.Shared.Services.Board;
 
 namespace Kmila.CLI.Simulation;
 
@@ -48,7 +49,7 @@ public static class DesignLoader
     /// <param name="board">The board, where the host has one (kmila-mcp with KmilaHardware): its blocks library goes with
     /// the load as implicit sources (P26). The CLI has none: a design that uses it carries the files.</param>
     public static Loaded Load(string topFile, IReadOnlyList<string> extraFiles, string? entry,
-        bool elaborate = true, Kmila.Shared.Services.Board.IBoardHost? board = null)
+        bool elaborate = true, IBoardHost? board = null)
     {
         if (!File.Exists(topFile))
             throw new FileNotFoundException($"top file not found: {topFile}");
@@ -70,9 +71,7 @@ public static class DesignLoader
                 Entry = staged.Entry,
                 EntryIsExplicit = staged.EntryIsExplicit,
                 Elaborate = elaborate,
-                ImplicitSources = board?.ImplicitSources() ?? [],
-                UnitHints = Kmila.Shared.Services.Board.BoardUnitHints.For(board),
-            });
+            }.WithBoard(board));
             design.ThrowIfFailed();
             if (design.Units.Count == 0)
                 throw new InvalidOperationException("parser produced no entities (check the source syntax).");

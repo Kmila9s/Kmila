@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Kmila.Frontend;
 using Kmila.Shared.Models;
 using Kmila.Shared.Models.Practice;
+using Kmila.Shared.Services.Board;
 using Microsoft.Extensions.Logging;
 using Interpreter.Engine;
 
@@ -21,25 +22,42 @@ namespace Kmila.Shared.Services.Practice;
 public class PracticeEvaluator
 {
     private readonly ILogger _logger;
+    private readonly IBoardHost? _board;
     // Expected waveforms by exercise|language|test. Two grades that miss at once both simulate the solution
     // (deterministic: the same waveform) and either one is kept.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, WaveformData> _expectedCache = new();
 
     /// <summary>Creates a new <see cref="PracticeEvaluator"/>.</summary>
     /// <param name="logger">Optional logger; a null logger is used when omitted.</param>
-    public PracticeEvaluator(ILogger<PracticeEvaluator>? logger = null)
+    /// <param name="board">The board, where the host registers one: an attempt that uses its blocks loads as in the editor.</param>
+    public PracticeEvaluator(ILogger<PracticeEvaluator>? logger = null, IBoardHost? board = null)
     {
+        _board = board;
         _logger = (ILogger?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
     }
+
+    /// <summary>The <see cref="PracticeTestResult.ErrorClass"/> of the test whose run the time limit stopped.</summary>
+    public const string TimeoutClass = "timeout";
+    /// <summary>The same when the canonical solution was running: the attempt's code is not what took the time.</summary>
+    public const string ExpectedTimeoutClass = "expected-timeout";
 
     /// <summary>Grades candidate code against an exercise by diffing its simulated output against the canonical solution.</summary>
     /// <param name="exercise">The exercise, including the canonical solution and test cases.</param>
     /// <param name="language">HDL language of the attempt; selects the exercise variant.</param>
     /// <param name="candidateCode">The student's submitted code.</param>
-    /// <param name="ct">Cancellation token.</param>
+    /// <param name="ct">Cancellation token: a cancelled grading stops its run and throws.</param>
+    /// <param name="timeLimit">
+    /// How long the whole grading may take (null: no limit). When it runs out the run stops and the verdict is
+    /// <see cref="PracticeVerdictKind.Timeout"/>, with the tests already graded and, last, the one it stopped in:
+    /// <see cref="TimeoutClass"/>, or <see cref="ExpectedTimeoutClass"/> when it was simulating the canonical solution.
+    /// </param>
     /// <returns>A verdict summarizing per-test results and overall pass/fail.</returns>
-    public async Task<PracticeAttemptVerdict> GradeAsync(PracticeExercise exercise, HdlLanguage language, string candidateCode, CancellationToken ct = default)
+    public async Task<PracticeAttemptVerdict> GradeAsync(PracticeExercise exercise, HdlLanguage language, string candidateCode,
+        CancellationToken ct = default, TimeSpan? timeLimit = null)
     {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (timeLimit is { } span) limit.CancelAfter(span);
+        bool OutOfTime() => limit.IsCancellationRequested && !ct.IsCancellationRequested;
         var variant = exercise.Variant(language);
         var totalSw = Stopwatch.StartNew();
         long buildMs = 0;
@@ -70,12 +88,18 @@ public class PracticeEvaluator
             ct.ThrowIfCancellationRequested();
 
             // Generate (or fetch cached) expected waveform from the canonical solution.
+            var sw = Stopwatch.StartNew();
             WaveformData? expected;
             try
             {
-                expected = await GetExpectedAsync(exercise, language, test, ct);
+                expected = await GetExpectedAsync(exercise, language, test, limit.Token);
             }
-            // A cancelled grading (the page's time limit) is not a failed expected waveform: it reaches the caller.
+            catch (OperationCanceledException) when (OutOfTime())
+            {
+                results.Add(new PracticeTestResult(test.Id, false, ExpectedTimeoutClass, null, null, null, null, 0, sw.ElapsedMilliseconds));
+                break;
+            }
+            // A cancelled grading is not a failed expected waveform: it reaches the caller.
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogError(ex, "[Practice] Expected generation failed for {Ex}/{Tc}", exercise.Id, test.Id);
@@ -101,18 +125,22 @@ public class PracticeEvaluator
             }
 
             // Simulate the candidate.
-            var sw = Stopwatch.StartNew();
+            sw.Restart();
             WaveformData? actual = null;
             string? errorClass = null;
             try
             {
-                actual = await SimulateAsync(graderInput, language, test, ct, notices);
+                actual = await SimulateAsync(graderInput, language, test, limit.Token, notices);
             }
             catch (BuildPhaseException bex)
             {
                 buildErrorMsg = bex.Message;
                 buildErrorDetail = bex.Detail;
                 errorClass = "build";
+            }
+            catch (OperationCanceledException) when (OutOfTime())
+            {
+                errorClass = TimeoutClass;
             }
             catch (OperationCanceledException)
             {
@@ -131,8 +159,8 @@ public class PracticeEvaluator
                     test.Id, false, errorClass ?? "no-output",
                     null, null, null, null, 0, sw.ElapsedMilliseconds));
 
-                // Build errors are fatal across all tests — short-circuit.
-                if (errorClass == "build") break;
+                // Build errors are fatal across all tests, and there is no time left after a timeout — short-circuit.
+                if (errorClass is "build" or TimeoutClass) break;
                 continue;
             }
 
@@ -144,6 +172,7 @@ public class PracticeEvaluator
         PracticeVerdictKind kind;
         if (buildErrorMsg != null)              kind = PracticeVerdictKind.BuildError;
         else if (results.Count == 0)            kind = PracticeVerdictKind.RuntimeError;
+        else if (results[^1].ErrorClass is TimeoutClass or ExpectedTimeoutClass) kind = PracticeVerdictKind.Timeout;
         else if (results.All(r => r.Passed))    kind = PracticeVerdictKind.Solved;
         else if (results.Any(r => r.ErrorClass == "runtime")) kind = PracticeVerdictKind.RuntimeError;
         else                                    kind = PracticeVerdictKind.WrongAnswer;
@@ -189,7 +218,7 @@ public class PracticeEvaluator
         {
             await File.WriteAllTextAsync(filePath, source, ct);
 
-            using var builder = new ProgramBuilder();
+            using var builder = new ProgramBuilder(board: _board);
             var project = new Project { Name = "PracticeRun", BasePath = tempDir };
             var pf = new ProjectFile
             {
@@ -257,8 +286,6 @@ public class PracticeEvaluator
 
             try
             {
-                using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
-
                 // Wrap RunSimulationAsync in Task.Run so a synchronous portion
                 // of the runner can't block this thread. Capture exceptions
                 // into the tcs so they propagate to the awaiter.
@@ -276,7 +303,7 @@ public class PracticeEvaluator
 
                 // Wait for the runner to finish. ProgramBuilder's events fire
                 // synchronously inside the runner before this await returns.
-                // The runner takes the page's time limit as its token, so a design that never ends stops there and does not
+                // The runner takes the grading's limit as its token, so a design that never ends stops there and does not
                 // keep a server core busy after the verdict.
                 await runTask;
                 ct.ThrowIfCancellationRequested();

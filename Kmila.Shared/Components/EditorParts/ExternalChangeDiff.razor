@@ -28,6 +28,9 @@
     private readonly string _id = $"ext-diff-{Guid.NewGuid():N}";
     private KDiffEditor? _editor;
     private TextModel? _left, _right;
+    // Monaco announces the editor (OnDidInit) once the browser has it: until then there is nothing to dispose there (it answers
+    // «couldn't find the editor»), as when the drawer moves to another change before Monaco created this one.
+    private bool _created;
 
     private StandaloneDiffEditorConstructionOptions Options(StandaloneDiffEditor editor) => new()
     {
@@ -42,6 +45,7 @@
 
     private async Task OnInitAsync()
     {
+        _created = true;
         _left = await BlazorMonaco.Editor.Global.CreateModel(JS, Left, Language, $"kmila-ext://{_id}/kmila");
         _right = await BlazorMonaco.Editor.Global.CreateModel(JS, Right, Language, $"kmila-ext://{_id}/disk");
         await _editor!.SetModel(new DiffEditorModel { Original = _left, Modified = _right });
@@ -56,8 +60,8 @@
     {
         // The models outlive the editor in Monaco: dispose them, or every diff opened leaks two. The editor goes
         // first: Monaco refuses a model disposed while a diff editor still shows it.
-        if (_editor is { Created: true })
-            await SafeJs.TryAsync("ExternalChangeDiff: dispose the diff editor", () => _editor.DisposeEditor());
+        if (_created)
+            await SafeJs.TryAsync("ExternalChangeDiff: dispose the diff editor", () => _editor!.DisposeEditor());
         foreach (var model in new[] { _left, _right })
             if (model is not null)
                 await SafeJs.TryAsync("ExternalChangeDiff: dispose a diff model", () => model.DisposeModel());

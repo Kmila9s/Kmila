@@ -1,3 +1,6 @@
+using Kmila.Frontend;
+using Kmila.Shared.Services.Api;
+
 namespace Kmila.Shared.Services.Board;
 
 /// <summary>
@@ -31,4 +34,16 @@ public static class BoardUnitHints
 
     /// <summary>The advice for a load in a host with <paramref name="board"/> (null: the host has none).</summary>
     public static IReadOnlyDictionary<string, string> For(IBoardHost? board) => board is null ? WithoutBoard : None;
+
+    /// <summary>
+    /// <paramref name="request"/> with what this host knows about the board's units: its blocks library as implicit sources
+    /// (P26) or, where there is no board, how to get it (M18). Every load of the App asks through here, so none takes one and
+    /// forgets the other.
+    /// </summary>
+    public static DesignRequest WithBoard(this DesignRequest request, IBoardHost? board) =>
+        request with { ImplicitSources = board?.ImplicitSources() ?? [], UnitHints = For(board) };
+
+    /// <summary>The same for a headless run, whose load takes both from its options.</summary>
+    public static HeadlessRunOptions WithBoard(this HeadlessRunOptions options, IBoardHost? board) =>
+        options with { ImplicitSources = board?.ImplicitSources() ?? [], UnitHints = For(board) };
 }
