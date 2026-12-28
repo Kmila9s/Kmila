@@ -34,9 +34,7 @@ public static class TestbenchRunner
         Directory.CreateDirectory(dir);
 
         // Engine chatter → capture so piped stdout stays clean.
-        var originalOut = Console.Out;
-        var captured = new StringWriter();
-        Console.SetOut(captured);
+        using var console = ConsoleCapture.Start();
         try
         {
             void Stage(string src)
@@ -77,13 +75,12 @@ public static class TestbenchRunner
                 DurationMs = sw.ElapsedMilliseconds,
                 SignalCount = history.SignalCount,
                 Log = log,
-                EngineConsole = captured.ToString(),
+                EngineConsole = console.Text,
                 EngineError = builder.LastRunError,
             };
         }
         finally
         {
-            Console.SetOut(originalOut);
             // The temporary project folder: a leftover in the temp folder is harmless.
             try { Directory.Delete(dir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }

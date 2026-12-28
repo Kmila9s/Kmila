@@ -56,9 +56,7 @@ public static class DesignLoader
 
         var store = new SandboxProjectStore();
         var project = store.Create("cli-load", retain: false);
-        var originalOut = Console.Out;
-        var captured = new StringWriter();
-        Console.SetOut(captured);
+        using var console = ConsoleCapture.Start();
         bool kept = false;
         try
         {
@@ -83,14 +81,13 @@ public static class DesignLoader
                 Result = design,
                 Top = top,
                 Designs = [.. design.Units.Select(u => u.Design)],
-                Console = captured.ToString(),
+                Console = console.Text,
             };
             kept = true;
             return loaded;
         }
         finally
         {
-            Console.SetOut(originalOut);
             if (!kept) store.Delete(project.Id);
         }
     }

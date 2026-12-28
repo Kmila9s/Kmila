@@ -103,21 +103,12 @@ public sealed class KmilaSimulationService
         // Console.Out. If the CLI is piping VCD/TXT/CSV to stdout, that chatter
         // would corrupt the data stream — so capture Console.Out for the whole
         // run and hand it back as EngineConsole (surfaced only under --verbose).
-        var originalOut = Console.Out;
-        var captured = new StringWriter();
-        Console.SetOut(captured);
-        try
-        {
-            return await RunPipelineAsync(projectPath, staged, request, captured);
-        }
-        finally
-        {
-            Console.SetOut(originalOut);
-        }
+        using var console = ConsoleCapture.Start();
+        return await RunPipelineAsync(projectPath, staged, request, console);
     }
 
     private async Task<SimRunResult> RunPipelineAsync(
-        string projectPath, SourceStaging.Staged staged, SimRunRequest request, StringWriter captured)
+        string projectPath, SourceStaging.Staged staged, SimRunRequest request, ConsoleCapture console)
     {
         var run = await HeadlessSimulator.RunProjectAsync(projectPath, new HeadlessRunOptions
         {
@@ -142,7 +133,7 @@ public sealed class KmilaSimulationService
             DurationMs = run.DurationMs,
             SignalCount = run.History.SignalCount,
             Log = run.Log,
-            EngineConsole = captured.ToString(),
+            EngineConsole = console.Text,
             EngineError = run.EngineError,
             Notices = [.. run.Notices.Select(n => n.Format(Path.GetFileName(request.TopFilePath)))],
         };
