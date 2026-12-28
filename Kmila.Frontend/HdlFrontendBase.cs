@@ -198,14 +198,17 @@ public abstract class HdlFrontendBase : IHdlFrontend
         }
     }
 
+    /// <summary>What a best-effort catch of the load lets through: a stop or a text no scan can read in time.</summary>
+    private static bool StopsTheLoad(Exception ex) =>
+        ex is OperationCanceledException or System.Text.RegularExpressions.RegexMatchTimeoutException;
+
     /// <summary>
     /// <paramref name="unit"/>, unless the caller's token stopped its parse: a parse keeps that cancellation as its error, and a
     /// stopped load is a stop (<see cref="LoadCanceledException"/>), not a design error the run would report later.
     /// </summary>
     private static ParsedUnit ThrowIfStopped(ParsedUnit unit, CancellationToken cancellationToken)
     {
-        if (unit.Error is OperationCanceledException stopped && cancellationToken.IsCancellationRequested)
-            ExceptionDispatchInfo.Throw(stopped);
+        if (unit.Error is OperationCanceledException && cancellationToken.IsCancellationRequested) unit.ThrowIfFailed();
         return unit;
     }
 
@@ -217,10 +220,8 @@ public abstract class HdlFrontendBase : IHdlFrontend
         var project = request.Files?.Where(f => Language.Owns(f) && File.Exists(f)).ToList()
                       ?? (request.Root != null ? DiscoverSources(request.Root, request.Recursive) : []);
         List<string> sources;
-        var declared = UnitsDeclaredBy(project, log);
-        try { sources = [.. ImplicitFiles(project, declared, request.ImplicitSources, log), .. project]; }
+        try { sources = SourcesOf(load, project, request.ImplicitSources, log, log); }
         catch (IOException ex) { return new DesignResult(load, Language, project, null, null, null, false, log, ex); }
-        load.DeclaredUnits = declared;
 
         var scanLog = new List<string>();
         ScanCore(load, sources, line => { log.Add(line); scanLog.Add(line); });
@@ -246,7 +247,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
                 // An unresolvable unit or binding is the design's error, as in GHDL.
                 return new DesignResult(load, Language, sources, target, null, null, false, log, ex);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException and not System.Text.RegularExpressions.RegexMatchTimeoutException)
+            catch (Exception ex) when (!StopsTheLoad(ex))
             {
                 // Kmila's own failure: the run goes on with the source as written (rule 26), and says so (rule 25, v3.3.2 E).
                 elaborationFailure = ex;
@@ -269,7 +270,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
                 if (elaborated) unit = ThrowIfStopped(Parse(load, text!, [], cancellationToken), cancellationToken);
             }
             catch (Parser.Models.ParserException ex) { return new DesignResult(load, Language, sources, target, null, null, false, log, ex); }
-            catch (Exception ex) when (ex is not OperationCanceledException and not System.Text.RegularExpressions.RegexMatchTimeoutException) { elaborationFailure = ex; }
+            catch (Exception ex) when (!StopsTheLoad(ex)) { elaborationFailure = ex; }
         }
         unit.Diagnostics.AddRange(elaborationNotices);
         if (elaborationFailure is { } failure)
@@ -336,13 +337,26 @@ public abstract class HdlFrontendBase : IHdlFrontend
     }
 
     /// <summary>
+    /// The sources of a load: the implicit files <paramref name="project"/> needs (<see cref="ImplicitFiles"/>), then the
+    /// project. Sets <see cref="DesignLoad.DeclaredUnits"/> to the units they declare, what a <c>use work.x</c> may name (M18).
+    /// </summary>
+    /// <exception cref="IOException">An implicit source could not be written; <see cref="DesignLoad.DeclaredUnits"/> keeps the project's units.</exception>
+    private List<string> SourcesOf(DesignLoad load, IReadOnlyList<string> project, IReadOnlyList<ImplicitSource> implicitSources,
+        List<string> unitsLog, List<string> implicitLog)
+    {
+        var declared = UnitsDeclaredBy(project, unitsLog);
+        load.DeclaredUnits = declared;   // ImplicitFiles adds the units of the implicit sources it writes, once all are written
+        return [.. ImplicitFiles(project, declared, implicitSources, implicitLog), .. project];
+    }
+
+    /// <summary>
     /// The names of the design units <paramref name="files"/> declare (<see cref="UnitNames"/>), compared as the language
     /// compares identifiers: what a <c>use work.x</c> may name (M18) and what keeps an implicit source out (M16). A file that
     /// cannot be read is left out and logged; the scan reports it too.
     /// </summary>
     private HashSet<string> UnitsDeclaredBy(IEnumerable<string> files, List<string> log)
     {
-        var declared = new HashSet<string>(StringComparer.FromComparison(IdentifierComparison));
+        var declared = new HashSet<string>(Language.Names.Comparer);
         foreach (var file in files)
         {
             try { declared.UnionWith(UnitNames(File.ReadAllText(file))); }
@@ -366,7 +380,7 @@ public abstract class HdlFrontendBase : IHdlFrontend
     {
         var own = implicitSources.Where(s => Language.Owns(s.FileName)).ToList();
         if (own.Count == 0) return [];
-        var named = new HashSet<string>(StringComparer.FromComparison(IdentifierComparison));
+        var named = new HashSet<string>(Language.Names.Comparer);
         foreach (var file in project) named.UnionWith(Words(File.ReadAllText(file)));
         var files = new List<string>();
         var analysed = new List<string>();   // added after the loop: one source's units never keep another out
@@ -450,18 +464,16 @@ public abstract class HdlFrontendBase : IHdlFrontend
         var load = new DesignLoad();   // the files are analysed together, in one load of their own
         var existing = files.Where(File.Exists).ToList();
         var scanLog = new List<string>();
-        var declared = UnitsDeclaredBy(existing, scanLog);
         List<string> sources;
-        // Which implicit source is analysed is information, not a scan failure: each scanLog line becomes a SCAN-INCOMPLETE warning.
-        var implicitLog = new List<string>();
-        try { sources = [.. ImplicitFiles(existing, declared, implicitSources, implicitLog), .. existing]; }
+        // Which implicit source is analysed is information, not a scan failure: each scanLog line becomes a SCAN-INCOMPLETE
+        // warning, so that log is not kept.
+        try { sources = SourcesOf(load, existing, implicitSources, scanLog, implicitLog: []); }
         catch (IOException ex)
         {
             // The files are still analysed; a use of the implicit units then reads as «not found», and this says why.
             scanLog.Add($"[implicit] the sources the host carries could not be prepared ({ex.Message}); the files are analysed without them");
             sources = existing;
         }
-        load.DeclaredUnits = declared;
         ScanCore(load, sources, scanLog.Add);
         // The scan is shared: a declaration it could not register may read as undeclared in any of the files.
         return existing.Select(f => (f, WithScanWarnings(Parse(load, File.ReadAllText(f), sources, cancellationToken), scanLog, "the files analysed together"))).ToList();
