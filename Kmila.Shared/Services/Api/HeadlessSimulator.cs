@@ -140,21 +140,30 @@ public sealed class HeadlessSimulator
             Directory.EnumerateFiles(projectPath, "*.*", SearchOption.AllDirectories).Where(HdlLanguages.IsHdlSource),
             options.Files);
         var frontend = options.Language != null ? Frontends.For(options.Language) : Frontends.ForSources(sources);
-        var design = frontend.LoadDesign(new DesignRequest
+        DesignResult design;
+        try
         {
-            Root      = projectPath,
-            Files     = sources,
-            // std.textio files (`file f : text open read_mode is "data.txt"`) open from the project, as GHDL from its working directory.
-            TextioDirectory = projectPath,
-            Entry     = options.EntryPoint,
-            EntryIsExplicit = options.EntryIsExplicit,
-            // Inline sub-component instances into one flat design when an
-            // entry point is named: child architectures are not executed at
-            // run time, so a modular design would otherwise produce no output.
-            Elaborate = !string.IsNullOrEmpty(options.EntryPoint),
-            ImplicitSources = options.ImplicitSources,
-            UnitHints = options.UnitHints,
-        }, ct);
+            design = frontend.LoadDesign(new DesignRequest
+            {
+                Root      = projectPath,
+                Files     = sources,
+                // std.textio files (`file f : text open read_mode is "data.txt"`) open from the project, as GHDL from its working directory.
+                TextioDirectory = projectPath,
+                Entry     = options.EntryPoint,
+                EntryIsExplicit = options.EntryIsExplicit,
+                // Inline sub-component instances into one flat design when an
+                // entry point is named: child architectures are not executed at
+                // run time, so a modular design would otherwise produce no output.
+                Elaborate = !string.IsNullOrEmpty(options.EntryPoint),
+                ImplicitSources = options.ImplicitSources,
+                UnitHints = options.UnitHints,
+            }, ct);
+        }
+        catch (OperationCanceledException ex) when (requestCts.IsCancellationRequested)
+        {
+            // The wall clock ran out before the design finished loading: a stop at the limit, told apart by its type and stage.
+            throw new LoadWallTimeoutException(options.WallTimeoutMs ?? 0, (ex as LoadCanceledException)?.Stage, ex);
+        }
         log.AddRange(design.Log);
         Phase("load-end");
         design.ThrowIfFailed();
@@ -191,9 +200,8 @@ public sealed class HeadlessSimulator
         runner.OnError += msg => log.Add($"[engine] {msg}");
         runner.OnReport += msg => log.Add($"[report] {msg}");
         if (onProgress != null) runner.OnProgressChanged += p => onProgress(p);
-        // The token, not only a Stop: a limit that ran out during the load (before the runner made its source) still stops the run.
-        using var cancelReg = ct.Register(runner.Stop);
         Phase("runner-begin");
+        // The token, not only a Stop: a limit that ran out during the load (before the runner made its source) still stops the run.
         await runner.RunAsync(config, ct);
         Phase("runner-end");
         // The message says what, where and when; the stack is for diagnosing Kmila (verbose log).
