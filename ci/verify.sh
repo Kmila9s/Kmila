@@ -10,6 +10,7 @@
 #                                          Web          starts with its data in a temporary folder and serves its page; it has the board
 #                                          deb, rpm     dist/'s packages for this machine are installed and run (a throw-away machine)
 #                                          AppImage     as the CLI or the Web, without FUSE
+#                                          snap,flatpak installed (a throw-away machine), then the CLI and the Web's launcher, confined
 #                                          nupkg        installed as a .NET tool in a temporary folder, then as the CLI
 #                                          apk, Mac app package, version, architectures and (apk) the release's signing certificate
 #   ci/verify.sh names [<platform>]      the release's file names (of that platform)
@@ -54,8 +55,18 @@ check_cli() {  # what command...
 
 answers() { curl -fsS --max-time 5 "$1" 2>/dev/null | grep -q '_content/Kmila.Shared/'; }   # not yet up is the normal case of the wait
 
+await() {  # what url log: until $SERVER serves Kmila's page at url
+  local i
+  for i in $(seq 1 90); do
+    answers "$2/" && return 0
+    kill -0 "$SERVER" 2>/dev/null || fail "$1: Kmila.Web stopped while starting; its log ends: $(tail -20 "$3")"
+    sleep 1
+  done
+  fail "$1: Kmila.Web did not serve its page at $2 in 90 s; its log ends: $(tail -20 "$3")"
+}
+
 check_web() {  # what folder: the published Web in folder
-  local what=$1 dir exe port=$((20000 + RANDOM % 20000)) url i
+  local what=$1 dir exe port=$((20000 + RANDOM % 20000)) url
   dir=$(cd "$2" && pwd)
   exe=$(exe_in "$dir" Kmila.Web); [ -f "$exe" ] || fail "$what: there is no Kmila.Web in it"
   board_files "$what" "$dir"
@@ -64,12 +75,7 @@ check_web() {  # what folder: the published Web in folder
   # Its data goes to a temporary folder: a verification never writes to the user's Kmila (rule 36).
   (cd "$dir" && KMILA_DATA_DIR="$TMP/data" HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config" exec "$exe" --urls "$url") > "$TMP/web.log" 2>&1 &
   SERVER=$!
-  for i in $(seq 1 90); do
-    answers "$url/" && break
-    kill -0 "$SERVER" 2>/dev/null || fail "$what: Kmila.Web stopped while starting; its log ends: $(tail -20 "$TMP/web.log")"
-    [ "$i" -lt 90 ] || fail "$what: Kmila.Web did not serve its page at $url in 90 s; its log ends: $(tail -20 "$TMP/web.log")"
-    sleep 1
-  done
+  await "$what" "$url" "$TMP/web.log"
   kill "$SERVER"; wait "$SERVER" 2>/dev/null || true   # ended by our own signal
   SERVER=""
   echo "verified $what: the page answers, the board is in it"
@@ -159,6 +165,37 @@ appimage() {
   done
 }
 
+# A snap and a flatpak see neither /tmp nor hidden folders of the home: what they write goes to a visible one.
+in_home() { rm -rf "$TMP"; TMP=$(mktemp -d "$HOME/kmila-verify-XXXXXX"); }
+launched() {  # what command...: a launcher that stays while the Web runs
+  local what=$1; shift
+  KMILA_NO_BROWSER=1 KMILA_PORT=5311 "$@" > "$TMP/launcher.log" 2>&1 &
+  SERVER=$!
+  await "$what" http://127.0.0.1:5311 "$TMP/launcher.log"
+  stop_server_on 5311 || fail "$what: the page answered on port 5311, but no Kmila.Web --urls process was found to stop"
+  wait "$SERVER" 2>/dev/null || true   # ended by our own signal
+  SERVER=""
+  echo "verified $what: its launcher starts the Web"
+}
+snap_file() {  # file
+  local f what; f=$(file "$1"); what=$(basename "$1"); in_home
+  as_root snap install --dangerous "$f" > "$TMP/snap.log" 2>&1 || fail "snap could not install $what: $(tail -20 "$TMP/snap.log")"   # not from the store: no store signature
+  check_cli "$what" /snap/bin/kmila
+  board_files "$what" /snap/kmila/current/lib/kmila/web
+  launched "$what" /snap/bin/kmila.web
+}
+flatpak_file() {  # file
+  local f what id=mx.com.kmila; f=$(file "$1"); what=$(basename "$1"); in_home
+  command -v flatpak >/dev/null 2>&1 || as_root apt-get install -y --no-install-recommends flatpak > "$TMP/apt.log" 2>&1 \
+    || fail "apt-get could not install flatpak to check $what: $(tail -20 "$TMP/apt.log")"
+  { flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
+      && flatpak install --user -y --noninteractive "$f"; } > "$TMP/flatpak.log" 2>&1 \
+    || fail "flatpak could not install $what and its runtime: $(tail -20 "$TMP/flatpak.log")"
+  check_cli "$what" flatpak run --command=kmila "$id"
+  board_files "$what" "$(flatpak info --user --show-location "$id")/files/lib/kmila/web"
+  launched "$what" flatpak run "$id"
+}
+
 # The APK's package, version and signing certificate: they must be the release's (R5). A copy signed with another key could not
 # update an installed Kmila, so it never ships. The certificate's SHA-256 is public (plan v3.3.3, R1).
 APK_CERT=EA:A1:A9:A9:AB:CC:E5:6E:FB:73:22:3B:84:A4:85:74:5A:08:8A:C8:10:88:77:00:65:03:B5:D9:4A:F9:FA:5A
@@ -203,6 +240,8 @@ on() {  # platform
     case "$f" in
       *.AppImage) appimage "$f" ;;
       *.nupkg) nupkg ;;
+      *.snap) snap_file "$f" ;;
+      *.flatpak) flatpak_file "$f" ;;
       *.apk) apk "$f" ;;
       kmila-*-macos-universal.zip) app "$f" ;;
       kmila-cli-*.tar.gz|kmila-cli-*.zip) archives cli "$f" ;;

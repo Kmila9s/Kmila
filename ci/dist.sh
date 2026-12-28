@@ -7,7 +7,7 @@
 #
 #   ci/dist.sh cli <rid>...   CLI, self-contained single file per RID
 #   ci/dist.sh nupkg          CLI as the nuget.org .NET tool `kmila` (published from GitHub, release-nuget.yml)
-#   ci/dist.sh linux-pkg      deb/rpm (kmila-cli, kmila-web, metapackage kmila) and AppImages, from cli/web's linux folders
+#   ci/dist.sh linux-pkg      deb/rpm (kmila-cli, kmila-web, metapackage kmila), AppImages, snap and flatpak, from cli/web's linux folders
 #   ci/dist.sh web <rid>...   Kmila.Web (local web app), self-contained per RID
 #   ci/dist.sh android        APK arm64, release-signed (see android() for where the key comes from)
 #   ci/dist.sh macos          Mac Catalyst app, universal (macOS only)
@@ -264,11 +264,16 @@ YAML
   nfpm_build "$WORK/nfpm-web-$arch.yaml"
 }
 
+heads_tree() {  # variant(kmila|kmila-web|kmila-cli) rid prefix: the heads under prefix/lib/kmila and the launcher in prefix/bin
+  mkdir -p "$3/lib/kmila" "$3/bin"
+  case "$1" in kmila|kmila-web) cp -a "$WORK/web-$2" "$3/lib/kmila/web"; cp ci/linux/kmila-web "$3/bin/"; chmod 755 "$3/bin/kmila-web" ;; esac
+  case "$1" in kmila|kmila-cli) cp -a "$WORK/cli-$2" "$3/lib/kmila/cli" ;; esac
+}
+
 appimage() {  # variant(kmila|kmila-web|kmila-cli) arch(aarch64|x86_64) rid
   local v=$1 arch=$2 rid=$3 d="$WORK/appdir-$1-$2" exec_line=kmila-web terminal=false out
-  rm -rf "$d"; mkdir -p "$d/usr/lib/kmila" "$d/usr/bin" "$d/usr/share/metainfo"
-  case "$v" in kmila|kmila-web) cp -a "$WORK/web-$rid" "$d/usr/lib/kmila/web"; cp ci/linux/kmila-web "$d/usr/bin/" ;; esac
-  case "$v" in kmila|kmila-cli) cp -a "$WORK/cli-$rid" "$d/usr/lib/kmila/cli" ;; esac
+  rm -rf "$d"; mkdir -p "$d/usr/share/metainfo"
+  heads_tree "$v" "$rid" "$d/usr"
   [ "$v" = kmila-cli ] && { exec_line=kmila; terminal=true; }
   cp docs/assets/icon.png "$d/mx.com.kmila.png"
   sed -e "s/^Exec=.*/Exec=$exec_line/" -e "s/^Terminal=.*/Terminal=$terminal/" ci/linux/mx.com.kmila.desktop > "$d/mx.com.kmila.desktop"
@@ -291,8 +296,87 @@ SH
   [ -f "$out" ] || { echo "dist.sh linux-pkg: appimagetool ended without writing $out; the end of its log:" >&2; tail -n 30 "$WORK/appimagetool-$v-$arch.log" >&2; exit 3; }
 }
 
+# The snap and the flatpak carry both heads (Web + CLI). Each is put together from its documented layout with the tools of the
+# distribution (mksquashfs, flatpak), for both architectures and without running anything of the other one: no snapcraft, no SDK.
+# Both are confined: they read the user's files only under the home folder, and keep Kmila's data in the folder their system gives
+# each app. The checks are release-verify.yml's (GitHub), because a CI container runs neither.
+snap() {  # arch(amd64|arm64) rid
+  local arch=$1 d="$WORK/snap-$1" out="$OUT/kmila_${VER}_$1.snap"
+  rm -rf "$d" "$out"; mkdir -p "$d/meta/gui"
+  heads_tree kmila "$2" "$d"
+  cp docs/assets/icon.png "$d/meta/gui/icon.png"
+  # shellcheck disable=SC2016  # ${SNAP} is for snapd, which replaces it when the snap is installed
+  sed -e 's/^Exec=.*/Exec=kmila.web/' -e 's#^Icon=.*#Icon=${SNAP}/meta/gui/icon.png#' ci/linux/mx.com.kmila.desktop > "$d/meta/gui/web.desktop"
+  # Data in SNAP_USER_COMMON: snapd copies SNAP_USER_DATA (the default HOME) on every update, with all the projects.
+  cat > "$d/meta/snap.yaml" <<YAML
+name: kmila
+version: '$VER'
+summary: Write, simulate and debug HDL without an FPGA
+description: |
+  Kmila is a local app to learn and debug VHDL without physical hardware.
+  Open it in the browser with kmila.web; kmila is its terminal head.
+license: MIT
+base: core24
+grade: stable
+confinement: strict
+architectures: [$arch]
+environment:
+  XDG_CONFIG_HOME: \$SNAP_USER_COMMON/.config
+  XDG_STATE_HOME: \$SNAP_USER_COMMON/.local/state
+  KMILA_WEB_DIR: \$SNAP/lib/kmila/web
+  KMILA_WEB_FOREGROUND: "1"
+apps:
+  kmila:
+    command: lib/kmila/cli/kmila
+    plugs: [home]
+  web:
+    command: bin/kmila-web
+    plugs: [home, network, network-bind, desktop]
+YAML
+  # The options snapd's own packer uses; the store refuses others.
+  mksquashfs "$d" "$out" -noappend -comp xz -no-fragments -no-xattrs -all-root -no-progress > "$WORK/snap-$arch.log" 2>&1 \
+    || { echo "dist.sh linux-pkg: mksquashfs could not build $(basename "$out"); the end of its log:" >&2; tail -n 30 "$WORK/snap-$arch.log" >&2; exit 3; }
+}
+
+FLATPAK_RUNTIME=26.08   # org.freedesktop.Platform: glibc, libstdc++ and OpenSSL
+flatpak_bundle() {  # arch(x86_64|aarch64) rid
+  local arch=$1 id=mx.com.kmila d="$WORK/flatpak-$1" repo="$WORK/flatpak-repo-$1" out="$OUT/kmila-$TAG-$1.flatpak" top
+  rm -rf "$d" "$repo" "$out"; mkdir -p "$d/files" "$d/var"
+  heads_tree kmila "$2" "$d/files"
+  ln -s ../lib/kmila/cli/kmila "$d/files/bin/kmila"
+  for top in files export; do   # export/ is what the desktop sees
+    install -D -m 644 "ci/linux/$id.desktop" "$d/$top/share/applications/$id.desktop"
+    install -D -m 644 "ci/linux/$id.metainfo.xml" "$d/$top/share/metainfo/$id.metainfo.xml"
+    install -D -m 644 docs/assets/icon.png "$d/$top/share/icons/hicolor/512x512/apps/$id.png"
+  done
+  cat > "$d/metadata" <<INI
+[Application]
+name=$id
+runtime=org.freedesktop.Platform/$arch/$FLATPAK_RUNTIME
+sdk=org.freedesktop.Sdk/$arch/$FLATPAK_RUNTIME
+command=kmila-web
+
+[Context]
+shared=network;
+filesystems=home;
+
+[Environment]
+KMILA_WEB_DIR=/app/lib/kmila/web
+KMILA_WEB_FOREGROUND=1
+INI
+  # --disable-sandbox: the icon check would start bubblewrap, which a CI container does not allow.
+  { flatpak build-export --disable-sandbox --arch="$arch" "$repo" "$d" stable \
+      && flatpak build-bundle --arch="$arch" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo "$repo" "$out" "$id" stable
+  } > "$WORK/flatpak-$arch.log" 2>&1 \
+    || { echo "dist.sh linux-pkg: flatpak could not build $(basename "$out"); the end of its log:" >&2; tail -n 30 "$WORK/flatpak-$arch.log" >&2; exit 3; }
+  rm -rf "$repo"
+}
+
 linux_pkg() {
   local v
+  for v in mksquashfs flatpak; do
+    command -v "$v" >/dev/null 2>&1 || { echo "dist.sh linux-pkg: $v is not installed (apt-get install squashfs-tools flatpak): the snap and the flatpak need it" >&2; exit 3; }
+  done
   linux_tools
   linux_web_extras
   linux_packages amd64 linux-x64
@@ -312,6 +396,10 @@ YAML
     appimage "$v" x86_64 linux-x64
     appimage "$v" aarch64 linux-arm64
   done
+  snap amd64 linux-x64
+  snap arm64 linux-arm64
+  flatpak_bundle x86_64 linux-x64
+  flatpak_bundle aarch64 linux-arm64
 }
 
 web_readme() {
