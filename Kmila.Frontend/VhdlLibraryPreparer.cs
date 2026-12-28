@@ -17,12 +17,12 @@ internal static class VhdlLibraryPreparer
 {
     /// <summary><c>use library.package…</c> — captures library (1) and package (2).</summary>
     private static readonly Regex UseClauseRe = new(
-        @"(?im)^\s*use\s+([a-z_][a-z0-9_]*)\s*\.\s*([a-z_][a-z0-9_]*)",
+        @"(?im)(?<=^|;)\s*use\s+([a-z_][a-z0-9_]*)\s*\.\s*([a-z_][a-z0-9_]*)",
         RegexOptions.Compiled, RegexLimits.Timeout);
 
     /// <summary><c>library X;</c> / <c>library X, Y;</c> — captures the name list (1).</summary>
     private static readonly Regex LibraryDeclRe = new(
-        @"(?im)^\s*library\s+([a-z_][a-z0-9_]*(?:\s*,\s*[a-z_][a-z0-9_]*)*)\s*;",
+        @"(?im)(?<=^|;)\s*library\s+([a-z_][a-z0-9_]*(?:\s*,\s*[a-z_][a-z0-9_]*)*)\s*;",
         RegexOptions.Compiled, RegexLimits.Timeout);
 
     /// <summary>
