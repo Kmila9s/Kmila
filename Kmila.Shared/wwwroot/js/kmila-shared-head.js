@@ -186,9 +186,10 @@
     //    drive the single save path through that bridge — which also makes the
     //    shortcut work regardless of whether the Monaco editor currently has
     //    focus. If the bridge isn't registered (route check below guards this to
-    //    the editor page, where it always is after first render), the Monaco
-    //    handlers still act as a fallback because we only stopPropagation once
-    //    the editor route is confirmed.
+    //    the editor page, where it always is after first render), Monaco's
+    //    AddCommand still acts as a fallback because we only stopPropagation once
+    //    the editor route is confirmed. (Editor.razor's OnKeyDown is gone since
+    //    2026-12-28: it repeated this and sent the server a message per key.)
     // -------------------------------------------------------------------------
     var kmilaEditorCmdRef = null;
     // Names kept for back-compat: they register/clear the Editor's DotNetRef,
