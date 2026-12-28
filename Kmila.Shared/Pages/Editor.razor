@@ -2515,10 +2515,12 @@ end architecture behavioral;",
     private bool BlocksAvailable => BlockCodec is not null;
 
     /// <summary>The canvas now holds the focused file's blocks, as loaded (UI2-E2).</summary>
-    private async Task NoteBlocksLoadedAsync() =>
-        _blocksLoaded = BlocksKey(_openedFile) is { } key
-            ? new LoadedBlocks(key, _vhdlBlockEditor is null ? null : await _vhdlBlockEditor.SerializeAsync())
-            : null;
+    /// <param name="tab">The tab whose blocks were loaded; when another one is active by now, its own load follows and notes itself.</param>
+    private async Task NoteBlocksLoadedAsync(OpenFileTab tab)
+    {
+        var json = _vhdlBlockEditor is null ? null : await _vhdlBlockEditor.SerializeAsync();
+        if (ReferenceEquals(_pane.ActiveTab, tab)) _blocksLoaded = new LoadedBlocks(BlocksKey(tab.File)!, json);
+    }
 
     // ── UI2-F · changes outside Kmila (user decision 2026-12-21) ─────────────────────────────────────────
     // Like git: the base (Kmila's last save), the disk and the editor's text are compared (ProjectDiskSync);
@@ -3020,9 +3022,14 @@ end architecture behavioral;",
     /// is empty / un-mounted — there's nothing to sync yet.
     /// </summary>
     /// <param name="canvas">The canvas already serialized by the caller, or null to read it here.</param>
+    /// <remarks>
+    /// Each await lets clicks in, so another tab may be active before the code is written: it goes to the text of the
+    /// tab that was active on entry, never to whichever one Monaco shows by then.
+    /// </remarks>
     private async Task SyncBlocksToCodeAsync(string? canvas = null)
     {
         if (_vhdlBlockEditor == null) return;
+        var tab = _pane.ActiveTab;
         // The blocks belong to one file: never write them into another (a .kviz, the tab opened since, UI2-E2).
         if (!CanvasHoldsActiveFile)
         {
@@ -3042,10 +3049,12 @@ end architecture behavioral;",
         // clears any stale emit-markers from a prior sync).
         await PublishEmitterDiagnosticsAsync();
         if (string.IsNullOrEmpty(vhdl)) return;
-        if (_pane?.Monaco == null) return;
+        if (tab?.Model is not { } model) return;
         try
         {
-            await _pane.Monaco.SetValue(vhdl);
+            await model.SetValue(vhdl);
+            // Monaco reports the change of the text it shows; one left behind is marked here.
+            if (!ReferenceEquals(_pane.ActiveTab, tab)) MarkTabsDirty(model, await ReadModelTextAsync(model));
             // Capture the freshly-built line → blockId map so the
             // diagnostic publisher can decorate offending blocks the
             // next time the simulator surfaces errors.
@@ -3053,7 +3062,7 @@ end architecture behavioral;",
             // The blocks' code is not the compiled design's: the next Run builds it again.
             SimControl.SourcesChanged();
         }
-        catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.SetValue")) { /* Monaco may not be mounted yet — fine */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "TextModel.SetValue (blocks)")) { /* Monaco may not be mounted yet — fine */ }
     }
 
     /// <summary>
@@ -3067,7 +3076,8 @@ end architecture behavioral;",
     private async Task SyncCodeToBlocksAsync()
     {
         if (_vhdlBlockEditor == null) return;
-        if (_pane?.Monaco == null) return;
+        // The tab active on entry: when another one is active after an await, that one loads its own blocks.
+        if (_pane.ActiveTab is not { } tab) return;
         // Only an HDL source with a block codec turns into blocks (UI2-E2); the canvas then holds no file's blocks.
         if (BlockCodec is not { } codec)
         {
@@ -3078,23 +3088,27 @@ end architecture behavioral;",
         // If a sidecar .bvhdl exists, load it directly — it preserves the
         // block layout / authored shape the regex re-parse can't recover.
         // Falls back to parsing the live Monaco buffer otherwise.
-        var sidecar = FindBvhdlSidecar(_openedFile);
+        // From here on the canvas changes: it holds no file's blocks until the load is noted.
+        _blocksLoaded = null;
+        var sidecar = FindBvhdlSidecar(tab.File);
         if (sidecar != null && !string.IsNullOrWhiteSpace(sidecar.Content))
         {
             await _vhdlBlockEditor.LoadAsync(sidecar.Content);
-            await NoteBlocksLoadedAsync();
+            await NoteBlocksLoadedAsync(tab);
             return;
         }
 
-        var source = await SafeJs.TryAsync("Monaco.GetValue", () => _pane.Monaco.GetValue());
-        if (source is null) return;
+        // Its own text, not what Monaco shows: while a tab opens, that is still the previous one's.
+        if (tab.Model is not { } model) return;
+        var source = await SafeJs.TryAsync("TextModel.GetValue (code to blocks)", () => ReadModelTextAsync(model));
+        if (source is null || !ReferenceEquals(_pane.ActiveTab, tab)) return;
 
         if (string.IsNullOrWhiteSpace(source))
         {
             // Empty buffer — clear the workspace so the student gets a
             // blank canvas rather than the previous state.
             await _vhdlBlockEditor.ClearAsync();
-            await NoteBlocksLoadedAsync();
+            await NoteBlocksLoadedAsync(tab);
             return;
         }
 
@@ -3103,7 +3117,7 @@ end architecture behavioral;",
         {
             await _vhdlBlockEditor.LoadAsync(workspace.WorkspaceJson);
         }
-        await NoteBlocksLoadedAsync();
+        await NoteBlocksLoadedAsync(tab);
 
         // Surface a soft heads-up when constructs the catalog doesn't fully
         // recognize were preserved as raw VHDL fallback blocks. Softened
