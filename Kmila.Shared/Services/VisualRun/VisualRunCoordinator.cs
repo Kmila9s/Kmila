@@ -181,11 +181,18 @@ public sealed class VisualRunCoordinator : IDisposable
     /// as <see cref="LatestPortValue"/>. Returns empty string when the
     /// port isn't found or the slice is out-of-range.
     /// </summary>
-    public string LatestSlicedValue(string binding)
+    public string LatestSlicedValue(string binding) => Sliced(_shownPorts ?? _latestPorts, binding);
+
+    /// <summary>
+    /// <see cref="LatestSlicedValue"/> on a frame of the run's history: a slice counts by the port's declared range
+    /// (<c>to</c> or <c>downto</c>) there too.
+    /// </summary>
+    public string SlicedValueIn(VisualFrame frame, string binding) => Sliced(frame.PortValues, binding);
+
+    private string Sliced(IReadOnlyDictionary<string, string>? ports, string binding)
     {
         var (name, slice) = SliceHelper.Parse(binding);
-        if (string.IsNullOrEmpty(name)) return string.Empty;
-        var full = LatestPortValue(name);
+        if (string.IsNullOrEmpty(name) || ports?.GetValueOrDefault(name) is not { } full) return string.Empty;
         // Pass the port so declared to/downto + offset ranges resolve correctly.
         _portsByName.TryGetValue(name, out var port);
         return SliceHelper.Extract(full, slice, port?.Range);

@@ -315,10 +315,7 @@
     {
         if (!Comp.Bindings.TryGetValue(pin, out var binding) || string.IsNullOrEmpty(binding))
             return "";
-        var (name, slice) = SliceHelper.Parse(binding);
-        if (string.IsNullOrEmpty(name) || !f.PortValues.TryGetValue(name, out var full) || string.IsNullOrEmpty(full))
-            return "";
-        return SliceHelper.Extract(full, slice);
+        return Coordinator?.SlicedValueIn(f, binding) ?? "";
     }
 
     // The shared segment bits (7 chars, MSB=a) for the current frame via
