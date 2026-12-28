@@ -1,4 +1,5 @@
 using Kmila.Frontend;
+using Kmila.Shared.Services.Board;
 using Parser.Models;
 
 namespace Kmila.CLI.Services;
@@ -34,13 +35,14 @@ public static class CheckService
     /// <summary>Checks <paramref name="files"/> (full paths).</summary>
     /// <param name="files">The files to check.</param>
     /// <param name="unitHints">The host's advice about units the files may name and not declare (<see cref="UnitHints"/>,
-    /// M18).</param>
+    /// M18); null: what the App knows about the board's units (<see cref="BoardUnitHints"/>).</param>
     /// <param name="board">The board, where the host has one (kmila-mcp): its blocks library goes with each elaboration as
     /// implicit sources (P26).</param>
     /// <exception cref="NotSupportedException">The files are of no supported language, or of several.</exception>
     public static CheckReport Check(IReadOnlyList<string> files, IReadOnlyDictionary<string, string>? unitHints = null,
-        Kmila.Shared.Services.Board.IBoardHost? board = null)
+        IBoardHost? board = null)
     {
+        unitHints ??= BoardUnitHints.For(board);
         var existing = files.Where(File.Exists).ToList();
         var frontend = Frontends.ForSources(files);
         // The board's library counts as declared in the analysis as in the elaboration (P26, M19).

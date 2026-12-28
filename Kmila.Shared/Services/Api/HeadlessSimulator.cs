@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Kmila.Frontend;
 using Kmila.Shared.Models;
+using Kmila.Shared.Services.Board;
 using Interpreter.Engine;
 using Interpreter.Vhdl.Analysis;
 using PModels = Parser.Models;
@@ -18,18 +19,16 @@ namespace Kmila.Shared.Services.Api;
 public sealed class HeadlessSimulator
 {
     private readonly SandboxProjectStore _store;
-    private readonly IReadOnlyList<Kmila.Frontend.ImplicitSource> _implicitSources;
-    private readonly IReadOnlyDictionary<string, string> _unitHints;
+    private readonly IBoardHost? _board;
 
     /// <summary>Creates the headless simulator over the given sandbox project store.</summary>
     /// <param name="store">Store that resolves sandbox projects by id.</param>
     /// <param name="board">The board, where the host registers one (Kmila.Web with KmilaHardware): its blocks library goes
     /// with every request's load as implicit sources (P26); without one, the loads say how to get it (M18).</param>
-    public HeadlessSimulator(SandboxProjectStore store, Board.IBoardHost? board = null)
+    public HeadlessSimulator(SandboxProjectStore store, IBoardHost? board = null)
     {
         _store = store;
-        _implicitSources = board?.ImplicitSources() ?? [];
-        _unitHints = Board.BoardUnitHints.For(board);
+        _board = board;
     }
 
     /// <summary>Parses, elaborates, and simulates the requested sandbox project, returning the VCD result.</summary>
@@ -93,9 +92,7 @@ public sealed class HeadlessSimulator
             WallTimeoutMs  = wallMs,
             Stimulus       = StimulusOptionsOf(request),
             Strict         = request.Strict,
-            ImplicitSources = _implicitSources,
-            UnitHints = _unitHints,
-        });
+        }.WithBoard(_board));
     }
 
     /// <summary>The request's clocks, port initial values and initial-value policy.</summary>
@@ -245,7 +242,7 @@ public sealed class HeadlessSimulator
 }
 
 /// <summary>Inputs of <see cref="HeadlessSimulator.RunProjectAsync"/>.</summary>
-public sealed class HeadlessRunOptions
+public sealed record HeadlessRunOptions
 {
     /// <summary>HDL language to load; null infers it from the project's sources.</summary>
     public HdlLanguage? Language { get; init; }
@@ -270,7 +267,7 @@ public sealed class HeadlessRunOptions
     /// <summary>Run with GHDL's run-time checks (rule 26; <see cref="Interpreter.Engine.Models.SimulationConfig.Strict"/>).</summary>
     public bool Strict { get; init; }
     /// <summary>Sources the host carries (the board's <c>kmila_hw</c>, M16), analysed when the project uses them and does not declare them.</summary>
-    public IReadOnlyList<Kmila.Frontend.ImplicitSource> ImplicitSources { get; init; } = [];
+    public IReadOnlyList<ImplicitSource> ImplicitSources { get; init; } = [];
     /// <summary>The host's advice about units the design may name and the load does not have (M18, <see cref="Kmila.Frontend.UnitHints"/>).</summary>
     public IReadOnlyDictionary<string, string> UnitHints { get; init; } = new Dictionary<string, string>();
 }

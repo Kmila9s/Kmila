@@ -1,6 +1,7 @@
 using Kmila.Shared.Models;
 using Kmila.Shared.Services;
 using Kmila.Shared.Services.Api;
+using Kmila.Shared.Services.Board;
 using Interpreter.Engine;
 using Interpreter.Vhdl.Analysis;
 
@@ -59,7 +60,7 @@ public sealed class SimRunRequest
     public StimulusOptions? Stimulus { get; init; }
 
     /// <summary>The board, where the host has one (kmila-mcp): its blocks library goes with the load as implicit sources (P26).</summary>
-    public Kmila.Shared.Services.Board.IBoardHost? Board { get; init; }
+    public IBoardHost? Board { get; init; }
 }
 
 /// <summary>
@@ -102,21 +103,12 @@ public sealed class KmilaSimulationService
         // Console.Out. If the CLI is piping VCD/TXT/CSV to stdout, that chatter
         // would corrupt the data stream — so capture Console.Out for the whole
         // run and hand it back as EngineConsole (surfaced only under --verbose).
-        var originalOut = Console.Out;
-        var captured = new StringWriter();
-        Console.SetOut(captured);
-        try
-        {
-            return await RunPipelineAsync(projectPath, staged, request, captured);
-        }
-        finally
-        {
-            Console.SetOut(originalOut);
-        }
+        using var console = ConsoleCapture.Start();
+        return await RunPipelineAsync(projectPath, staged, request, console);
     }
 
     private async Task<SimRunResult> RunPipelineAsync(
-        string projectPath, SourceStaging.Staged staged, SimRunRequest request, StringWriter captured)
+        string projectPath, SourceStaging.Staged staged, SimRunRequest request, ConsoleCapture console)
     {
         var run = await HeadlessSimulator.RunProjectAsync(projectPath, new HeadlessRunOptions
         {
@@ -128,9 +120,7 @@ public sealed class KmilaSimulationService
             PortMoments    = request.PortMoments,
             WallTimeoutMs  = request.WallTimeoutMs,
             Stimulus       = request.Stimulus,
-            ImplicitSources = request.Board?.ImplicitSources() ?? [],
-            UnitHints = Kmila.Shared.Services.Board.BoardUnitHints.For(request.Board),
-        }, OnProgress);
+        }.WithBoard(request.Board), OnProgress);
 
         if (!string.IsNullOrEmpty(request.Fpga))
             run.Log.Add($"[sim] fpga={request.Fpga}");
@@ -143,7 +133,7 @@ public sealed class KmilaSimulationService
             DurationMs = run.DurationMs,
             SignalCount = run.History.SignalCount,
             Log = run.Log,
-            EngineConsole = captured.ToString(),
+            EngineConsole = console.Text,
             EngineError = run.EngineError,
             Notices = [.. run.Notices.Select(n => n.Format(Path.GetFileName(request.TopFilePath)))],
         };

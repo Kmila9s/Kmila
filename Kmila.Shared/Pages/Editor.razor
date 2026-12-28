@@ -117,8 +117,7 @@
                                             ConstructionOptions="EditorConstructionOptions"
                                             OnDidInit="@(() => OnEditorInitAsync(paneIdx))"
                                             OnDidChangeCursorPosition="OnCursorPositionChanged"
-                                            OnDidChangeModelContent="OnModelContentChanged"
-                                            OnKeyDown="OnEditorKeyDown" />
+                                            OnDidChangeModelContent="OnModelContentChanged" />
                                     </div>
                                 </div>
                             </section>
@@ -568,17 +567,8 @@
 
     private ProjectFile? _openedFile => _pane.ActiveTab?.File;
 
-    private string _originalContent
-    {
-        get => _pane.ActiveTab?.OriginalContent ?? string.Empty;
-        set { if (_pane.ActiveTab != null) _pane.ActiveTab.OriginalContent = value; }
-    }
-
-    private bool _hasUnsavedChanges
-    {
-        get => _pane.ActiveTab?.HasUnsavedChanges ?? false;
-        set { if (_pane.ActiveTab != null) _pane.ActiveTab.HasUnsavedChanges = value; }
-    }
+    // Read only: an unsaved mark belongs to a tab, not to whichever is active when an await returns (MarkTabsDirty, MarkTabsSaved).
+    private bool _hasUnsavedChanges => _pane.ActiveTab?.HasUnsavedChanges ?? false;
 
     private string _currentLanguage
     {
@@ -2012,11 +2002,13 @@
     }
 
     /// <summary>
-    /// Handles the save file event.
+    /// Saves the tab that is active now. Each await below lets renders in (the text is asked of the browser), so another
+    /// tab may be active before the save ends: everything after the first line is about <c>tab</c>, never the active one.
     /// </summary>
     private async Task OnSaveFile(){
+        var tab = _pane.ActiveTab;
         try{
-            if(_openedFile == null){
+            if(tab == null){
                 ToastService.Notify(Message(Traductor.T("EDITOR_FILE_NOT_SELECTED_TITLE"), Traductor.T("EDITOR_FILE_NOT_SELECTED_BODY"), ToastType.Warning));
                 await ShowCreateFileModalAsync();
             }else{
@@ -2036,9 +2028,12 @@
                         await SyncCodeToBlocksAsync();
                     _crossEditorSyncDirty = false;
                 }
-                _openedFile.Content = await _pane.Monaco.GetValue();
-                _openedFile.Project = _project;
-                var saved = await ProjectFiles.SaveAsync(_openedFile);
+                var text = tab.Model is { } model ? await ReadModelTextAsync(model) : await _pane.Monaco.GetValue();
+                // Read after the await: reloading the files gives the tab another copy of its file (SetProjectFiles).
+                var file = tab.File;
+                file.Content = text;
+                file.Project = _project;
+                var saved = await ProjectFiles.SaveAsync(file);
                 // The disk changed outside Kmila since the last save: nothing was written; the user decides (UI2-F).
                 if (saved.Stopped is { } stopped)
                 {
@@ -2049,16 +2044,17 @@
                 }
                 var result = saved.Ok;
                 if(result){
-                    _originalContent = _openedFile.Content;
-                    _hasUnsavedChanges = false;
-                    // Keep split mirrors (same shared model) in sync: reset
-                    // their baseline + clear the dirty dot too.
-                    MarkTabsSaved(_openedFile, _openedFile.Content);
+                    // Its split mirrors too (same shared model).
+                    MarkTabsSaved(file, text);
+                    // What was typed while the save was on its way is not in it: the tab stays unsaved.
+                    if (tab.Model is { } edited
+                        && await SafeJs.TryAsync("TextModel.GetValue (after a save)", () => ReadModelTextAsync(edited)) is { } now)
+                        MarkTabsDirty(edited, now);
                     // Persist the block-workspace sidecar so the next open
                     // restores the authored block layout instead of a
                     // regex-parsed approximation. No-op when the workspace
                     // is empty (user has only ever edited in Code mode).
-                    await SaveBvhdlSidecarAsync(_openedFile);
+                    await SaveBvhdlSidecarAsync(file);
                     // Version control: if this project has per-project auto-commit
                     // on (and is signed in), push the save up. Fire-and-forget +
                     // debounced so rapid saves batch into one commit.
@@ -2072,7 +2068,7 @@
                 StateHasChanged();
             }
         }catch(Exception ex){
-            ToastService.Failure(Traductor.T("ERR_OP_SAVE_FILE"), ex, _openedFile?.FileName);
+            ToastService.Failure(Traductor.T("ERR_OP_SAVE_FILE"), ex, tab?.File.FileName);
         }
     }
 
@@ -2519,10 +2515,12 @@ end architecture behavioral;",
     private bool BlocksAvailable => BlockCodec is not null;
 
     /// <summary>The canvas now holds the focused file's blocks, as loaded (UI2-E2).</summary>
-    private async Task NoteBlocksLoadedAsync() =>
-        _blocksLoaded = BlocksKey(_openedFile) is { } key
-            ? new LoadedBlocks(key, _vhdlBlockEditor is null ? null : await _vhdlBlockEditor.SerializeAsync())
-            : null;
+    /// <param name="tab">The tab whose blocks were loaded; when another one is active by now, its own load follows and notes itself.</param>
+    private async Task NoteBlocksLoadedAsync(OpenFileTab tab)
+    {
+        var json = _vhdlBlockEditor is null ? null : await _vhdlBlockEditor.SerializeAsync();
+        if (ReferenceEquals(_pane.ActiveTab, tab)) _blocksLoaded = new LoadedBlocks(BlocksKey(tab.File)!, json);
+    }
 
     // ── UI2-F · changes outside Kmila (user decision 2026-12-21) ─────────────────────────────────────────
     // Like git: the base (Kmila's last save), the disk and the editor's text are compared (ProjectDiskSync);
@@ -3024,9 +3022,14 @@ end architecture behavioral;",
     /// is empty / un-mounted — there's nothing to sync yet.
     /// </summary>
     /// <param name="canvas">The canvas already serialized by the caller, or null to read it here.</param>
+    /// <remarks>
+    /// Each await lets clicks in, so another tab may be active before the code is written: it goes to the text of the
+    /// tab that was active on entry, never to whichever one Monaco shows by then.
+    /// </remarks>
     private async Task SyncBlocksToCodeAsync(string? canvas = null)
     {
         if (_vhdlBlockEditor == null) return;
+        var tab = _pane.ActiveTab;
         // The blocks belong to one file: never write them into another (a .kviz, the tab opened since, UI2-E2).
         if (!CanvasHoldsActiveFile)
         {
@@ -3046,10 +3049,12 @@ end architecture behavioral;",
         // clears any stale emit-markers from a prior sync).
         await PublishEmitterDiagnosticsAsync();
         if (string.IsNullOrEmpty(vhdl)) return;
-        if (_pane?.Monaco == null) return;
+        if (tab?.Model is not { } model) return;
         try
         {
-            await _pane.Monaco.SetValue(vhdl);
+            await model.SetValue(vhdl);
+            // Monaco reports the change of the text it shows; one left behind is marked here.
+            if (!ReferenceEquals(_pane.ActiveTab, tab)) MarkTabsDirty(model, await ReadModelTextAsync(model));
             // Capture the freshly-built line → blockId map so the
             // diagnostic publisher can decorate offending blocks the
             // next time the simulator surfaces errors.
@@ -3057,7 +3062,7 @@ end architecture behavioral;",
             // The blocks' code is not the compiled design's: the next Run builds it again.
             SimControl.SourcesChanged();
         }
-        catch (Exception ex) when (SafeJs.Ignore(ex, "Monaco.SetValue")) { /* Monaco may not be mounted yet — fine */ }
+        catch (Exception ex) when (SafeJs.Ignore(ex, "TextModel.SetValue (blocks)")) { /* Monaco may not be mounted yet — fine */ }
     }
 
     /// <summary>
@@ -3071,7 +3076,8 @@ end architecture behavioral;",
     private async Task SyncCodeToBlocksAsync()
     {
         if (_vhdlBlockEditor == null) return;
-        if (_pane?.Monaco == null) return;
+        // The tab active on entry: when another one is active after an await, that one loads its own blocks.
+        if (_pane.ActiveTab is not { } tab) return;
         // Only an HDL source with a block codec turns into blocks (UI2-E2); the canvas then holds no file's blocks.
         if (BlockCodec is not { } codec)
         {
@@ -3082,23 +3088,27 @@ end architecture behavioral;",
         // If a sidecar .bvhdl exists, load it directly — it preserves the
         // block layout / authored shape the regex re-parse can't recover.
         // Falls back to parsing the live Monaco buffer otherwise.
-        var sidecar = FindBvhdlSidecar(_openedFile);
+        // From here on the canvas changes: it holds no file's blocks until the load is noted.
+        _blocksLoaded = null;
+        var sidecar = FindBvhdlSidecar(tab.File);
         if (sidecar != null && !string.IsNullOrWhiteSpace(sidecar.Content))
         {
             await _vhdlBlockEditor.LoadAsync(sidecar.Content);
-            await NoteBlocksLoadedAsync();
+            await NoteBlocksLoadedAsync(tab);
             return;
         }
 
-        var source = await SafeJs.TryAsync("Monaco.GetValue", () => _pane.Monaco.GetValue());
-        if (source is null) return;
+        // Its own text, not what Monaco shows: while a tab opens, that is still the previous one's.
+        if (tab.Model is not { } model) return;
+        var source = await SafeJs.TryAsync("TextModel.GetValue (code to blocks)", () => ReadModelTextAsync(model));
+        if (source is null || !ReferenceEquals(_pane.ActiveTab, tab)) return;
 
         if (string.IsNullOrWhiteSpace(source))
         {
             // Empty buffer — clear the workspace so the student gets a
             // blank canvas rather than the previous state.
             await _vhdlBlockEditor.ClearAsync();
-            await NoteBlocksLoadedAsync();
+            await NoteBlocksLoadedAsync(tab);
             return;
         }
 
@@ -3107,7 +3117,7 @@ end architecture behavioral;",
         {
             await _vhdlBlockEditor.LoadAsync(workspace.WorkspaceJson);
         }
-        await NoteBlocksLoadedAsync();
+        await NoteBlocksLoadedAsync(tab);
 
         // Surface a soft heads-up when constructs the catalog doesn't fully
         // recognize were preserved as raw VHDL fallback blocks. Softened
@@ -3152,7 +3162,8 @@ end architecture behavioral;",
     /// file next to <paramref name="vhdFile"/>. Skips silently when the
     /// workspace is empty (user has only edited in Code mode) so we
     /// don't pollute pure-text projects with empty sidecars. Backlog
-    /// #16 Step 5.
+    /// #16 Step 5. Skipped too when the canvas holds another file's blocks
+    /// (Blocks was left on that file): they are not this one's.
     /// </summary>
     private async Task SaveBvhdlSidecarAsync(ProjectFile vhdFile)
     {
@@ -3163,6 +3174,8 @@ end architecture behavioral;",
         {
             return;
         }
+
+        if (_blocksLoaded is { } held && held.File != BlocksKey(vhdFile)) return;
 
         var workspaceJson = await _vhdlBlockEditor.SerializeAsync();
         if (string.IsNullOrWhiteSpace(workspaceJson)) return;
@@ -3421,11 +3434,11 @@ end architecture behavioral;",
     {
         // The active tab's own text, read from its model: the event of a programmatic edit (blocks written back
         // before a tab switch) can arrive once another tab is active, and the editor may still show the old model
-        // (UI2-E2). The model and the tab it marks are then the same one.
-        var editedModel = _pane.ActiveTab?.Model;
-        var currentContent = editedModel is null ? await _pane.Monaco.GetValue() : await ReadModelTextAsync(editedModel);
-        _hasUnsavedChanges = currentContent != _originalContent;
-        if (editedModel != null) MarkTabsDirty(editedModel, currentContent);
+        // (UI2-E2). The model and the tab it marks are then the same one, also when another tab opens during the read.
+        var edited = _pane.ActiveTab;
+        var currentContent = edited?.Model is { } model ? await ReadModelTextAsync(model) : await _pane.Monaco.GetValue();
+        if (edited?.Model is { } read) MarkTabsDirty(read, currentContent);
+        else if (edited is not null) edited.HasUnsavedChanges = currentContent != edited.OriginalContent;
 
         // Editor sync mode (2026-07-06): in Manual mode, a Monaco edit
         // marks the block canvas as out-of-date so the stale-preview pip
@@ -3491,18 +3504,6 @@ end architecture behavioral;",
         _cursorLine = e.Position.LineNumber;
         _cursorColumn = e.Position.Column;
         StateHasChanged();
-    }
-
-    /// <summary>
-    /// Handles keyboard events for shortcuts (Ctrl+S to save).
-    /// </summary>
-    private async Task OnEditorKeyDown(KeyboardEvent e)
-    {
-        // Ctrl+S or Cmd+S to save
-        if ((e.CtrlKey || e.MetaKey) && e.Code == "KeyS")
-        {
-            await OnSaveFile();
-        }
     }
 
     #endregion

@@ -148,18 +148,8 @@ public static class PracticeCommand
     {
         var language = Kmila.Frontend.HdlLanguages.FromPath(path) ?? ex.DefaultLanguage;
         var code = File.ReadAllText(path);
-        var originalOut = Console.Out;
-        var captured = new StringWriter();
-        if (!verbose) Console.SetOut(captured);
-        try
-        {
-            var evaluator = new PracticeEvaluator();
-            return await evaluator.GradeAsync(ex, language, code);
-        }
-        finally
-        {
-            if (!verbose) Console.SetOut(originalOut);
-        }
+        using var console = verbose ? null : ConsoleCapture.Start();
+        return await new PracticeEvaluator().GradeAsync(ex, language, code);
     }
 
     private static void PrintVerdict(PracticeAttemptVerdict v, string title, bool verbose)

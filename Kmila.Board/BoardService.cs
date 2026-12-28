@@ -253,7 +253,9 @@ public sealed class BoardService : IBoardHost, IAsyncDisposable
         new(HardBlockSources.ModelsFile, HardBlockSources.Models, "their simulation models (only to simulate; the board runs the real blocks)"),
     ];
 
-    public IReadOnlyList<Kmila.Frontend.ImplicitSource> ImplicitSources() =>
+    private IReadOnlyList<Kmila.Frontend.ImplicitSource>? _implicitSources; // the same texts for the life of the process
+
+    public IReadOnlyList<Kmila.Frontend.ImplicitSource> ImplicitSources() => _implicitSources ??=
         [.. Library().Select(f => new Kmila.Frontend.ImplicitSource(f.FileName, f.Text, $"the board's built-in kmila_hw, KmilaHardware {HardBlockSources.Version}"))];
 
     public IReadOnlyList<BoardBlockType> BlockTypes() =>

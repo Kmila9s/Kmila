@@ -1,6 +1,7 @@
 using Debugger;
 using Kmila.Frontend;
 using Kmila.Shared.Models;
+using Kmila.Shared.Services.Board;
 using LibraryCompiler.Repositories;
 using Parser.Models;
 using Interpreter.Engine;
@@ -176,11 +177,8 @@ public class ProgramBuilder : IDisposable
     // Long-run safety net (null = no watchdog, e.g. test harnesses using new()).
     private readonly RunWatchdog? _watchdog;
 
-    // The board's blocks library as sources the engine analyses on its own (M16, P26); empty where no board is registered.
-    private readonly IReadOnlyList<Kmila.Frontend.ImplicitSource> _implicitSources;
-
-    // Where no board is registered, how to get the board's library a design names (M18, Board.BoardUnitHints).
-    private readonly IReadOnlyDictionary<string, string> _unitHints;
+    // The board, where the host registers one: every load carries its blocks library, or how to get it (BoardUnitHints.WithBoard).
+    private readonly IBoardHost? _board;
 
     /// <summary>
     /// Why the most recent run was stopped by the <see cref="RunWatchdog"/>;
@@ -219,13 +217,12 @@ public class ProgramBuilder : IDisposable
     public ProgramBuilder(HdlLibraries? libraries = null,
                           Services.Trace.TraceStorage? traceStorage = null,
                           RunWatchdog? watchdog = null,
-                          Board.IBoardHost? board = null)
+                          IBoardHost? board = null)
     {
         _hdlLibraries = libraries;
         _traceStorage = traceStorage;
         _watchdog = watchdog;
-        _implicitSources = board?.ImplicitSources() ?? [];
-        _unitHints = Board.BoardUnitHints.For(board);
+        _board = board;
 
         // Subscribe to this builder's ProgressReporter: its loads report through it (DesignRequest.Progress, v3.2.7 C2)
         _progress.ProgressChanged += OnInterpreterProgressChanged;
@@ -269,6 +266,36 @@ public class ProgramBuilder : IDisposable
         OnBuildCancelled?.Invoke(e.Update.Message);
     }
 
+    /// <summary>The HDL files of the project at <paramref name="basePath"/>, <paramref name="target"/> among them; only that file when there is no folder.</summary>
+    private static IReadOnlyList<string> SourcesOf(IHdlFrontend frontend, string? basePath, string target)
+    {
+        if (string.IsNullOrEmpty(basePath) || !Directory.Exists(basePath)) return [target];
+        var sources = frontend.DiscoverSources(basePath);
+        return sources.Contains(target) ? sources : [.. sources, target];
+    }
+
+    /// <summary>What every load of a project asks for: its sources, the file to parse, the libraries they import and the board's.</summary>
+    private DesignRequest RequestFor(IReadOnlyList<string> sources, string target, PreparedLibraries? libraries) => new DesignRequest
+    {
+        Files = sources,
+        ParseTarget = target,
+        Libraries = libraries, // seeded into the load's own registries (v3.2.7 C1)
+    }.WithBoard(_board);
+
+    /// <summary>
+    /// Loads <paramref name="target"/> with its project as a build does (sources, compiled libraries, the board's library)
+    /// and changes nothing here: <see cref="Design"/>, <see cref="Hierarchy"/> and the build's progress stay as they are.
+    /// The Visual view reads its design with it.
+    /// </summary>
+    /// <exception cref="Parser.Models.ParserException">A referenced library is unknown: the error is at the clause that names it.</exception>
+    public async Task<DesignResult> LoadAsync(string? basePath, string target, CancellationToken ct = default)
+    {
+        var frontend = Frontends.ForPath(target);
+        var sources = SourcesOf(frontend, basePath, target);
+        var libraries = await PrepareLibrariesAsync(sources, ct).ConfigureAwait(false);
+        return frontend.LoadDesign(RequestFor(sources, target, libraries), ct);
+    }
+
     /// <summary>
     /// Builds the program from the specified project file.
     /// </summary>
@@ -306,10 +333,7 @@ public class ProgramBuilder : IDisposable
             // Check for cancellation before starting parse
             _progress.ThrowIfCancellationRequested();
 
-            var basePath = file.Project?.BasePath;
-            var sources = !string.IsNullOrEmpty(basePath) && Directory.Exists(basePath)
-                ? frontend.DiscoverSources(basePath)
-                : new[] { filePath };
+            var sources = SourcesOf(frontend, file.Project?.BasePath, filePath);
 
             // Resolve the libraries the whole project imports before parsing,
             // failing loudly on an unknown/undeclared library (continuing would
@@ -323,15 +347,7 @@ public class ProgramBuilder : IDisposable
             Hierarchy = null;
             _otherFabricHierarchy = null;
             DesignProjectId = file.Project?.Id ?? file.ProjectId;
-            Design = frontend.LoadDesign(new DesignRequest
-            {
-                Files = sources.Contains(filePath) ? sources : sources.Append(filePath).ToList(),
-                ParseTarget = filePath,
-                Libraries = compiled, // seeded into the load's own registries (v3.2.7 C1)
-                Progress = _progress,
-                ImplicitSources = _implicitSources,
-                UnitHints = _unitHints,
-            });
+            Design = frontend.LoadDesign(RequestFor(sources, filePath, compiled) with { Progress = _progress }, ct);
             Design.ThrowIfFailed();
 
             // Check for cancellation after parse
@@ -640,7 +656,7 @@ public class ProgramBuilder : IDisposable
 
         // Clean state, scan every project source, parse the chosen testbench to
         // discover its entity name (so we don't rely on the file name).
-        var probe = frontend.LoadDesign(new DesignRequest { Files = sources, ParseTarget = tbPath, Libraries = libraries, Progress = _progress, ImplicitSources = _implicitSources, UnitHints = _unitHints });
+        var probe = frontend.LoadDesign(RequestFor(sources, tbPath, libraries) with { Progress = _progress });
         // A failure of the testbench's load is a failed compilation, not a failure of the run (UI queue M2).
         DesignLoadException LoadFailed(Exception failure) => DesignLoadException.Of(tbPath, probe.SourceText, probe.Diagnostics, failure);
         void ThrowIfLoadFailed(Action check)

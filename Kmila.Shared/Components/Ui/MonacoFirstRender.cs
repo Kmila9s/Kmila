@@ -13,24 +13,19 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 internal static class MonacoFirstRender
 {
-    /// <summary>
-    /// Runs the editor's own after-render (<paramref name="render"/>) unless it was already disposed; true when it ran to
-    /// the end (on the first render, the browser editor then exists).
-    /// </summary>
-    public static async Task<bool> RunAsync(Func<Task> render, Func<bool> disposed, ILogger log, string id)
+    /// <summary>Runs the editor's own after-render (<paramref name="render"/>) unless it was already disposed.</summary>
+    public static async Task RunAsync(Func<Task> render, Func<bool> disposed, ILogger log, string id)
     {
-        if (disposed()) return false;
+        if (disposed()) return;
         try
         {
             await render();
-            return true;
         }
         catch (ObjectDisposedException e) when (disposed())
         {
             // Best effort by design (regla 25): the editor left the page before Monaco was created, so there is no
             // browser editor to make and nothing the user lost. Logged so the case stays visible in the server log.
             log.LogDebug("Monaco editor {Id} was disposed before the browser created it ({Object}); nothing to create.", id, e.ObjectName);
-            return false;
         }
     }
 }

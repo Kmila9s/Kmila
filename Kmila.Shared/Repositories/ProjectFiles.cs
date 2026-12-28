@@ -32,6 +32,24 @@ public class ProjectFiles : IRepository<ProjectFile>
     // race with the first call. Same pattern as Projects.cs — session 10
     // fixed F-A-05, session 12 closed this latent copy in ProjectFiles.
     private readonly Task _initTask;
+    // A file lives in two places, the disk and its row (the base the disk is compared with), and they change one after
+    // the other. Whoever compares them in between takes Kmila's own write for a change made outside it, so every write
+    // of the pair holds this gate, and so does the comparison that decides. It is shared by all sessions (tabs, agents):
+    // they write the same files. Never held while asking the browser for something.
+    private static readonly SemaphoreSlim DiskAndRow = new(1, 1);
+
+    /// <summary>Enters <see cref="DiskAndRow"/>; disposing the result leaves it.</summary>
+    private static async Task<GateLease> HoldDiskAndRowAsync()
+    {
+        await DiskAndRow.WaitAsync();
+        return new GateLease();
+    }
+
+    private readonly struct GateLease : IDisposable
+    {
+        public void Dispose() => DiskAndRow.Release();
+    }
+
     /// <summary>
     /// Gets the last error message that occurred.
     /// </summary>
@@ -107,6 +125,7 @@ public class ProjectFiles : IRepository<ProjectFile>
     public async Task<bool> CreateAsync(ProjectFile file)
     {
         await _initTask;
+        using var gate = await HoldDiskAndRowAsync();
         LastError = string.Empty;
         try
         {
@@ -311,6 +330,7 @@ public class ProjectFiles : IRepository<ProjectFile>
     private async Task<SaveResult> WriteGuardedAsync(ProjectFile item, string? text, bool overwriteExternal)
     {
         await _initTask;
+        using var gate = await HoldDiskAndRowAsync();
         LastError = string.Empty;
         try
         {
@@ -323,7 +343,7 @@ public class ProjectFiles : IRepository<ProjectFile>
             string path = GetDiskPath(item.Project.BasePath, oldFile);
             if (!overwriteExternal && !DiskIsMirror)
             {
-                string? onDisk = File.Exists(path) ? await File.ReadAllTextAsync(path, IoToken) : null;
+                string? onDisk = await ReadDiskAsync(path);
                 var state = DiskSyncClassifier.Classify(oldFile.Content ?? string.Empty, onDisk, kmilaText: null);
                 if (state != DiskSyncState.UpToDate)
                 {
@@ -376,14 +396,17 @@ public class ProjectFiles : IRepository<ProjectFile>
         LastError = string.Empty;
         try
         {
-            var row = await _applicationDbContext.ProjectFiles.FirstOrDefaultAsync(p => p.Id == file.Id);
-            if (row == null)
+            using (await HoldDiskAndRowAsync())
             {
-                LastError = $"'{file.FileName}' is no longer in the project";
-                return false;
+                var row = await _applicationDbContext.ProjectFiles.FirstOrDefaultAsync(p => p.Id == file.Id);
+                if (row == null)
+                {
+                    LastError = $"'{file.FileName}' is no longer in the project";
+                    return false;
+                }
+                row.Content = diskText;
+                await _applicationDbContext.UpdateAsync(row);
             }
-            row.Content = diskText;
-            await _applicationDbContext.UpdateAsync(row);
             file.Content = diskText;
             VersionChosen?.Invoke(file.Id);
             return true;
@@ -430,7 +453,7 @@ public class ProjectFiles : IRepository<ProjectFile>
         foreach (var (path, rel) in ProjectTextFilesOnDisk(project.BasePath))
         {
             if (listed.Contains(rel) || ignore?.Contains(rel) == true) continue;
-            if (await NewOutsideAsync(path, rel) is { } added) changes.Add(added);
+            if (await NewOutsideAsync(project, path, rel) is { } added) changes.Add(added);
         }
         return changes;
     }
@@ -449,7 +472,7 @@ public class ProjectFiles : IRepository<ProjectFile>
             .FirstOrDefaultAsync(f => f.ProjectId == project.Id && f.FileName == name && f.DirectoryPath == dir);
         if (row is not null) return await CompareAsync(project, row, kmilaText: null);
         var path = Path.Combine(project.BasePath, relativePath);
-        return File.Exists(path) ? await NewOutsideAsync(path, relativePath) : null;
+        return File.Exists(path) ? await NewOutsideAsync(project, path, relativePath) : null;
     }
 
     /// <summary>The '/' relative paths of the files <paramref name="project"/> lists (their texts are not read).</summary>
@@ -461,13 +484,24 @@ public class ProjectFiles : IRepository<ProjectFile>
     }
 
     // A listed file against its base; null when up to date. A file that cannot be read is logged and skipped.
+    // The first look takes no gate (nearly every file matches); one that differs is read again, row and disk, under
+    // DiskAndRow, because the difference may be a write of Kmila's own that was half way.
     private async Task<ExternalChange?> CompareAsync(Project project, ProjectFile row, Func<string, Task<string?>>? kmilaText)
     {
-        var rel = row.RelativePath;
         var path = GetDiskPath(project.BasePath, row);
         try
         {
-            string? disk = File.Exists(path) ? await File.ReadAllTextAsync(path, IoToken) : null;
+            if (string.Equals(await ReadDiskAsync(path), row.Content ?? string.Empty, StringComparison.Ordinal)) return null;
+            string? disk;
+            using (await HoldDiskAndRowAsync())
+            {
+                int id = row.Id;
+                if (await _applicationDbContext.ProjectFiles.FirstOrDefaultAsync(f => f.Id == id) is not { } now) return null;
+                row = now;
+                path = GetDiskPath(project.BasePath, row);
+                disk = await ReadDiskAsync(path);
+            }
+            var rel = row.RelativePath;
             var baseText = row.Content ?? string.Empty;
             if (string.Equals(disk, baseText, StringComparison.Ordinal)) return null;
             var mine = kmilaText is null ? null : await kmilaText(rel);
@@ -481,10 +515,23 @@ public class ProjectFiles : IRepository<ProjectFile>
         }
     }
 
-    // A file on disk the project does not list; null (logged) when it cannot be read.
-    private async Task<ExternalChange?> NewOutsideAsync(string path, string rel)
+    // The text on disk now; null when there is no such file.
+    private async Task<string?> ReadDiskAsync(string path) =>
+        File.Exists(path) ? await File.ReadAllTextAsync(path, IoToken) : null;
+
+    // A file on disk the project does not list; null when Kmila was creating, renaming or removing it (asked again under
+    // DiskAndRow) and, logged, when it cannot be read.
+    private async Task<ExternalChange?> NewOutsideAsync(Project project, string path, string rel)
     {
-        try { return new ExternalChange(rel, null, DiskSyncState.NewOutside, null, await File.ReadAllTextAsync(path, IoToken)); }
+        try
+        {
+            using var gate = await HoldDiskAndRowAsync();
+            var (dir, name) = SplitPath(rel.ToLower());
+            var listed = await _applicationDbContext.ProjectFiles.FirstOrDefaultAsync(f =>
+                f.ProjectId == project.Id && f.FileName.ToLower() == name && f.DirectoryPath.ToLower() == dir);
+            if (listed is not null || await ReadDiskAsync(path) is not { } text) return null;
+            return new ExternalChange(rel, null, DiskSyncState.NewOutside, null, text);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "[ProjectFiles] could not read '{Path}', found in the project folder: {Reason}", path, ex.Message);
@@ -545,6 +592,7 @@ public class ProjectFiles : IRepository<ProjectFile>
     public async Task<bool> RemoveAsync(ProjectFile item)
     {
         await _initTask;
+        using var gate = await HoldDiskAndRowAsync();
         LastError = string.Empty;
         try
         {
@@ -587,6 +635,7 @@ public class ProjectFiles : IRepository<ProjectFile>
     public async Task<bool> RenameAsync(ProjectFile item, string newFileName)
     {
         await _initTask;
+        using var gate = await HoldDiskAndRowAsync();
         LastError = string.Empty;
         try
         {
@@ -658,6 +707,7 @@ public class ProjectFiles : IRepository<ProjectFile>
     public async Task<bool> MoveAsync(ProjectFile item, string newDirectoryPath)
     {
         await _initTask;
+        using var gate = await HoldDiskAndRowAsync();
         LastError = string.Empty;
         try
         {
@@ -762,6 +812,7 @@ public class ProjectFiles : IRepository<ProjectFile>
     public async Task<bool> RemoveDirectoryAsync(Project project, string directoryPath)
     {
         await _initTask;
+        using var gate = await HoldDiskAndRowAsync();
         LastError = string.Empty;
         try
         {
@@ -812,6 +863,7 @@ public class ProjectFiles : IRepository<ProjectFile>
     public async Task<bool> RenameDirectoryAsync(Project project, string oldPath, string newPath)
     {
         await _initTask;
+        using var gate = await HoldDiskAndRowAsync();
         LastError = string.Empty;
         try
         {

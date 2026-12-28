@@ -1,4 +1,5 @@
 using Kmila.CLI.Cli;
+using Kmila.CLI.Simulation;
 
 namespace Kmila.CLI.Commands;
 
@@ -41,15 +42,16 @@ public static class CheckCommand
         // The analysis and the elaboration of the roots (Services.CheckService, shared with the MCP connector). Synthesis
         // writes chatter to Console.Out; capture it so the diagnostics on stderr stay clean.
         Services.CheckReport report;
-        var originalOut = Console.Out;
-        Console.SetOut(new StringWriter());
-        try { report = Services.CheckService.Check(files, Kmila.Shared.Services.Board.BoardUnitHints.For(board: null)); } // the CLI has no board (M18)
+        try
+        {
+            using var console = ConsoleCapture.Start();
+            report = Services.CheckService.Check(files); // the CLI has no board (M18)
+        }
         catch (NotSupportedException ex)
         {
             Console.Error.WriteLine($"kmila check: {ex.Message}");
             return Task.FromResult(1);
         }
-        finally { Console.SetOut(originalOut); }
 
         foreach (var file in report.Files)
         {

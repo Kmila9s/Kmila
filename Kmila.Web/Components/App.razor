@@ -57,6 +57,11 @@
     <link rel="stylesheet" href="_content/Kmila.Shared/css/settings.css?v=2" />
     <link rel="stylesheet" href="_content/Kmila.Shared/css/visual.css?v=7" />
     <link rel="stylesheet" href="Kmila.Web.styles.css" />
+    @* Monaco's stylesheet, which its loader would add to <head> by itself. Declared here because Blazor's enhanced
+       navigation (a project opened before the page is connected) drops from <head> what a script added; the loader
+       finds it by data-name and does not add it again. Last, as the loader puts it. Web only: the MAUI and Wasm heads
+       have no such navigation. *@
+    <link rel="stylesheet" data-name="vs/editor/editor.main" href="_content/BlazorMonaco/lib/monaco-editor/min/vs/editor/editor.main.css" />
     <link rel="icon" type="image/png" href="_content/Kmila.Shared/favicon.png" />
     <HeadOutlet @rendermode="InteractiveOnly" />
 </head>

@@ -1,5 +1,6 @@
 using Kmila.Frontend;
 using Kmila.Shared.Services.Api;
+using Kmila.Shared.Services.Board;
 
 namespace Kmila.CLI.Simulation;
 
@@ -48,16 +49,14 @@ public static class DesignLoader
     /// <param name="board">The board, where the host has one (kmila-mcp with KmilaHardware): its blocks library goes with
     /// the load as implicit sources (P26). The CLI has none: a design that uses it carries the files.</param>
     public static Loaded Load(string topFile, IReadOnlyList<string> extraFiles, string? entry,
-        bool elaborate = true, Kmila.Shared.Services.Board.IBoardHost? board = null)
+        bool elaborate = true, IBoardHost? board = null)
     {
         if (!File.Exists(topFile))
             throw new FileNotFoundException($"top file not found: {topFile}");
 
         var store = new SandboxProjectStore();
         var project = store.Create("cli-load", retain: false);
-        var originalOut = Console.Out;
-        var captured = new StringWriter();
-        Console.SetOut(captured);
+        using var console = ConsoleCapture.Start();
         bool kept = false;
         try
         {
@@ -70,9 +69,7 @@ public static class DesignLoader
                 Entry = staged.Entry,
                 EntryIsExplicit = staged.EntryIsExplicit,
                 Elaborate = elaborate,
-                ImplicitSources = board?.ImplicitSources() ?? [],
-                UnitHints = Kmila.Shared.Services.Board.BoardUnitHints.For(board),
-            });
+            }.WithBoard(board));
             design.ThrowIfFailed();
             if (design.Units.Count == 0)
                 throw new InvalidOperationException("parser produced no entities (check the source syntax).");
@@ -84,14 +81,13 @@ public static class DesignLoader
                 Result = design,
                 Top = top,
                 Designs = [.. design.Units.Select(u => u.Design)],
-                Console = captured.ToString(),
+                Console = console.Text,
             };
             kept = true;
             return loaded;
         }
         finally
         {
-            Console.SetOut(originalOut);
             if (!kept) store.Delete(project.Id);
         }
     }
