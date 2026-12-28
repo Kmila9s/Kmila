@@ -31,6 +31,7 @@
     // Monaco announces the editor (OnDidInit) once the browser has it: until then there is nothing to dispose there (it answers
     // «couldn't find the editor»), as when the drawer moves to another change before Monaco created this one.
     private bool _created;
+    private bool _disposed;
 
     private StandaloneDiffEditorConstructionOptions Options(StandaloneDiffEditor editor) => new()
     {
@@ -46,9 +47,17 @@
     private async Task OnInitAsync()
     {
         _created = true;
+        // The user may leave this change while Monaco makes the editor or its texts. DisposeAsync has run by then, so what
+        // came after it is this method's to dispose; showing the texts in a disposed editor would throw and end the circuit.
+        if (_disposed)
+        {
+            await DisposeEditorAsync();
+            return;
+        }
         _left = await BlazorMonaco.Editor.Global.CreateModel(JS, Left, Language, $"kmila-ext://{_id}/kmila");
         _right = await BlazorMonaco.Editor.Global.CreateModel(JS, Right, Language, $"kmila-ext://{_id}/disk");
-        await _editor!.SetModel(new DiffEditorModel { Original = _left, Modified = _right });
+        if (_disposed) await DisposeModelsAsync();
+        else await _editor!.SetModel(new DiffEditorModel { Original = _left, Modified = _right });
     }
 
     /// <summary>The right side as the user left it: the disk's text with the hunks of Kmila's they brought over.</summary>
@@ -58,11 +67,21 @@
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
-        // The models outlive the editor in Monaco: dispose them, or every diff opened leaks two. The editor goes
-        // first: Monaco refuses a model disposed while a diff editor still shows it.
-        if (_created)
-            await SafeJs.TryAsync("ExternalChangeDiff: dispose the diff editor", () => _editor!.DisposeEditor());
-        foreach (var model in new[] { _left, _right })
+        _disposed = true;
+        // The editor goes before its texts: Monaco refuses a model disposed while a diff editor still shows it.
+        if (_created) await DisposeEditorAsync();
+        await DisposeModelsAsync();
+    }
+
+    private Task<bool> DisposeEditorAsync() =>
+        SafeJs.TryAsync("ExternalChangeDiff: dispose the diff editor", () => _editor!.DisposeEditor());
+
+    /// <summary>Disposes the texts made so far, each once: they outlive the editor in Monaco, so every diff opened would leak two.</summary>
+    private async Task DisposeModelsAsync()
+    {
+        TextModel?[] models = [_left, _right];
+        _left = _right = null;
+        foreach (var model in models)
             if (model is not null)
                 await SafeJs.TryAsync("ExternalChangeDiff: dispose a diff model", () => model.DisposeModel());
     }
