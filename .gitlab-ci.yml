@@ -139,9 +139,12 @@ docker-build:
           # In the container: this job's image has no bash. The version is not used by this check.
           docker cp "$CI_PROJECT_DIR/ci" kmila-web-check:/tmp/ci
           docker exec -e KMILA_DIST_TAG="${REL:-v0.0.0}" kmila-web-check bash /tmp/ci/verify.sh board /app
-          docker run -d --name kmila-wasm-check "kmila-wasm:$TAG" > /dev/null; sleep 2
-          docker exec kmila-wasm-check wget -qO- http://localhost/ | grep -q '_framework/' \
-            || { echo "docker-build: the Wasm image does not serve the site; its log:"; docker logs --tail 40 kmila-wasm-check; exit 1; }
+          # 127.0.0.1: localhost is ::1 for its wget, and the image listens on IPv4 only.
+          docker run -d --name kmila-wasm-check "kmila-wasm:$TAG" > /dev/null
+          n=0; until docker exec kmila-wasm-check wget -qO- http://127.0.0.1/ 2>/dev/null | grep -q '_framework/'; do
+            n=$((n + 1)); [ "$n" -lt 15 ] || { echo "docker-build: the Wasm image did not serve the site in 30 s; its answer and its log:"; docker exec kmila-wasm-check wget -O- http://127.0.0.1/ 2>&1 | head -20; docker logs --tail 40 kmila-wasm-check; exit 1; }
+            sleep 2
+          done
           docker rm -f kmila-web-check kmila-wasm-check > /dev/null
           echo "verified both images"
         # A release only: the static Wasm site as kmila-wasm-vX.Y.Z.zip (taken from the
