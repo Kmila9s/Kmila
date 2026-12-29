@@ -1,0 +1,45 @@
+# Every file a release must have (plan PLAN_2026-12-22_v333_nucleo_neutral_y_tiendas.md, R3): <file> <platforms that run it>.
+# {TAG} is vX.Y.Z and {VER} is X.Y.Z. `ci/verify.sh assets` (dist-sums) compares the list with the SHA256SUMS of the release: a file
+# no job built, or one the list does not name, stops it. `ci/verify.sh on <platform>` runs that platform's files: linux-arm64, dotnet,
+# osx-arm64 and android in GitLab's dist jobs, the others in GitHub's release-verify.yml.
+# "-": nothing to run. The Wasm site runs as its Docker image (docker-build), a .zsync is the index of its AppImage, and the sources
+# list is text. SHA256SUMS and its signature are added after the check.
+kmila-sources-{TAG}.txt -
+kmila-cli-{TAG}-linux-x64.tar.gz linux-x64
+kmila-cli-{TAG}-linux-arm64.tar.gz linux-arm64
+kmila-cli-{TAG}-osx-x64.tar.gz osx-x64
+kmila-cli-{TAG}-osx-arm64.tar.gz osx-arm64
+kmila-cli-{TAG}-win-x64.zip win-x64
+kmila-cli-{TAG}-win-arm64.zip win-arm64
+kmila-web-{TAG}-linux-x64.tar.gz linux-x64
+kmila-web-{TAG}-linux-arm64.tar.gz linux-arm64
+kmila-web-{TAG}-osx-x64.tar.gz osx-x64
+kmila-web-{TAG}-osx-arm64.tar.gz osx-arm64
+kmila-web-{TAG}-win-x64.zip win-x64
+kmila-web-{TAG}-win-arm64.zip win-arm64
+kmila-wasm-{TAG}.zip -
+kmila.{VER}.nupkg dotnet
+kmila-cli_{VER}-1_amd64.deb linux-x64
+kmila-cli_{VER}-1_arm64.deb linux-arm64
+kmila-web_{VER}-1_amd64.deb linux-x64
+kmila-web_{VER}-1_arm64.deb linux-arm64
+kmila_{VER}-1_all.deb linux-x64,linux-arm64
+kmila-cli-{VER}-1.x86_64.rpm fedora-x64
+kmila-cli-{VER}-1.aarch64.rpm fedora-arm64
+kmila-web-{VER}-1.x86_64.rpm fedora-x64
+kmila-web-{VER}-1.aarch64.rpm fedora-arm64
+kmila-{VER}-1.noarch.rpm fedora-x64,fedora-arm64
+kmila-{TAG}-x86_64.AppImage linux-x64
+kmila-{TAG}-x86_64.AppImage.zsync -
+kmila-{TAG}-aarch64.AppImage linux-arm64
+kmila-{TAG}-aarch64.AppImage.zsync -
+kmila-web-{TAG}-x86_64.AppImage linux-x64
+kmila-web-{TAG}-x86_64.AppImage.zsync -
+kmila-web-{TAG}-aarch64.AppImage linux-arm64
+kmila-web-{TAG}-aarch64.AppImage.zsync -
+kmila-cli-{TAG}-x86_64.AppImage linux-x64
+kmila-cli-{TAG}-x86_64.AppImage.zsync -
+kmila-cli-{TAG}-aarch64.AppImage linux-arm64
+kmila-cli-{TAG}-aarch64.AppImage.zsync -
+kmila-{TAG}-android-arm64.apk android
+kmila-{TAG}-macos-universal.zip osx-arm64

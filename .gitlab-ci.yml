@@ -14,6 +14,8 @@ stages:
     - build
     - package
     - dist
+    - publish
+    - images
     - merge
     - release
     - downstream
@@ -21,8 +23,13 @@ stages:
 variables:
     GIT_DEPTH: "20"
     # The sibling repositories every job clones (ci-templates/siblings.yml); Core holds the IR and the engine since v3.3.3 N1.
-    SIBLINGS: "Core Debugger Interpreter LibraryCompiler Parser TimeMachine"
+    # KmilaHardware is the board tab: the App builds without it, so a release checks that it is in (ci/verify.sh).
+    SIBLINGS: "Core Debugger Interpreter LibraryCompiler Parser TimeMachine KmilaHardware"
     SIBLINGS_ROOT: "../.."
+    # The App has its own version line: a sibling branch of the same number is another version, so branches build against main.
+    SIBLINGS_SAME_BRANCH: ""
+    # A release (tag or dry run) takes the commits of this file (ci/siblings-lock.sh writes it).
+    SIBLINGS_LOCK: "ci/siblings.lock"
     # Release binaries (ci-templates dist.yml; plans PLAN_2026-11-28_release_binarios.md and
     # PLAN_2026-12-23_v333_R2_pipeline_de_tag.md): the release tag vX.Y.Z — created only at the
     # close of a version (rule 39, KMILA_RELEASE=1) — runs the dist-* jobs and publishes.
@@ -68,7 +75,10 @@ web-wasm-build:
 # Both Dockerfiles need the MONOREPO layout as context: App/Kmila/ plus the
 # sibling module dirs at the context root. We assemble that here.
 # Needs a Docker-capable runner (docker-in-docker service below).
-# Pushes to Docker Hub only if DOCKERHUB_USER / DOCKERHUB_TOKEN are set.
+# Every pipeline runs both images and checks what they serve. Nothing is published
+# here: a release keeps the multi-arch images as OCI files in this project's private
+# package registry, and docker-publish pushes those same files once every dist job
+# has built and verified its own.
 # =====================================================================
 docker-build:
     stage: package
@@ -81,13 +91,14 @@ docker-build:
     artifacts:
         when: always
         expire_in: 7 days
-        paths: [ dist/ ]
+        paths: [ dist/, oci/ ]
     before_script:
         - apk add --no-cache git curl zip
         - export CTX="$CI_PROJECT_DIR/../_dockerctx"
         - rm -rf "$CTX"; mkdir -p "$CTX/App/Kmila"
         # the Kmila repo (this checkout) provides App/Kmila/*
         - cp -a "$CI_PROJECT_DIR/." "$CTX/App/Kmila/"
+        - cp Kmila.Wasm/deploy/.dockerignore "$CTX/.dockerignore"   # Docker only reads it at the context's root; both images share it
         # sibling module repos go at the context root, matching the Dockerfile COPYs (ci-templates/siblings.yml)
         - export SIBLINGS_ROOT="$CTX"
         - !reference [.clone-siblings, script]
@@ -117,64 +128,68 @@ docker-build:
           fi
           $build -f "$CTX/App/Kmila/deploy/Dockerfile"            -t "kmila:$TAG"      "$CTX"
           $build -f "$CTX/App/Kmila/Kmila.Wasm/deploy/Dockerfile" -t "kmila-wasm:$TAG" "$CTX"
+        # What a user gets when running them: the Web serves its page and has the board (KmilaHardware), the Wasm site serves its own.
+        - |
+          set -e
+          # The daemon is the host's: a job that was killed leaves these two running (after_script removes them otherwise).
+          docker rm -f kmila-web-check kmila-wasm-check > /dev/null 2>&1 || true   # none is the normal case
+          docker run -d --name kmila-web-check "kmila:$TAG" > /dev/null
+          n=0; until docker exec kmila-web-check curl -fsS http://localhost:8080/ 2>/dev/null | grep -q '_content/Kmila.Shared/'; do
+            n=$((n + 1)); [ "$n" -lt 60 ] || { echo "docker-build: the Web image did not serve its page in 2 min; its log:"; docker logs --tail 40 kmila-web-check; exit 1; }
+            sleep 2
+          done
+          # In the container: this job's image has no bash. The version is not used by this check.
+          docker cp "$CI_PROJECT_DIR/ci" kmila-web-check:/tmp/ci
+          docker exec -e KMILA_DIST_TAG="${REL:-v0.0.0}" kmila-web-check bash /tmp/ci/verify.sh board /app
+          # 127.0.0.1: localhost is ::1 for its wget, and the image listens on IPv4 only.
+          docker run -d --name kmila-wasm-check "kmila-wasm:$TAG" > /dev/null
+          n=0; until docker exec kmila-wasm-check wget -qO- http://127.0.0.1/ 2>/dev/null | grep -q '_framework/'; do
+            n=$((n + 1)); [ "$n" -lt 15 ] || { echo "docker-build: the Wasm image did not serve the site in 30 s; its answer and its log:"; docker exec kmila-wasm-check wget -O- http://127.0.0.1/ 2>&1 | head -20; docker logs --tail 40 kmila-wasm-check; exit 1; }
+            sleep 2
+          done
+          docker rm -f kmila-web-check kmila-wasm-check > /dev/null   # now: a release still builds for a long while
+          echo "verified both images"
         # A release only: the static Wasm site as kmila-wasm-vX.Y.Z.zip (taken from the
         # image just built instead of compiling Wasm a second time, with its SHA256SUMS
         # part) and the multi-arch images (linux/amd64 + linux/arm64), decision D5 of
         # PLAN_2026-12-12_distribucion_paquetes_y_windows.md: kmila (Kmila.Web) and
-        # kmila-wasm, tagged X.Y.Z and latest as deploy/DOCKERHUB.md documents, in
-        #   docker.io/$DOCKERHUB_NAMESPACE (default kmila9s)  with DOCKERHUB_USER / DOCKERHUB_TOKEN
-        #   ghcr.io/$KMILA_GHCR_NAMESPACE (default kmila9s)    with GHCR_USER / GHCR_TOKEN
-        # (protected, masked project variables: only protected refs can push). A dry run
-        # builds both platforms without pushing. Each pushed image becomes an "image"
-        # link of the release (dist/links.txt).
+        # kmila-wasm, as OCI files. On a tag they go to the package kmila-images of this
+        # project's registry for docker-publish; a dry run only builds and lists them.
         - |
           set -e; . "$CI_PROJECT_DIR/.rel.env"
           [ -n "$REL" ] || exit 0
-          mkdir -p dist .dist-work
+          mkdir -p dist .dist-work/oci
           cid=$(docker create "kmila-wasm:$TAG")
           docker cp "$cid:/usr/share/nginx/html" .dist-work/wasm
           docker rm "$cid" > /dev/null
           (cd .dist-work/wasm && zip -qr "$CI_PROJECT_DIR/dist/kmila-wasm-$REL.zip" .)
           (cd dist && sha256sum "kmila-wasm-$REL.zip") > dist/docker-build.sha256
-          ver="${REL#v}"
-          specs="kmila=App/Kmila/deploy/Dockerfile kmila-wasm=App/Kmila/Kmila.Wasm/deploy/Dockerfile"
-          if [ -z "${CI_COMMIT_TAG:-}" ]; then
-            for spec in $specs; do
-              docker buildx build --pull --platform linux/amd64,linux/arm64 --build-arg VERSION="$ver" -f "$CTX/${spec#*=}" "$CTX"
-              echo "dry run: ${spec%%=*} built for linux/amd64 and linux/arm64, not pushed"
-            done
-            ls -l dist/; cat dist/docker-build.sha256
-            rm -f "dist/kmila-wasm-$REL.zip"     # as on a tag, the artifact keeps only the part (100 MB cap)
-            exit 0
-          fi
-          ghcr="${KMILA_GHCR_NAMESPACE:-kmila9s}"; regs=""
-          if [ -n "${GHCR_USER:-}" ] && [ -n "${GHCR_TOKEN:-}" ]; then
-            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin; regs="$regs ghcr.io/$ghcr"
-          fi
-          if [ -n "${DOCKERHUB_USER:-}" ] && [ -n "${DOCKERHUB_TOKEN:-}" ]; then
-            echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin; regs="$regs docker.io/${DOCKERHUB_NAMESPACE:-kmila9s}"
-          fi
-          [ -n "$regs" ] || { echo "docker-build: no registry credentials (GHCR_USER/GHCR_TOKEN, DOCKERHUB_USER/DOCKERHUB_TOKEN) on $REL: the images are NOT published"; exit 1; }
-          for spec in $specs; do
-            img="${spec%%=*}"; tags=""
-            for r in $regs; do tags="$tags -t $r/$img:$ver -t $r/$img:latest"; done
-            docker buildx build --pull --platform linux/amd64,linux/arm64 --build-arg VERSION="$ver" -f "$CTX/${spec#*=}" $tags --push "$CTX"
-            for r in $regs; do
-              case "$r" in
-                ghcr.io/*) page="https://github.com/orgs/$ghcr/packages/container/package/$img" ;;
-                *)         page="https://hub.docker.com/r/${r#docker.io/}/$img/tags" ;;
-              esac
-              echo "$r/$img:$ver (amd64, arm64)|$page|image" >> dist/links.txt
-            done
+          for spec in kmila=App/Kmila/deploy/Dockerfile kmila-wasm=App/Kmila/Kmila.Wasm/deploy/Dockerfile; do
+            docker buildx build --pull --platform linux/amd64,linux/arm64 --build-arg VERSION="${REL#v}" -f "$CTX/${spec#*=}" \
+              --output "type=oci,dest=.dist-work/oci/${spec%%=*}.tar" "$CTX"
           done
+          mkdir -p oci; (cd .dist-work/oci && sha256sum ./*.tar) | tee oci/SHA256SUMS
+          export KMILA_DIST_VERSION_TAG="$REL"     # .kmila-dist-publish names it in a dry run
+        - !reference [.kmila-dist-api, script]
+        - |
+          if [ -n "${CI_COMMIT_TAG:-}" ]; then
+            for f in .dist-work/oci/*.tar; do
+              c -fsS --retry 3 -o /dev/null -H "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$f" "$api/packages/generic/kmila-images/$REL/$(basename "$f")"
+            done
+          else
+            ls -l .dist-work/oci; echo "dry run: both images built for linux/amd64 and linux/arm64, not kept"
+          fi
         - !reference [.kmila-dist-publish, script]
+    after_script:
+        - docker rm -f kmila-web-check kmila-wasm-check > /dev/null 2>&1 || true   # still there when a check failed
+        - rm -rf .dist-work "$CI_PROJECT_DIR/../_dockerctx"   # hundreds of MB on a small disk
 
 # =====================================================================
 # Release binaries (plans PLAN_2026-11-28_release_binarios.md and
 # PLAN_2026-12-23_v333_R2_pipeline_de_tag.md). On the release tag vX.Y.Z, or a
 # dry run of main (.kmila-dist rules), ci/dist.sh builds into dist/ with one
 # *.sha256 part per job, and .kmila-dist-publish uploads + links every file to
-# the GitLab release; release-mirror (dist.yml, .post) copies them to GitHub.
+# the GitLab release; release-mirror (stage publish, below) copies them to GitHub.
 # Pi: CLI + Kmila.Web for Linux/Windows (+ the Wasm zip in docker-build).
 # Mac runner (tags macos/android, protected refs only): APK signed with the
 # release keystore, Mac app, macOS CLI (the SDK ad-hoc signs macOS binaries only
@@ -192,12 +207,15 @@ docker-build:
         - export TMPDIR="$CI_PROJECT_DIR/.tmp"; mkdir -p "$TMPDIR"   # keep temp off the Pi's small /tmp tmpfs
         - apt-get update && apt-get install -y --no-install-recommends zip
         - !reference [.setup, before_script]
+    after_script:
+        - rm -rf .dist-work .tmp
 
 dist-cli:
     extends: .dist-pi
     script:
         - ci/dist.sh cli win-x64 win-arm64
         - ci/dist.sh nupkg
+        - ci/verify.sh on dotnet             # the Windows files run in GitHub's release-verify.yml
         - !reference [.kmila-dist-publish, script]
 
 dist-web:
@@ -216,6 +234,7 @@ dist-linux:
         - ci/dist.sh cli linux-x64 linux-arm64
         - ci/dist.sh web linux-x64 linux-arm64
         - ci/dist.sh linux-pkg
+        - ci/verify.sh on linux-arm64        # Linux x64 and the rpm packages run in GitHub's release-verify.yml
         - !reference [.kmila-dist-publish, script]
 
 .dist-mac:
@@ -227,7 +246,7 @@ dist-linux:
     after_script:
         # the Mac is also a workstation with little free disk: drop build outputs and the
         # sibling clones (dist/ stays: it is the job artifact, uploaded after after_script)
-        - rm -rf Kmila/bin Kmila/obj Kmila.Shared/bin Kmila.Shared/obj Kmila.Frontend/bin Kmila.Frontend/obj Kmila.CLI/bin Kmila.CLI/obj .dist-work
+        - rm -rf */bin */obj .dist-work
         - for m in $SIBLINGS; do rm -rf "$SIBLINGS_ROOT/$m"; done
 
 dist-android:
@@ -235,6 +254,7 @@ dist-android:
     tags: [android]
     script:
         - ci/dist.sh android
+        - ci/verify.sh on android
         - !reference [.kmila-dist-publish, script]
 
 dist-macos:
@@ -242,7 +262,10 @@ dist-macos:
     tags: [macos]
     script:
         - ci/dist.sh macos
+        - rm -rf Kmila/bin Kmila/obj         # its zip is in dist/; the CLI and the Web do not use them
         - ci/dist.sh cli osx-arm64 osx-x64
+        - ci/dist.sh web osx-arm64 osx-x64
+        - ci/verify.sh on osx-arm64          # Intel: GitHub's release-verify.yml
         - !reference [.kmila-dist-publish, script]
 
 # Joins the *.sha256 parts of every dist job into SHA256SUMS and signs it with the
@@ -259,6 +282,77 @@ dist-sums:
         - !reference [.kmila-dist-publish, script]
     after_script:
         - rm -rf .dist-work
+
+# =====================================================================
+# Publishing, only on a tag and only when every job above passed:
+#   release-mirror (ci-templates dist.yml) copies the files to the GitHub release, marked as a pre-release;
+#   GitHub's release-verify.yml runs the files this CI has no machine for (Windows, Linux x64, Intel Mac), then makes it the
+#     current release and lets nuget.org, Homebrew and Scoop take it;
+#   docker-publish waits for that and pushes the images docker-build verified, byte by byte the same.
+# =====================================================================
+release-mirror:
+    stage: publish
+
+docker-publish:
+    stage: images
+    image: alpine:3
+    timeout: 3h
+    needs:
+        - job: docker-build
+          artifacts: true
+        - job: release-mirror
+    rules:
+        # Delayed: a job that has not started takes no runner (the group has one slot) while GitHub runs the files.
+        - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+          when: delayed
+          start_in: 20 minutes
+    script:
+        - apk add --no-cache curl jq skopeo
+        - !reference [.kmila-dist-api, script]
+        - |
+          set -eu
+          ver="${CI_COMMIT_TAG#v}"
+          hub="${DOCKERHUB_NAMESPACE:-kmila9s}"; ghcr="${KMILA_GHCR_NAMESPACE:-kmila9s}"; regs=""
+          if [ -n "${GHCR_USER:-}" ] && [ -n "${GHCR_TOKEN:-}" ]; then
+            echo "$GHCR_TOKEN" | skopeo login ghcr.io -u "$GHCR_USER" --password-stdin; regs="$regs ghcr.io/$ghcr"
+          fi
+          if [ -n "${DOCKERHUB_USER:-}" ] && [ -n "${DOCKERHUB_TOKEN:-}" ]; then
+            echo "$DOCKERHUB_TOKEN" | skopeo login docker.io -u "$DOCKERHUB_USER" --password-stdin; regs="$regs docker.io/$hub"
+          fi
+          [ -n "$regs" ] || { echo "docker-publish: no registry credentials (GHCR_USER/GHCR_TOKEN, DOCKERHUB_USER/DOCKERHUB_TOKEN) on $CI_COMMIT_TAG: the images are NOT published"; exit 1; }
+          # GitHub allows 60 anonymous calls an hour: one every two minutes.
+          page="https://api.github.com/repos/Kmila9s/Kmila/releases/tags/$CI_COMMIT_TAG"; n=0
+          until rel=$(curl -sS "$page"); [ "$(echo "$rel" | jq -r .prerelease)" = false ]; do
+            n=$((n + 1)); echo "$rel" | jq -r 'if .prerelease == true then "waiting: still a pre-release" else "waiting: GitHub answers \(.message // "nothing readable")" end'
+            [ "$n" -lt 60 ] || { echo "docker-publish: after 2 h $CI_COMMIT_TAG is not a verified release on GitHub, so the images are NOT published: see https://github.com/Kmila9s/Kmila/actions/workflows/release-verify.yml, fix it and retry this job"; exit 1; }
+            sleep 120
+          done
+          mkdir -p images dist
+          for img in kmila kmila-wasm; do
+            c -fsS --retry 3 -o "images/$img.tar" -H "JOB-TOKEN: $CI_JOB_TOKEN" "$api/packages/generic/kmila-images/$CI_COMMIT_TAG/$img.tar"
+          done
+          (cd images && sha256sum -c ../oci/SHA256SUMS)
+          for img in kmila kmila-wasm; do
+            mkdir "images/$img"; tar -xf "images/$img.tar" -C "images/$img"; rm "images/$img.tar"   # once: skopeo would unpack it per copy
+            for r in $regs; do
+              skopeo copy --all --retry-times 3 "oci:images/$img" "docker://$r/$img:$ver"
+              skopeo copy --all --retry-times 3 "docker://$r/$img:$ver" "docker://$r/$img:latest"
+              case "$r" in
+                ghcr.io/*) page="https://github.com/orgs/$ghcr/packages/container/package/$img" ;;
+                *)         page="https://hub.docker.com/r/$hub/$img/tags" ;;
+              esac
+              echo "$r/$img:$ver (amd64, arm64)|$page|image" >> dist/links.txt
+            done
+          done
+        - !reference [.kmila-dist-publish, script]
+        - |
+          # Published and linked: free the space of the copy (hundreds of MB). Last, so a retry of this job still finds it.
+          for id in $(c -fsS -H "PRIVATE-TOKEN: $AUTO_MERGE_TOKEN" "$api/packages?package_name=kmila-images&package_version=$CI_COMMIT_TAG" | jq -r '.[] | select(.name == "kmila-images") | .id'); do
+            c -fsS -X DELETE -H "PRIVATE-TOKEN: $AUTO_MERGE_TOKEN" "$api/packages/$id" \
+              || echo "docker-publish: package kmila-images $CI_COMMIT_TAG (id $id) could not be deleted; delete it by hand to free its space"
+          done
+    after_script:
+        - rm -rf images
 
 # (auto-merge job comes from the included kmila-9s/ci-templates/auto-merge.yml,
 #  runs in the `merge` stage on vX.Y.Z branches once build + package pass.)

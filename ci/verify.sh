@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# Runs the release files as a user would, before anything public is published (R5 of PLAN_2026-12-22_v333_nucleo_neutral_y_tiendas.md).
+# Each dist job calls it on what it built and its machine can run; .github/workflows/release-verify.yml calls the same script for
+# Windows, Linux x64 and Intel Macs. The first failure stops the job and says which file, what it did and what was expected.
+#
+#   ci/verify.sh on <platform>           runs every release file that ci/release-assets.txt gives to that platform, each by its kind:
+#                                          CLI          `kmila --version` is the release's and `kmila sim` of the two files of ci/verify/ gives
+#                                                       ci/verify/multi-inferred.vcd (the CLI golden of Tests/baseline/2026-12-22-v332: a
+#                                                       hierarchy whose signals change; 001-and-gate has no stimulus, its dump is all 'U')
+#                                          Web          starts with its data in a temporary folder and serves its page; it has the board
+#                                          deb, rpm     dist/'s packages for this machine are installed and run (a throw-away machine)
+#                                          AppImage     as the CLI or the Web, without FUSE
+#                                          nupkg        installed as a .NET tool in a temporary folder, then as the CLI
+#                                          apk, Mac app package, version, architectures and (apk) the release's signing certificate
+#   ci/verify.sh names [<platform>]      the release's file names (of that platform)
+#   ci/verify.sh cli|web|appimage|apk|app <file>...   one kind of check, on those files (relative to dist/, or paths)
+#   ci/verify.sh board <folder>          a published Web has the board tab's files
+#   ci/verify.sh assets <SHA256SUMS>     the release has every file of ci/release-assets.txt and no other
+#   ci/verify.sh signature <folder>      its SHA256SUMS is signed with the release key, and every other file in it matches its line
+#
+# Version = the release tag (ci/release-env.sh). Kept compatible with macOS' bash 3.2 and Git Bash.
+set -euo pipefail
+cd "$(dirname "$0")/.."                          # App/Kmila
+. ci/release-env.sh
+TMP=$(mktemp -d); SERVER=""
+cleanup() { [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$TMP" 2>/dev/null || true; }   # best effort: a temporary folder of a finished job
+trap cleanup EXIT
+fail() { echo "verify.sh: $*" >&2; exit 4; }
+file() { if [ -f "$1" ]; then echo "$1"; elif [ -f "dist/$1" ]; then echo "dist/$1"; else fail "$1 is not in $(pwd) nor in dist/"; fi; }
+
+extract() {  # archive dir
+  mkdir -p "$2"
+  case "$1" in
+    *.zip) if command -v unzip >/dev/null 2>&1; then unzip -q "$1" -d "$2"; else (cd "$2" && python3 -m zipfile -e "$OLDPWD/$1" .); fi ;;
+    *.tar.gz) tar -xzf "$1" -C "$2" ;;
+    *) fail "$1 is neither a .zip nor a .tar.gz" ;;
+  esac || fail "$1 could not be extracted (see the message above)"
+}
+
+dated() { tr -d '\r' < "$1" | sed '/^\$date/,/\$end/d'; }   # a VCD without its date
+
+check_cli() {  # what command...
+  local what=$1 got out="$TMP/got.vcd" log="$TMP/sim.log"; shift
+  got=$("$@" --version 2>&1 | tr -d '\r') || fail "$what: --version failed: $got"
+  [ "$got" = "kmila $VER" ] || fail "$what: --version printed \"$got\", expected \"kmila $VER\""
+  rm -f "$out"
+  "$@" sim -t ci/verify/multi_design.vhdl --file ci/verify/chain_inv.vhdl --duration 50ns -o "$out" >"$log" 2>&1 \
+    || fail "$what: kmila sim of ci/verify/multi_design.vhdl failed: $(cat "$log")"
+  dated ci/verify/multi-inferred.vcd > "$TMP/want.txt"; dated "$out" > "$TMP/got.txt"
+  diff "$TMP/want.txt" "$TMP/got.txt" > "$TMP/vcd.diff" \
+    || fail "$what: its VCD of ci/verify/multi_design.vhdl differs from ci/verify/multi-inferred.vcd (< expected, > got): $(head -20 "$TMP/vcd.diff")"
+  echo "verified $what: kmila $VER, the simulation gives the expected VCD"
+}
+
+answers() { curl -fsS --max-time 5 "$1" 2>/dev/null | grep -q '_content/Kmila.Shared/'; }   # not yet up is the normal case of the wait
+
+check_web() {  # what folder: the published Web in folder
+  local what=$1 dir exe port=$((20000 + RANDOM % 20000)) url i
+  dir=$(cd "$2" && pwd)
+  exe=$(exe_in "$dir" Kmila.Web); [ -f "$exe" ] || fail "$what: there is no Kmila.Web in it"
+  board_files "$what" "$dir"
+  url="http://127.0.0.1:$port"
+  mkdir -p "$TMP/data" "$TMP/home/.config"
+  # Its data goes to a temporary folder: a verification never writes to the user's Kmila (rule 36).
+  (cd "$dir" && KMILA_DATA_DIR="$TMP/data" HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config" exec "$exe" --urls "$url") > "$TMP/web.log" 2>&1 &
+  SERVER=$!
+  for i in $(seq 1 90); do
+    answers "$url/" && break
+    kill -0 "$SERVER" 2>/dev/null || fail "$what: Kmila.Web stopped while starting; its log ends: $(tail -20 "$TMP/web.log")"
+    [ "$i" -lt 90 ] || fail "$what: Kmila.Web did not serve its page at $url in 90 s; its log ends: $(tail -20 "$TMP/web.log")"
+    sleep 1
+  done
+  kill "$SERVER"; wait "$SERVER" 2>/dev/null || true   # ended by our own signal
+  SERVER=""
+  echo "verified $what: the page answers, the board is in it"
+}
+
+board_files() {  # what folder
+  local f
+  for f in Kmila.Board.dll Kmila.Hardware.dll; do
+    [ -f "$2/$f" ] || fail "$1: $f is missing, so the App would ship without the board: was KmilaHardware cloned next to the App (SIBLINGS in .gitlab-ci.yml, ci/siblings.lock)?"
+  done
+  ls "$2"/boards/*.json >/dev/null 2>&1 || fail "$1: boards/ has no board description (KmilaHardware/boards/*.json)"
+}
+
+nupkg() {
+  dotnet tool install kmila --tool-path "$TMP/tool" --add-source "$PWD/dist" --version "$VER" > "$TMP/tool.log" 2>&1 \
+    || fail "dotnet tool install of dist/kmila.$VER.nupkg failed: $(tail -20 "$TMP/tool.log")"
+  check_cli "kmila.$VER.nupkg" "$TMP/tool/kmila"
+}
+
+signature() {  # folder with SHA256SUMS, SHA256SUMS.asc and any release files
+  local d=$1 signer f line
+  export GNUPGHOME="$TMP/gnupg"; mkdir -m 700 "$GNUPGHOME"
+  gpg --batch --quiet --import ci/kmila-release-gpg.pub.asc
+  gpg --batch --status-fd 3 --verify "$d/SHA256SUMS.asc" "$d/SHA256SUMS" 3> "$TMP/gpg.status" 2> "$TMP/gpg.err" \
+    || fail "SHA256SUMS of $TAG does not verify against the release key $KEY_FPR: $(tr '\n' ' ' < "$TMP/gpg.err")"
+  signer=$(awk '$2 == "VALIDSIG" { print $NF }' "$TMP/gpg.status")
+  [ "$signer" = "$KEY_FPR" ] || fail "SHA256SUMS of $TAG is signed by \"$signer\", not by the release key $KEY_FPR"
+  for f in "$d"/*; do
+    f=$(basename "$f"); case "$f" in SHA256SUMS*) continue ;; esac
+    line=$(awk -v f="$f" '$2 == f' "$d/SHA256SUMS")
+    [ -n "$line" ] || fail "SHA256SUMS of $TAG has no line for $f"
+    (cd "$d" && echo "$line" | sha -c -) \
+      || fail "$f does not match its line of SHA256SUMS ($line)"
+  done
+  echo "verified SHA256SUMS of $TAG: signed by $signer"
+}
+
+archives() {  # cli|web archive...
+  local kind=$1 a f name; shift
+  for a in "$@"; do
+    f=$(file "$a"); name=$(basename "$a"); extract "$f" "$TMP/$name"
+    if [ "$kind" = cli ]; then check_cli "$name" "$(exe_in "$TMP/$name" kmila)"; else check_web "$name" "$TMP/$name"; fi
+  done
+}
+exe_in() { if [ -f "$1/$2.exe" ]; then echo "$1/$2.exe"; else echo "$1/$2"; fi; }
+
+# Stops the Kmila.Web the launcher left running on a port (minimal containers have no pkill); fails when there is none.
+stop_server_on() {
+  local p found=1
+  for p in /proc/[0-9]*; do
+    case "$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null)" in *"Kmila.Web --urls http://127.0.0.1:$1"*) kill "${p#/proc/}" && found=0 ;; esac   # a process may end while it is read
+  done
+  return $found
+}
+
+installed() {  # format: what a package installation left
+  check_cli "$1 kmila-cli" /usr/bin/kmila
+  board_files "$1 kmila-web" /usr/lib/kmila/web
+  mkdir -p "$TMP/data" "$TMP/home/.config"
+  KMILA_NO_BROWSER=1 KMILA_PORT=5311 HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config" KMILA_DATA_DIR="$TMP/data" /usr/bin/kmila-web > "$TMP/launcher.log" 2>&1 \
+    || fail "$1: kmila-web (the launcher) failed: $(cat "$TMP/launcher.log")"
+  stop_server_on 5311 || fail "$1: kmila-web said it opened Kmila, but its server is not running: $(cat "$TMP/launcher.log")"
+  echo "verified $1 kmila-web: its launcher starts the Web"
+}
+as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+deb() {
+  local arch; arch=$(dpkg --print-architecture)
+  as_root apt-get install -y --no-install-recommends "./dist/kmila-cli_$VER-1_$arch.deb" "./dist/kmila-web_$VER-1_$arch.deb" "./dist/kmila_$VER-1_all.deb" > "$TMP/apt.log" 2>&1 \
+    || fail "apt-get could not install the deb packages of dist/ for $arch: $(tail -20 "$TMP/apt.log")"
+  installed deb
+}
+rpm() {
+  local arch; arch=$(uname -m)
+  as_root dnf install -y "./dist/kmila-cli-$VER-1.$arch.rpm" "./dist/kmila-web-$VER-1.$arch.rpm" "./dist/kmila-$VER-1.noarch.rpm" > "$TMP/dnf.log" 2>&1 \
+    || fail "dnf could not install the rpm packages of dist/ for $arch: $(tail -20 "$TMP/dnf.log")"
+  installed rpm
+}
+appimage() {
+  local a f
+  for a in "$@"; do
+    f=$(file "$a"); f="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"; chmod +x "$f"
+    case "$(basename "$a")" in
+      kmila-web-*) (cd "$TMP" && rm -rf squashfs-root && "$f" --appimage-extract > /dev/null) || fail "$(basename "$a") could not be extracted"
+                   check_web "$(basename "$a")" "$TMP/squashfs-root/usr/lib/kmila/web" ;;
+      *) check_cli "$(basename "$a")" env APPIMAGE_EXTRACT_AND_RUN=1 "$f" ;;
+    esac
+  done
+}
+
+# The APK's package, version and signing certificate: they must be the release's (R5). A copy signed with another key could not
+# update an installed Kmila, so it never ships. The certificate's SHA-256 is public (plan v3.3.3, R1).
+APK_CERT=EA:A1:A9:A9:AB:CC:E5:6E:FB:73:22:3B:84:A4:85:74:5A:08:8A:C8:10:88:77:00:65:03:B5:D9:4A:F9:FA:5A
+apk() {  # file
+  local f bt badging cert want
+  f=$(file "$1")
+  bt=$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/* 2>/dev/null | tail -1)
+  [ -n "$bt" ] || fail "no Android build-tools under ${ANDROID_HOME:-$HOME/Library/Android/sdk}, so the APK cannot be checked: install them with sdkmanager"
+  badging=$("$bt/aapt2" dump badging "$f" | grep -E "^package|native-code")
+  echo "$badging"
+  for want in "name='mx.com.kmila'" "versionCode='$CODE'" "versionName='$VER'"; do
+    case "$badging" in *"$want"*) ;; *) fail "$f should have $want; it has: $badging" ;; esac
+  done
+  cert=$("$bt/apksigner" verify --print-certs "$f") || fail "apksigner does not verify $1"
+  echo "$cert" | grep -E "certificate (DN|SHA-256)"
+  want=$(echo "$APK_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+  case "$cert" in *"$want"*) ;; *) fail "$f is not signed with the release certificate $APK_CERT" ;; esac
+  echo "verified $(basename "$f"): $VER, signed with the release certificate"
+}
+
+app() {  # the Mac app's zip (on a Mac)
+  local f dir plist got archs
+  f=$(file "$1"); dir="$TMP/$(basename "$1")"
+  ditto -x -k "$f" "$dir" || fail "$1 could not be extracted (see ditto's message above)"
+  plist="$dir/Kmila.app/Contents/Info.plist"
+  [ -f "$plist" ] || fail "$1 has no Kmila.app/Contents/Info.plist"
+  got=$(plutil -extract CFBundleShortVersionString raw "$plist"); [ "$got" = "$VER" ] || fail "$1: Kmila.app is version \"$got\", expected \"$VER\""
+  archs=$(lipo -archs "$dir/Kmila.app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")")
+  case "$archs" in *x86_64*arm64*|*arm64*x86_64*) ;; *) fail "$1: Kmila.app is for \"$archs\", expected x86_64 and arm64" ;; esac
+  echo "verified $1: $VER, $archs"
+}
+
+names() {  # [platform]
+  sed -e '/^#/d' -e '/^ *$/d' -e "s/{TAG}/$TAG/g" -e "s/{VER}/$VER/g" ci/release-assets.txt \
+    | awk -v p="${1:-}" 'p == "" || index("," $2 ",", "," p ",") {print $1}'
+}
+
+on() {  # platform
+  local f pkg="" list; list=$(names "$1")
+  [ -n "$list" ] || fail "ci/release-assets.txt gives no file to the platform \"$1\""
+  for f in $list; do
+    case "$f" in
+      *.AppImage) appimage "$f" ;;
+      *.nupkg) nupkg ;;
+      *.apk) apk "$f" ;;
+      kmila-*-macos-universal.zip) app "$f" ;;
+      kmila-cli-*.tar.gz|kmila-cli-*.zip) archives cli "$f" ;;
+      kmila-web-*.tar.gz|kmila-web-*.zip) archives web "$f" ;;
+      *.deb) pkg=deb ;;
+      *.rpm) pkg=rpm ;;
+      *) fail "ci/release-assets.txt says $f runs on $1, but no check knows that kind of file" ;;
+    esac
+  done
+  [ -z "$pkg" ] || "$pkg"
+}
+
+assets() {
+  local sums=$1 missing extra
+  [ -f "$sums" ] || fail "assets: there is no $sums"
+  names | sort > "$TMP/want"
+  awk '{print $2}' "$sums" | sort > "$TMP/have"
+  missing=$(comm -23 "$TMP/want" "$TMP/have"); extra=$(comm -13 "$TMP/want" "$TMP/have")
+  [ -z "$missing" ] || echo "verify.sh assets: the release $TAG lacks $(echo "$missing" | wc -l | tr -d " ") file(s) of ci/release-assets.txt (did their dist job run?):"$'\n'"$(echo "$missing" | sed 's/^/  /')" >&2
+  [ -z "$extra" ] || echo "verify.sh assets: ci/release-assets.txt does not name (add them to it, or stop building them):"$'\n'"$(echo "$extra" | sed 's/^/  /')" >&2
+  [ -z "$missing$extra" ] || exit 4
+  echo "verified the release has its $(wc -l < "$TMP/want" | tr -d ' ') files"
+}
+
+head=${1:?usage: ci/verify.sh on <platform> | names [<platform>] | cli|web|appimage|apk|app <file>... | board <folder> | assets <SHA256SUMS> | signature <folder>}; shift
+case "$head" in
+  cli|web) [ $# -gt 0 ] || fail "$head needs at least one file"; archives "$head" "$@" ;;
+  appimage) [ $# -gt 0 ] || fail "$head needs at least one file"; appimage "$@" ;;
+  apk|app) "$head" "${1:?$head needs a file}" ;;
+  on) on "${1:?on needs a platform of ci/release-assets.txt}" ;;
+  names) names "${1:-}" ;;
+  board) board_files "$1" "${1:?board needs the folder of the published Web}" ;;
+  signature) signature "${1:?signature needs the folder with SHA256SUMS}" ;;
+  assets) assets "${1:?assets needs the SHA256SUMS file}" ;;
+  *) fail "unknown check \"$head\" (on, names, cli, web, appimage, apk, app, board, assets, signature)" ;;
+esac

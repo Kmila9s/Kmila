@@ -18,6 +18,12 @@ public sealed class DesignLoad
     /// <summary>The VHDL registries of this load (the VHDL front-end's and the hierarchy's).</summary>
     internal DesignContext Context { get; }
 
+    /// <summary>The text of the source file <paramref name="path"/>, read once while <see cref="ReadEachSourceOnce"/> is on.</summary>
+    internal string SourceText(string path) => Context.SourceText(path);
+
+    /// <summary>Until the result is disposed, <see cref="SourceText"/> reads each file of the load once (M20).</summary>
+    internal IDisposable ReadEachSourceOnce() => Context.ReadEachSourceOnce();
+
     /// <summary>
     /// The design units the load's sources declare (M18: a <c>use work.x</c> that names none of them is GHDL's «unit not
     /// found»), set by <see cref="HdlFrontendBase.LoadDesign"/> and <see cref="HdlFrontendBase.AnalyzeEach"/>, which know every

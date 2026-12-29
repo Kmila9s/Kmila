@@ -19,7 +19,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
         var texts = new List<string>();
         foreach (var f in sources)
         {
-            try { texts.Add(File.ReadAllText(f)); }
+            try { texts.Add(load.SourceText(f)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Invoke($"[generic] {Path.GetFileName(f)}: {ex.Message}"); }
         }
         try { GenericPackages.Collect(load, texts); }
@@ -127,7 +127,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
         var conformance = Enumerable.Range(from, entries.Count - from).Select(i => entries[i]).Concat(unitNotices)
             .Where(e => e.Severity is SkipSeverity.NonConforming or SkipSeverity.Broken).ToList();
         if (conformance.Count == 0) return;
-        try { load.ScanNotices[File.ReadAllText(file)] = conformance; }
+        try { load.ScanNotices[load.SourceText(file)] = conformance; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The scan read it a moment ago; if it cannot be read now its notices are only logged.
@@ -241,13 +241,10 @@ public sealed class VhdlFrontend : HdlFrontendBase
     protected override IEnumerable<Diagnostic> NoticesSince(DesignLoad load, int mark)
     {
         var entries = Analysis(load).Diagnostics.Entries;
-        var texts = new Dictionary<string, string?>(StringComparer.Ordinal);   // each file read once
         for (int i = mark; i < entries.Count; i++)
         {
             var notice = entries[i].ToDiagnostic();
-            string? text = entries[i].File is not { } file ? null
-                : texts.TryGetValue(file, out var known) ? known : texts[file] = File.Exists(file) ? File.ReadAllText(file) : null;
-            yield return text is null ? notice : notice.OnText(entries[i].Subject, text);
+            yield return entries[i].File is { } file && File.Exists(file) ? notice.OnText(entries[i].Subject, load.SourceText(file)) : notice;
         }
     }
 
@@ -266,13 +263,14 @@ public sealed class VhdlFrontend : HdlFrontendBase
     /// <inheritdoc />
     public override bool DeclaresTop(string source, string name) =>
         Regex.IsMatch(Parser.Models.VhdlText.StripLineComments(source ?? string.Empty),
-            $@"(?im)^\s*(?:entity\s+{Regex.Escape(name)}\s+is|configuration\s+{Regex.Escape(name)}\s+of)\b", RegexOptions.None, RegexLimits.Timeout);
+            $@"(?im)(?<=^|;)\s*(?:entity\s+{Regex.Escape(name)}\s+is|configuration\s+{Regex.Escape(name)}\s+of)\b", RegexOptions.None, RegexLimits.Timeout);
 
+    // A unit starts a line or follows a `;` on it (`use ieee.std_logic_1164.all; entity x is`, M22).
     private static readonly Regex PackageDeclRe =
-        new(@"(?im)^\s*package\s+([a-z_][a-z0-9_]*)\s+is\b", RegexOptions.Compiled, RegexLimits.Timeout);
+        new(@"(?im)(?<=^|;)\s*package\s+([a-z_][a-z0-9_]*)\s+is\b", RegexOptions.Compiled, RegexLimits.Timeout);
 
     private static readonly Regex UnitDeclRe =
-        new(@"(?im)^\s*(?:entity|package|configuration|context)\s+(?!body\b)([a-z][a-z0-9_]*)\s+(?:is|of)\b", RegexOptions.Compiled, RegexLimits.Timeout);
+        new(@"(?im)(?<=^|;)\s*(?:entity|package|configuration|context)\s+(?!body\b)([a-z][a-z0-9_]*)\s+(?:is|of)\b", RegexOptions.Compiled, RegexLimits.Timeout);
 
     private static readonly Regex WordRe = new(@"(?i)\b[a-z][a-z0-9_]*\b", RegexOptions.Compiled);
 
@@ -286,7 +284,7 @@ public sealed class VhdlFrontend : HdlFrontendBase
 
     /// <summary>Every <c>package X is</c> name; <c>package body X is</c> is skipped.</summary>
     public override IReadOnlyList<string> DeclaredLibraryUnits(string source) =>
-        PackageDeclRe.Matches(source ?? string.Empty)
+        PackageDeclRe.Matches(Parser.Models.VhdlText.StripLineComments(source ?? string.Empty))
             .Select(m => m.Groups[1].Value)
             .Where(n => !string.Equals(n, "body", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -299,11 +297,11 @@ public sealed class VhdlFrontend : HdlFrontendBase
     public override string? LibraryUnitText(string source, string name)
     {
         var escaped = Regex.Escape(name);
-        var start = Regex.Match(source, $@"(?im)^\s*package\s+{escaped}\s+is\b", RegexOptions.None, RegexLimits.Timeout);
+        string code = Parser.Models.VhdlText.BlankLineComments(source);   // same offsets as the source
+        var start = Regex.Match(code, $@"(?im)(?<=^|;)\s*package\s+{escaped}\s+is\b", RegexOptions.None, RegexLimits.Timeout);
         if (!start.Success) return null;
-        var afterStart = source.Substring(start.Index);
-        var end = Regex.Match(afterStart, $@"(?im)^\s*end(?:\s+{escaped})?\s*;", RegexOptions.None, RegexLimits.Timeout);
-        return end.Success ? afterStart.Substring(0, end.Index + end.Length) : null;
+        var end = Regex.Match(code[start.Index..], $@"(?im)(?<=^|;)\s*end(?:\s+{escaped})?\s*;", RegexOptions.None, RegexLimits.Timeout);
+        return end.Success ? source.Substring(start.Index, end.Index + end.Length) : null;
     }
 
     /// <inheritdoc />

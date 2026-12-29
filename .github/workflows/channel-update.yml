@@ -4,7 +4,7 @@
 # (ci-templates) sends when the release is complete on GitHub, once a day as a fallback, or by hand.
 #
 # No secret is involved: the files come from the public release, their checksums from SHA256SUMS checked against the
-# release GPG key (ci/kmila-release-gpg.pub.asc, primary fingerprint pinned in KEY_FPR), and the commit is made with
+# release GPG key (ci/verify.sh signature, which pins its fingerprint), and the commit is made with
 # the caller's GITHUB_TOKEN. Plan: Documentacion/handoffs/planes/PLAN_2026-12-25_v333_R3_canales_gratis.md (R3.d).
 name: channel-update
 
@@ -28,7 +28,6 @@ permissions:
   contents: read
 
 env:
-  KEY_FPR: B0CEC9EDDD9E4533BE6C8084ACF88C8DA047CCA6
   KMILA_REPO: Kmila9s/Kmila
 
 jobs:
@@ -97,24 +96,22 @@ jobs:
             echo "::error::$WANT: could not download SHA256SUMS and SHA256SUMS.asc from https://github.com/$KMILA_REPO/releases/tag/$WANT: $(tr '\n' ' ' < rel.err). Are all its files copied to GitHub (sync_metadata.py releases in ci-templates)?"
             exit 1
           fi
+          # A release starts as a pre-release until release-verify.yml has run its files on every platform: wait for it.
+          n=0
+          until [ "$(gh release view "$WANT" --repo "$KMILA_REPO" --json isPrerelease -q .isPrerelease)" = false ]; do
+            n=$((n + 1))
+            if [ "$n" -ge 90 ]; then
+              echo "::error::$WANT is still a pre-release after 90 minutes: release-verify.yml of $KMILA_REPO did not pass (https://github.com/$KMILA_REPO/actions/workflows/release-verify.yml). Nothing was published."
+              exit 1
+            fi
+            sleep 60
+          done
           echo "go=true" >> "$GITHUB_OUTPUT"
       - name: Verify the signature of SHA256SUMS
         if: steps.pick.outputs.go == 'true'
-        run: |
-          set -euo pipefail
-          GNUPGHOME=$(mktemp -d)
-          export GNUPGHOME
-          gpg --batch --quiet --import kmila/ci/kmila-release-gpg.pub.asc
-          if ! gpg --batch --status-fd 3 --verify rel/SHA256SUMS.asc rel/SHA256SUMS 3> gpg.status 2> gpg.err; then
-            echo "::error::SHA256SUMS of ${{ steps.pick.outputs.tag }} does not verify against the release key $KEY_FPR: $(tr '\n' ' ' < gpg.err)"
-            exit 1
-          fi
-          signer=$(awk '$2 == "VALIDSIG" { print $NF }' gpg.status)
-          if [ "$signer" != "$KEY_FPR" ]; then
-            echo "::error::SHA256SUMS of ${{ steps.pick.outputs.tag }} is signed by '$signer', not by the release key $KEY_FPR"
-            exit 1
-          fi
-          echo "SHA256SUMS signed by $signer"
+        env:
+          KMILA_DIST_TAG: ${{ steps.pick.outputs.tag }}
+        run: kmila/ci/verify.sh signature "$PWD/rel"
       - name: Write the channel files
         if: steps.pick.outputs.go == 'true'
         run: python3 kmila/ci/channels/render.py --tag "${{ steps.pick.outputs.tag }}" --sums rel/SHA256SUMS --out out

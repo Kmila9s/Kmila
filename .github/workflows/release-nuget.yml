@@ -2,9 +2,9 @@
 # Plan: Documentacion/handoffs/planes/PLAN_2026-12-25_v333_R3_canales_gratis.md (R3.a).
 #
 # Nothing is built here: GitLab packs kmila.X.Y.Z.nupkg on the release tag (ci/dist.sh nupkg) and the
-# release mirror copies it, with SHA256SUMS, to this repository's GitHub release. Once every file of the
-# release is on GitHub, ci-templates' sync_metadata.py sends the `kmila-release-assets` repository
-# dispatch with the tag, and this workflow pushes that exact file (checked against SHA256SUMS).
+# release mirror copies it, with SHA256SUMS, to this repository's GitHub release. Once release-verify.yml
+# has run the release's files on every platform it sends the `kmila-release-verified` repository dispatch
+# with the tag, and this workflow pushes that exact file (checked against SHA256SUMS).
 # Trusted Publishing: nuget.org trusts this workflow file in the `release` environment (policy of the
 # package `kmila`, owner NakanoMiku13); no API key is stored anywhere.
 #
@@ -14,7 +14,7 @@ name: release-nuget
 
 on:
   repository_dispatch:
-    types: [kmila-release-assets]
+    types: [kmila-release-verified]
   workflow_dispatch:
     inputs:
       tag:
@@ -45,19 +45,23 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::\"$TAG\" is not a release tag vX.Y.Z (client_payload.tag or the tag input)"; exit 1; }
           echo "VER=${TAG#v}" >> "$GITHUB_ENV"
 
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          sparse-checkout: ci
+
       - name: Download the package from the release
         run: |
           mkdir pkg && cd pkg
-          if ! gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "kmila.$VER.nupkg" -p SHA256SUMS; then
+          if ! gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "kmila.$VER.nupkg" -p SHA256SUMS -p SHA256SUMS.asc; then
             if [ "$DRY_RUN" = "true" ]; then
               echo "::warning::release $TAG has no kmila.$VER.nupkg yet; the dry run only checks the nuget.org login"
               exit 0
             fi
-            echo "::error::release $TAG of $GITHUB_REPOSITORY has no kmila.$VER.nupkg or SHA256SUMS: did dist-cli run (ci/dist.sh nupkg) and the release mirror copy it?"
+            echo "::error::release $TAG of $GITHUB_REPOSITORY has no kmila.$VER.nupkg or no signed SHA256SUMS: did dist-cli run (ci/dist.sh nupkg) and the release mirror copy it?"
             exit 1
           fi
-          grep -E "  kmila\.$VER\.nupkg$" SHA256SUMS > nupkg.sum || { echo "::error::SHA256SUMS of $TAG has no line for kmila.$VER.nupkg"; exit 1; }
-          sha256sum -c nupkg.sum || { echo "::error::kmila.$VER.nupkg does not match its SHA256SUMS line (expected $(cut -d' ' -f1 nupkg.sum))"; exit 1; }
+          cd .. && KMILA_DIST_TAG="$TAG" ci/verify.sh signature pkg
 
       - name: Log in to nuget.org (Trusted Publishing)
         id: login

@@ -50,5 +50,6 @@ LABEL org.opencontainers.image.source="https://github.com/Kmila9s/Kmila" \
 COPY --from=build /app/publish/wwwroot /usr/share/nginx/html
 COPY App/Kmila/Kmila.Wasm/deploy/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
+# 127.0.0.1, not localhost: that is ::1 for this image's wget, and nginx.conf listens on IPv4 only (it always said "unhealthy").
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
-    CMD wget -qO- http://localhost/ >/dev/null 2>&1 || exit 1
+    CMD wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1
