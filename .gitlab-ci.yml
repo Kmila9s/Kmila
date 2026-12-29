@@ -131,6 +131,8 @@ docker-build:
         # What a user gets when running them: the Web serves its page and has the board (KmilaHardware), the Wasm site serves its own.
         - |
           set -e
+          # The daemon is the host's: a job that was killed leaves these two running (after_script removes them otherwise).
+          docker rm -f kmila-web-check kmila-wasm-check > /dev/null 2>&1 || true   # none is the normal case
           docker run -d --name kmila-web-check "kmila:$TAG" > /dev/null
           n=0; until docker exec kmila-web-check curl -fsS http://localhost:8080/ 2>/dev/null | grep -q '_content/Kmila.Shared/'; do
             n=$((n + 1)); [ "$n" -lt 60 ] || { echo "docker-build: the Web image did not serve its page in 2 min; its log:"; docker logs --tail 40 kmila-web-check; exit 1; }
@@ -145,7 +147,7 @@ docker-build:
             n=$((n + 1)); [ "$n" -lt 15 ] || { echo "docker-build: the Wasm image did not serve the site in 30 s; its answer and its log:"; docker exec kmila-wasm-check wget -O- http://127.0.0.1/ 2>&1 | head -20; docker logs --tail 40 kmila-wasm-check; exit 1; }
             sleep 2
           done
-          docker rm -f kmila-web-check kmila-wasm-check > /dev/null
+          docker rm -f kmila-web-check kmila-wasm-check > /dev/null   # now: a release still builds for a long while
           echo "verified both images"
         # A release only: the static Wasm site as kmila-wasm-vX.Y.Z.zip (taken from the
         # image just built instead of compiling Wasm a second time, with its SHA256SUMS
@@ -179,6 +181,7 @@ docker-build:
           fi
         - !reference [.kmila-dist-publish, script]
     after_script:
+        - docker rm -f kmila-web-check kmila-wasm-check > /dev/null 2>&1 || true   # still there when a check failed
         - rm -rf .dist-work "$CI_PROJECT_DIR/../_dockerctx"   # hundreds of MB on a small disk
 
 # =====================================================================
