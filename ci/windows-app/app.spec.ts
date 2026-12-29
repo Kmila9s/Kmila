@@ -46,6 +46,8 @@ test('simulate a design, and export its log to Documents', async ({ app }) => {
   const before = filesIn(logs);
   const ctx = await designReady(app, 'windows');
   await simulate(app, ctx, 's');
+  await expect.poll(() => app.evaluate(() => typeof (window as any).kmilaMermaidRun),
+    { message: 'Mermaid (kmila-mermaid.mjs) should have loaded: the flow and lesson diagrams need it', timeout: wait(10_000) }).toBe('function');
 
   await ctx.editor.openDockTab('Output');
   await app.getByTestId('output-export').click();
