@@ -114,25 +114,38 @@ docker-build:
         # and a host's cached copy can be a servicing release behind (GHSA-rqwp-67g9-2w53 was fixed in 10.0.16 while the
         # homelab's cached sdk:10.0-noble and aspnet:10.0 were still 10.0.15), so what ships always carries the current runtime.
         # Other pipelines: a local arm64 build only (validates the Dockerfiles).
-        # A release: a buildx builder, so the multi-arch build below reuses the build
-        # stages (they run on $BUILDPLATFORM, identical for both targets); qemu only
-        # runs the short RUNs of the amd64 runtime stage.
+        # A release: a buildx builder, so the multi-arch build reuses the build stages of the first one (they run on
+        # $BUILDPLATFORM, identical for both targets); qemu only runs the short RUNs of the amd64 runtime stage. The builder
+        # shares nothing with the host's cache (SDK and wasm-tools again, several GB) and the daemon is the host's, with little
+        # disk: one image is finished, multi-arch included, and its layers dropped before the next one starts (2026-12-29).
+        # REL's images (decision D5 of PLAN_2026-12-12_distribucion_paquetes_y_windows.md) are kept as OCI files: on a tag they
+        # go to the package kmila-images of this project's registry for docker-publish; a dry run only builds and lists them.
         - |
           set -e; . "$CI_PROJECT_DIR/.rel.env"
+          clean() {   # what this job, or one that was killed, leaves in the host's daemon; nothing to remove is the normal case
+            docker rm -f kmila-web-check kmila-wasm-check buildx_buildkit_kmila0 > /dev/null 2>&1 || true
+            docker volume rm buildx_buildkit_kmila0_state > /dev/null 2>&1 || true
+          }
+          clean
           if [ -n "$REL" ]; then
             docker run --privileged --rm tonistiigi/binfmt --install amd64 > /dev/null
             docker buildx create --name kmila --driver docker-container --use > /dev/null
             build="docker buildx build --pull --load --build-arg VERSION=${REL#v}"
+            mkdir -p dist oci .dist-work/oci
           else
             build="docker build --pull"
           fi
-          $build -f "$CTX/App/Kmila/deploy/Dockerfile"            -t "kmila:$TAG"      "$CTX"
-          $build -f "$CTX/App/Kmila/Kmila.Wasm/deploy/Dockerfile" -t "kmila-wasm:$TAG" "$CTX"
+          finish() {   # finish <image> <Dockerfile>: a release's multi-arch image, then its layers and the local copy go
+            [ -n "$REL" ] || return 0
+            docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION="${REL#v}" -f "$CTX/$2" \
+              --output "type=oci,dest=.dist-work/oci/$1.tar" "$CTX"
+            docker buildx prune -af > /dev/null
+            docker rmi "$1:$TAG" > /dev/null
+            df -h "$CI_PROJECT_DIR" | tail -1
+          }
         # What a user gets when running them: the Web serves its page and has the board (KmilaHardware), the Wasm site serves its own.
         - |
-          set -e
-          # The daemon is the host's: a job that was killed leaves these two running (after_script removes them otherwise).
-          docker rm -f kmila-web-check kmila-wasm-check > /dev/null 2>&1 || true   # none is the normal case
+          $build -f "$CTX/App/Kmila/deploy/Dockerfile" -t "kmila:$TAG" "$CTX"
           docker run -d --name kmila-web-check "kmila:$TAG" > /dev/null
           n=0; until docker exec kmila-web-check curl -fsS http://localhost:8080/ 2>/dev/null | grep -q '_content/Kmila.Shared/'; do
             n=$((n + 1)); [ "$n" -lt 60 ] || { echo "docker-build: the Web image did not serve its page in 2 min; its log:"; docker logs --tail 40 kmila-web-check; exit 1; }
@@ -141,34 +154,30 @@ docker-build:
           # In the container: this job's image has no bash. The version is not used by this check.
           docker cp "$CI_PROJECT_DIR/ci" kmila-web-check:/tmp/ci
           docker exec -e KMILA_DIST_TAG="${REL:-v0.0.0}" kmila-web-check bash /tmp/ci/verify.sh board /app
+          docker rm -f kmila-web-check > /dev/null
+          echo "verified the Web image"
+          finish kmila App/Kmila/deploy/Dockerfile
+        # A release also takes the static Wasm site out of its image, as kmila-wasm-vX.Y.Z.zip with its SHA256SUMS part, instead of
+        # compiling Wasm a second time.
+        - |
+          $build -f "$CTX/App/Kmila/Kmila.Wasm/deploy/Dockerfile" -t "kmila-wasm:$TAG" "$CTX"
           # 127.0.0.1: localhost is ::1 for its wget, and the image listens on IPv4 only.
           docker run -d --name kmila-wasm-check "kmila-wasm:$TAG" > /dev/null
           n=0; until docker exec kmila-wasm-check wget -qO- http://127.0.0.1/ 2>/dev/null | grep -q '_framework/'; do
             n=$((n + 1)); [ "$n" -lt 15 ] || { echo "docker-build: the Wasm image did not serve the site in 30 s; its answer and its log:"; docker exec kmila-wasm-check wget -O- http://127.0.0.1/ 2>&1 | head -20; docker logs --tail 40 kmila-wasm-check; exit 1; }
             sleep 2
           done
-          docker rm -f kmila-web-check kmila-wasm-check > /dev/null   # now: a release still builds for a long while
-          echo "verified both images"
-        # A release only: the static Wasm site as kmila-wasm-vX.Y.Z.zip (taken from the
-        # image just built instead of compiling Wasm a second time, with its SHA256SUMS
-        # part) and the multi-arch images (linux/amd64 + linux/arm64), decision D5 of
-        # PLAN_2026-12-12_distribucion_paquetes_y_windows.md: kmila (Kmila.Web) and
-        # kmila-wasm, as OCI files. On a tag they go to the package kmila-images of this
-        # project's registry for docker-publish; a dry run only builds and lists them.
+          echo "verified the Wasm image"
+          if [ -n "$REL" ]; then
+            docker cp kmila-wasm-check:/usr/share/nginx/html .dist-work/wasm
+            (cd .dist-work/wasm && zip -qr "$CI_PROJECT_DIR/dist/kmila-wasm-$REL.zip" .)
+            (cd dist && sha256sum "kmila-wasm-$REL.zip") > dist/docker-build.sha256
+          fi
+          docker rm -f kmila-wasm-check > /dev/null
+          finish kmila-wasm App/Kmila/Kmila.Wasm/deploy/Dockerfile
         - |
-          set -e; . "$CI_PROJECT_DIR/.rel.env"
           [ -n "$REL" ] || exit 0
-          mkdir -p dist .dist-work/oci
-          cid=$(docker create "kmila-wasm:$TAG")
-          docker cp "$cid:/usr/share/nginx/html" .dist-work/wasm
-          docker rm "$cid" > /dev/null
-          (cd .dist-work/wasm && zip -qr "$CI_PROJECT_DIR/dist/kmila-wasm-$REL.zip" .)
-          (cd dist && sha256sum "kmila-wasm-$REL.zip") > dist/docker-build.sha256
-          for spec in kmila=App/Kmila/deploy/Dockerfile kmila-wasm=App/Kmila/Kmila.Wasm/deploy/Dockerfile; do
-            docker buildx build --pull --platform linux/amd64,linux/arm64 --build-arg VERSION="${REL#v}" -f "$CTX/${spec#*=}" \
-              --output "type=oci,dest=.dist-work/oci/${spec%%=*}.tar" "$CTX"
-          done
-          mkdir -p oci; (cd .dist-work/oci && sha256sum ./*.tar) | tee oci/SHA256SUMS
+          (cd .dist-work/oci && sha256sum ./kmila.tar ./kmila-wasm.tar) > oci/SHA256SUMS; cat oci/SHA256SUMS   # fails when either is missing
           export KMILA_DIST_VERSION_TAG="$REL"     # .kmila-dist-publish names it in a dry run
         - !reference [.kmila-dist-api, script]
         - |
@@ -181,7 +190,9 @@ docker-build:
           fi
         - !reference [.kmila-dist-publish, script]
     after_script:
-        - docker rm -f kmila-web-check kmila-wasm-check > /dev/null 2>&1 || true   # still there when a check failed
+        # Still there when the job failed or was canceled; the builder and its volume (several GB), always.
+        - docker rm -f kmila-web-check kmila-wasm-check buildx_buildkit_kmila0 > /dev/null 2>&1 || true
+        - docker volume rm buildx_buildkit_kmila0_state > /dev/null 2>&1 || true
         - rm -rf .dist-work "$CI_PROJECT_DIR/../_dockerctx"   # hundreds of MB on a small disk
 
 # =====================================================================
