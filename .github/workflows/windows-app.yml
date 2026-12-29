@@ -103,6 +103,10 @@ jobs:
           $deps = Get-ChildItem msix -Recurse -Include *.msix,*.appx | Where-Object { $_.FullName -match "Dependencies\\${{ matrix.arch }}\\" } | ForEach-Object FullName
           if ($deps) { Add-AppxPackage -Path signed.msix -DependencyPath $deps } else { Add-AppxPackage -Path signed.msix }
 
+          # The debugging port the functional test below drives the window through: a policy of this machine, not of the package.
+          $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item $policy -Force | Out-Null; Set-ItemProperty $policy -Name "*" -Value "--remote-debugging-port=9222"
+
           $package = Get-AppxPackage Kmila9s.Kmila
           $since = Get-Date
           Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!App"
@@ -116,9 +120,70 @@ jobs:
             throw "Kmila closed within 45 s of opening; the errors Windows logged are above"
           }
           Write-Output "Kmila $($package.Version) is open: window '$($app.MainWindowTitle)', $([int](($app | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) MB"
+      - name: Simulate, export, close and reopen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git clone -q --depth 1 https://github.com/Kmila9s/Tests.git ../../Tests; if ($LASTEXITCODE) { throw "github.com/Kmila9s/Tests could not be cloned" }
+          $tests = "../../Tests/Playwright"
+          Copy-Item ci/windows-app/playwright.windows.config.ts $tests
+          New-Item "$tests/windows-app" -ItemType Directory | Out-Null; Copy-Item ci/windows-app/app.spec.ts "$tests/windows-app"
+          Push-Location $tests
+          npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm ci failed" }
+          $env:KMILA_FUNC_TIME_FACTOR = "3"
+          npx playwright test -c playwright.windows.config.ts -g "simulate a design"; if ($LASTEXITCODE) { throw "the installed app did not simulate or export; the reason is above" }
+
+          $package = Get-AppxPackage Kmila9s.Kmila
+          Get-Process | Where-Object { $_.Path -like "$($package.InstallLocation)*" } | Stop-Process
+          Start-Sleep 5
+          Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!App"
+          $end = (Get-Date).AddSeconds(90)
+          do { Start-Sleep 2; $up = try { (Invoke-RestMethod http://127.0.0.1:9222/json -TimeoutSec 3).Count -gt 0 } catch { $false } } until ($up -or (Get-Date) -gt $end)
+          if (-not $up) { throw "Kmila did not show its window within 90 s of being opened again" }
+          Start-Sleep 5
+          npx playwright test -c playwright.windows.config.ts -g "reopen the app"; if ($LASTEXITCODE) { throw "the project was not there after reopening; the reason is above" }
+          Pop-Location
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screen-${{ matrix.arch }}
-          path: App/Kmila/out/screen.png
+          path: |
+            App/Kmila/out/screen.png
+            Tests/Playwright/windows-app-shots
+            Tests/Playwright/windows-app-results
+          if-no-files-found: ignore
+
+  wack:
+    # Microsoft's own check of a Store package, the first thing Partner Center runs on it.
+    name: Windows App Certification Kit
+    needs: msix
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kmila-msix-x64
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $msix = (Get-ChildItem *.msix).FullName
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (-not (Test-Path $kit)) { throw "this machine has no App Certification Kit at $kit" }
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath $msix -reportoutputpath "$PWD\wack.xml"
+          if (-not (Test-Path wack.xml)) { throw "the kit wrote no report (exit code $LASTEXITCODE)" }
+          [xml]$report = Get-Content wack.xml
+          $tests = $report.SelectNodes("//TEST")
+          foreach ($t in $tests) {
+            $result = $t.SelectSingleNode("RESULT").InnerText.Trim()
+            Write-Output "$result  $($t.NAME)"
+            if ($result -ne "PASS") { $t.SelectNodes(".//MESSAGE") | Select-Object -First 8 | ForEach-Object { Write-Output "      $($_.TEXT)" } }
+          }
+          Write-Output "overall: $($report.REPORT.OVERALL_RESULT)"
+          if ($report.REPORT.OVERALL_RESULT -ne "PASS") { throw "the package does not pass Microsoft's check; each test that failed is above" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wack-report
+          path: wack.xml
           if-no-files-found: ignore
