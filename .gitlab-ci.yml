@@ -59,7 +59,7 @@ web-wasm-build:
         - mkdir -p "$TMPDIR"
         # Blazor WASM native relink (e_sqlite3 -> wasm via Emscripten) needs python;
         # the dotnet SDK image doesn't ship it. Provide `python` (not just python3).
-        - apt-get update && apt-get install -y --no-install-recommends python3
+        - apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3
         - ln -sf /usr/bin/python3 /usr/local/bin/python
         - !reference [.setup, before_script]
         - dotnet workload install wasm-tools
@@ -93,7 +93,7 @@ docker-build:
         expire_in: 7 days
         paths: [ dist/, oci/ ]
     before_script:
-        - apk add --no-cache git curl zip
+        - apk add --no-cache git curl zip || { sleep 30; apk add --no-cache git curl zip; }   # the mirror times out now and then (2026-12-28)
         - export CTX="$CI_PROJECT_DIR/../_dockerctx"
         - rm -rf "$CTX"; mkdir -p "$CTX/App/Kmila"
         # the Kmila repo (this checkout) provides App/Kmila/*
@@ -205,7 +205,7 @@ docker-build:
     dependencies: []
     before_script:
         - export TMPDIR="$CI_PROJECT_DIR/.tmp"; mkdir -p "$TMPDIR"   # keep temp off the Pi's small /tmp tmpfs
-        - apt-get update && apt-get install -y --no-install-recommends zip
+        - apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends zip
         - !reference [.setup, before_script]
     after_script:
         - rm -rf .dist-work .tmp
@@ -230,7 +230,7 @@ dist-web:
 dist-linux:
     extends: .dist-pi
     script:
-        - apt-get install -y --no-install-recommends file squashfs-tools flatpak
+        - apt-get -o Acquire::Retries=3 install -y --no-install-recommends file squashfs-tools flatpak
         - ci/dist.sh cli linux-x64 linux-arm64
         - ci/dist.sh web linux-x64 linux-arm64
         - ci/dist.sh linux-pkg
@@ -307,7 +307,7 @@ docker-publish:
           when: delayed
           start_in: 20 minutes
     script:
-        - apk add --no-cache curl jq skopeo
+        - apk add --no-cache curl jq skopeo || { sleep 30; apk add --no-cache curl jq skopeo; }   # the mirror times out now and then (2026-12-28)
         - !reference [.kmila-dist-api, script]
         - |
           set -eu
