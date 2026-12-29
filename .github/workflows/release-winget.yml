@@ -1,0 +1,57 @@
+# Checks the winget package of the CLI (winget install Kmila9s.KmilaCLI) on a clean Windows and leaves its manifests ready.
+# Plan: Documentacion/handoffs/planes/PLAN_2026-12-28_v333_cierre_y_publicacion.md (step 5).
+#
+# It publishes nothing: winget packages enter by a pull request to microsoft/winget-pkgs, opened by a person who accepts Microsoft's
+# contributor agreement with their own account. The artifact `winget-manifests` is that pull request's content.
+name: release-winget
+
+on:
+  repository_dispatch:
+    types: [kmila-release-verified]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag vX.Y.Z"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      KMILA_DIST_TAG: ${{ github.event.client_payload.tag || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          sparse-checkout: ci
+      - name: Write the manifests from the signed checksums
+        run: |
+          set -euo pipefail
+          gh release download "$KMILA_DIST_TAG" -R "$GITHUB_REPOSITORY" -D sums -p SHA256SUMS -p SHA256SUMS.asc
+          ci/verify.sh signature sums
+          python ci/channels/render.py --tag "$KMILA_DIST_TAG" --sums sums/SHA256SUMS --out channels
+          echo "MANIFEST=$(cygpath -w "$(dirname "$(find channels/winget-pkgs -name '*.installer.yaml')")")" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests
+          path: channels/winget-pkgs
+          if-no-files-found: error
+      - name: Validate, install and run
+        shell: pwsh
+        run: |
+          function Check($what) { if ($LASTEXITCODE -ne 0) { Write-Output "::error::$what failed with exit code $LASTEXITCODE (see its output above)"; exit 1 } }
+          winget validate --manifest $env:MANIFEST; Check "winget validate"
+          winget settings --enable LocalManifestFiles; Check "winget settings"
+          winget install --manifest $env:MANIFEST --accept-package-agreements --accept-source-agreements --disable-interactivity; Check "winget install"
+          $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + [Environment]::GetEnvironmentVariable("Path", "Machine")
+          $got = kmila --version; Check "kmila --version"
+          $want = "kmila " + $env:KMILA_DIST_TAG.Substring(1)
+          if ($got -ne $want) { Write-Output "::error::the installed kmila printed '$got', expected '$want'"; exit 1 }
+          Write-Output "winget installs $got"

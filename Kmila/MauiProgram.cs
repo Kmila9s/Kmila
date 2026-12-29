@@ -345,11 +345,16 @@ public static class MauiProgram
                     System.Diagnostics.Trace.TraceWarning($"[Startup] native WebView zoom could not be disabled: {ex.Message}");
                 }
 #elif WINDOWS
-                handler.PlatformView.CoreWebView2Initialized += static (_, e) =>
+                handler.PlatformView.CoreWebView2Initialized += static (webView, e) =>
                 {
+                    if (e.Exception is { } failure)
+                    {
+                        System.Diagnostics.Trace.TraceError($"[Startup] WebView2 could not start, so the window stays empty: {failure.Message}");
+                        return;
+                    }
                     try
                     {
-                        var s = e.CoreWebView2.Settings;
+                        var s = webView.CoreWebView2.Settings;
                         s.IsZoomControlEnabled = false;
                         s.IsPinchZoomEnabled   = false;
                     }

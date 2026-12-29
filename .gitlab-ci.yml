@@ -225,16 +225,16 @@ dist-web:
         - !reference [.kmila-dist-publish, script]
 
 # Linux in one job: the tar.gz of the CLI and the Web, then their deb/rpm (kmila-cli, kmila-web, metapackage kmila)
-# and the AppImages (Web + CLI, Web, CLI), repackaged from the same folders without rebuilding (R3.b).
+# the AppImages (Web + CLI, Web, CLI) (R3.b), the snap and the flatpak (R3.c), repackaged from the same folders without rebuilding.
 # `file`: appimagetool needs it.
 dist-linux:
     extends: .dist-pi
     script:
-        - apt-get install -y --no-install-recommends file
+        - apt-get install -y --no-install-recommends file squashfs-tools flatpak
         - ci/dist.sh cli linux-x64 linux-arm64
         - ci/dist.sh web linux-x64 linux-arm64
         - ci/dist.sh linux-pkg
-        - ci/verify.sh on linux-arm64        # Linux x64 and the rpm packages run in GitHub's release-verify.yml
+        - ci/verify.sh on linux-arm64        # Linux x64, the rpm, the snap and the flatpak run in GitHub's release-verify.yml
         - !reference [.kmila-dist-publish, script]
 
 .dist-mac:

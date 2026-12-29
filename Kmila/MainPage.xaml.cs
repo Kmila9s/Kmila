@@ -13,5 +13,8 @@ public partial class MainPage : ContentPage
     public MainPage()
     {
         InitializeComponent();
+#if WINDOWS
+        WinUI.ModuleScripts.ServeAsJavaScript(blazorWebView);
+#endif
     }
 }

@@ -1,0 +1,189 @@
+# The Windows app (MSIX, x64 and arm64) for Microsoft Store: the only head that needs Windows to build. GitLab has no Windows runner.
+# Plan: Documentacion/handoffs/planes/PLAN_2026-12-28_v333_cierre_y_publicacion.md (step 5, R4).
+#
+# It publishes nothing. The artifact `kmila-msix-*` is what is uploaded to Partner Center, and it is not signed: the Store signs it.
+# Before that, the x64 package is signed with a certificate made on this machine and thrown away with it, installed and opened, so a
+# package that does not start never reaches the Store.
+name: windows-app
+
+on:
+  push:
+    branches: [windows-app]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version vX.Y.Z of the package"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  KMILA_DIST_TAG: ${{ inputs.tag || 'v3.4.0' }}
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  msix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64,   os: windows-latest }
+          - { arch: arm64, os: windows-11-arm }
+    name: msix ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: App/Kmila
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: App/Kmila
+      - name: Sibling repositories, at the commits of ci/siblings.lock
+        run: |
+          set -euo pipefail
+          grep -v '^#' ci/siblings.lock | tr -d '\r' | while read -r repo version sha; do
+            [ -n "$repo" ] || continue
+            git init -q "../../$repo"
+            git -C "../../$repo" fetch -q --depth 1 "https://github.com/Kmila9s/$repo.git" "$sha" \
+              && git -C "../../$repo" checkout -q --detach FETCH_HEAD \
+              || { echo "::error::commit $sha ($version) of $repo in ci/siblings.lock is not on github.com/Kmila9s/$repo: has its mirror run?"; exit 1; }
+            echo "$repo $version $sha"
+          done
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: MAUI workload
+        # The runner brings a newer SDK, and without a global.json the newest one wins: the app is built with .NET 10, like the other heads.
+        run: |
+          set -euo pipefail
+          echo '{ "sdk": { "version": "10.0.400", "rollForward": "latestFeature" } }' > ../../global.json
+          dotnet --version
+          dotnet workload install maui
+      - name: Build the package
+        run: |
+          set -euo pipefail
+          . ci/release-env.sh
+          # ApplicationVersion=0: the Store keeps the fourth number of a package's version for itself.
+          dotnet publish Kmila/Kmila.csproj -nologo -clp:ErrorsOnly -c Release -f net10.0-windows10.0.19041.0 \
+            -p:RuntimeIdentifierOverride=win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} \
+            -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never \
+            -p:ApplicationDisplayVersion="$VER" -p:ApplicationVersion=0 -p:AppxPackageDir="$(cygpath -w "$PWD/msix")\\"
+          find msix -type f | sort
+          pkg=$(find msix -name '*.msix' -not -path '*/Dependencies/*')
+          [ "$(echo "$pkg" | grep -c .)" = 1 ] || { echo "::error::expected one .msix, found: ${pkg:-none}"; exit 1; }
+          mkdir -p out && cp "$pkg" "out/kmila-$TAG-windows-${{ matrix.arch }}.msix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kmila-msix-${{ matrix.arch }}
+          path: App/Kmila/out/*.msix
+          if-no-files-found: error
+      - name: Install and open it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $msix = (Get-ChildItem out/*.msix).FullName
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($msix)
+          $reader = New-Object IO.StreamReader($zip.GetEntry("AppxManifest.xml").Open()); [xml]$manifest = $reader.ReadToEnd(); $reader.Close(); $zip.Dispose()
+          $id = $manifest.Package.Identity
+          $want = $env:KMILA_DIST_TAG.Substring(1) + ".0"
+          Write-Output "package: $($id.Name) $($id.Version) $($id.ProcessorArchitecture) $($id.Publisher)"
+          if ($id.Name -ne "Kmila9s.Kmila" -or $id.Version -ne $want) { throw "the package is $($id.Name) $($id.Version); expected Kmila9s.Kmila $want" }
+
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $id.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $store = New-Object Security.Cryptography.X509Certificates.X509Store("TrustedPeople", "LocalMachine"); $store.Open("ReadWrite"); $store.Add($cert); $store.Close()
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\${{ matrix.arch }}\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          Copy-Item $msix signed.msix
+          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint signed.msix; if ($LASTEXITCODE) { throw "signtool failed with $LASTEXITCODE" }
+          $deps = Get-ChildItem msix -Recurse -Include *.msix,*.appx | Where-Object { $_.FullName -match "Dependencies\\${{ matrix.arch }}\\" } | ForEach-Object FullName
+          if ($deps) { Add-AppxPackage -Path signed.msix -DependencyPath $deps } else { Add-AppxPackage -Path signed.msix }
+
+          # The debugging port the functional test below drives the window through: a policy of this machine, not of the package.
+          $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item $policy -Force | Out-Null; Set-ItemProperty $policy -Name "*" -Value "--remote-debugging-port=9222"
+
+          $package = Get-AppxPackage Kmila9s.Kmila
+          $since = Get-Date
+          Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!App"
+          Start-Sleep 45
+          $app = Get-Process | Where-Object { $_.Path -like "$($package.InstallLocation)*" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $img = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $img.Save("$PWD\out\screen.png")
+          if (-not $app) {
+            Get-WinEvent -FilterHashtable @{ LogName = "Application"; Level = 2; StartTime = $since } -ErrorAction SilentlyContinue | Select-Object -First 5 | Format-List ProviderName, Message
+            throw "Kmila closed within 45 s of opening; the errors Windows logged are above"
+          }
+          Write-Output "Kmila $($package.Version) is open: window '$($app.MainWindowTitle)', $([int](($app | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) MB"
+      - name: Simulate, export, close and reopen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git clone -q --depth 1 https://github.com/Kmila9s/Tests.git ../../Tests; if ($LASTEXITCODE) { throw "github.com/Kmila9s/Tests could not be cloned" }
+          $tests = "../../Tests/Playwright"
+          Copy-Item ci/windows-app/playwright.windows.config.ts $tests
+          New-Item "$tests/windows-app" -ItemType Directory | Out-Null; Copy-Item ci/windows-app/app.spec.ts "$tests/windows-app"
+          Push-Location $tests
+          npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm ci failed" }
+          $env:KMILA_FUNC_TIME_FACTOR = "3"
+          npx playwright test -c playwright.windows.config.ts -g "simulate a design"; if ($LASTEXITCODE) { throw "the installed app did not simulate or export; the reason is above" }
+
+          $package = Get-AppxPackage Kmila9s.Kmila
+          Get-Process | Where-Object { $_.Path -like "$($package.InstallLocation)*" } | Stop-Process
+          Start-Sleep 5
+          Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!App"
+          $end = (Get-Date).AddSeconds(90)
+          do { Start-Sleep 2; $up = try { (Invoke-RestMethod http://127.0.0.1:9222/json -TimeoutSec 3).Count -gt 0 } catch { $false } } until ($up -or (Get-Date) -gt $end)
+          if (-not $up) { throw "Kmila did not show its window within 90 s of being opened again" }
+          Start-Sleep 5
+          npx playwright test -c playwright.windows.config.ts -g "reopen the app"; if ($LASTEXITCODE) { throw "the project was not there after reopening; the reason is above" }
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-${{ matrix.arch }}
+          path: |
+            App/Kmila/out/screen.png
+            Tests/Playwright/windows-app-shots
+            Tests/Playwright/windows-app-results
+          if-no-files-found: ignore
+
+  wack:
+    # Microsoft's own check of a Store package, the first thing Partner Center runs on it.
+    name: Windows App Certification Kit
+    needs: msix
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kmila-msix-x64
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $msix = (Get-ChildItem *.msix).FullName
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (-not (Test-Path $kit)) { throw "this machine has no App Certification Kit at $kit" }
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath $msix -reportoutputpath "$PWD\wack.xml"
+          if (-not (Test-Path wack.xml)) { throw "the kit wrote no report (exit code $LASTEXITCODE)" }
+          [xml]$report = Get-Content wack.xml
+          $tests = $report.SelectNodes("//TEST")
+          foreach ($t in $tests) {
+            $result = $t.SelectSingleNode("RESULT").InnerText.Trim()
+            Write-Output "$result  $($t.NAME)"
+            if ($result -ne "PASS") { $t.SelectNodes(".//MESSAGE") | Select-Object -First 8 | ForEach-Object { Write-Output "      $($_.TEXT)" } }
+          }
+          Write-Output "overall: $($report.REPORT.OVERALL_RESULT)"
+          if ($report.REPORT.OVERALL_RESULT -ne "PASS") { throw "the package does not pass Microsoft's check; each test that failed is above" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wack-report
+          path: wack.xml
+          if-no-files-found: ignore

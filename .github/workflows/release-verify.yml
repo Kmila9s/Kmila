@@ -1,5 +1,5 @@
-# Runs the files of a new release on the platforms GitLab's runners do not have (Windows x64 and arm64, Linux x64, Intel Mac and the
-# rpm packages), and only then makes it the current release. sync_metadata.py (ci-templates) creates the GitHub release as a
+# Runs the files of a new release on the platforms GitLab's runners do not have (Windows x64 and arm64, Linux x64, Intel Mac, the
+# rpm packages, the snap and the flatpak), and only then makes it the current release. sync_metadata.py (ci-templates) creates the GitHub release as a
 # pre-release and sends the `kmila-release-assets` dispatch when it has every file; nothing reads a pre-release: Homebrew, Scoop and
 # docker-publish wait for it to stop being one, and nuget.org for the `kmila-release-verified` dispatch sent here.
 #
@@ -38,6 +38,8 @@ jobs:
           - { platform: linux-x64,    os: ubuntu-latest }
           - { platform: fedora-x64,   os: ubuntu-latest,    container: "fedora:latest" }
           - { platform: fedora-arm64, os: ubuntu-24.04-arm, container: "fedora:latest" }
+          - { platform: bundle-x64,   os: ubuntu-latest }
+          - { platform: bundle-arm64, os: ubuntu-24.04-arm }
           - { platform: win-x64,      os: windows-latest }
           - { platform: win-arm64,    os: windows-11-arm }
           - { platform: osx-x64,      os: macos-15-intel }
