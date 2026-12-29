@@ -1,7 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
-    <TargetFrameworks>net10.0-android36.0;net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
+    <TargetFrameworks>net10.0-android36.0</TargetFrameworks>
+    <!-- Only on macOS, as in Kmila.Shared: elsewhere these heads cannot be built, and restoring them without the matching
+         Kmila.Shared target resolves packages it would have raised to a fixed version. -->
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx'))">$(TargetFrameworks);net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
     <!-- Windows head, conditional so non-Windows machines still build. Phase B
          enables it so the embedded Kestrel host has WinUI parity. -->
     <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>

@@ -71,8 +71,7 @@ jobs:
           dotnet publish Kmila/Kmila.csproj -nologo -clp:ErrorsOnly -c Release -f net10.0-windows10.0.19041.0 \
             -p:RuntimeIdentifierOverride=win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} \
             -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never \
-            -p:ApplicationDisplayVersion="$VER" -p:ApplicationVersion=0 -p:AppxPackageDir="$(cygpath -w "$PWD/msix")\\" \
-            || { dotnet nuget why Kmila/Kmila.csproj Microsoft.Extensions.Validation || true; exit 1; }
+            -p:ApplicationDisplayVersion="$VER" -p:ApplicationVersion=0 -p:AppxPackageDir="$(cygpath -w "$PWD/msix")\\"
           find msix -type f | sort
           pkg=$(find msix -name '*.msix' -not -path '*/Dependencies/*')
           [ "$(echo "$pkg" | grep -c .)" = 1 ] || { echo "::error::expected one .msix, found: ${pkg:-none}"; exit 1; }
