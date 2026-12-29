@@ -259,4 +259,13 @@
     </ItemGroup>
   </Target>
 
+  <!-- Windows: the 1240 px tile goes out of the package. It is over the 200 KB Microsoft's certification kit allows, and it only
+       stretches a 621 px drawing; Windows takes the 620 px one (scale-200) in its place. -->
+  <Target Name="KmilaDropOversizedTile" AfterTargets="ResizetizeImages"
+          Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+    <ItemGroup>
+      <ContentWithTargetPath Remove="@(ContentWithTargetPath)" Condition="'%(Filename)%(Extension)' == 'appiconLargeTile.scale-400.png'" />
+    </ItemGroup>
+  </Target>
+
 </Project>
