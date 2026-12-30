@@ -126,7 +126,7 @@ exe_in() { if [ -f "$1/$2.exe" ]; then echo "$1/$2.exe"; else echo "$1/$2"; fi; 
 stop_server_on() {
   local p found=1
   for p in /proc/[0-9]*; do
-    case "$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null)" in *"Kmila.Web --urls http://127.0.0.1:$1"*) kill "${p#/proc/}" && found=0 ;; esac   # a process may end while it is read
+    case "$({ tr '\0' ' ' < "$p/cmdline"; } 2>/dev/null)" in *"Kmila.Web --urls http://127.0.0.1:$1"*) kill "${p#/proc/}" && found=0 ;; esac   # a process may end while it is read
   done
   return $found
 }
@@ -141,9 +141,11 @@ installed() {  # format: what a package installation left
   echo "verified $1 kmila-web: its launcher starts the Web"
 }
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+# The index first: a machine image's is weeks old and names packages its mirror no longer has (404).
+apt_install() { as_root apt-get -o Acquire::Retries=3 update && as_root apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$@"; }
 deb() {
   local arch; arch=$(dpkg --print-architecture)
-  as_root apt-get install -y --no-install-recommends "./dist/kmila-cli_$VER-1_$arch.deb" "./dist/kmila-web_$VER-1_$arch.deb" "./dist/kmila_$VER-1_all.deb" > "$TMP/apt.log" 2>&1 \
+  apt_install "./dist/kmila-cli_$VER-1_$arch.deb" "./dist/kmila-web_$VER-1_$arch.deb" "./dist/kmila_$VER-1_all.deb" > "$TMP/apt.log" 2>&1 \
     || fail "apt-get could not install the deb packages of dist/ for $arch: $(tail -20 "$TMP/apt.log")"
   installed deb
 }
@@ -186,7 +188,7 @@ snap_file() {  # file
 }
 flatpak_file() {  # file
   local f what id=mx.com.kmila; f=$(file "$1"); what=$(basename "$1"); in_home
-  command -v flatpak >/dev/null 2>&1 || as_root apt-get install -y --no-install-recommends flatpak > "$TMP/apt.log" 2>&1 \
+  command -v flatpak >/dev/null 2>&1 || apt_install flatpak > "$TMP/apt.log" 2>&1 \
     || fail "apt-get could not install flatpak to check $what: $(tail -20 "$TMP/apt.log")"
   { flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
       && flatpak install --user -y --noninteractive "$f"; } > "$TMP/flatpak.log" 2>&1 \
