@@ -1,0 +1,120 @@
+# Rehearsal of release-verify.yml without a release: GitLab's dry run (KMILA_DIST_DRY_RUN=1) builds every file but keeps none and runs
+# only what its machines can, so the first time Windows, Linux x64, the rpm, the snap, the flatpak and the Intel Mac ran would be the
+# release itself. Here the same ci/dist.sh builds them and the same ci/verify.sh runs them on those platforms.
+#
+# It publishes nothing: no tag, no release, no channel; the files are this run's artifacts for one day. Not covered: the signature
+# (the key is only on the release Mac) and the Android and Mac apps (the dry run checks those).
+# Plan: Documentacion/handoffs/planes/PLAN_2026-12-28_v333_cierre_y_publicacion.md (step 3).
+name: release-rehearsal
+
+on:
+  push:
+    branches: [release-rehearsal]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version vX.Y.Z of the files"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  KMILA_DIST_TAG: ${{ inputs.tag || 'v3.4.0' }}
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: App/Kmila
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The image of GitLab's dist jobs, on the same architecture.
+          - { files: linux, os: ubuntu-24.04-arm, container: "mcr.microsoft.com/dotnet/sdk:10.0", heads: "linux-x64 linux-arm64" }
+          - { files: win,   os: ubuntu-24.04-arm, container: "mcr.microsoft.com/dotnet/sdk:10.0", heads: "win-x64 win-arm64" }
+          - { files: osx,   os: macos-latest,     heads: "osx-arm64 osx-x64" }
+    name: build ${{ matrix.files }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 60
+    steps:
+      - name: Tools of the container
+        if: matrix.container
+        working-directory: /
+        run: apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends git zip python3 file squashfs-tools flatpak
+      - uses: actions/checkout@v5
+        with:
+          path: App/Kmila
+      - name: Sibling repositories, at the commits of ci/siblings.lock
+        run: |
+          set -euo pipefail
+          grep -v '^#' ci/siblings.lock | while read -r repo version sha; do
+            [ -n "$repo" ] || continue
+            git init -q "../../$repo"
+            git -C "../../$repo" fetch -q --depth 1 "https://github.com/Kmila9s/$repo.git" "$sha" \
+              && git -C "../../$repo" checkout -q --detach FETCH_HEAD \
+              || { echo "::error::commit $sha ($version) of $repo in ci/siblings.lock is not on github.com/Kmila9s/$repo: has its mirror run?"; exit 1; }
+            echo "$repo $version $sha"
+          done
+      - uses: actions/setup-dotnet@v5
+        if: ${{ !matrix.container }}
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          set -euo pipefail
+          # The machine may bring a newer SDK, and without a global.json the newest one wins.
+          echo '{ "sdk": { "version": "10.0.400", "rollForward": "latestFeature" } }' > ../../global.json
+          ci/dist.sh cli ${{ matrix.heads }}
+          ci/dist.sh web ${{ matrix.heads }}
+          [ "${{ matrix.files }}" != linux ] || ci/dist.sh linux-pkg
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: files-${{ matrix.files }}
+          path: App/Kmila/dist
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  run:
+    # Also when one of the builds failed: the platforms of the others still say what they have to say.
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The platforms of release-verify.yml, each with the build that has its files.
+          - { platform: linux-x64,    files: linux, os: ubuntu-latest }
+          - { platform: fedora-x64,   files: linux, os: ubuntu-latest,    container: "fedora:latest" }
+          - { platform: fedora-arm64, files: linux, os: ubuntu-24.04-arm, container: "fedora:latest" }
+          - { platform: bundle-x64,   files: linux, os: ubuntu-latest }
+          - { platform: bundle-arm64, files: linux, os: ubuntu-24.04-arm }
+          - { platform: win-x64,      files: win,   os: windows-latest }
+          - { platform: win-arm64,    files: win,   os: windows-11-arm }
+          - { platform: osx-x64,      files: osx,   os: macos-15-intel }
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    steps:
+      - name: Tools of the container
+        if: matrix.container
+        working-directory: /
+        run: dnf install -y git diffutils tar gzip
+      - uses: actions/checkout@v5
+        with:
+          path: App/Kmila
+      - uses: actions/download-artifact@v4
+        with:
+          name: files-${{ matrix.files }}
+          path: App/Kmila/dist
+      - name: Run the files
+        run: ci/verify.sh on "${{ matrix.platform }}"
