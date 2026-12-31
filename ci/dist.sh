@@ -495,7 +495,7 @@ sources() {
 # notes and ~/KmilaKeys/kmila-release-gpg.pub.asc). The passphrase comes from the
 # keychain (service kmila-gpg-release) through a pipe, never a file or the log.
 # What kmila.com.mx/fdroid/repo serves (KmilaWeb takes it from the verified GitHub release and checks its signature); the APK is not in it:
-# the site sends the phone to the release's own file. The key is only on this Mac: ~/KmilaKeys/kmila-fdroid.p12, its password in the
+# the site takes it from the same release and serves it itself (F-Droid's app refuses redirects). Its images are PNG only. The key is only on this Mac: ~/KmilaKeys/kmila-fdroid.p12, its password in the
 # keychain (service kmila-fdroid-keystore). KMILA_FDROID_KEYSTORE and KMILA_FDROID_PASS replace them in a trial with a throw-away key.
 fdroid() {
   local apk="kmila-$TAG-android-arm64.apk" ks="${KMILA_FDROID_KEYSTORE:-}" w="$WORK/fdroid" venv l

@@ -232,6 +232,17 @@ d, apk, code, digest = sys.argv[1:]
 entry = json.loads(zipfile.ZipFile(f"{d}/entry.jar").read("entry.json")); raw = open(f"{d}/index-v2.json", "rb").read()
 if hashlib.sha256(raw).hexdigest() != entry["index"]["sha256"]: sys.exit("index-v2.json is not the one entry.jar signs")
 index = json.loads(raw)
+def named(x):   # every file the index names with its digest, in the order it appears
+    if isinstance(x, dict):
+        if isinstance(x.get("name"), str) and "sha256" in x: yield x
+        for v in x.values(): yield from named(v)
+    elif isinstance(x, list):
+        for v in x: yield from named(v)
+for f in named(index):
+    if f["name"] == "/" + apk: continue
+    try: have = hashlib.sha256(open(d + f["name"], "rb").read()).hexdigest()
+    except FileNotFoundError: sys.exit(f"the index names {f['name']}, which is not in the zip (its images must be PNG: ci/dist.sh fdroid)")
+    if have != f["sha256"]: sys.exit(f"{f['name']} has SHA-256 {have}, signed as {f['sha256']}")
 got = [(p, v["file"]["name"], str(v["manifest"]["versionCode"]), v["file"]["sha256"]) for p, x in index["packages"].items() for v in x["versions"].values()]
 want = [("mx.com.kmila", "/" + apk, code, digest)]
 if got != want: sys.exit(f"the index lists {got}, expected {want}")
