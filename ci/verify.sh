@@ -218,6 +218,27 @@ apk() {  # file
   echo "verified $(basename "$f"): $VER, signed with the release certificate"
 }
 
+# The signed catalog of the F-Droid repository: signed with the repository's key, for this release's APK, byte by byte the one in dist/.
+fdroid_zip() {  # file
+  local f d="$TMP/fdroid" jar got; f=$(file "$1"); extract "$f" "$d"
+  for jar in entry.jar index-v1.jar; do
+    [ -f "$d/$jar" ] || fail "$1 has no $jar"
+    got=$(keytool -printcert -jarfile "$d/$jar" 2>/dev/null | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 | tr -d ':')
+    [ "$got" = "${KMILA_FDROID_FPR:-$FDROID_FPR}" ] || fail "$1: $jar is signed by \"$got\", not by the key of the repository ${KMILA_FDROID_FPR:-$FDROID_FPR}"
+  done
+  python3 -I - "$d" "kmila-$TAG-android-arm64.apk" "$CODE" "$(sha "$(file "kmila-$TAG-android-arm64.apk")" | cut -d' ' -f1)" <<'P' || fail "$1: its index is not this release's (see above)"
+import hashlib, json, sys, zipfile
+d, apk, code, digest = sys.argv[1:]
+entry = json.loads(zipfile.ZipFile(f"{d}/entry.jar").read("entry.json")); raw = open(f"{d}/index-v2.json", "rb").read()
+if hashlib.sha256(raw).hexdigest() != entry["index"]["sha256"]: sys.exit("index-v2.json is not the one entry.jar signs")
+index = json.loads(raw)
+got = [(p, v["file"]["name"], str(v["manifest"]["versionCode"]), v["file"]["sha256"]) for p, x in index["packages"].items() for v in x["versions"].values()]
+want = [("mx.com.kmila", "/" + apk, code, digest)]
+if got != want: sys.exit(f"the index lists {got}, expected {want}")
+P
+  echo "verified $1: signed with the repository's key, for $VER"
+}
+
 app() {  # the Mac app's zip (on a Mac)
   local f dir plist got archs
   f=$(file "$1"); dir="$TMP/$(basename "$1")"
@@ -245,6 +266,7 @@ on() {  # platform
       *.snap) snap_file "$f" ;;
       *.flatpak) flatpak_file "$f" ;;
       *.apk) apk "$f" ;;
+      kmila-fdroid-*.zip) fdroid_zip "$f" ;;
       kmila-*-macos-universal.zip) app "$f" ;;
       kmila-cli-*.tar.gz|kmila-cli-*.zip) archives cli "$f" ;;
       kmila-web-*.tar.gz|kmila-web-*.zip) archives web "$f" ;;

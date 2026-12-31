@@ -280,6 +280,8 @@ dist-android:
     script:
         - ci/dist.sh android
         - ci/verify.sh on android
+        - ci/dist.sh fdroid                  # after it: the catalog names the APK as it is
+        - ci/verify.sh on fdroid
         - !reference [.kmila-dist-publish, script]
 
 dist-macos:
