@@ -10,6 +10,18 @@ include:
     - project: 'kmila-9s/ci-templates'
       file: '/dist.yml'
 
+# A newer push of a branch cancels what the older pipeline is still compiling, so the runner does not build a superseded commit. Only
+# the jobs marked `interruptible` (they write nothing outside this pipeline) are canceled, never a merge, a publication or a deploy.
+# A release and its dry run are never canceled: a dry run is on main, where an unrelated push would stop it half way.
+workflow:
+    auto_cancel:
+        on_new_commit: interruptible
+    rules:
+        - if: '$CI_COMMIT_TAG || $KMILA_DIST_DRY_RUN == "1"'
+          auto_cancel:
+              on_new_commit: none
+        - when: always
+
 stages:
     - build
     - package
@@ -52,6 +64,7 @@ variables:
 # =====================================================================
 web-wasm-build:
     stage: build
+    interruptible: true
     image: mcr.microsoft.com/dotnet/sdk:10.0
     variables:
         TMPDIR: "$CI_PROJECT_DIR/.tmp"     # keep temp off the Pi's small /tmp tmpfs
@@ -82,6 +95,7 @@ web-wasm-build:
 # =====================================================================
 docker-build:
     stage: package
+    interruptible: true      # canceled, its after_script removes its containers, and the next run starts by cleaning
     needs: ["web-wasm-build"]
     image: docker:27
     services:
@@ -266,6 +280,8 @@ dist-android:
     script:
         - ci/dist.sh android
         - ci/verify.sh on android
+        - ci/dist.sh fdroid                  # after it: the catalog names the APK as it is
+        - ci/verify.sh on fdroid
         - !reference [.kmila-dist-publish, script]
 
 dist-macos:

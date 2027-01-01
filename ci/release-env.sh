@@ -7,5 +7,6 @@ VER="${TAG#v}"
 IFS=. read -r MAJ MIN PAT <<<"$VER"
 CODE=$((MAJ * 10000 + MIN * 100 + PAT))          # Android versionCode: grows with every release
 KEY_FPR=B0CEC9EDDD9E4533BE6C8084ACF88C8DA047CCA6   # primary key that signs SHA256SUMS: ci/kmila-release-gpg.pub.asc
+FDROID_FPR=7859EEDF68F155DD00E66D764ABC752880D760D341FD97E3A31CF02C577D1FB6   # certificate of the F-Droid repository; KmilaWeb has the same one
 # sha256sum (Linux) or shasum (macOS): same "hash  name" lines, same -c.
 sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }

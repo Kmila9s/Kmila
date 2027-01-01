@@ -126,7 +126,7 @@ exe_in() { if [ -f "$1/$2.exe" ]; then echo "$1/$2.exe"; else echo "$1/$2"; fi; 
 stop_server_on() {
   local p found=1
   for p in /proc/[0-9]*; do
-    case "$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null)" in *"Kmila.Web --urls http://127.0.0.1:$1"*) kill "${p#/proc/}" && found=0 ;; esac   # a process may end while it is read
+    case "$({ tr '\0' ' ' < "$p/cmdline"; } 2>/dev/null)" in *"Kmila.Web --urls http://127.0.0.1:$1"*) kill "${p#/proc/}" && found=0 ;; esac   # a process may end while it is read
   done
   return $found
 }
@@ -141,9 +141,11 @@ installed() {  # format: what a package installation left
   echo "verified $1 kmila-web: its launcher starts the Web"
 }
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+# The index first: a machine image's is weeks old and names packages its mirror no longer has (404).
+apt_install() { as_root apt-get -o Acquire::Retries=3 update && as_root apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$@"; }
 deb() {
   local arch; arch=$(dpkg --print-architecture)
-  as_root apt-get install -y --no-install-recommends "./dist/kmila-cli_$VER-1_$arch.deb" "./dist/kmila-web_$VER-1_$arch.deb" "./dist/kmila_$VER-1_all.deb" > "$TMP/apt.log" 2>&1 \
+  apt_install "./dist/kmila-cli_$VER-1_$arch.deb" "./dist/kmila-web_$VER-1_$arch.deb" "./dist/kmila_$VER-1_all.deb" > "$TMP/apt.log" 2>&1 \
     || fail "apt-get could not install the deb packages of dist/ for $arch: $(tail -20 "$TMP/apt.log")"
   installed deb
 }
@@ -186,7 +188,7 @@ snap_file() {  # file
 }
 flatpak_file() {  # file
   local f what id=mx.com.kmila; f=$(file "$1"); what=$(basename "$1"); in_home
-  command -v flatpak >/dev/null 2>&1 || as_root apt-get install -y --no-install-recommends flatpak > "$TMP/apt.log" 2>&1 \
+  command -v flatpak >/dev/null 2>&1 || apt_install flatpak > "$TMP/apt.log" 2>&1 \
     || fail "apt-get could not install flatpak to check $what: $(tail -20 "$TMP/apt.log")"
   { flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
       && flatpak install --user -y --noninteractive "$f"; } > "$TMP/flatpak.log" 2>&1 \
@@ -216,6 +218,38 @@ apk() {  # file
   echo "verified $(basename "$f"): $VER, signed with the release certificate"
 }
 
+# The signed catalog of the F-Droid repository: signed with the repository's key, for this release's APK, byte by byte the one in dist/.
+fdroid_zip() {  # file
+  local f d="$TMP/fdroid" jar got; f=$(file "$1"); extract "$f" "$d"
+  for jar in entry.jar index-v1.jar; do
+    [ -f "$d/$jar" ] || fail "$1 has no $jar"
+    got=$(keytool -printcert -jarfile "$d/$jar" 2>/dev/null | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 | tr -d ':')
+    [ "$got" = "${KMILA_FDROID_FPR:-$FDROID_FPR}" ] || fail "$1: $jar is signed by \"$got\", not by the key of the repository ${KMILA_FDROID_FPR:-$FDROID_FPR}"
+  done
+  python3 -I - "$d" "kmila-$TAG-android-arm64.apk" "$CODE" "$(sha "$(file "kmila-$TAG-android-arm64.apk")" | cut -d' ' -f1)" <<'P' || fail "$1: its index is not this release's (see above)"
+import hashlib, json, sys, zipfile
+d, apk, code, digest = sys.argv[1:]
+entry = json.loads(zipfile.ZipFile(f"{d}/entry.jar").read("entry.json")); raw = open(f"{d}/index-v2.json", "rb").read()
+if hashlib.sha256(raw).hexdigest() != entry["index"]["sha256"]: sys.exit("index-v2.json is not the one entry.jar signs")
+index = json.loads(raw)
+def named(x):   # every file the index names with its digest, in the order it appears
+    if isinstance(x, dict):
+        if isinstance(x.get("name"), str) and "sha256" in x: yield x
+        for v in x.values(): yield from named(v)
+    elif isinstance(x, list):
+        for v in x: yield from named(v)
+for f in named(index):
+    if f["name"] == "/" + apk: continue
+    try: have = hashlib.sha256(open(d + f["name"], "rb").read()).hexdigest()
+    except FileNotFoundError: sys.exit(f"the index names {f['name']}, which is not in the zip (its images must be PNG: ci/dist.sh fdroid)")
+    if have != f["sha256"]: sys.exit(f"{f['name']} has SHA-256 {have}, signed as {f['sha256']}")
+got = [(p, v["file"]["name"], str(v["manifest"]["versionCode"]), v["file"]["sha256"]) for p, x in index["packages"].items() for v in x["versions"].values()]
+want = [("mx.com.kmila", "/" + apk, code, digest)]
+if got != want: sys.exit(f"the index lists {got}, expected {want}")
+P
+  echo "verified $1: signed with the repository's key, for $VER"
+}
+
 app() {  # the Mac app's zip (on a Mac)
   local f dir plist got archs
   f=$(file "$1"); dir="$TMP/$(basename "$1")"
@@ -243,6 +277,7 @@ on() {  # platform
       *.snap) snap_file "$f" ;;
       *.flatpak) flatpak_file "$f" ;;
       *.apk) apk "$f" ;;
+      kmila-fdroid-*.zip) fdroid_zip "$f" ;;
       kmila-*-macos-universal.zip) app "$f" ;;
       kmila-cli-*.tar.gz|kmila-cli-*.zip) archives cli "$f" ;;
       kmila-web-*.tar.gz|kmila-web-*.zip) archives web "$f" ;;

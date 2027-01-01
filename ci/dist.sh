@@ -10,6 +10,7 @@
 #   ci/dist.sh linux-pkg      deb/rpm (kmila-cli, kmila-web, metapackage kmila), AppImages, snap and flatpak, from cli/web's linux folders
 #   ci/dist.sh web <rid>...   Kmila.Web (local web app), self-contained per RID
 #   ci/dist.sh android        APK arm64, release-signed (see android() for where the key comes from)
+#   ci/dist.sh fdroid         the signed catalog of Kmila's own F-Droid repository, for the APK already in dist/ (macOS only)
 #   ci/dist.sh macos          Mac Catalyst app, universal (macOS only)
 #   ci/dist.sh sums           SHA256SUMS of every dist/*.sha256 part + its GPG signature (macOS only), once the release has every
 #                             file of ci/release-assets.txt; it adds kmila-sources-vX.Y.Z.txt, the commits it was built from
@@ -493,6 +494,51 @@ sources() {
 # signed with the release GPG key (ACF88C8DA047CCA6; public key in the release
 # notes and ~/KmilaKeys/kmila-release-gpg.pub.asc). The passphrase comes from the
 # keychain (service kmila-gpg-release) through a pipe, never a file or the log.
+# What kmila.com.mx/fdroid/repo serves (KmilaWeb takes it from the verified GitHub release and checks its signature); the APK is not in it:
+# the site takes it from the same release and serves it itself (F-Droid's app refuses redirects). Its images are PNG only. The key is only on this Mac: ~/KmilaKeys/kmila-fdroid.p12, its password in the
+# keychain (service kmila-fdroid-keystore). KMILA_FDROID_KEYSTORE and KMILA_FDROID_PASS replace them in a trial with a throw-away key.
+fdroid() {
+  local apk="kmila-$TAG-android-arm64.apk" ks="${KMILA_FDROID_KEYSTORE:-}" w="$WORK/fdroid" venv l
+  [ -f "$OUT/$apk" ] || { echo "dist.sh fdroid: dist/$apk is not there: run ci/dist.sh android first" >&2; exit 3; }
+  if [ -z "$ks" ]; then
+    ks="$HOME/KmilaKeys/kmila-fdroid.p12"
+    [ -f "$ks" ] || { echo "dist.sh fdroid: there is no $ks (the key of the F-Droid repository; it is in KmilaKeys-backup.dmg)" >&2; exit 3; }
+    KMILA_FDROID_PASS=$(security find-generic-password -a "$USER" -s kmila-fdroid-keystore -w 2>/dev/null) \
+      || { echo "dist.sh fdroid: the keychain did not give the password of service kmila-fdroid-keystore (is the login keychain unlocked for the runner's session?)" >&2; exit 3; }
+  fi
+  export KMILA_FDROID_PASS
+  # fdroidserver and its libraries at fixed versions; one folder per version of the list, kept between releases.
+  venv="$HOME/Library/Caches/kmila/fdroidserver-$(sha ci/fdroid/requirements.txt | cut -c1-12)"
+  if [ ! -x "$venv/ok" ]; then
+    rm -rf "$venv"; python3 -m venv "$venv"
+    "$venv/bin/pip" install -q --disable-pip-version-check -r ci/fdroid/requirements.txt
+    ln -s bin/fdroid "$venv/ok"      # last: an installation cut half way is done again
+  fi
+  # The tool is called by its path: this function has its name.
+  rm -rf "$w"; mkdir -p "$w/repo" "$w/metadata/mx.com.kmila"
+  cp "$OUT/$apk" "$w/repo/"; cp docs/assets/icon.png "$w/icon.png"
+  # Without its build the version would appear without its release notes (fastlane/.../changelogs/$CODE.txt).
+  { cat ci/fdroid/mx.com.kmila.yml
+    printf 'Builds:\n  - versionName: %s\n    versionCode: %s\n    commit: %s\nCurrentVersion: %s\nCurrentVersionCode: %s\n' "$VER" "$CODE" "$TAG" "$VER" "$CODE"; } > "$w/metadata/mx.com.kmila.yml"
+  for l in fastlane/metadata/android/*/; do cp -R "${l%/}" "$w/metadata/mx.com.kmila/"; done
+  cat > "$w/config.yml" <<EOF
+repo_url: https://kmila.com.mx/fdroid/repo
+repo_name: Kmila
+repo_description: Kmila's own repository. Its files are those of each release on GitHub.
+archive_older: 0
+sdk_path: ${ANDROID_HOME:-$HOME/Library/Android/sdk}
+keystore: $ks
+repo_keyalias: kmila
+keystorepass: {env: KMILA_FDROID_PASS}
+keypass: {env: KMILA_FDROID_PASS}
+EOF
+  chmod 600 "$w/config.yml"
+  (cd "$w" && PATH="$venv/bin:$PATH" "$venv/bin/fdroid" update) > "$w/update.log" 2>&1 || { echo "dist.sh fdroid: fdroid update failed: $(tail -20 "$w/update.log")" >&2; exit 3; }
+  # Only what the site serves: no HTML, no status, no index of clients older than 2017.
+  (cd "$w/repo" && find . -type f \( -name '*.png' -o -path './diff/*.json' -o -name entry.jar -o -name entry.json -o -name index-v1.jar -o -name index-v2.json \) \
+    ! -name index.png | sed 's|^\./||' | sort | zip -q -X "$OUT/kmila-fdroid-$TAG.zip" -@)
+}
+
 sums() {
   sources
   sort -k2 "$OUT"/*.sha256 > "$OUT/SHA256SUMS"
@@ -517,10 +563,10 @@ write_part() {  # head before-list
   (cd "$OUT" && sha "${new[@]}") > "$OUT/$1-$$.sha256"
 }
 
-head=${1:?usage: ci/dist.sh cli|web <rid>... | nupkg | linux-pkg | android | macos | sums}; shift
+head=${1:?usage: ci/dist.sh cli|web <rid>... | nupkg | linux-pkg | android | fdroid | macos | sums}; shift
 before=$(ls "$OUT")
 case "$head" in
-  cli|web|nupkg|android|macos) "$head" "$@"; write_part "$head" "$before" ;;
+  cli|web|nupkg|android|fdroid|macos) "$head" "$@"; write_part "$head" "$before" ;;
   linux-pkg) linux_pkg; write_part linux-pkg "$before" ;;
   sums) sums ;;
   *) echo "unknown head: $head" >&2; exit 2 ;;
