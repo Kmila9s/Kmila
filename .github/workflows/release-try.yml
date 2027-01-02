@@ -1,4 +1,4 @@
-# Opens the published files nobody had opened: the Mac app, the APK and the Wasm site. Only on this branch; it publishes nothing.
+# Builds the APK of this branch and opens it on an emulator. Only on this branch; it publishes nothing.
 name: release-try
 on:
   push:
@@ -6,80 +6,49 @@ on:
 permissions:
   contents: read
 env:
-  TAG: v3.4.0
-  REL: https://github.com/Kmila9s/Kmila/releases/download/v3.4.0
+  KMILA_DIST_TAG: v3.4.0
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
 defaults:
   run:
     shell: bash
+    working-directory: App/Kmila
 jobs:
-  mac-app:
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-latest, macos-15-intel] }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - run: |
-          set -euo pipefail
-          f=kmila-$TAG-macos-universal.zip; curl -sSfLO $REL/$f; curl -sSfLO $REL/SHA256SUMS; grep " $f\$" SHA256SUMS | shasum -a 256 -c
-          ditto -x -k $f app; mkdir shots; sw_vers; uname -m
-          open app/Kmila.app; exe=$(plutil -extract CFBundleExecutable raw app/Kmila.app/Contents/Info.plist)
-          for i in 1 2 3; do sleep 20; pgrep -fl "Kmila.app/Contents/MacOS/$exe" || { echo "::error::the app is not running after $((i*20)) s"; find ~/Library/Logs/DiagnosticReports -type f | head; cat ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -120; exit 1; }; screencapture -x shots/mac-$i.png || echo "no screenshot"; done
-          log show --last 2m --predicate "process == \"$exe\" AND messageType >= 16" --style compact 2>/dev/null | tail -40
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "try-${{ matrix.os }}", path: shots, retention-days: 7 }
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
-      - run: |
+      - uses: actions/checkout@v5
+        with: { path: App/Kmila }
+      - name: Sibling repositories, at the commits of ci/siblings.lock
+        run: |
           set -euo pipefail
-          f=kmila-$TAG-android-arm64.apk; curl -sSfLO $REL/$f; curl -sSfLO $REL/SHA256SUMS; grep " $f\$" SHA256SUMS | sha256sum -c; mkdir -p shots
+          grep -v '^#' ci/siblings.lock | while read -r repo version sha; do
+            [ -n "$repo" ] || continue
+            git init -q "../../$repo"; git -C "../../$repo" fetch -q --depth 1 "https://github.com/Kmila9s/$repo.git" "$sha"; git -C "../../$repo" checkout -q --detach FETCH_HEAD; echo "$repo $version $sha"
+          done
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - name: Build the APK (debug-signed)
+        run: |
+          set -euo pipefail
+          echo '{ "sdk": { "version": "10.0.400", "rollForward": "latestFeature" } }' > ../../global.json
+          dotnet workload install maui-android > /dev/null
+          ci/dist.sh android; ls -l dist; mkdir -p shots
+          apk=$(ls dist/*.apk); mkdir x; unzip -q "$apk" 'lib/*' -d x; ! grep -la GLIBC_2 x/lib/*/*.so || { echo "::error::a Linux library is still in the APK"; exit 1; }
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           cat > try.sh <<'S'
           set -eu
-          adb shell getprop ro.product.cpu.abilist
-          adb install kmila-v3.4.0-android-arm64.apk
-          adb logcat -c
+          adb install dist/*.apk; adb logcat -c
           adb shell monkey -p mx.com.kmila -c android.intent.category.LAUNCHER 1
           for i in 1 2 3; do sleep 30; adb exec-out screencap -p > shots/android-$i.png; echo "pid: $(adb shell pidof mx.com.kmila)"; done
+          adb shell uiautomator dump /sdcard/ui.xml || true; adb pull /sdcard/ui.xml shots/ui.xml || true
           adb logcat -d > shots/logcat.txt
-          grep -E "FATAL|AndroidRuntime|F DEBUG|chromium.*(ERROR|Uncaught)" shots/logcat.txt | head -40 || true
+          grep -E "FATAL|mono-rt|Could not load library|Uncaught" shots/logcat.txt | head -30 || true
           test -n "$(adb shell pidof mx.com.kmila)"
           S
       - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          cores: 4
-          ram-size: 4096M
-          disable-animations: true
-          script: bash try.sh
+        with: { api-level: 34, target: google_apis, arch: x86_64, cores: 4, ram-size: 4096M, disable-animations: true, working-directory: App/Kmila, script: bash try.sh }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: try-android, path: shots, retention-days: 7 }
-  wasm:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - run: |
-          set -euo pipefail
-          f=kmila-wasm-$TAG.zip; curl -sSfLO $REL/$f; curl -sSfLO $REL/SHA256SUMS; grep " $f\$" SHA256SUMS | sha256sum -c
-          unzip -q $f -d site; root=$(dirname "$(find site -name index.html | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)"); ls "$root"; mkdir shots
-          (cd "$root" && python3 -m http.server 8088 > /dev/null 2>&1 &)
-          npm init -y > /dev/null; npm i playwright > /dev/null; npx playwright install --with-deps chromium > /dev/null
-          cat > t.mjs <<'S'
-          import { chromium } from 'playwright';
-          const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); const errs = [];
-          p.on('pageerror', e => errs.push('pageerror ' + e)); p.on('console', m => m.type() === 'error' && errs.push(m.text())); p.on('response', r => r.status() >= 400 && errs.push(r.status() + ' ' + r.url()));
-          await p.goto('http://127.0.0.1:8088/'); await p.waitForTimeout(45000); await p.screenshot({ path: 'shots/wasm.png' });
-          const text = (await p.innerText('body')).slice(0, 600); console.log(text); console.log('ERRORS', errs.slice(0, 15));
-          const bad = await p.locator('#blazor-error-ui').isVisible().catch(() => false); await b.close();
-          if (bad || text.trim().length < 40) { console.log('::error::the Wasm site did not start'); process.exit(1); }
-          S
-          node t.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: try-wasm, path: shots, retention-days: 7 }
+        with: { name: try-android, path: App/Kmila/shots, retention-days: 7 }
