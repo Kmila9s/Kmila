@@ -63,7 +63,6 @@ def formula(tag, ver, sums, base, sums_path):
 class Kmila < Formula
   desc "{DESC}"
   homepage "{HOMEPAGE}"
-  version "{ver}"
   license "MIT"
 
 {chr(10).join(blocks)}
