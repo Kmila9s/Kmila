@@ -156,13 +156,13 @@ def main():
     s = out / "scoop-bucket" / "bucket" / "kmila.json"
     f.parent.mkdir(parents=True, exist_ok=True)
     s.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(formula(a.tag, ver, sums, base, a.sums))
-    s.write_text(json.dumps(scoop(a.tag, ver, sums, base, a.sums), indent=4) + "\n")
+    f.write_text(formula(a.tag, ver, sums, base, a.sums), newline="\n")
+    s.write_text(json.dumps(scoop(a.tag, ver, sums, base, a.sums), indent=4) + "\n", newline="\n")
     publisher, package = WINGET_ID.split(".")
     w = out / "winget-pkgs" / "manifests" / publisher[0].lower() / publisher / package / ver
     w.mkdir(parents=True, exist_ok=True)
     for name, text in winget(a.tag, ver, sums, base, a.sums).items():
-        (w / name).write_text(text, encoding="utf-8")
+        (w / name).write_text(text, encoding="utf-8", newline="\n")   # the same bytes when written on Windows
     print(f"wrote {f}, {s} and {w} for {a.tag}")
 
 
