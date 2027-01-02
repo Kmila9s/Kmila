@@ -1,0 +1,72 @@
+# Runs the images published on Docker Hub, as a user does. Only on this branch; it publishes nothing.
+name: docker-try
+on:
+  push:
+    branches: [docker-trial]
+permissions:
+  contents: read
+env:
+  VER: "3.4.0"
+  KMILA_DIST_TAG: v3.4.0
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Both images answer, and latest is this version
+        run: |
+          set -euo pipefail
+          for i in kmila kmila-wasm; do
+            docker pull -q "kmila9s/$i:$VER"; docker pull -q "kmila9s/$i:latest"
+            a=$(docker image inspect -f '{{.Id}}' "kmila9s/$i:$VER"); b=$(docker image inspect -f '{{.Id}}' "kmila9s/$i:latest")
+            [ "$a" = "$b" ] || { echo "::error::$i: latest is $b, $VER is $a"; exit 1; }
+            docker image inspect -f "$i {{.Architecture}} {{.Config.ExposedPorts}}" "kmila9s/$i:$VER"
+          done
+          docker run -d --name kmila -p 8080:8080 -v kmila-data:/data kmila9s/kmila:latest
+          port=$(docker image inspect -f '{{range $p, $_ := .Config.ExposedPorts}}{{$p}} {{end}}' kmila9s/kmila-wasm:latest | tr ' ' '\n' | head -1 | cut -d/ -f1)
+          docker run -d --name wasm -p "8081:$port" kmila9s/kmila-wasm:latest
+          for p in 8080 8081; do
+            n=0; until curl -fsS "http://127.0.0.1:$p/" | grep -q '_content/Kmila.Shared/'; do n=$((n+1)); [ $n -lt 60 ] || { docker logs kmila; docker logs wasm; exit 1; }; sleep 2; done; echo "port $p serves Kmila"
+          done
+      - name: Create a project, simulate, restart the container and find it again
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 https://github.com/Kmila9s/Tests.git Tests
+          cd Tests/Playwright; npm ci --no-audit --no-fund; npx playwright install --with-deps chromium > /dev/null
+          mkdir app-test; cp ../../ci/app-test/app.ts app-test/; cp ../../ci/app-test/playwright.app.config.ts .
+          cat > app-test/docker.spec.ts <<'S'
+          import { test, expect, chromium } from '@playwright/test';
+          import { execFileSync } from 'child_process';
+          import { designReady, simulate } from '../helpers/funcEditor';
+          import { ProjectsPage } from '../pageobjects/ProjectsPage';
+          import { noErrors, prepare } from './app';
+          const open = async (url: string) => {
+            const page = await (await chromium.launch()).newPage({ viewport: { width: 1440, height: 900 } });
+            await page.goto(url); return { page, errors: await prepare(page) };
+          };
+          test('web', async () => {
+            const a = await open('http://127.0.0.1:8080/');
+            const ctx = await designReady(a.page, 'docker'); await simulate(a.page, ctx, 's'); noErrors(a.errors, 'web');
+            await a.page.screenshot({ path: 'app-shots/web.png' });
+            execFileSync('docker', ['rm', '-f', 'kmila']);
+            execFileSync('docker', ['run', '-d', '--name', 'kmila', '-p', '8080:8080', '-v', 'kmila-data:/data', 'kmila9s/kmila:latest']);
+            await expect.poll(async () => fetch('http://127.0.0.1:8080/').then((r) => r.status).catch(() => 0), { timeout: 90_000 }).toBe(200);
+            const b = await open('http://127.0.0.1:8080/');
+            await new ProjectsPage(b.page).goto(); await new ProjectsPage(b.page).openProject(ctx.name);
+            await expect(b.page.getByText(ctx.file).first()).toBeVisible({ timeout: 30_000 });
+          });
+          test('wasm', async () => {
+            const a = await open('http://127.0.0.1:8081/');
+            const ctx = await designReady(a.page, 'wasm'); await simulate(a.page, ctx, 's');
+            await a.page.screenshot({ path: 'app-shots/wasm.png' }); noErrors(a.errors, 'wasm');
+          });
+          S
+          KMILA_FUNC_TIME_FACTOR=3 npx playwright test -c playwright.app.config.ts || { docker logs --tail 60 kmila; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "docker-${{ matrix.os }}", path: Tests/Playwright/app-shots, if-no-files-found: ignore }
