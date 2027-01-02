@@ -28,7 +28,7 @@ SCOOP = [("64bit", "win-x64"), ("arm64", "win-arm64")]
 # winget: (architecture, RID). The identifier names the CLI: Kmila9s.Kmila stays free for the Windows app.
 WINGET = [("x64", "win-x64"), ("arm64", "win-arm64")]
 WINGET_ID = "Kmila9s.KmilaCLI"
-WINGET_SCHEMA = "1.12.0"
+WINGET_SCHEMA = "1.10.0"   # the winget of GitHub's Windows machines (1.11) and of many users does not know 1.12
 
 
 def read_sums(path):
