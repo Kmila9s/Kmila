@@ -28,7 +28,7 @@ SCOOP = [("64bit", "win-x64"), ("arm64", "win-arm64")]
 # winget: (architecture, RID). The identifier names the CLI: Kmila9s.Kmila stays free for the Windows app.
 WINGET = [("x64", "win-x64"), ("arm64", "win-arm64")]
 WINGET_ID = "Kmila9s.KmilaCLI"
-WINGET_SCHEMA = "1.12.0"
+WINGET_SCHEMA = "1.10.0"   # the winget of GitHub's Windows machines (1.11) and of many users does not know 1.12
 
 
 def read_sums(path):
@@ -63,7 +63,6 @@ def formula(tag, ver, sums, base, sums_path):
 class Kmila < Formula
   desc "{DESC}"
   homepage "{HOMEPAGE}"
-  version "{ver}"
   license "MIT"
 
 {chr(10).join(blocks)}
@@ -157,13 +156,13 @@ def main():
     s = out / "scoop-bucket" / "bucket" / "kmila.json"
     f.parent.mkdir(parents=True, exist_ok=True)
     s.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(formula(a.tag, ver, sums, base, a.sums))
-    s.write_text(json.dumps(scoop(a.tag, ver, sums, base, a.sums), indent=4) + "\n")
+    f.write_text(formula(a.tag, ver, sums, base, a.sums), newline="\n")
+    s.write_text(json.dumps(scoop(a.tag, ver, sums, base, a.sums), indent=4) + "\n", newline="\n")
     publisher, package = WINGET_ID.split(".")
     w = out / "winget-pkgs" / "manifests" / publisher[0].lower() / publisher / package / ver
     w.mkdir(parents=True, exist_ok=True)
     for name, text in winget(a.tag, ver, sums, base, a.sums).items():
-        (w / name).write_text(text, encoding="utf-8")
+        (w / name).write_text(text, encoding="utf-8", newline="\n")   # the same bytes when written on Windows
     print(f"wrote {f}, {s} and {w} for {a.tag}")
 
 
