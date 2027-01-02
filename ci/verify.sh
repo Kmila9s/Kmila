@@ -201,6 +201,13 @@ flatpak_file() {  # file
 # The APK's package, version and signing certificate: they must be the release's (R5). A copy signed with another key could not
 # update an installed Kmila, so it never ships. The certificate's SHA-256 is public (plan v3.3.3, R1).
 APK_CERT=EA:A1:A9:A9:AB:CC:E5:6E:FB:73:22:3B:84:A4:85:74:5A:08:8A:C8:10:88:77:00:65:03:B5:D9:4A:F9:FA:5A
+native_libs() {  # apk: every library in it is Android's. One built for Linux needs glibc, which Android does not have: the app closes when it opens (v3.4.0)
+  local so dir
+  dir="$TMP/apk-lib"; rm -rf "$dir"; unzip -q "$1" 'lib/*' -d "$dir" || fail "$(basename "$1") has no readable lib/ folder"
+  for so in "$dir"/lib/*/*.so; do
+    if LC_ALL=C grep -qa 'GLIBC_2' "$so"; then fail "$(basename "$1"): ${so#"$dir"/} is a Linux library (it needs glibc), so the app would close when it opens: which package brings it (Kmila.Shared.csproj)?"; fi
+  done
+}
 apk() {  # file
   local f bt badging cert want
   f=$(file "$1")
@@ -215,6 +222,7 @@ apk() {  # file
   echo "$cert" | grep -E "certificate (DN|SHA-256)"
   want=$(echo "$APK_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')
   case "$cert" in *"$want"*) ;; *) fail "$f is not signed with the release certificate $APK_CERT" ;; esac
+  native_libs "$f"
   echo "verified $(basename "$f"): $VER, signed with the release certificate"
 }
 
