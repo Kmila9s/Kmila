@@ -197,7 +197,7 @@ jobs:
           $want = $Env:TAG.Substring(1)
           scoop install .\out\bucket\kmila.json
           if ($LASTEXITCODE -ne 0) { throw "${{ matrix.os }}: scoop install of out\bucket\kmila.json failed (exit $LASTEXITCODE; output above)" }
-          $arch = (Get-Content "$HOME\scoop\apps\kmila\current\install.json" | ConvertFrom-Json).architecture
+          $arch = (Get-Content "$HOME\scoop\apps\kmila\current\scoop-install.json" | ConvertFrom-Json).architecture
           if ($arch -ne '${{ matrix.arch }}') { throw "${{ matrix.os }}: Scoop installed the '$arch' build, expected '${{ matrix.arch }}'" }
           $got = (kmila --version | Out-String).Trim()
           if ($got -ne "kmila $want") { throw "${{ matrix.os }}: kmila --version printed '$got', expected 'kmila $want'" }
