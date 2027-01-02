@@ -126,12 +126,11 @@ jobs:
           $ErrorActionPreference = "Stop"
           git clone -q --depth 1 https://github.com/Kmila9s/Tests.git ../../Tests; if ($LASTEXITCODE) { throw "github.com/Kmila9s/Tests could not be cloned" }
           $tests = "../../Tests/Playwright"
-          Copy-Item ci/windows-app/playwright.windows.config.ts $tests
-          New-Item "$tests/windows-app" -ItemType Directory | Out-Null; Copy-Item ci/windows-app/app.spec.ts "$tests/windows-app"
+          Copy-Item ci/app-test $tests -Recurse; Move-Item "$tests/app-test/playwright.app.config.ts" $tests
           Push-Location $tests
           npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm ci failed" }
           $env:KMILA_FUNC_TIME_FACTOR = "3"
-          npx playwright test -c playwright.windows.config.ts -g "simulate a design"; if ($LASTEXITCODE) { throw "the installed app did not simulate or export; the reason is above" }
+          npx playwright test -c playwright.app.config.ts windows -g "simulate a design"; if ($LASTEXITCODE) { throw "the installed app did not simulate or export; the reason is above" }
 
           $package = Get-AppxPackage Kmila9s.Kmila
           Get-Process | Where-Object { $_.Path -like "$($package.InstallLocation)*" } | Stop-Process
@@ -141,7 +140,7 @@ jobs:
           do { Start-Sleep 2; $up = try { (Invoke-RestMethod http://127.0.0.1:9222/json -TimeoutSec 3).Count -gt 0 } catch { $false } } until ($up -or (Get-Date) -gt $end)
           if (-not $up) { throw "Kmila did not show its window within 90 s of being opened again" }
           Start-Sleep 5
-          npx playwright test -c playwright.windows.config.ts -g "reopen the app"; if ($LASTEXITCODE) { throw "the project was not there after reopening; the reason is above" }
+          npx playwright test -c playwright.app.config.ts windows -g "reopen the app"; if ($LASTEXITCODE) { throw "the project was not there after reopening; the reason is above" }
           Pop-Location
       - uses: actions/upload-artifact@v4
         if: always()
@@ -149,8 +148,8 @@ jobs:
           name: screen-${{ matrix.arch }}
           path: |
             App/Kmila/out/screen.png
-            Tests/Playwright/windows-app-shots
-            Tests/Playwright/windows-app-results
+            Tests/Playwright/app-shots
+            Tests/Playwright/app-results
           if-no-files-found: ignore
 
   wack:
