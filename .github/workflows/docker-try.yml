@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -29,10 +29,12 @@ jobs:
           done
           docker run -d --name kmila -p 8080:8080 -v kmila-data:/data kmila9s/kmila:latest
           port=$(docker image inspect -f '{{range $p, $_ := .Config.ExposedPorts}}{{$p}} {{end}}' kmila9s/kmila-wasm:latest | tr ' ' '\n' | head -1 | cut -d/ -f1)
-          docker run -d --name wasm -p "8081:$port" kmila9s/kmila-wasm:latest
+          docker run -d --name wasm -v "$PWD/Kmila.Wasm/deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro" -p "8081:$port" kmila9s/kmila-wasm:latest
           for p in 8080 8081; do
             n=0; until curl -fsS "http://127.0.0.1:$p/" | grep -q '_content/Kmila.Shared/'; do n=$((n+1)); [ $n -lt 60 ] || { docker logs kmila; docker logs wasm; exit 1; }; sleep 2; done; echo "port $p serves Kmila"
           done
+          docker logs wasm 2>&1 | grep -iE 'warn|emerg' || true
+          docker exec -i wasm sh < ci/verify/wasm-types.sh
       - name: Create a project, simulate, restart the container and find it again
         run: |
           set -euo pipefail
