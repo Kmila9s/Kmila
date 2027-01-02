@@ -64,6 +64,9 @@ jobs:
           });
           test('wasm', async () => {
             const a = await open('http://127.0.0.1:8081/');
+            // The browser version saves to IndexedDB every 4 s (BrowserFsSync): a reload right after a change would lose it.
+            const go = a.page.goto.bind(a.page);
+            a.page.goto = async (u: string, o?: any) => { await a.page.waitForTimeout(6_000); return go(u, o); };
             const ctx = await designReady(a.page, 'wasm'); await simulate(a.page, ctx, 's');
             await a.page.screenshot({ path: 'app-shots/wasm.png' }); noErrors(a.errors, 'wasm');
           });
