@@ -71,8 +71,41 @@ jobs:
       - name: Run the files
         run: ci/verify.sh on "${{ matrix.platform }}"
 
+  # The published APK on an Android emulator: it opens, simulates a design, and still has the project after being closed. GitLab checks
+  # its signature and libraries, but only Android says whether it starts (v3.4.0's did not).
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.checks || env.KMILA_DIST_TAG }}
+      - name: Download the APK
+        run: |
+          set -euo pipefail
+          gh release download "$KMILA_DIST_TAG" -R "$GITHUB_REPOSITORY" -D dist -p SHA256SUMS -p SHA256SUMS.asc -p "kmila-$KMILA_DIST_TAG-android-arm64.apk"
+          ci/verify.sh signature dist
+      - name: Prepare the emulator and the tests
+        run: ci/android-app/prepare.sh
+      - name: Open, simulate, close and reopen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: ci/android-app/run.sh dist/kmila-${{ env.KMILA_DIST_TAG }}-android-arm64.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-app
+          path: Tests/Playwright/app-shots
+          if-no-files-found: ignore
+
   promote:
-    needs: run
+    needs: [run, android]
     if: github.event_name == 'repository_dispatch' || inputs.promote
     runs-on: ubuntu-latest
     permissions:

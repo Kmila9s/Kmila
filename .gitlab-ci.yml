@@ -181,6 +181,7 @@ docker-build:
             n=$((n + 1)); [ "$n" -lt 15 ] || { echo "docker-build: the Wasm image did not serve the site in 30 s; its answer and its log:"; docker exec kmila-wasm-check wget -O- http://127.0.0.1/ 2>&1 | head -20; docker logs --tail 40 kmila-wasm-check; exit 1; }
             sleep 2
           done
+          docker exec -i kmila-wasm-check sh < "$CI_PROJECT_DIR/ci/verify/wasm-types.sh"
           echo "verified the Wasm image"
           if [ -n "$REL" ]; then
             docker cp kmila-wasm-check:/usr/share/nginx/html .dist-work/wasm

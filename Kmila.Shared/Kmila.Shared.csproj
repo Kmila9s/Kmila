@@ -99,6 +99,10 @@
     <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
     <PackageReference Include="SQLitePCLRaw.core" Version="2.1.14" />
     <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+  <!-- Android takes its own library and never the desktop one: NuGet would resolve android-arm64 to the linux-arm64 file, which needs
+       glibc, and the app would close when it opens (v3.4.0). ci/verify.sh apk checks it. -->
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'ios' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'android'">
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
