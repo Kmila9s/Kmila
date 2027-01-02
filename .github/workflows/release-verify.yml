@@ -20,6 +20,9 @@ on:
         description: "When every check passes, make it the current release and tell the channels"
         type: boolean
         default: false
+      checks:
+        description: "Branch or commit whose ci/ checks the files (empty: the tag's own). For a check that is wrong in the tag"
+        default: ""
 
 permissions:
   contents: read
@@ -55,7 +58,7 @@ jobs:
         run: dnf install -y git gh gnupg2 diffutils tar gzip
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.KMILA_DIST_TAG }}
+          ref: ${{ inputs.checks || env.KMILA_DIST_TAG }}
       - name: Download the files of this platform
         run: |
           set -euo pipefail
