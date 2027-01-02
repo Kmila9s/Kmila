@@ -123,7 +123,7 @@ jobs:
         if: steps.pick.outputs.go == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: channel
+          name: channel-${{ inputs.channel }}
           path: ${{ inputs.channel == 'homebrew' && 'out/homebrew-tap/' || 'out/scoop-bucket/' }}
           if-no-files-found: error
           retention-days: 7
@@ -139,7 +139,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: channel
+          name: channel-${{ inputs.channel }}
           path: out
       - name: Find or install Homebrew
         run: |
@@ -186,7 +186,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: channel
+          name: channel-${{ inputs.channel }}
           path: out
       - name: Install Scoop
         run: |
@@ -228,7 +228,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: channel
+          name: channel-${{ inputs.channel }}
           path: out
       - name: Commit the new version
         env:

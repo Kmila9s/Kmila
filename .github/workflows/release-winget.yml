@@ -46,6 +46,7 @@ jobs:
         shell: pwsh
         run: |
           function Check($what) { if ($LASTEXITCODE -ne 0) { Write-Output "::error::$what failed with exit code $LASTEXITCODE (see its output above)"; exit 1 } }
+          winget --version
           winget validate --manifest $env:MANIFEST; Check "winget validate"
           winget settings --enable LocalManifestFiles; Check "winget settings"
           winget install --manifest $env:MANIFEST --accept-package-agreements --accept-source-agreements --disable-interactivity; Check "winget install"
