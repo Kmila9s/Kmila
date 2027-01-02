@@ -97,7 +97,7 @@ nupkg() {
 
 signature() {  # folder with SHA256SUMS, SHA256SUMS.asc and any release files
   local d=$1 signer f line
-  export GNUPGHOME="$TMP/gnupg"; mkdir -m 700 "$GNUPGHOME"
+  export GNUPGHOME="$TMP/gnupg"; (umask 077; mkdir "$GNUPGHOME")   # not "mkdir -m 700": Git Bash on Windows cannot change permissions and fails
   gpg --batch --quiet --import ci/kmila-release-gpg.pub.asc
   gpg --batch --status-fd 3 --verify "$d/SHA256SUMS.asc" "$d/SHA256SUMS" 3> "$TMP/gpg.status" 2> "$TMP/gpg.err" \
     || fail "SHA256SUMS of $TAG does not verify against the release key $KEY_FPR: $(tr '\n' ' ' < "$TMP/gpg.err")"
